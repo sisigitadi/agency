@@ -4,8 +4,8 @@
   "description": "Portal permintaan proyek, onboarding klien, tagihan invoice, dan serah terima studio",
   "start_url": "./",
   "display": "standalone",
-  "background_color": "#EFE6D5",
-  "theme_color": "#1E1B18",
+  "background_color": "#FAF6EC",
+  "theme_color": "#C49A6C",
   "icons": [
     {
       "src": "assets/img/logo-192.png",

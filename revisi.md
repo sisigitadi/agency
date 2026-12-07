@@ -2,22 +2,21 @@
 
 **Status Saat Ini:** **Tidak ada revisi tertunda.**
 
-Seluruh item revisi hingga **`R-059`** sudah diterapkan, diverifikasi (`ALL_49_BACKEND_TESTS: PASSED`, `node --check`, DOM ID check, label `for` check, CSS brace check, pemeriksaan 144 kunci i18n `ID`/`EN`, dan pengecekan bebas em dash), dan disinkronkan ke Zona Bawah [prd.md](prd.md) serta [CHANGELOG.md](CHANGELOG.md).
+Seluruh item revisi hingga **`R-060`** sudah diterapkan, diverifikasi (`ALL_49_BACKEND_TESTS: PASSED`, `node --check`, DOM ID check, label `for` check, CSS brace check, pemeriksaan 144 kunci i18n `ID`/`EN`, dan pengecekan bebas em dash), dan disinkronkan ke Zona Bawah [prd.md](prd.md) serta [CHANGELOG.md](CHANGELOG.md).
 
 ---
 
-## Ringkasan Log Eksekusi Terbaru (`R-059`)
+## Ringkasan Log Eksekusi Terbaru (`R-060`)
 
-- **`R-059` (Migrasi Penuh Tema Field Notes Memo-Book System - Draplin Design Co. + Coudal Partners)**:
-  - **Tipografi Tunggal & Manifest (`index.html`, `manifest.webmanifest`, `DESIGN.md`)**: Mengganti pasangan `Fraunces` + `Plus Jakarta Sans` menjadi keluarga huruf geometris tunggal **`Jost`** (padanan Futura 1927) dipadukan **`JetBrains Mono`** untuk kode dan `tabular-nums`, memperbarui `theme-color` (`#1E1B18`) & `background_color` (`#EFE6D5`), serta menyesuaikan 3 ilustrasi SVG (`#tpl-illus-empty`, `#tpl-illus-success`, `#tpl-illus-error`) ke garis `2px` tinta kedelai `#1E1B18` + oranye `#B84314`.
-  - **Edisi Klien *Original Kraft* & Edisi Pengembang *Pitch Black + Expedition* (`assets/styles.css`)**:
-    - Klien/Stage 0 (`:root`): Kertas `#EFE6D5` bergaris memo tipis, kartu krem `#FBF8F1`, pita belly-band `#E6DAC3`, tinta `#1E1B18`, aksen `#B84314`, border Duck Canvas `#8A7A65`, kepala kartu garis tebal `2px`, sudut saku `4px-8px`, dan shadow offset kertas `2px-4px`.
-    - Workspace Pengembang (`.dev-theme`): Header *Pitch Black* `#18181B` bergaris atas *Expedition Signal Orange* `#F26522`, lencana `Mode Pengembang` oranye kontras tinggi, latar teknis graph-grid `20px` `#E9EDF0`, serta aksi utama/tab aktif *Application Green* `#0F5C4D`.
+- **`R-060` (Penyelarasan Penuh Tema `https://glossary.sigitadi.id/` - Glosarium Catatan Lapangan)**:
+  - **Palet, Tipografi, & Manifest (`index.html`, `manifest.webmanifest`, `DESIGN.md`)**: Menggunakan Google Fonts **`Jost`** + **`Source Serif 4`** + **`IBM Plex Mono`** + **`Caveat`**, `theme-color: #C49A6C`, `background_color: #FAF6EC`, dan 3 SVG ilustrasi `#1B1712` + `#9A3412`.
+  - **Sistem CSS Catatan Lapangan (`assets/styles.css`)**: Mengadopsi token persis `glossary.sigitadi.id` (`--kraft: #C49A6C`, `--kraft-deep: #A67C52`, `--paper: #FAF6EC`, `--ink: #1B1712`, `--ink-soft: #4A4238`, `--orange-text: #9A3412`, `--sky-text: #1D5C85`, `--rule: #DCD5C2`, `--rule-line: rgba(110, 151, 184, 0.36)`), sampul header & footer Kraft `3px double`, toolbar kertas `#FAF6EC` tegas, sudut `0px` berbingkai `1.5px solid`, kartu catatan `1.5px dashed #A67C52`, badge stempel `1.8px solid`, serta `.dev-theme` *Pitch Black `#1B1712` + Blueprint Slate dot-grid `#EEF2F5` + aksi `#1D5C85`*.
 
 ---
 
 ## Log Eksekusi Sebelumnya
 
+- **`R-059`**: Migrasi awal sistem visual ke Field Notes memo-book system (`6c668b8`).
 - **`R-058`**: Ikon status header (`.sync-icon-badge`), pengalih bahasa penuh `ID`/`EN` (`assets/js/i18n.js`), penyederhanaan UX anti-fatigue klien & pengembang, serta tema awal `.dev-theme` (`d56891a`).
 
 - **`R-057`**: Audit bahasa ID/EN ramah pengguna & penyempurnaan layout responsif mobile/tablet/desktop/cetak (`9f5c315`).
