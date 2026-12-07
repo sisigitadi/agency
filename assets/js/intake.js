@@ -6,6 +6,15 @@
   const C = global.AgencyHubConfig;
   const U = global.AgencyHubUtils;
   const Api = global.AgencyHubApi;
+  const I18n = global.AgencyHubI18n;
+
+  function t(key, fallback) {
+    return (I18n && typeof I18n.t === 'function') ? I18n.t(key, fallback) : (fallback || key);
+  }
+
+  function isEn() {
+    return I18n && typeof I18n.getLang === 'function' && I18n.getLang() === 'en';
+  }
 
   const DRAFT_PREFIX = 'agency_hub_intake_draft_';
 
@@ -18,27 +27,6 @@
     else U.clearFormErrorSummary('intake-form-error');
   }
 
-  function renderIntakeStep() {
-    const step = Api.HubState.intakeStep || 1;
-    document.querySelectorAll('[data-intake-step]').forEach(btn => {
-      const s = parseInt(btn.getAttribute('data-intake-step'), 10);
-      const active = s === step;
-      btn.classList.toggle('active', active);
-      btn.setAttribute('aria-selected', active ? 'true' : 'false');
-      btn.setAttribute('tabindex', active ? '0' : '-1');
-    });
-    document.querySelectorAll('.intake-step-panel').forEach(panel => {
-      const s = parseInt(panel.getAttribute('data-intake-panel'), 10);
-      panel.classList.toggle('hidden', s !== step);
-    });
-    const prevBtn = document.getElementById('btn-intake-prev');
-    const nextBtn = document.getElementById('btn-intake-next');
-    const submitBtn = document.getElementById('btn-intake-submit');
-    if (prevBtn) prevBtn.classList.toggle('hidden', step <= 1);
-    if (nextBtn) nextBtn.classList.toggle('hidden', step >= 3);
-    if (submitBtn) submitBtn.classList.toggle('hidden', step < 3);
-  }
-
   function renderAttachmentsList() {
     const wrap = document.getElementById('intake-attachments-list');
     if (!wrap) return;
@@ -46,20 +34,20 @@
     if (!list.length) {
       U.renderEmptyState(wrap, {
         illus: 'empty',
-        title: 'Belum ada lampiran pendukung',
-        desc: 'Unggah dokumen penjelasan, sketsa, atau PDF pendukung bila diperlukan.'
+        title: t('intake.att_empty_title', 'Belum ada lampiran pendukung'),
+        desc: t('intake.att_empty_desc', 'Unggah dokumen penjelasan, sketsa, atau PDF pendukung bila diperlukan.')
       });
       return;
     }
     wrap.innerHTML = list.map((att, idx) =>
       '<div class="switch-row" style="margin-bottom:6px;">' +
-        '<div><strong>' + U.escapeHtml(att.file_name || 'Lampiran') + '</strong>' +
+        '<div><strong>' + U.escapeHtml(att.file_name || t('common.attachment', 'Lampiran')) + '</strong>' +
           '<div class="hint">' + U.escapeHtml(att.mime_type || '-') +
           (att.uploaded_at ? ' | ' + U.escapeHtml(att.uploaded_at) : '') +
-          ' | Status: Tersimpan di Drive</div>' +
+          ' | ' + U.escapeHtml(t('intake.att_saved_drive', 'Tersimpan di Drive')) + '</div>' +
         '</div>' +
         '<div class="actions-row">' +
-          '<button type="button" class="btn btn-sm btn-danger" data-rm-intake-att="' + idx + '">Hapus</button>' +
+          '<button type="button" class="btn btn-sm btn-danger" data-rm-intake-att="' + idx + '">' + U.escapeHtml(t('common.remove', 'Hapus')) + '</button>' +
         '</div>' +
       '</div>'
     ).join('');
@@ -78,7 +66,9 @@
     const updateHint = () => {
       const cur = list.find(b => b.blueprint_id === sel.value);
       if (hintEl && cur) {
-        hintEl.textContent = 'Perkiraan biaya paket: ' + cur.default_price + ' | Perkiraan waktu: ' + cur.default_timeline;
+        hintEl.textContent = isEn()
+          ? ('Est. package budget: ' + cur.default_price + ' | Est. timeline: ' + cur.default_timeline)
+          : ('Perkiraan biaya paket: ' + cur.default_price + ' | Perkiraan waktu: ' + cur.default_timeline);
       }
     };
     sel.onchange = updateHint;
@@ -136,6 +126,15 @@
       Api.HubState.intakeAttachments = d.attachments;
       renderAttachmentsList();
     }
+    const extraDetails = document.getElementById('intake-extra-details');
+    if (extraDetails) {
+      const hasExtra = Boolean(
+        (d.attachments && d.attachments.length) ||
+        d.clientEmail || d.budgetRange || d.targetDeadline ||
+        d.projectType || d.industry || d.goals || d.referenceUrls || d.existingDomain
+      );
+      if (hasExtra) extraDetails.open = true;
+    }
   }
 
   let draftTimer = null;
@@ -147,27 +146,6 @@
         sessionStorage.setItem(getIntakeDraftKey(), JSON.stringify(data));
       } catch (e) { }
     }, 500);
-  }
-
-  function validateStepOne() {
-    const form = document.getElementById('project-request-form');
-    U.clearFieldErrors(form);
-    showIntakeFormError('');
-    const f = collectIntakeFields();
-    let firstBad = null;
-    if (!f.clientName) {
-      firstBad = U.setFieldError('req-client-name', 'Nama lengkap penanggung jawab wajib diisi.');
-    }
-    if (!f.clientWa) {
-      const el = U.setFieldError('req-client-wa', 'Nomor WhatsApp aktif wajib diisi.');
-      if (!firstBad) firstBad = el;
-    }
-    if (firstBad) {
-      showIntakeFormError('Lengkapi identitas dan kontak wajib pada Langkah 1 sebelum melanjutkan.');
-      if (typeof firstBad.focus === 'function') firstBad.focus();
-      return false;
-    }
-    return true;
   }
 
   function showIntakeGate(illusName, title, desc, showRetry) {
@@ -195,7 +173,7 @@
     document.getElementById('intake-success-card').classList.add('hidden');
     U.clearFormErrorSummary('intake-passcode-err');
     showIntakeFormError('');
-    U.setSyncBadge('Memuat...', 'sync-saving');
+    U.setSyncBadge('sync.loading', 'sync-saving');
 
     try {
       const res = await Api.apiCall('getRequestConfig', {
@@ -208,23 +186,23 @@
         if (res && res.authExpired) Api.setIntakeToken('');
         U.applyStudioBranding(res && res.agency_name, res && res.agency_tagline);
         const title = (res && res.inviteUsed)
-          ? 'Undangan Sudah Digunakan'
-          : ((res && res.inviteInvalid) ? 'Undangan Tidak Berlaku' : 'Formulir Tidak Tersedia');
-        const desc = (res && res.error) ? res.error : 'Halaman permintaan proyek sedang ditutup.';
+          ? t('intake.gate_used_title', 'Undangan Sudah Digunakan')
+          : ((res && res.inviteInvalid) ? t('intake.gate_invalid_title', 'Undangan Tidak Berlaku') : t('intake.gate_closed_title', 'Formulir Tidak Tersedia'));
+        const desc = (res && res.error) ? res.error : t('intake.gate_closed_desc', 'Halaman permintaan proyek sedang ditutup.');
         showIntakeGate('error', title, desc, false);
-        U.setSyncBadge('Tertutup', 'sync-warn');
+        U.setSyncBadge('sync.closed', 'sync-warn');
         return;
       }
 
       Api.HubState.requestConfig = res;
       U.applyStudioBranding(res.agency_name, res.agency_tagline);
-      U.setSyncBadge(Api.HubState.isLiveApi ? 'Terhubung' : 'Mode Simulasi Lokal', Api.HubState.isLiveApi ? 'sync-live' : 'sync-local');
+      U.setSyncBadge(Api.HubState.isLiveApi ? 'sync.connected' : 'sync.local', Api.HubState.isLiveApi ? 'sync-live' : 'sync-local');
 
       if (!res.public_request_enabled && !res.invite) {
         showIntakeGate(
           'empty',
-          'Formulir Permintaan Ditutup Sementara',
-          'Silakan hubungi tim pengembang untuk mendapatkan link undangan khusus proyek Anda.',
+          t('intake.gate_temp_closed_title', 'Formulir Permintaan Ditutup Sementara'),
+          t('intake.gate_temp_closed_desc', 'Silakan hubungi tim pengembang untuk mendapatkan tautan undangan khusus proyek Anda.'),
           false
         );
         return;
@@ -233,7 +211,7 @@
       if (res.requires_passcode && !res.passcode_verified) {
         if (res.authExpired) {
           Api.setIntakeToken('');
-          U.renderFormErrorSummary('intake-passcode-err', 'Sesi kode akses telah berakhir. Masukkan ulang kode akses formulir.');
+          U.renderFormErrorSummary('intake-passcode-err', t('intake.passcode_expired', 'Sesi kode akses telah berakhir. Masukkan ulang kode akses formulir.'));
         }
         document.getElementById('intake-passcode-box').classList.remove('hidden');
         document.getElementById('intake-form-card').classList.add('hidden');
@@ -248,8 +226,8 @@
         Api.HubState.inviteCode = res.invite.invite_code || '';
         invBanner.classList.remove('hidden');
         document.getElementById('intake-invite-meta').textContent =
-          'Undangan untuk ' + (res.invite.prospect_name || 'Calon Klien') +
-          (res.invite.custom_note ? ' | Catatan: ' + res.invite.custom_note : '');
+          (isEn() ? 'Invitation for ' : 'Undangan untuk ') + (res.invite.prospect_name || (isEn() ? 'Client' : 'Calon Klien')) +
+          (res.invite.custom_note ? ((isEn() ? ' | Note: ' : ' | Catatan: ') + res.invite.custom_note) : '');
         if (res.invite.prospect_name && !document.getElementById('req-client-name').value) {
           document.getElementById('req-client-name').value = res.invite.prospect_name;
         }
@@ -266,24 +244,25 @@
       const selectedBp = (res.invite && res.invite.preset_blueprint_id) ? res.invite.preset_blueprint_id : 'COMPANY_PROFILE';
       renderBlueprintsSelect(res.blueprints, selectedBp);
 
+      const extraDetails = document.getElementById('intake-extra-details');
+      if (extraDetails) extraDetails.open = false;
+
       try {
         const savedDraft = sessionStorage.getItem(getIntakeDraftKey());
         if (savedDraft) applyIntakeDraft(JSON.parse(savedDraft));
       } catch (e) { }
 
-      Api.HubState.intakeStep = 1;
-      renderIntakeStep();
       renderAttachmentsList();
     } catch (err) {
       document.getElementById('intake-loading').classList.add('hidden');
       U.applyStudioBranding();
       showIntakeGate(
         'error',
-        'Koneksi Gagal',
-        'Gagal memuat konfigurasi formulir (' + err.message + ').',
+        t('intake.gate_conn_err', 'Koneksi Gagal'),
+        (isEn() ? 'Failed to load form settings (' : 'Gagal memuat konfigurasi formulir (') + err.message + ').',
         true
       );
-      U.setSyncBadge('Koneksi Gagal', 'sync-err');
+      U.setSyncBadge('sync.error', 'sync-err');
     }
   }
 
@@ -301,53 +280,6 @@
       scheduleIntakeDraftSave();
     });
     form.addEventListener('change', scheduleIntakeDraftSave);
-
-    const stepperWrap = document.querySelector('.stepper-wrap');
-    if (stepperWrap) {
-      stepperWrap.addEventListener('keydown', (e) => {
-        const tabs = Array.from(stepperWrap.querySelectorAll('[data-intake-step]'));
-        if (!tabs.length) return;
-        const curIdx = tabs.indexOf(document.activeElement);
-        if (curIdx === -1) return;
-        let nextIdx = -1;
-        if (e.key === 'ArrowRight') nextIdx = (curIdx + 1) % tabs.length;
-        else if (e.key === 'ArrowLeft') nextIdx = (curIdx - 1 + tabs.length) % tabs.length;
-        else if (e.key === 'Home') nextIdx = 0;
-        else if (e.key === 'End') nextIdx = tabs.length - 1;
-        if (nextIdx !== -1) {
-          e.preventDefault();
-          const targetStep = parseInt(tabs[nextIdx].getAttribute('data-intake-step'), 10) || 1;
-          if (targetStep > 1 && Api.HubState.intakeStep === 1 && !validateStepOne()) return;
-          Api.HubState.intakeStep = targetStep;
-          renderIntakeStep();
-          tabs[nextIdx].focus();
-        }
-      });
-    }
-
-    document.querySelectorAll('[data-intake-step]').forEach(btn => {
-      btn.addEventListener('click', () => {
-        const targetStep = parseInt(btn.getAttribute('data-intake-step'), 10) || 1;
-        if (targetStep > 1 && Api.HubState.intakeStep === 1 && !validateStepOne()) return;
-        Api.HubState.intakeStep = targetStep;
-        renderIntakeStep();
-      });
-    });
-
-    document.getElementById('btn-intake-prev').addEventListener('click', () => {
-      if (Api.HubState.intakeStep > 1) {
-        Api.HubState.intakeStep--;
-        renderIntakeStep();
-      }
-    });
-
-    document.getElementById('btn-intake-next').addEventListener('click', () => {
-      if (Api.HubState.intakeStep === 1 && !validateStepOne()) return;
-      if (Api.HubState.intakeStep < 3) {
-        Api.HubState.intakeStep++;
-        renderIntakeStep();
-      }
-    });
 
     const retryBtn = document.getElementById('btn-retry-intake');
     if (retryBtn) {
@@ -454,28 +386,22 @@
       U.clearFieldErrors(form);
       showIntakeFormError('');
       const f = collectIntakeFields();
-      let errStep = 0;
       let firstBad = null;
 
       if (!f.clientName) {
-        firstBad = U.setFieldError('req-client-name', 'Nama lengkap penanggung jawab wajib diisi.');
-        errStep = 1;
+        firstBad = U.setFieldError('req-client-name', t('intake.err_name', 'Nama lengkap penanggung jawab wajib diisi.'));
       }
       if (!f.clientWa) {
-        const el = U.setFieldError('req-client-wa', 'Nomor WhatsApp aktif wajib diisi.');
-        if (!firstBad) { firstBad = el; errStep = 1; }
+        const el = U.setFieldError('req-client-wa', t('intake.err_wa', 'Nomor WhatsApp aktif wajib diisi.'));
+        if (!firstBad) firstBad = el;
       }
       if (!f.briefSummary) {
-        const el = U.setFieldError('req-brief-summary', 'Ringkasan kebutuhan proyek wajib diisi.');
-        if (!firstBad) { firstBad = el; errStep = 2; }
+        const el = U.setFieldError('req-brief-summary', t('intake.err_brief', 'Ringkasan kebutuhan proyek wajib diisi.'));
+        if (!firstBad) firstBad = el;
       }
 
       if (firstBad) {
-        if (errStep && Api.HubState.intakeStep !== errStep) {
-          Api.HubState.intakeStep = errStep;
-          renderIntakeStep();
-        }
-        showIntakeFormError('Mohon lengkapi kolom wajib yang ditandai sebelum mengirim permintaan.');
+        showIntakeFormError(t('intake.err_required_all', 'Mohon lengkapi nama, nomor WhatsApp, dan ringkasan kebutuhan proyek sebelum mengirim.'));
         if (typeof firstBad.focus === 'function') firstBad.focus();
         return;
       }
@@ -483,7 +409,7 @@
       const uploadBtn = document.getElementById('btn-upload-req-attachment');
       if (uploadBtn) uploadBtn.disabled = true;
       try {
-        await U.withButtonLock(this, 'Mengirim...', async () => {
+        await U.withButtonLock(this, t('common.sending', 'Mengirim...'), async () => {
           try {
             const res = await Api.apiCall('submitProjectRequest', {
               inviteToken: Api.HubState.inviteToken,
@@ -509,11 +435,11 @@
             if (!res || !res.ok) {
               if (res && res.authExpired) {
                 Api.setIntakeToken('');
-                U.showToast(res.error || 'Sesi kode akses berakhir. Masukkan ulang kode akses.');
+                U.showToast(res.error || t('intake.passcode_expired', 'Sesi kode akses berakhir. Masukkan ulang kode akses.'));
                 await loadIntakeView(Api.HubState.inviteToken);
                 return;
               }
-              showIntakeFormError((res && res.error) ? res.error : 'Gagal mengirim permintaan proyek.');
+              showIntakeFormError((res && res.error) ? res.error : t('intake.err_submit_fail', 'Gagal mengirim permintaan proyek.'));
               return;
             }
 
@@ -523,18 +449,21 @@
             document.getElementById('intake-form-card').classList.add('hidden');
             document.getElementById('intake-success-card').classList.remove('hidden');
             document.getElementById('intake-ticket-id').textContent = res.request_id;
-            document.getElementById('intake-ticket-summary').textContent =
-              'Layanan: ' + f.projectType + ' | Perkiraan Anggaran: ' + (f.budgetRange || '-') + ' | Target: ' + (f.targetDeadline || '-');
+            document.getElementById('intake-ticket-summary').textContent = isEn()
+              ? ('Service: ' + f.projectType + ' | Est. Budget: ' + (f.budgetRange || '-') + ' | Target: ' + (f.targetDeadline || '-'))
+              : ('Layanan: ' + f.projectType + ' | Perkiraan Anggaran: ' + (f.budgetRange || '-') + ' | Target: ' + (f.targetDeadline || '-'));
 
             const studioName = res.agency_name || (Api.HubState.requestConfig && Api.HubState.requestConfig.agency_name) || C.DEFAULT_AGENCY_NAME;
             const waBtn = document.getElementById('btn-intake-wa-confirm');
             const devWa = String(res.agency_whatsapp || (Api.HubState.requestConfig && Api.HubState.requestConfig.agency_whatsapp) || '').replace(/[^0-9]/g, '');
-            const waMsg = 'Halo ' + studioName + ', saya ' + f.clientName + (f.companyName ? ' (' + f.companyName + ')' : '') + ' baru saja mengirim permintaan proyek (' + res.request_id + ') untuk layanan ' + f.projectType + '. Mohon ditindaklanjuti ya.';
+            const waMsg = isEn()
+              ? ('Hello ' + studioName + ', I am ' + f.clientName + (f.companyName ? ' (' + f.companyName + ')' : '') + ' and just submitted a project request (' + res.request_id + ') for ' + f.projectType + '. Please let me know the next steps.')
+              : ('Halo ' + studioName + ', saya ' + f.clientName + (f.companyName ? ' (' + f.companyName + ')' : '') + ' baru saja mengirim permintaan proyek (' + res.request_id + ') untuk layanan ' + f.projectType + '. Mohon ditindaklanjuti ya.');
             const waHref = devWa ? ('https://wa.me/' + devWa + '?text=' + encodeURIComponent(waMsg)) : ('https://wa.me/?text=' + encodeURIComponent(waMsg));
             waBtn.href = U.sanitizeHttpUrl(waHref) || '#';
-            U.showToast('Permintaan proyek ' + res.request_id + ' berhasil dikirim.');
+            U.showToast((isEn() ? 'Project request ' : 'Permintaan proyek ') + res.request_id + (isEn() ? ' sent.' : ' berhasil dikirim.'));
           } catch (err) {
-            showIntakeFormError('Kendala koneksi saat mengirim: ' + err.message);
+            showIntakeFormError((isEn() ? 'Connection issue while sending: ' : 'Kendala koneksi saat mengirim: ') + err.message);
           }
         });
       } finally {
@@ -549,9 +478,18 @@
       Api.HubState.inviteToken = '';
       Api.HubState.inviteCode = '';
       Api.HubState.intakeAttachments = [];
-      Api.HubState.intakeStep = 1;
+      const extraDetails = document.getElementById('intake-extra-details');
+      if (extraDetails) extraDetails.open = false;
       document.getElementById('intake-invite-banner').classList.add('hidden');
       loadIntakeView('');
+    });
+
+    global.addEventListener('agencyhub:lang-changed', () => {
+      const intakeView = document.getElementById('intake-request-view');
+      if (!intakeView || intakeView.classList.contains('hidden')) return;
+      renderAttachmentsList();
+      const bpSel = document.getElementById('req-blueprint-id');
+      if (bpSel) bpSel.dispatchEvent(new Event('change'));
     });
   }
 

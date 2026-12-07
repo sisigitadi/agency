@@ -19,13 +19,13 @@
   <div id="dev-preview-return-bar" class="dev-preview-bar hidden no-print">
     <div class="dev-preview-bar-inner">
       <div style="font-size:13px; font-weight:600;">
-        Mode Pratinjau Klien (Hanya-Baca) aktif untuk proyek <strong id="dev-preview-pid">PRJ-202612-001</strong>. Tombol kirim dinonaktifkan.
+        <span data-i18n="hdr.preview_bar_prefix">Mode Pratinjau Klien (Hanya-Baca) aktif untuk proyek</span> <strong id="dev-preview-pid">PRJ-202612-001</strong>. <span data-i18n="hdr.preview_bar_suffix">Tombol kirim dinonaktifkan.</span>
       </div>
-      <button type="button" class="btn btn-sm" id="btn-return-dev-workspace">Kembali ke Workspace Pengembang</button>
+      <button type="button" class="btn btn-sm" id="btn-return-dev-workspace" data-i18n="hdr.return_dev">Kembali ke Workspace Pengembang</button>
     </div>
   </div>
 
-  <!-- Workspace 0: Permintaan proyek awal dan discovery brief -->
+  <!-- Workspace 0: Permintaan proyek awal -->
   <div id="intake-request-view">
     <header class="portal-header">
       <div class="header-inner">
@@ -37,15 +37,19 @@
           </div>
         </div>
         <div class="header-tools">
-          <span id="intake-sync-badge" class="sync-badge sync-local" role="status">Memuat...</span>
-          <button type="button" class="btn btn-sm" data-open-client-lookup="1">Sudah Punya Tautan Proyek?</button>
+          <span id="intake-sync-badge" class="sync-badge sync-icon-badge sync-local" role="status" aria-label="Status koneksi"></span>
+          <div class="lang-switch" role="group" aria-label="Pilihan Bahasa">
+            <button type="button" class="lang-btn active" data-set-lang="id" aria-pressed="true">ID</button>
+            <button type="button" class="lang-btn" data-set-lang="en" aria-pressed="false">EN</button>
+          </div>
+          <button type="button" class="btn btn-sm" data-open-client-lookup="1" data-i18n="hdr.has_link">Sudah Punya Tautan Proyek?</button>
         </div>
       </div>
     </header>
 
     <main class="container">
       <div id="intake-loading" class="skeleton-box" role="status" aria-busy="true" aria-label="Memuat formulir permintaan proyek">
-        <div class="hint" style="margin-bottom:10px;">Memuat formulir permintaan proyek...</div>
+        <div class="hint" style="margin-bottom:10px;" data-i18n="intake.loading">Memuat formulir permintaan proyek...</div>
         <div class="skel-line" style="width:45%;"></div>
         <div class="skel-line" style="width:80%;"></div>
         <div class="skel-line" style="width:65%;"></div>
@@ -53,106 +57,95 @@
 
       <div id="intake-gate-box" class="gate-box hidden">
         <div id="intake-gate-illus" class="empty-state-illus" aria-hidden="true"></div>
-        <h1 id="intake-gate-title" style="margin:0 0 8px; font-size:20px;">Formulir Permintaan Ditutup</h1>
-        <p id="intake-gate-desc" class="card-sub" style="margin:0 0 16px;">Hubungi studio untuk mendapatkan tautan undangan khusus proyek Anda.</p>
+        <h1 id="intake-gate-title" style="margin:0 0 8px; font-size:20px;" data-i18n="intake.gate_title">Formulir Permintaan Ditutup</h1>
+        <p id="intake-gate-desc" class="card-sub" style="margin:0 0 16px;" data-i18n="intake.gate_desc">Hubungi studio untuk mendapatkan tautan undangan khusus proyek Anda.</p>
         <div class="actions-row">
-          <button type="button" class="btn btn-primary hidden" id="btn-retry-intake">Coba Muat Ulang</button>
-          <button type="button" class="btn btn-dark" data-open-client-lookup="1">Buka Portal Proyek Eksisting</button>
+          <button type="button" class="btn btn-primary hidden" id="btn-retry-intake" data-i18n="intake.retry">Coba Muat Ulang</button>
+          <button type="button" class="btn btn-dark" data-open-client-lookup="1" data-i18n="intake.open_existing">Buka Portal Proyek Eksisting</button>
         </div>
       </div>
 
       <div id="intake-passcode-box" class="gate-box hidden">
-        <h1 style="margin:0 0 8px; font-size:20px;">Kode Akses Permintaan Proyek</h1>
-        <p class="card-sub" style="margin:0 0 14px;">Masukkan kode akses yang dibagikan tim studio untuk membuka formulir brief awal.</p>
+        <h1 style="margin:0 0 8px; font-size:20px;" data-i18n="intake.passcode_title">Kode Akses Permintaan Proyek</h1>
+        <p class="card-sub" style="margin:0 0 14px;" data-i18n="intake.passcode_desc">Masukkan kode akses yang dibagikan tim studio untuk membuka formulir.</p>
         <form id="form-intake-passcode" onsubmit="return false;">
           <div class="field" style="margin-bottom:12px;">
-            <label for="input-intake-passcode">Kode Akses Formulir</label>
-            <input type="password" id="input-intake-passcode" placeholder="Masukkan kode akses" autocomplete="off">
+            <label for="input-intake-passcode" data-i18n="intake.passcode_label">Kode Akses Formulir</label>
+            <input type="password" id="input-intake-passcode" data-i18n-placeholder="intake.passcode_ph" placeholder="Masukkan kode akses" autocomplete="off">
           </div>
           <div id="intake-passcode-err" class="alert alert-err hidden" role="alert"></div>
-          <button type="submit" class="btn btn-primary" id="btn-unlock-intake-passcode" style="width:100%;">Buka Formulir Permintaan</button>
+          <button type="submit" class="btn btn-primary" id="btn-unlock-intake-passcode" style="width:100%;" data-i18n="intake.passcode_btn">Buka Formulir Permintaan</button>
         </form>
       </div>
 
       <section id="intake-form-card" class="card hidden">
         <div class="card-head">
           <div>
-            <h1>Ajukan Permintaan Proyek Baru</h1>
-            <div class="card-sub">Ceritakan kebutuhan proyek Anda agar tim studio dapat menyusun proposal, perkiraan biaya, jadwal, dan ruang kerja proyek.</div>
+            <h1 data-i18n="intake.title">Ajukan Permintaan Proyek Baru</h1>
+            <div class="card-sub" data-i18n="intake.sub">Cukup isi data inti di bawah ini. Tim kami akan menyiapkan proposal, perkiraan biaya, dan ruang kerja proyek Anda.</div>
           </div>
-          <span class="badge badge-accent">Permintaan Baru</span>
+          <span class="badge badge-accent" data-i18n="intake.badge">Permintaan Baru</span>
         </div>
 
         <div id="intake-invite-banner" class="alert alert-ok hidden">
-          <strong>Undangan Khusus Terdeteksi:</strong> <span id="intake-invite-meta"></span>
-        </div>
-
-        <div class="stepper-wrap" role="tablist" aria-label="Langkah permintaan proyek">
-          <button type="button" class="step-pill active" id="intake-tab-1" role="tab" aria-selected="true" aria-controls="intake-panel-1" data-intake-step="1"><span>Langkah 1</span><strong>Identitas &amp; Kontak</strong></button>
-          <button type="button" class="step-pill" id="intake-tab-2" role="tab" aria-selected="false" aria-controls="intake-panel-2" data-intake-step="2"><span>Langkah 2</span><strong>Layanan &amp; Kebutuhan</strong></button>
-          <button type="button" class="step-pill" id="intake-tab-3" role="tab" aria-selected="false" aria-controls="intake-panel-3" data-intake-step="3"><span>Langkah 3</span><strong>Anggaran, Referensi &amp; Berkas</strong></button>
+          <strong data-i18n="intake.invite_detected">Undangan Khusus Terdeteksi:</strong> <span id="intake-invite-meta"></span>
         </div>
 
         <form id="project-request-form" onsubmit="return false;" novalidate>
-          <div class="intake-step-panel" id="intake-panel-1" role="tabpanel" aria-labelledby="intake-tab-1" data-intake-panel="1">
-            <div class="grid-2">
-              <div class="field"><label for="req-client-name">Nama Lengkap Penanggung Jawab *</label><input type="text" id="req-client-name" placeholder="Nama lengkap Anda" required></div>
-              <div class="field"><label for="req-company-name">Nama Brand / Perusahaan / Usaha</label><input type="text" id="req-company-name" placeholder="Nama brand atau perusahaan"></div>
-              <div class="field"><label for="req-client-wa">Nomor WhatsApp Aktif *</label><input type="tel" id="req-client-wa" placeholder="Contoh: 6281234567890" required></div>
-              <div class="field"><label for="req-client-email">Email Resmi (untuk salinan pengajuan &amp; proposal)</label><input type="email" id="req-client-email" placeholder="nama@perusahaan.com"></div>
-              <div class="field col-span-2"><label for="req-industry">Bidang Usaha / Industri</label><input type="text" id="req-industry" placeholder="Contoh: Konstruksi, Klinik Kesehatan, Konsultan, Kuliner, Edukasi"></div>
+          <div class="grid-2" style="margin-bottom:14px;">
+            <div class="field"><label for="req-client-name" data-i18n="intake.name_label">Nama Lengkap Anda *</label><input type="text" id="req-client-name" data-i18n-placeholder="intake.name_ph" placeholder="Nama lengkap penanggung jawab" required></div>
+            <div class="field"><label for="req-client-wa" data-i18n="intake.wa_label">Nomor WhatsApp Aktif *</label><input type="tel" id="req-client-wa" data-i18n-placeholder="intake.wa_ph" placeholder="Contoh: 6281234567890" required></div>
+            <div class="field"><label for="req-company-name" data-i18n="intake.company_label">Nama Brand / Usaha (Opsional)</label><input type="text" id="req-company-name" data-i18n-placeholder="intake.company_ph" placeholder="Nama brand atau perusahaan"></div>
+            <div class="field">
+              <label for="req-blueprint-id" data-i18n="intake.service_label">Pilih Jenis Layanan Proyek *</label>
+              <select id="req-blueprint-id"></select>
+              <div class="hint" id="req-blueprint-hint"></div>
             </div>
+            <div class="field col-span-2"><label for="req-brief-summary" data-i18n="intake.brief_label">Ceritakan Kebutuhan Proyek Anda *</label><textarea id="req-brief-summary" style="min-height:110px;" data-i18n-placeholder="intake.brief_ph" placeholder="Tuliskan gambaran singkat proyek, halaman/fitur yang diinginkan, atau kendala saat ini..."></textarea></div>
           </div>
 
-          <div class="intake-step-panel hidden" id="intake-panel-2" role="tabpanel" aria-labelledby="intake-tab-2" data-intake-panel="2">
-            <div class="grid-2">
-              <div class="field col-span-2">
-                <label for="req-blueprint-id">Pilih Jenis Layanan Proyek *</label>
-                <select id="req-blueprint-id"></select>
-                <div class="hint" id="req-blueprint-hint"></div>
+          <details id="intake-extra-details" class="card-subtle details-card" style="margin-bottom:0;">
+            <summary data-i18n="intake.extra_summary">Detail Tambahan: Email, Anggaran, Referensi &amp; Lampiran (Opsional)</summary>
+            <div class="details-card-body">
+              <p class="hint" style="margin:0 0 12px;" data-i18n="intake.extra_hint">Isi bagian ini jika sudah memiliki perkiraan anggaran, target tanggal, atau berkas contoh.</p>
+              <div class="grid-2" style="margin-bottom:14px;">
+                <div class="field"><label for="req-client-email" data-i18n="intake.email_label">Email Resmi (untuk salinan proposal)</label><input type="email" id="req-client-email" data-i18n-placeholder="intake.email_ph" placeholder="nama@perusahaan.com"></div>
+                <div class="field">
+                  <label for="req-budget-range" data-i18n="intake.budget_label">Perkiraan Anggaran</label>
+                  <select id="req-budget-range">
+                    <option value="Di bawah Rp 3 Juta">Di bawah Rp 3 Juta</option>
+                    <option value="Rp 3 Juta - Rp 5 Juta">Rp 3 Juta - Rp 5 Juta</option>
+                    <option value="Rp 5 Juta - Rp 10 Juta" selected>Rp 5 Juta - Rp 10 Juta</option>
+                    <option value="Rp 10 Juta - Rp 25 Juta">Rp 10 Juta - Rp 25 Juta</option>
+                    <option value="Di atas Rp 25 Juta / Kustom">Di atas Rp 25 Juta / Kustom</option>
+                  </select>
+                </div>
+                <div class="field"><label for="req-target-deadline" data-i18n="intake.deadline_label">Target Waktu Selesai</label><input type="text" id="req-target-deadline" data-i18n-placeholder="intake.deadline_ph" placeholder="Contoh: Akhir bulan ini / 3 Minggu / Fleksibel"></div>
+                <div class="field"><label for="req-industry" data-i18n="intake.industry_label">Bidang Usaha / Industri</label><input type="text" id="req-industry" data-i18n-placeholder="intake.industry_ph" placeholder="Contoh: Konstruksi, Klinik, Konsultan, Kuliner, Edukasi"></div>
+                <div class="field"><label for="req-existing-domain" data-i18n="intake.domain_label">Alamat Website Saat Ini (Jika Ada)</label><input type="text" id="req-existing-domain" data-i18n-placeholder="intake.domain_ph" placeholder="https://brandanda.com atau Belum ada"></div>
+                <div class="field"><label for="req-reference-urls" data-i18n="intake.ref_label">Contoh Website Referensi yang Disukai</label><input type="text" id="req-reference-urls" data-i18n-placeholder="intake.ref_ph" placeholder="https://contoh1.com, https://contoh2.com"></div>
+                <div class="field"><label for="req-project-type" data-i18n="intake.proj_title_label">Judul / Kebutuhan Khusus Proyek</label><input type="text" id="req-project-type" data-i18n-placeholder="intake.proj_title_ph" placeholder="Contoh: Website Company Profile Dua Bahasa"></div>
+                <div class="field"><label for="req-goals" data-i18n="intake.goals_label">Tujuan Utama &amp; Target Pengunjung</label><input type="text" id="req-goals" data-i18n-placeholder="intake.goals_ph" placeholder="Contoh: Meningkatkan kepercayaan mitra bisnis &amp; pesan WhatsApp"></div>
               </div>
-              <div class="field col-span-2"><label for="req-project-type">Judul / Kebutuhan Khusus Proyek (Opsional)</label><input type="text" id="req-project-type" placeholder="Contoh: Website Company Profile Dua Bahasa / Portal Pendaftaran Klinik"></div>
-              <div class="field col-span-2"><label for="req-goals">Tujuan Utama &amp; Target Pengunjung</label><input type="text" id="req-goals" placeholder="Contoh: Meningkatkan kepercayaan mitra bisnis dan jumlah pesan masuk WhatsApp"></div>
-              <div class="field col-span-2"><label for="req-brief-summary">Ringkasan Kebutuhan, Fitur &amp; Hal yang Ingin Diselesaikan *</label><textarea id="req-brief-summary" style="min-height:130px;" placeholder="Jelaskan gambaran proyek, halaman atau fitur wajib, maupun kendala yang saat ini dihadapi..."></textarea></div>
-            </div>
-          </div>
 
-          <div class="intake-step-panel hidden" id="intake-panel-3" role="tabpanel" aria-labelledby="intake-tab-3" data-intake-panel="3">
-            <div class="grid-2" style="margin-bottom:14px;">
-              <div class="field">
-                <label for="req-budget-range">Perkiraan Anggaran</label>
-                <select id="req-budget-range">
-                  <option value="Di bawah Rp 3 Juta">Di bawah Rp 3 Juta</option>
-                  <option value="Rp 3 Juta - Rp 5 Juta">Rp 3 Juta - Rp 5 Juta</option>
-                  <option value="Rp 5 Juta - Rp 10 Juta" selected>Rp 5 Juta - Rp 10 Juta</option>
-                  <option value="Rp 10 Juta - Rp 25 Juta">Rp 10 Juta - Rp 25 Juta</option>
-                  <option value="Di atas Rp 25 Juta / Kustom">Di atas Rp 25 Juta / Kustom</option>
-                </select>
+              <div style="border-top:1px solid var(--line); padding-top:12px;">
+                <h2 class="font-display" style="font-size:14.5px; margin:0 0 6px;" data-i18n="intake.upload_title">Unggah Dokumen Kebutuhan atau Contoh Gambar (Opsional)</h2>
+                <p class="hint" style="margin:0 0 10px;" data-i18n="intake.upload_hint">Berkas tersimpan aman di Google Drive studio. Format: PNG, JPG, WEBP, atau PDF.</p>
+                <div class="actions-row input-action-row" style="margin-bottom:10px;">
+                  <input type="file" id="req-attachment-file" accept=".png,.jpg,.jpeg,.webp,.pdf">
+                  <button type="button" class="btn" id="btn-upload-req-attachment" data-i18n="intake.upload_btn">Unggah ke Drive</button>
+                </div>
+                <div id="intake-attachments-list"></div>
               </div>
-              <div class="field"><label for="req-target-deadline">Target Waktu Selesai</label><input type="text" id="req-target-deadline" placeholder="Contoh: Akhir bulan ini / 3 Minggu / Fleksibel"></div>
-              <div class="field"><label for="req-existing-domain">Alamat Website Saat Ini (Jika Ada)</label><input type="text" id="req-existing-domain" placeholder="https://brandanda.com atau Belum ada"></div>
-              <div class="field"><label for="req-reference-urls">Contoh Website Referensi yang Disukai</label><input type="text" id="req-reference-urls" placeholder="https://contoh1.com, https://contoh2.com"></div>
             </div>
-
-            <div class="card-subtle" style="margin-bottom:0;">
-              <h2 class="font-display" style="font-size:15px; margin:0 0 6px;">Unggah Dokumen Kebutuhan, Presentasi, atau Contoh Gambar (Opsional)</h2>
-              <p class="hint" style="margin:0 0 10px;">Berkas tersimpan aman dan privat di Google Drive studio. Format yang diterima: PNG, JPG, WEBP, atau PDF.</p>
-              <div class="actions-row input-action-row" style="margin-bottom:10px;">
-                <input type="file" id="req-attachment-file" accept=".png,.jpg,.jpeg,.webp,.pdf">
-                <button type="button" class="btn" id="btn-upload-req-attachment">Unggah ke Drive</button>
-              </div>
-              <div id="intake-attachments-list"></div>
-            </div>
-          </div>
+          </details>
 
           <div id="intake-form-error" class="alert alert-err hidden" role="alert" style="margin-top:16px; margin-bottom:0;"></div>
 
           <div class="submit-bar">
-            <div class="hint">Isian formulir otomatis tersimpan sementara selama tab browser ini terbuka.</div>
+            <div class="hint" data-i18n="intake.draft_hint">Isian otomatis tersimpan sementara selama tab browser ini terbuka.</div>
             <div class="actions-row">
-              <button type="button" class="btn hidden" id="btn-intake-prev">Sebelumnya</button>
-              <button type="button" class="btn btn-dark" id="btn-intake-next">Lanjut Langkah Berikutnya</button>
-              <button type="button" class="btn btn-primary hidden" id="btn-intake-submit">Kirim Permintaan Proyek</button>
+              <button type="button" class="btn btn-primary" id="btn-intake-submit" data-i18n="intake.submit_btn">Kirim Permintaan Proyek</button>
             </div>
           </div>
         </form>
@@ -161,14 +154,14 @@
       <section id="intake-success-card" class="card hidden">
         <div id="intake-success-illus" class="empty-state-illus" aria-hidden="true"></div>
         <div class="alert alert-ok" style="margin-bottom:14px;">
-          <strong>Permintaan Proyek Berhasil Dikirim!</strong>
+          <strong data-i18n="intake.success_alert">Permintaan Proyek Berhasil Dikirim!</strong>
         </div>
-        <h1 style="margin:0 0 6px; font-size:20px;">Nomor Pengajuan Anda: <code id="intake-ticket-id">REQ-202612-001</code></h1>
+        <h1 style="margin:0 0 6px; font-size:20px;"><span data-i18n="intake.ticket_label">Nomor Pengajuan Anda:</span> <code id="intake-ticket-id">REQ-202612-001</code></h1>
         <p id="intake-ticket-summary" class="card-sub" style="margin:0 0 16px;"></p>
-        <p style="font-size:14px;">Permintaan Anda beserta lampirannya sudah kami terima. Setelah ditinjau oleh tim studio, Anda akan menerima tautan Portal Proyek khusus serta kode PIN akses untuk melihat Proposal, Tagihan Uang Muka, dan pengisian materi.</p>
+        <p style="font-size:14px;" data-i18n="intake.success_desc">Permintaan Anda beserta lampirannya sudah kami terima. Setelah ditinjau oleh tim studio, Anda akan menerima tautan Portal Proyek khusus serta kode PIN akses untuk melihat Proposal, Tagihan Uang Muka, dan pengisian materi.</p>
         <div class="actions-row" style="margin-top:16px;">
-          <a id="btn-intake-wa-confirm" href="#" target="_blank" rel="noopener noreferrer" class="btn btn-primary">Konfirmasi via WhatsApp Studio</a>
-          <button type="button" class="btn" id="btn-intake-new-another">Ajukan Permintaan Lain</button>
+          <a id="btn-intake-wa-confirm" href="#" target="_blank" rel="noopener noreferrer" class="btn btn-primary" data-i18n="intake.wa_confirm">Konfirmasi via WhatsApp Studio</a>
+          <button type="button" class="btn" id="btn-intake-new-another" data-i18n="intake.new_another">Ajukan Permintaan Lain</button>
         </div>
       </section>
     </main>
@@ -188,8 +181,12 @@
           <span class="project-pill" id="hdr-project-pill">PROYEK: -</span>
         </div>
         <div class="header-tools">
-          <span id="hdr-sync-badge" class="sync-badge sync-local" role="status">Memuat...</span>
-          <button type="button" class="btn btn-sm" data-open-client-lookup="1">Ganti Tautan Proyek</button>
+          <span id="hdr-sync-badge" class="sync-badge sync-icon-badge sync-local" role="status" aria-label="Status koneksi"></span>
+          <div class="lang-switch" role="group" aria-label="Pilihan Bahasa">
+            <button type="button" class="lang-btn active" data-set-lang="id" aria-pressed="true">ID</button>
+            <button type="button" class="lang-btn" data-set-lang="en" aria-pressed="false">EN</button>
+          </div>
+          <button type="button" class="btn btn-sm" data-open-client-lookup="1" data-i18n="hdr.switch_link">Ganti Tautan Proyek</button>
         </div>
       </div>
       <nav class="nav-strip" aria-label="Navigasi dokumen proyek klien">
@@ -203,65 +200,69 @@
 
     <main class="container">
       <div id="portal-loading-skeleton" class="skeleton-box" role="status" aria-busy="true" aria-label="Memuat portal proyek">
-        <div class="hint" style="margin-bottom:10px;">Memuat data portal proyek...</div>
+        <div class="hint" style="margin-bottom:10px;" data-i18n="portal.loading">Memuat data portal proyek...</div>
         <div class="skel-line" style="width:40%;"></div>
         <div class="skel-line" style="width:85%;"></div>
         <div class="skel-line" style="width:65%;"></div>
       </div>
 
       <div id="portal-error-banner" class="alert alert-err hidden" role="alert">
-        <strong>Gagal memuat data proyek</strong>
+        <strong data-i18n="portal.err_title">Gagal memuat data proyek</strong>
         <div id="portal-error-msg" style="margin:4px 0 10px;"></div>
-        <button type="button" class="btn btn-sm btn-dark" id="btn-retry-portal">Coba Muat Ulang</button>
+        <button type="button" class="btn btn-sm btn-dark" id="btn-retry-portal" data-i18n="intake.retry">Coba Muat Ulang</button>
       </div>
 
       <section id="gate-client-pin" class="gate-box hidden">
-        <h1 style="margin:0 0 8px; font-size:20px;">Portal Dilindungi PIN Klien</h1>
-        <p class="card-sub" style="margin:0 0 14px;">Masukkan PIN proyek yang dibagikan tim studio untuk membuka dokumen proyek ini.</p>
+        <h1 style="margin:0 0 8px; font-size:20px;" data-i18n="portal.pin_title">Portal Dilindungi PIN Klien</h1>
+        <p class="card-sub" style="margin:0 0 14px;" data-i18n="portal.pin_desc">Masukkan PIN proyek yang dibagikan tim studio untuk membuka dokumen proyek ini.</p>
         <form id="form-client-pin" onsubmit="return false;">
           <div class="field" style="margin-bottom:12px;">
-            <label for="input-client-pin">PIN Akses Proyek</label>
-            <input type="password" id="input-client-pin" placeholder="Masukkan PIN proyek" autocomplete="current-password">
+            <label for="input-client-pin" data-i18n="portal.pin_label">PIN Akses Proyek</label>
+            <input type="password" id="input-client-pin" data-i18n-placeholder="portal.pin_ph" placeholder="Masukkan PIN proyek" autocomplete="current-password">
           </div>
-          <div id="gate-pin-error" class="alert alert-err hidden" role="alert">PIN proyek tidak sesuai.</div>
-          <button type="submit" class="btn btn-primary" id="btn-verify-client-pin" style="width:100%;">Buka Portal Proyek</button>
+          <div id="gate-pin-error" class="alert alert-err hidden" role="alert" data-i18n="portal.pin_err">PIN proyek tidak sesuai.</div>
+          <button type="submit" class="btn btn-primary" id="btn-verify-client-pin" style="width:100%;" data-i18n="portal.pin_btn">Buka Portal Proyek</button>
         </form>
       </section>
 
       <section id="gate-locked" class="gate-box hidden">
         <div id="gate-locked-illus" class="empty-state-illus" aria-hidden="true"></div>
-        <span class="badge badge-warn" style="margin-bottom:10px;">Akses Dibatasi</span>
-        <h1 id="gate-locked-title" style="margin:0 0 8px; font-size:20px;">Halaman Sedang Dinonaktifkan</h1>
-        <p id="gate-locked-desc" class="card-sub" style="margin:0 0 16px;">Dokumen ini sedang dinonaktifkan oleh pengembang sesuai tahapan proyek saat ini.</p>
+        <span class="badge badge-warn" style="margin-bottom:10px;" data-i18n="portal.locked_badge">Akses Dibatasi</span>
+        <h1 id="gate-locked-title" style="margin:0 0 8px; font-size:20px;" data-i18n="portal.locked_title">Halaman Sedang Dinonaktifkan</h1>
+        <p id="gate-locked-desc" class="card-sub" style="margin:0 0 16px;" data-i18n="portal.locked_desc">Dokumen ini sedang dinonaktifkan oleh pengembang sesuai tahapan proyek saat ini.</p>
         <div class="actions-row">
-          <button type="button" class="btn btn-dark hidden" id="btn-go-first-active">Buka Halaman yang Tersedia</button>
-          <button type="button" class="btn hidden" id="btn-gate-open-lookup" data-open-client-lookup="1">Masukkan Tautan / Kode Baru</button>
+          <button type="button" class="btn btn-dark hidden" id="btn-go-first-active" data-i18n="portal.open_available">Buka Halaman yang Tersedia</button>
+          <button type="button" class="btn hidden" id="btn-gate-open-lookup" data-open-client-lookup="1" data-i18n="portal.enter_new_code">Masukkan Tautan / Kode Baru</button>
         </div>
       </section>
 
       <div id="portal-sync-banner" class="alert alert-info hidden no-print" role="status" style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px;">
-        <span id="portal-sync-banner-text">Pembaruan status atau data proyek tersedia dari studio.</span>
+        <span id="portal-sync-banner-text" data-i18n="portal.sync_banner_text">Pembaruan status atau data proyek tersedia dari studio.</span>
         <div class="actions-row">
-          <button type="button" class="btn btn-sm btn-primary" id="btn-apply-portal-sync">Muat Pembaruan</button>
-          <button type="button" class="btn btn-sm" id="btn-dismiss-portal-sync">Nanti</button>
+          <button type="button" class="btn btn-sm btn-primary" id="btn-apply-portal-sync" data-i18n="portal.sync_apply">Muat Pembaruan</button>
+          <button type="button" class="btn btn-sm" id="btn-dismiss-portal-sync" data-i18n="portal.sync_later">Nanti</button>
         </div>
       </div>
 
       <div id="portal-pages-wrap" class="hidden">
+        <div id="client-next-action-bar" class="next-action-banner hidden no-print" role="status">
+          <span id="client-next-action-text"></span>
+          <button type="button" class="btn btn-sm btn-primary hidden" id="btn-client-next-action" data-i18n="next.goto_btn">Buka Halaman Ini</button>
+        </div>
         <!-- Halaman 1: Progres & Tautan Kerja -->
         <section id="page-kickoff" class="portal-page hidden" role="tabpanel" aria-label="Progres dan Panduan">
           <div id="review-banner-kickoff" class="review-banner"></div>
           <div class="card">
             <div class="card-head">
               <div>
-                <h1>Progres Proyek &amp; Tautan Kerja</h1>
-                <div class="card-sub">Pantau status Fase 0 sampai Fase 7 serta buka tautan pratinjau desain, server uji, maupun situs produksi.</div>
+                <h1 data-i18n="kickoff.title">Progres Proyek &amp; Tautan Kerja</h1>
+                <div class="card-sub" data-i18n="kickoff.sub">Pantau status Fase 0 sampai Fase 7 serta buka tautan pratinjau desain, server uji, maupun situs produksi.</div>
               </div>
               <span class="badge badge-ok" id="portal-kickoff-status-badge">Portal Aktif</span>
             </div>
-            <h2 class="font-display" style="font-size:15px; margin:0 0 10px;">Tautan Kerja &amp; Pratinjau Proyek</h2>
+            <h2 class="font-display" style="font-size:15px; margin:0 0 10px;" data-i18n="kickoff.links_title">Tautan Kerja &amp; Pratinjau Proyek</h2>
             <div id="kickoff-env-links" class="grid-2" style="margin-bottom:18px;"></div>
-            <h2 class="font-display" style="font-size:15px; margin:0 0 10px;">Tahapan Pengerjaan Proyek</h2>
+            <h2 class="font-display" style="font-size:15px; margin:0 0 10px;" data-i18n="kickoff.milestones_title">Tahapan Pengerjaan Proyek</h2>
             <div id="kickoff-milestones-list"></div>
           </div>
         </section>
@@ -279,36 +280,36 @@
             </div>
             <div class="card-head">
               <div>
-                <h1>Proposal &amp; Kesepakatan Kerja</h1>
-                <div class="card-sub">Ringkasan ruang lingkup pekerjaan, nilai investasi, estimasi waktu, dan tanda tangan persetujuan resmi.</div>
+                <h1 data-i18n="prop.title">Proposal &amp; Kesepakatan Kerja</h1>
+                <div class="card-sub" data-i18n="prop.sub">Ringkasan ruang lingkup pekerjaan, nilai investasi, estimasi waktu, dan tanda tangan persetujuan resmi.</div>
               </div>
               <span id="status-badge-proposal" class="badge badge-neutral">Belum Dikirim</span>
             </div>
 
             <div class="commercial-banner">
-              <div class="commercial-sow-label">Nomor Dokumen: <strong id="prop-sow-number">SOW/AH/2026/001</strong></div>
+              <div class="commercial-sow-label"><span data-i18n="prop.doc_no">Nomor Dokumen:</span> <strong id="prop-sow-number">SOW/AH/2026/001</strong></div>
               <div class="commercial-meta-grid">
-                <div><span>Studio / Pengembang</span><strong id="prop-meta-dev">-</strong></div>
-                <div><span>Nilai Paket Proyek</span><strong id="prop-meta-price" class="tabular-nums">-</strong></div>
-                <div><span>Tahap Pembayaran</span><strong id="prop-meta-dp">-</strong></div>
-                <div><span>Estimasi Pengerjaan</span><strong id="prop-meta-timeline">-</strong></div>
+                <div><span data-i18n="prop.studio">Studio / Pengembang</span><strong id="prop-meta-dev">-</strong></div>
+                <div><span data-i18n="prop.price">Nilai Paket Proyek</span><strong id="prop-meta-price" class="tabular-nums">-</strong></div>
+                <div><span data-i18n="prop.dp">Tahap Pembayaran</span><strong id="prop-meta-dp">-</strong></div>
+                <div><span data-i18n="prop.timeline">Estimasi Pengerjaan</span><strong id="prop-meta-timeline">-</strong></div>
               </div>
             </div>
 
             <div class="scope-grid">
               <div class="card-subtle" style="margin-bottom:0;">
-                <h2 class="font-display" style="font-size:15px; margin:0;">Pekerjaan yang Termasuk</h2>
+                <h2 class="font-display" style="font-size:15px; margin:0;" data-i18n="prop.in_scope">Pekerjaan yang Termasuk</h2>
                 <ul id="prop-scope-in-list" class="scope-list"></ul>
               </div>
               <div class="card-subtle" style="margin-bottom:0;">
-                <h2 class="font-display" style="font-size:15px; margin:0;">Di Luar Ruang Lingkup</h2>
+                <h2 class="font-display" style="font-size:15px; margin:0;" data-i18n="prop.out_scope">Di Luar Ruang Lingkup</h2>
                 <ul id="prop-scope-out-list" class="scope-list"></ul>
               </div>
             </div>
 
             <div class="alert alert-info">
-              <strong>Ketentuan Pembayaran &amp; Perubahan Ruang Lingkup:</strong>
-              <div id="prop-payment-terms-text" style="margin-top:4px;">Pembayaran dilakukan sesuai tahapan resmi pada halaman Tagihan &amp; Pembayaran. Permintaan penambahan fitur besar di luar ruang lingkup akan dicatat melalui formulir Permintaan Perubahan dan disepakati terpisah.</div>
+              <strong data-i18n="prop.terms_title">Ketentuan Pembayaran &amp; Perubahan Ruang Lingkup:</strong>
+              <div id="prop-payment-terms-text" style="margin-top:4px;" data-i18n="prop.terms_default">Pembayaran dilakukan sesuai tahapan resmi pada halaman Tagihan &amp; Pembayaran. Permintaan penambahan fitur besar di luar ruang lingkup akan dicatat melalui formulir Permintaan Perubahan dan disepakati terpisah.</div>
             </div>
 
             <div class="grid-2" style="margin-bottom:14px;">
@@ -323,7 +324,7 @@
 
             <label class="check-label" for="prop-agree-check" style="margin-bottom:14px;">
               <input type="checkbox" id="prop-agree-check">
-              <span>Saya menyetujui ruang lingkup pekerjaan, estimasi waktu, dan nilai investasi pada Proposal &amp; SOW ini sebagai dasar dimulainya proyek.</span>
+              <span data-i18n="prop.agree_text">Saya menyetujui ruang lingkup pekerjaan, estimasi waktu, dan nilai investasi pada Proposal &amp; SOW ini sebagai dasar dimulainya proyek.</span>
             </label>
 
             <div>
@@ -348,11 +349,11 @@
             <div class="submit-bar">
               <div class="hint" id="meta-proposal">Belum disimpan ke server.</div>
               <div class="actions-row">
-                <button type="button" class="btn btn-sm" data-clear-local-draft="proposal">Hapus Draf Lokal</button>
-                <button type="button" class="btn btn-sm" data-export-txt="proposal">Unduh .txt</button>
-                <button type="button" class="btn btn-sm" id="btn-print-proposal" data-print-page="proposal">Cetak / PDF</button>
-                <button type="button" class="btn" data-save-draft="proposal">Simpan Draf</button>
-                <button type="button" class="btn btn-primary" data-submit-final="proposal">Setujui &amp; Kirim Final</button>
+                <button type="button" class="btn btn-sm" data-clear-local-draft="proposal" data-i18n="common.clear_draft">Hapus Draf Lokal</button>
+                <button type="button" class="btn btn-sm" data-export-txt="proposal" data-i18n="common.download_txt">Unduh .txt</button>
+                <button type="button" class="btn btn-sm" id="btn-print-proposal" data-print-page="proposal" data-i18n="common.print_pdf">Cetak / PDF</button>
+                <button type="button" class="btn" data-save-draft="proposal" data-i18n="common.save_draft">Simpan Draf</button>
+                <button type="button" class="btn btn-primary" data-submit-final="proposal" data-i18n="prop.submit">Setujui &amp; Kirim Final</button>
               </div>
             </div>
           </div>
@@ -364,8 +365,8 @@
           <div class="card">
             <div class="card-head">
               <div>
-                <h1>Evaluasi Hasil &amp; Permintaan Perubahan</h1>
-                <div class="card-sub">Periksa daftar hasil pekerjaan yang direncanakan serta ajukan permintaan tambah, kurangi, atau revisi secara terstruktur.</div>
+                <h1 data-i18n="rev.title">Evaluasi Hasil &amp; Permintaan Perubahan</h1>
+                <div class="card-sub" data-i18n="rev.sub">Periksa daftar hasil pekerjaan yang direncanakan serta ajukan permintaan tambah, kurangi, atau revisi secara terstruktur.</div>
               </div>
               <span id="status-badge-revisi" class="badge badge-neutral">Belum Dikirim</span>
             </div>
@@ -375,7 +376,7 @@
               <div class="field"><label for="rev-client-email">Email Klien (Salinan)</label><input type="email" id="rev-client-email"></div>
             </div>
 
-            <h2 class="font-display" style="font-size:15px; margin:0 0 8px;">Evaluasi Daftar Hasil Pekerjaan</h2>
+            <h2 class="font-display" style="font-size:15px; margin:0 0 8px;" data-i18n="rev.table_title">Evaluasi Daftar Hasil Pekerjaan</h2>
             <div class="table-wrap" style="margin-bottom:18px;">
               <table class="reflow-table">
                 <thead><tr><th>Kode</th><th>Hasil Pekerjaan</th><th style="width:170px;">Keputusan</th><th>Catatan</th></tr></thead>
@@ -383,13 +384,13 @@
               </table>
             </div>
 
-            <div class="repeat-head"><h2 class="font-display" style="font-size:15px; margin:0;">Tambah Fitur Baru</h2><button type="button" class="btn btn-sm" id="btn-add-cr-add">+ Tambah Baris</button></div>
+            <div class="repeat-head"><h2 class="font-display" style="font-size:15px; margin:0;" data-i18n="rev.add_title">Tambah Fitur Baru</h2><button type="button" class="btn btn-sm" id="btn-add-cr-add" data-i18n="rev.add_row">+ Tambah Baris</button></div>
             <div id="rev-add-list" style="margin-bottom:16px;"></div>
 
-            <div class="repeat-head"><h2 class="font-display" style="font-size:15px; margin:0;">Kurangi atau Batalkan Fitur</h2><button type="button" class="btn btn-sm" id="btn-add-cr-remove">+ Tambah Baris</button></div>
+            <div class="repeat-head"><h2 class="font-display" style="font-size:15px; margin:0;" data-i18n="rev.rem_title">Kurangi atau Batalkan Fitur</h2><button type="button" class="btn btn-sm" id="btn-add-cr-remove" data-i18n="rev.add_row">+ Tambah Baris</button></div>
             <div id="rev-remove-list" style="margin-bottom:16px;"></div>
 
-            <div class="repeat-head"><h2 class="font-display" style="font-size:15px; margin:0;">Revisi Tampilan atau Alur Kerja</h2><button type="button" class="btn btn-sm" id="btn-add-cr-revise">+ Tambah Baris</button></div>
+            <div class="repeat-head"><h2 class="font-display" style="font-size:15px; margin:0;" data-i18n="rev.rev_title">Revisi Tampilan atau Alur Kerja</h2><button type="button" class="btn btn-sm" id="btn-add-cr-revise" data-i18n="rev.add_row">+ Tambah Baris</button></div>
             <div id="rev-revise-list" style="margin-bottom:16px;"></div>
 
             <div>
@@ -414,10 +415,10 @@
             <div class="submit-bar">
               <div class="hint" id="meta-revisi">Belum disimpan ke server.</div>
               <div class="actions-row">
-                <button type="button" class="btn btn-sm" data-clear-local-draft="revisi">Hapus Draf Lokal</button>
-                <button type="button" class="btn btn-sm" data-export-txt="revisi">Unduh .txt</button>
-                <button type="button" class="btn" data-save-draft="revisi">Simpan Draf</button>
-                <button type="button" class="btn btn-primary" data-submit-final="revisi">Kirim Permintaan Perubahan</button>
+                <button type="button" class="btn btn-sm" data-clear-local-draft="revisi" data-i18n="common.clear_draft">Hapus Draf Lokal</button>
+                <button type="button" class="btn btn-sm" data-export-txt="revisi" data-i18n="common.download_txt">Unduh .txt</button>
+                <button type="button" class="btn" data-save-draft="revisi" data-i18n="common.save_draft">Simpan Draf</button>
+                <button type="button" class="btn btn-primary" data-submit-final="revisi" data-i18n="rev.submit">Kirim Permintaan Perubahan</button>
               </div>
             </div>
           </div>
@@ -429,14 +430,14 @@
           <div class="card">
             <div class="card-head">
               <div>
-                <h1>Pengisian Data &amp; Materi Proyek</h1>
-                <div class="card-sub">Lengkapi materi di bawah ini sesuai jenis proyek Anda. Isian otomatis tersimpan sementara di browser ini.</div>
+                <h1 data-i18n="data.title">Pengisian Data &amp; Materi Proyek</h1>
+                <div class="card-sub" data-i18n="data.sub">Lengkapi materi di bawah ini sesuai jenis proyek Anda. Isian otomatis tersimpan sementara di browser ini.</div>
               </div>
               <span id="status-badge-data" class="badge badge-neutral">Belum Dikirim</span>
             </div>
 
             <div style="margin-bottom:16px;">
-              <div style="display:flex; justify-content:space-between; font-size:12.5px;"><strong>Progres Pengisian Materi</strong><span id="data-progress-label" class="tabular-nums">0%</span></div>
+              <div style="display:flex; justify-content:space-between; font-size:12.5px;"><strong data-i18n="data.progress_label">Progres Pengisian Materi</strong><span id="data-progress-label" class="tabular-nums">0%</span></div>
               <div class="progress-track"><div id="data-progress-fill" class="progress-fill" style="width:0%;"></div></div>
             </div>
 
@@ -453,38 +454,48 @@
                 </div>
               </div>
 
-              <div class="card-subtle" data-modular-block="domain_hosting">
-                <h2 class="font-display" style="font-size:15px; margin:0 0 10px;">Nama Domain, Hosting &amp; Akses Pengelola</h2>
-                <div class="grid-2">
-                  <div class="field"><label for="f-domain">Nama Domain Utama (.com / .id)</label><input type="text" id="f-domain" name="DOMAIN_TARGET" placeholder="https://namabrand.com"></div>
-                  <div class="field"><label for="f-hosting">Penyedia Domain / Hosting (Niagahoster, Cloudflare, dll.)</label><input type="text" id="f-hosting" name="HOSTING_PROVIDER" placeholder="Nama penyedia atau Belum ada"></div>
-                  <div class="field col-span-2">
-                    <label for="f-hosting-note">Catatan Pengelola Domain / Tim Teknis</label>
-                    <textarea id="f-hosting-note" name="HOSTING_LOGIN_NOTE" placeholder="Tuliskan status domain atau kontak tim teknis Anda. Jangan menuliskan kata sandi rahasia di kolom ini; bagikan akses sensitif hanya lewat jalur pribadi."></textarea>
-                    <div class="hint">Demi keamanan, jangan tulis kata sandi akun domain/hosting secara terbuka di formulir ini.</div>
+              <details class="card-subtle details-card" data-modular-block="domain_hosting">
+                <summary data-i18n="data.opt_domain">Domain, Hosting &amp; Akses Pengelola (Opsional / Jika Sudah Ada)</summary>
+                <div class="details-card-body">
+                  <div class="grid-2">
+                    <div class="field"><label for="f-domain">Nama Domain Utama (.com / .id)</label><input type="text" id="f-domain" name="DOMAIN_TARGET" placeholder="https://namabrand.com"></div>
+                    <div class="field"><label for="f-hosting">Penyedia Domain / Hosting (Niagahoster, Cloudflare, dll.)</label><input type="text" id="f-hosting" name="HOSTING_PROVIDER" placeholder="Nama penyedia atau Belum ada"></div>
+                    <div class="field col-span-2">
+                      <label for="f-hosting-note">Catatan Pengelola Domain / Tim Teknis</label>
+                      <textarea id="f-hosting-note" name="HOSTING_LOGIN_NOTE" placeholder="Tuliskan status domain atau kontak tim teknis Anda. Jangan menuliskan kata sandi rahasia di kolom ini; bagikan akses sensitif hanya lewat jalur pribadi."></textarea>
+                      <div class="hint">Demi keamanan, jangan tulis kata sandi akun domain/hosting secara terbuka di formulir ini.</div>
+                    </div>
                   </div>
                 </div>
-              </div>
+              </details>
 
-              <div class="card-subtle" data-modular-block="sitemap_pages">
-                <div class="repeat-head"><h2 class="font-display" style="font-size:15px; margin:0;">Daftar Menu &amp; Halaman Website</h2><button type="button" class="btn btn-sm" id="btn-add-sitemap-row">+ Tambah Halaman</button></div>
-                <div id="data-sitemap-list"></div>
-              </div>
-
-              <div class="card-subtle" data-modular-block="copy_services">
-                <div class="repeat-head"><h2 class="font-display" style="font-size:15px; margin:0;">Daftar Layanan, Produk &amp; Keunggulan Utama</h2><button type="button" class="btn btn-sm" id="btn-add-service-row">+ Tambah Layanan</button></div>
-                <div id="data-services-list"></div>
-              </div>
-
-              <div class="card-subtle" data-modular-block="seo_tracking">
-                <h2 class="font-display" style="font-size:15px; margin:0 0 10px;">Optimasi Pencarian Google (SEO) &amp; Analitik (Opsional)</h2>
-                <div class="grid-2">
-                  <div class="field"><label for="f-seo-title">Judul Website di Google</label><input type="text" id="f-seo-title" name="SEO_TITLE" placeholder="Nama Brand - Jasa / Solusi Utama Anda"></div>
-                  <div class="field"><label for="f-ga4">ID Google Analytics (GA4)</label><input type="text" id="f-ga4" name="GA4_ID" placeholder="G-XXXXXXXXXX"></div>
-                  <div class="field"><label for="f-pixel">ID Meta / TikTok Pixel</label><input type="text" id="f-pixel" name="META_PIXEL_ID" placeholder="Opsional jika beriklan"></div>
-                  <div class="field col-span-2"><label for="f-seo-desc">Deskripsi Singkat Website di Google</label><textarea id="f-seo-desc" name="SEO_DESC" placeholder="Deskripsi maksimal 160 karakter tentang usaha Anda..."></textarea></div>
+              <details class="card-subtle details-card" data-modular-block="sitemap_pages">
+                <summary data-i18n="data.opt_sitemap">Daftar Menu &amp; Halaman Website (Opsional)</summary>
+                <div class="details-card-body">
+                  <div class="actions-row" style="justify-content:flex-end; margin-bottom:10px;"><button type="button" class="btn btn-sm" id="btn-add-sitemap-row">+ Tambah Halaman</button></div>
+                  <div id="data-sitemap-list"></div>
                 </div>
-              </div>
+              </details>
+
+              <details class="card-subtle details-card" data-modular-block="copy_services">
+                <summary data-i18n="data.opt_services">Daftar Layanan / Produk Unggulan (Opsional)</summary>
+                <div class="details-card-body">
+                  <div class="actions-row" style="justify-content:flex-end; margin-bottom:10px;"><button type="button" class="btn btn-sm" id="btn-add-service-row">+ Tambah Layanan</button></div>
+                  <div id="data-services-list"></div>
+                </div>
+              </details>
+
+              <details class="card-subtle details-card" data-modular-block="seo_tracking">
+                <summary data-i18n="data.opt_seo">Pengaturan Pencarian Google &amp; Analitik (Opsional)</summary>
+                <div class="details-card-body">
+                  <div class="grid-2">
+                    <div class="field"><label for="f-seo-title">Judul Website di Google</label><input type="text" id="f-seo-title" name="SEO_TITLE" placeholder="Nama Brand - Jasa / Solusi Utama Anda"></div>
+                    <div class="field"><label for="f-ga4">ID Google Analytics (GA4)</label><input type="text" id="f-ga4" name="GA4_ID" placeholder="G-XXXXXXXXXX"></div>
+                    <div class="field"><label for="f-pixel">ID Meta / TikTok Pixel</label><input type="text" id="f-pixel" name="META_PIXEL_ID" placeholder="Opsional jika beriklan"></div>
+                    <div class="field col-span-2"><label for="f-seo-desc">Deskripsi Singkat Website di Google</label><textarea id="f-seo-desc" name="SEO_DESC" placeholder="Deskripsi maksimal 160 karakter tentang usaha Anda..."></textarea></div>
+                  </div>
+                </div>
+              </details>
 
               <div class="card-subtle" data-modular-block="visual_assets">
                 <h2 class="font-display" style="font-size:15px; margin:0 0 6px;">Unggah Logo, Foto &amp; Dokumen ke Google Drive Proyek</h2>
@@ -511,10 +522,10 @@
             <div class="submit-bar">
               <div class="hint" id="meta-data">Belum disimpan ke server.</div>
               <div class="actions-row">
-                <button type="button" class="btn btn-sm" data-clear-local-draft="data">Hapus Draf Lokal</button>
-                <button type="button" class="btn btn-sm" data-export-txt="data">Unduh .txt</button>
-                <button type="button" class="btn" data-save-draft="data">Simpan Draf</button>
-                <button type="button" class="btn btn-primary" data-submit-final="data">Kirim Data Onboarding</button>
+                <button type="button" class="btn btn-sm" data-clear-local-draft="data" data-i18n="common.clear_draft">Hapus Draf Lokal</button>
+                <button type="button" class="btn btn-sm" data-export-txt="data" data-i18n="common.download_txt">Unduh .txt</button>
+                <button type="button" class="btn" data-save-draft="data" data-i18n="common.save_draft">Simpan Draf</button>
+                <button type="button" class="btn btn-primary" data-submit-final="data" data-i18n="data.submit">Kirim Data Onboarding</button>
               </div>
             </div>
           </div>
@@ -526,8 +537,8 @@
           <div class="card invoice-list-panel">
             <div class="card-head">
               <div>
-                <h1>Tagihan &amp; Invoice Resmi Proyek</h1>
-                <div class="card-sub">Daftar termin pembayaran aktif, rincian rekening tujuan transfer, cetak PDF, dan unggah bukti transfer.</div>
+                <h1 data-i18n="inv.title">Tagihan &amp; Invoice Resmi Proyek</h1>
+                <div class="card-sub" data-i18n="inv.sub">Daftar termin pembayaran aktif, rincian rekening tujuan transfer, cetak PDF, dan unggah bukti transfer.</div>
               </div>
             </div>
             <div id="client-invoice-list-wrap"></div>
@@ -536,8 +547,8 @@
           <div id="client-invoice-detail-wrap" class="hidden">
             <div class="card">
               <div class="actions-row no-print" style="justify-content:space-between; margin-bottom:14px;">
-                <strong>Lembar Tagihan Resmi</strong>
-                <button type="button" class="btn btn-sm" id="btn-print-invoice">Cetak / Simpan PDF</button>
+                <strong data-i18n="inv.sheet_label">Lembar Tagihan Resmi</strong>
+                <button type="button" class="btn btn-sm" id="btn-print-invoice" data-i18n="inv.print_pdf">Cetak / Simpan PDF</button>
               </div>
               <div class="invoice-sheet">
                 <div class="invoice-head-row">
@@ -566,9 +577,9 @@
                 </div>
                 <div class="grid-2" style="align-items:start;">
                   <div class="card-subtle" style="margin-bottom:0;">
-                    <div class="hint" style="text-transform:uppercase; font-weight:700; letter-spacing:0.04em; margin-bottom:6px;">Tujuan Transfer Pembayaran</div>
+                    <div class="hint" style="text-transform:uppercase; font-weight:700; letter-spacing:0.04em; margin-bottom:6px;" data-i18n="inv.transfer_to">Tujuan Transfer Pembayaran</div>
                     <div id="inv-sheet-payment-info" style="font-size:13.5px;"></div>
-                    <button type="button" class="btn btn-sm no-print hidden" id="btn-copy-inv-account" style="margin-top:10px;">Salin No. Rekening</button>
+                    <button type="button" class="btn btn-sm no-print hidden" id="btn-copy-inv-account" style="margin-top:10px;" data-i18n="inv.copy_acc">Salin No. Rekening</button>
                   </div>
                   <div class="invoice-totals-box tabular-nums">
                     <div>Subtotal: <strong id="inv-sheet-subtotal">Rp 0</strong></div>
@@ -583,7 +594,7 @@
 
             <div id="client-invoice-pay-panel" class="card invoice-pay-panel no-print">
               <div class="card-head">
-                <div><h2>Konfirmasi &amp; Unggah Bukti Pembayaran</h2><div class="card-sub">Pilih berkas bukti transfer, tambahkan catatan singkat, lalu klik tombol kirim di bawah.</div></div>
+                <div><h2 data-i18n="inv.pay_title">Konfirmasi &amp; Unggah Bukti Pembayaran</h2><div class="card-sub" data-i18n="inv.pay_sub">Pilih berkas bukti transfer, tambahkan catatan singkat, lalu klik tombol kirim di bawah.</div></div>
               </div>
               <div class="grid-2" style="margin-bottom:12px;">
                 <div class="field"><label for="inv-proof-file">Pilih Berkas Bukti Transfer (Gambar / PDF)</label><input type="file" id="inv-proof-file" accept=".png,.jpg,.jpeg,.webp,.pdf"></div>
@@ -601,7 +612,7 @@
               </div>
               <div id="invoice-form-error" class="alert alert-err hidden" role="alert"></div>
               <div class="actions-row" style="justify-content:flex-end;">
-                <button type="button" class="btn btn-primary" id="btn-submit-invoice-payment">Unggah &amp; Kirim Konfirmasi Pembayaran</button>
+                <button type="button" class="btn btn-primary" id="btn-submit-invoice-payment" data-i18n="inv.pay_submit">Unggah &amp; Kirim Konfirmasi Pembayaran</button>
               </div>
             </div>
           </div>
@@ -612,16 +623,19 @@
           <div id="review-banner-uat" class="review-banner"></div>
           <div class="card">
             <div class="card-head">
-              <div><h1>Uji Coba &amp; Persetujuan Hasil</h1><div class="card-sub">Periksa tampilan dan coba fungsi utama pada halaman pratinjau sebelum website diluncurkan resmi.</div></div>
-              <span id="status-badge-uat" class="badge badge-neutral">Belum Dikirim</span>
+              <div><h1 data-i18n="uat.title">Uji Coba &amp; Persetujuan Hasil</h1><div class="card-sub" data-i18n="uat.sub">Periksa tampilan dan coba fungsi utama pada halaman pratinjau sebelum website diluncurkan resmi.</div></div>
+              <div class="actions-row">
+                <button type="button" class="btn btn-sm" id="btn-uat-pass-all" data-i18n="uat.pass_all">Tandai Semua Berhasil</button>
+                <span id="status-badge-uat" class="badge badge-neutral">Belum Dikirim</span>
+              </div>
             </div>
             <div class="grid-2" style="margin-bottom:14px;">
               <div class="field"><label for="uat-tester-name">Nama Penguji (Perwakilan Klien) *</label><input type="text" id="uat-tester-name"></div>
               <div class="field"><label for="uat-tester-email">Email Penguji</label><input type="email" id="uat-tester-email"></div>
             </div>
-            <h2 class="font-display" style="font-size:15px; margin:0 0 8px;">1. Pemeriksaan Tampilan &amp; Desain</h2>
+            <h2 class="font-display" style="font-size:15px; margin:0 0 8px;" data-i18n="uat.sec1">1. Pemeriksaan Tampilan &amp; Desain</h2>
             <div class="table-wrap" style="margin-bottom:16px;"><table class="reflow-table"><thead><tr><th>Aspek</th><th style="width:160px;">Status</th><th>Catatan</th></tr></thead><tbody id="uat-design-tbody"></tbody></table></div>
-            <h2 class="font-display" style="font-size:15px; margin:0 0 8px;">2. Pemeriksaan Fungsi Utama</h2>
+            <h2 class="font-display" style="font-size:15px; margin:0 0 8px;" data-i18n="uat.sec2">2. Pemeriksaan Fungsi Utama</h2>
             <div class="table-wrap" style="margin-bottom:16px;"><table class="reflow-table"><thead><tr><th>Kode</th><th>Hal yang Diuji</th><th style="width:140px;">Hasil</th><th>Catatan</th></tr></thead><tbody id="uat-cases-tbody"></tbody></table></div>
             <div>
               <div class="repeat-head"><span class="field-label">Tanda Tangan Persetujuan UAT *</span><button type="button" class="btn btn-sm no-print" data-clear-sig="uat">Bersihkan Tanda Tangan</button></div>
@@ -643,10 +657,10 @@
             <div class="submit-bar">
               <div class="hint" id="meta-uat">Belum disimpan ke server.</div>
               <div class="actions-row">
-                <button type="button" class="btn btn-sm" data-clear-local-draft="uat">Hapus Draf Lokal</button>
-                <button type="button" class="btn btn-sm" data-export-txt="uat">Unduh .txt</button>
-                <button type="button" class="btn" data-save-draft="uat">Simpan Draf</button>
-                <button type="button" class="btn btn-primary" data-submit-final="uat">Kirim Hasil UAT</button>
+                <button type="button" class="btn btn-sm" data-clear-local-draft="uat" data-i18n="common.clear_draft">Hapus Draf Lokal</button>
+                <button type="button" class="btn btn-sm" data-export-txt="uat" data-i18n="common.download_txt">Unduh .txt</button>
+                <button type="button" class="btn" data-save-draft="uat" data-i18n="common.save_draft">Simpan Draf</button>
+                <button type="button" class="btn btn-primary" data-submit-final="uat" data-i18n="uat.submit">Kirim Hasil UAT</button>
               </div>
             </div>
           </div>
@@ -657,8 +671,11 @@
           <div id="review-banner-golive" class="review-banner"></div>
           <div class="card">
             <div class="card-head">
-              <div><h1>Daftar Periksa Persiapan Peluncuran</h1><div class="card-sub">Pastikan seluruh poin kesiapan website sudah diperiksa sebelum diluncurkan secara resmi.</div></div>
-              <span id="status-badge-golive" class="badge badge-neutral">Belum Dikirim</span>
+              <div><h1 data-i18n="golive.title">Daftar Periksa Persiapan Peluncuran</h1><div class="card-sub" data-i18n="golive.sub">Pastikan seluruh poin kesiapan website sudah diperiksa sebelum diluncurkan secara resmi.</div></div>
+              <div class="actions-row">
+                <button type="button" class="btn btn-sm" id="btn-golive-check-all" data-i18n="golive.check_all">Centang Semua Poin</button>
+                <span id="status-badge-golive" class="badge badge-neutral">Belum Dikirim</span>
+              </div>
             </div>
             <div class="grid-2" style="margin-bottom:14px;">
               <div class="field"><label for="gl-pic-name">Nama Penanggung Jawab *</label><input type="text" id="gl-pic-name"></div>
@@ -671,9 +688,9 @@
             <div class="submit-bar">
               <div class="hint" id="meta-golive">Belum disimpan ke server.</div>
               <div class="actions-row">
-                <button type="button" class="btn btn-sm" data-clear-local-draft="golive">Hapus Draf Lokal</button>
-                <button type="button" class="btn" data-save-draft="golive">Simpan Draf</button>
-                <button type="button" class="btn btn-primary" data-submit-final="golive">Konfirmasi Siap Go-Live</button>
+                <button type="button" class="btn btn-sm" data-clear-local-draft="golive" data-i18n="common.clear_draft">Hapus Draf Lokal</button>
+                <button type="button" class="btn" data-save-draft="golive" data-i18n="common.save_draft">Simpan Draf</button>
+                <button type="button" class="btn btn-primary" data-submit-final="golive" data-i18n="golive.submit">Konfirmasi Siap Go-Live</button>
               </div>
             </div>
           </div>
@@ -691,8 +708,11 @@
               </div>
             </div>
             <div class="card-head">
-              <div><h1>Berita Acara Serah Terima &amp; Masa Garansi</h1><div class="card-sub">Konfirmasi penerimaan hasil proyek, akses penuh pengelola, dan mulainya masa garansi pemeliharaan.</div></div>
-              <span id="status-badge-bast" class="badge badge-neutral">Belum Dikirim</span>
+              <div><h1 data-i18n="bast.title">Berita Acara Serah Terima &amp; Masa Garansi</h1><div class="card-sub" data-i18n="bast.sub">Konfirmasi penerimaan hasil proyek, akses penuh pengelola, dan mulainya masa garansi pemeliharaan.</div></div>
+              <div class="actions-row">
+                <button type="button" class="btn btn-sm" id="btn-bast-check-all" data-i18n="bast.check_all">Centang Semua Poin</button>
+                <span id="status-badge-bast" class="badge badge-neutral">Belum Dikirim</span>
+              </div>
             </div>
             <div class="grid-2" style="margin-bottom:14px;">
               <div class="field"><label for="bast-receiver-name">Nama Penerima Resmi (Klien) *</label><input type="text" id="bast-receiver-name"></div>
@@ -721,11 +741,11 @@
             <div class="submit-bar">
               <div class="hint" id="meta-bast">Belum disimpan ke server.</div>
               <div class="actions-row">
-                <button type="button" class="btn btn-sm" data-clear-local-draft="bast">Hapus Draf Lokal</button>
-                <button type="button" class="btn btn-sm" data-export-txt="bast">Unduh .txt</button>
-                <button type="button" class="btn btn-sm" id="btn-print-bast" data-print-page="bast">Cetak / PDF</button>
-                <button type="button" class="btn" data-save-draft="bast">Simpan Draf</button>
-                <button type="button" class="btn btn-primary" data-submit-final="bast">Tandatangani &amp; Terima Proyek</button>
+                <button type="button" class="btn btn-sm" data-clear-local-draft="bast" data-i18n="common.clear_draft">Hapus Draf Lokal</button>
+                <button type="button" class="btn btn-sm" data-export-txt="bast" data-i18n="common.download_txt">Unduh .txt</button>
+                <button type="button" class="btn btn-sm" id="btn-print-bast" data-print-page="bast" data-i18n="common.print_pdf">Cetak / PDF</button>
+                <button type="button" class="btn" data-save-draft="bast" data-i18n="common.save_draft">Simpan Draf</button>
+                <button type="button" class="btn btn-primary" data-submit-final="bast" data-i18n="bast.submit">Tandatangani &amp; Terima Proyek</button>
               </div>
             </div>
           </div>
@@ -739,42 +759,52 @@
   </div>
 
   <!-- Workspace 2: Workspace pengembang (7 tab) -->
-  <div id="developer-workspace-view" class="hidden">
+  <div id="developer-workspace-view" class="dev-theme hidden">
     <header class="portal-header">
       <div class="header-inner">
         <div class="brand-block">
           <img class="brand-logo" src="assets/img/logo-192.png" alt="" width="40" height="40">
           <span class="brand-mark" id="dev-hdr-agency" data-agency-name="1" aria-busy="true"></span>
-          <span class="badge badge-dark">Workspace Pengembang</span>
+          <span class="dev-mode-pill">
+            <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <path d="M9.8 2.2A3.6 3.6 0 0 0 5.4 7L2.3 10.1a1.2 1.2 0 0 0 0 1.7l1.9 1.9a1.2 1.2 0 0 0 1.7 0L9 10.6a3.6 3.6 0 0 0 4.8-4.4l-2 2-1.8-1.8 2-2Z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/>
+            </svg>
+            <span data-i18n="hdr.dev_badge">Mode Pengembang</span>
+          </span>
           <span class="project-pill" id="dev-hdr-project-pill">PROYEK: -</span>
         </div>
         <div class="header-tools">
-          <button type="button" class="btn btn-sm btn-primary" id="btn-dev-preview-client">Pratinjau sebagai Klien</button>
-          <button type="button" class="btn btn-sm" id="btn-dev-refresh">Muat Ulang</button>
-          <button type="button" class="btn btn-sm btn-danger" id="btn-dev-logout">Keluar</button>
+          <span id="dev-sync-badge" class="sync-badge sync-icon-badge sync-local" role="status" aria-label="Status koneksi"></span>
+          <div class="lang-switch" role="group" aria-label="Pilihan Bahasa">
+            <button type="button" class="lang-btn active" data-set-lang="id" aria-pressed="true">ID</button>
+            <button type="button" class="lang-btn" data-set-lang="en" aria-pressed="false">EN</button>
+          </div>
+          <button type="button" class="btn btn-sm btn-primary" id="btn-dev-preview-client" data-i18n="hdr.preview_client">Pratinjau sebagai Klien</button>
+          <button type="button" class="btn btn-sm" id="btn-dev-refresh" data-i18n="hdr.refresh">Muat Ulang</button>
+          <button type="button" class="btn btn-sm btn-danger" id="btn-dev-logout" data-i18n="hdr.logout">Keluar</button>
         </div>
       </div>
       <nav class="nav-strip" aria-label="Navigasi workspace pengembang">
         <div class="mobile-nav-select-wrap">
           <label for="dev-mobile-nav-select" class="sr-only">Pilih Menu Workspace Pengembang</label>
           <select id="dev-mobile-nav-select" class="mobile-nav-select">
-            <option value="dev-leads">1. Permintaan &amp; Undangan</option>
-            <option value="dev-projects">2. Proyek &amp; Halaman</option>
-            <option value="dev-milestones">3. Tahapan &amp; Tautan</option>
-            <option value="dev-invoices">4. Tagihan &amp; Invoice</option>
-            <option value="dev-submissions">5. Kiriman &amp; Peninjauan</option>
-            <option value="dev-blueprints">6. Template Paket</option>
-            <option value="dev-settings">7. Pengaturan &amp; Koneksi</option>
+            <option value="dev-leads" data-i18n="dev.tab_leads">1. Permintaan &amp; Undangan</option>
+            <option value="dev-projects" data-i18n="dev.tab_projects">2. Proyek &amp; Halaman</option>
+            <option value="dev-milestones" data-i18n="dev.tab_milestones">3. Tahapan &amp; Tautan</option>
+            <option value="dev-invoices" data-i18n="dev.tab_invoices">4. Tagihan &amp; Invoice</option>
+            <option value="dev-submissions" data-i18n="dev.tab_submissions">5. Kiriman &amp; Peninjauan</option>
+            <option value="dev-blueprints" data-i18n="dev.tab_blueprints">6. Template Paket</option>
+            <option value="dev-settings" data-i18n="dev.tab_settings">7. Pengaturan &amp; Koneksi</option>
           </select>
         </div>
         <div class="nav-inner" id="dev-nav-tabs" role="tablist">
-          <button type="button" class="nav-tab active" role="tab" aria-selected="true" data-dev-tab="dev-leads">1. Permintaan &amp; Undangan</button>
-          <button type="button" class="nav-tab" role="tab" aria-selected="false" data-dev-tab="dev-projects">2. Proyek &amp; Halaman</button>
-          <button type="button" class="nav-tab" role="tab" aria-selected="false" data-dev-tab="dev-milestones">3. Tahapan &amp; Tautan</button>
-          <button type="button" class="nav-tab" role="tab" aria-selected="false" data-dev-tab="dev-invoices">4. Tagihan &amp; Invoice</button>
-          <button type="button" class="nav-tab" role="tab" aria-selected="false" data-dev-tab="dev-submissions">5. Kiriman &amp; Peninjauan</button>
-          <button type="button" class="nav-tab" role="tab" aria-selected="false" data-dev-tab="dev-blueprints">6. Template Paket</button>
-          <button type="button" class="nav-tab" role="tab" aria-selected="false" data-dev-tab="dev-settings">7. Pengaturan &amp; Koneksi</button>
+          <button type="button" class="nav-tab active" role="tab" aria-selected="true" data-dev-tab="dev-leads" data-i18n="dev.tab_leads">1. Permintaan &amp; Undangan</button>
+          <button type="button" class="nav-tab" role="tab" aria-selected="false" data-dev-tab="dev-projects" data-i18n="dev.tab_projects">2. Proyek &amp; Halaman</button>
+          <button type="button" class="nav-tab" role="tab" aria-selected="false" data-dev-tab="dev-milestones" data-i18n="dev.tab_milestones">3. Tahapan &amp; Tautan</button>
+          <button type="button" class="nav-tab" role="tab" aria-selected="false" data-dev-tab="dev-invoices" data-i18n="dev.tab_invoices">4. Tagihan &amp; Invoice</button>
+          <button type="button" class="nav-tab" role="tab" aria-selected="false" data-dev-tab="dev-submissions" data-i18n="dev.tab_submissions">5. Kiriman &amp; Peninjauan</button>
+          <button type="button" class="nav-tab" role="tab" aria-selected="false" data-dev-tab="dev-blueprints" data-i18n="dev.tab_blueprints">6. Template Paket</button>
+          <button type="button" class="nav-tab" role="tab" aria-selected="false" data-dev-tab="dev-settings" data-i18n="dev.tab_settings">7. Pengaturan &amp; Koneksi</button>
         </div>
       </nav>
     </header>
@@ -806,16 +836,16 @@
       <!-- Ringkasan antrean aksi nyata -->
       <div id="dev-queue-summary" class="queue-summary-bar" aria-label="Ringkasan antrean tindakan">
         <button type="button" class="queue-tile" data-jump-dev-queue="leads">
-          <div><span class="queue-tile-label">Permintaan Baru Masuk</span><strong id="dev-q-leads-count" class="tabular-nums">0</strong></div>
-          <span class="badge badge-neutral">Tinjau</span>
+          <div><span class="queue-tile-label" data-i18n="dev.q_leads">Permintaan Baru Masuk</span><strong id="dev-q-leads-count" class="tabular-nums">0</strong></div>
+          <span class="badge badge-neutral" data-i18n="dev.q_review">Tinjau</span>
         </button>
         <button type="button" class="queue-tile" data-jump-dev-queue="invoices">
-          <div><span class="queue-tile-label">Bukti Bayar Perlu Dicek</span><strong id="dev-q-invoices-count" class="tabular-nums">0</strong></div>
-          <span class="badge badge-warn">Periksa</span>
+          <div><span class="queue-tile-label" data-i18n="dev.q_invoices">Bukti Bayar Perlu Dicek</span><strong id="dev-q-invoices-count" class="tabular-nums">0</strong></div>
+          <span class="badge badge-warn" data-i18n="dev.q_check">Periksa</span>
         </button>
         <button type="button" class="queue-tile" data-jump-dev-queue="submissions">
-          <div><span class="queue-tile-label">Kiriman Perlu Ditinjau</span><strong id="dev-q-submissions-count" class="tabular-nums">0</strong></div>
-          <span class="badge badge-accent">Tinjau</span>
+          <div><span class="queue-tile-label" data-i18n="dev.q_submissions">Kiriman Perlu Ditinjau</span><strong id="dev-q-submissions-count" class="tabular-nums">0</strong></div>
+          <span class="badge badge-accent" data-i18n="dev.q_review">Tinjau</span>
         </button>
       </div>
 
@@ -899,6 +929,7 @@
           <div class="actions-row" style="margin-bottom:12px;">
             <button type="button" class="btn btn-sm" id="btn-reset-client-pin">Reset &amp; Buat PIN Acak Baru</button>
             <button type="button" class="btn btn-sm" id="btn-copy-full-portal">Salin Tautan Portal Privat</button>
+            <button type="button" class="btn btn-sm btn-dark" id="btn-copy-client-wa-invite" data-i18n="dev.copy_wa_invite">Salin Pesan Akses ke WhatsApp Klien</button>
           </div>
           <div id="adm-generated-pin-box" class="alert alert-ok hidden" role="status">
             <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px;">
@@ -923,23 +954,24 @@
           </div>
         </div>
 
-        <div class="card">
-          <div class="card-head">
-            <div><h2>Ruang Lingkup &amp; Daftar Periksa Proyek</h2><div class="card-sub">Satu baris mewakili satu poin pada Proposal, Permintaan Perubahan, Formulir Data, Uji Coba, Peluncuran, dan Serah Terima.</div></div>
+        <details class="card details-card" id="adm-scope-details">
+          <summary data-i18n="dev.scope_summary">Kustomisasi Ruang Lingkup &amp; Daftar Periksa Proyek (Opsional)</summary>
+          <div class="details-card-body">
+            <div class="card-sub" style="margin-bottom:12px;">Satu baris mewakili satu poin pada Proposal, Permintaan Perubahan, Formulir Data, Uji Coba, Peluncuran, dan Serah Terima.</div>
+            <div class="grid-2" style="margin-bottom:12px;">
+              <div class="field"><label for="adm-cfg-in-scope">Pekerjaan Termasuk</label><textarea id="adm-cfg-in-scope"></textarea></div>
+              <div class="field"><label for="adm-cfg-out-scope">Di Luar Ruang Lingkup</label><textarea id="adm-cfg-out-scope"></textarea></div>
+              <div class="field"><label for="adm-cfg-deliverables">Daftar Hasil Pekerjaan (<code>KODE | Nama</code>)</label><textarea id="adm-cfg-deliverables"></textarea></div>
+              <div class="field"><label for="adm-cfg-uat">Daftar Uji Coba (<code>UAT-01 | Hal yang Diuji</code>)</label><textarea id="adm-cfg-uat"></textarea></div>
+              <div class="field"><label for="adm-cfg-golive">Daftar Periksa Peluncuran</label><textarea id="adm-cfg-golive"></textarea></div>
+              <div class="field"><label for="adm-cfg-bast">Daftar Periksa Serah Terima</label><textarea id="adm-cfg-bast"></textarea></div>
+            </div>
+            <div class="card-subtle" style="margin-bottom:0;">
+              <strong class="field-label" style="display:block; margin-bottom:6px;">Bagian yang Tampil di Formulir Data Klien:</strong>
+              <div id="adm-cfg-data-blocks" class="grid-3"></div>
+            </div>
           </div>
-          <div class="grid-2" style="margin-bottom:12px;">
-            <div class="field"><label for="adm-cfg-in-scope">Pekerjaan Termasuk</label><textarea id="adm-cfg-in-scope"></textarea></div>
-            <div class="field"><label for="adm-cfg-out-scope">Di Luar Ruang Lingkup</label><textarea id="adm-cfg-out-scope"></textarea></div>
-            <div class="field"><label for="adm-cfg-deliverables">Daftar Hasil Pekerjaan (<code>KODE | Nama</code>)</label><textarea id="adm-cfg-deliverables"></textarea></div>
-            <div class="field"><label for="adm-cfg-uat">Daftar Uji Coba (<code>UAT-01 | Hal yang Diuji</code>)</label><textarea id="adm-cfg-uat"></textarea></div>
-            <div class="field"><label for="adm-cfg-golive">Daftar Periksa Peluncuran</label><textarea id="adm-cfg-golive"></textarea></div>
-            <div class="field"><label for="adm-cfg-bast">Daftar Periksa Serah Terima</label><textarea id="adm-cfg-bast"></textarea></div>
-          </div>
-          <div class="card-subtle" style="margin-bottom:0;">
-            <strong class="field-label" style="display:block; margin-bottom:6px;">Bagian yang Tampil di Formulir Data Klien:</strong>
-            <div id="adm-cfg-data-blocks" class="grid-3"></div>
-          </div>
-        </div>
+        </details>
 
         <div class="card">
           <div class="card-head">
@@ -949,7 +981,7 @@
           <div id="project-form-error" class="alert alert-err hidden" role="alert"></div>
           <div class="submit-bar">
             <span class="hint">Simpan untuk menerapkan seluruh perubahan identitas, SOW, checklist, dan visibilitas halaman.</span>
-            <button type="button" class="btn btn-primary" id="btn-save-project">Simpan Pengaturan Proyek</button>
+            <button type="button" class="btn btn-primary" id="btn-save-project" data-i18n="dev.save_project">Simpan Pengaturan Proyek</button>
           </div>
         </div>
       </section>
@@ -968,7 +1000,7 @@
           </div>
           <div id="adm-milestones-editor"></div>
           <div class="actions-row" style="justify-content:flex-end; margin-top:12px;">
-            <button type="button" class="btn btn-primary" id="btn-save-milestones">Simpan Tahapan</button>
+            <button type="button" class="btn btn-primary" id="btn-save-milestones" data-i18n="dev.save_milestones">Simpan Tahapan</button>
           </div>
         </div>
       </section>
@@ -1031,7 +1063,7 @@
           </div>
           <div id="invoice-builder-error" class="alert alert-err hidden" role="alert"></div>
           <div class="actions-row" style="justify-content:flex-end;">
-            <button type="button" class="btn btn-primary" id="btn-save-invoice">Simpan Invoice</button>
+            <button type="button" class="btn btn-primary" id="btn-save-invoice" data-i18n="dev.save_invoice">Simpan Invoice</button>
           </div>
         </div>
       </section>
@@ -1087,7 +1119,7 @@
             <div id="bp-data-blocks" class="grid-3"></div>
           </div>
           <div class="actions-row" style="justify-content:flex-end;">
-            <button type="button" class="btn btn-primary" id="btn-save-blueprint">Simpan Template</button>
+            <button type="button" class="btn btn-primary" id="btn-save-blueprint" data-i18n="dev.save_blueprint">Simpan Template</button>
           </div>
         </div>
       </section>
@@ -1148,7 +1180,7 @@
             </div>
           </div>
           <div class="actions-row" style="justify-content:flex-end; margin-bottom:20px;">
-            <button type="button" class="btn btn-primary" id="btn-save-settings">Simpan Pengaturan</button>
+            <button type="button" class="btn btn-primary" id="btn-save-settings" data-i18n="dev.save_settings">Simpan Pengaturan</button>
           </div>
 
           <div class="card-subtle" style="margin-bottom:16px;">
@@ -1240,7 +1272,10 @@
           <option value="CONVERTED">Sudah Jadi Proyek</option>
           <option value="ARCHIVED">Diarsipkan</option>
         </select>
-        <button type="button" class="btn btn-primary" id="btn-update-lead-status">Perbarui Status</button>
+        <div class="actions-row">
+          <button type="button" class="btn btn-dark hidden" id="btn-lead-detail-convert">Jadikan Proyek</button>
+          <button type="button" class="btn btn-primary" id="btn-update-lead-status">Perbarui Status</button>
+        </div>
       </div>
     </div>
   </div>
@@ -1272,7 +1307,10 @@
           <div class="field" style="justify-content:flex-end;"><label class="check-label" for="rev-modal-notify"><input type="checkbox" id="rev-modal-notify" checked><span>Kirim email pemberitahuan hasil peninjauan ke klien</span></label></div>
           <div class="field col-span-2"><label for="rev-modal-note">Catatan untuk Klien</label><textarea id="rev-modal-note"></textarea></div>
         </div>
-        <div class="actions-row" style="justify-content:flex-end;"><button type="button" class="btn btn-primary" id="btn-save-page-review">Simpan Keputusan</button></div>
+        <div class="actions-row" style="justify-content:flex-end;">
+          <button type="button" class="btn btn-dark" id="btn-quick-approve-sub" data-i18n="dev.approve_now">Setujui Langsung</button>
+          <button type="button" class="btn btn-primary" id="btn-save-page-review" data-i18n="dev.save_review">Simpan Keputusan</button>
+        </div>
       </div>
     </div>
   </div>
@@ -1342,6 +1380,7 @@
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
   <script src="assets/js/config.js"></script>
+  <script src="assets/js/i18n.js"></script>
   <script src="assets/js/ui-utils.js"></script>
   <script src="assets/js/api.js"></script>
   <script src="assets/js/intake.js"></script>

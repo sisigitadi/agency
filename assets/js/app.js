@@ -61,6 +61,16 @@
   }
 
   document.addEventListener('DOMContentLoaded', () => {
+    if (global.AgencyHubI18n && typeof global.AgencyHubI18n.bindLangSwitcher === 'function') {
+      global.AgencyHubI18n.bindLangSwitcher();
+    }
+    global.addEventListener('agencyhub:lang-changed', () => {
+      if (U && typeof U.refreshSyncBadgeLang === 'function') U.refreshSyncBadgeLang();
+      if (U && typeof U.applyStudioBranding === 'function') {
+        U.applyStudioBranding(Api.HubState.agencyName, Api.HubState.agencyTagline);
+      }
+    });
+
     ['proposal', 'revisi', 'uat', 'bast'].forEach(k => {
       Api.HubState.sigPads[k] = new U.SignaturePad('sig-' + k);
     });

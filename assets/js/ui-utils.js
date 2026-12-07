@@ -29,48 +29,28 @@
     return '';
   }
 
+  function tr(key, fallback) {
+    if (global.AgencyHubI18n && typeof global.AgencyHubI18n.t === 'function') {
+      return global.AgencyHubI18n.t(key, fallback);
+    }
+    return fallback !== undefined ? fallback : key;
+  }
+
   function translateStatusLabel(status) {
-    const map = {
-      DRAFT: 'Draf',
-      UNPAID: 'Belum Dibayar',
-      VERIFYING: 'Menunggu Verifikasi',
-      PAID: 'Lunas',
-      OVERDUE: 'Lewat Jatuh Tempo',
-      VOID: 'Dibatalkan',
-      PENDING_REVIEW: 'Menunggu Peninjauan',
-      APPROVED: 'Disetujui',
-      REVISION_NEEDED: 'Perlu Penyesuaian',
-      SUBMIT: 'Terkirim',
-      PENDING: 'Terjadwal',
-      IN_PROGRESS: 'Sedang Berjalan',
-      DONE: 'Selesai',
-      NEW: 'Baru Masuk',
-      FOLLOW_UP: 'Ditindaklanjuti',
-      CONVERTED: 'Sudah Jadi Proyek',
-      ARCHIVED: 'Diarsipkan',
-      OPEN: 'Aktif',
-      USED: 'Sudah Dipakai',
-      EXPIRED: 'Kedaluwarsa',
-      PASS: 'Berhasil',
-      FAIL: 'Perlu Perbaikan'
-    };
     const key = String(status || '').trim().toUpperCase();
-    return map[key] || String(status || '-');
+    if (!key) return '-';
+    const dictKey = 'status.' + key;
+    const translated = tr(dictKey, '');
+    if (translated && translated !== dictKey) return translated;
+    return String(status || '-');
   }
 
   function translateAssetCategory(category) {
-    const map = {
-      logo: 'Logo Brand',
-      photo: 'Foto Produk / Tim',
-      document: 'Dokumen PDF',
-      brand_guideline: 'Panduan Brand',
-      content: 'Materi Konten',
-      payment_proof: 'Bukti Pembayaran',
-      deliverable: 'Hasil Proyek',
-      general: 'Berkas Umum'
-    };
-    const key = String(category || '').trim().toLowerCase();
-    return map[key] || 'Berkas Umum';
+    const key = String(category || '').trim().toLowerCase() || 'general';
+    const dictKey = 'cat.' + key;
+    const translated = tr(dictKey, '');
+    if (translated && translated !== dictKey) return translated;
+    return tr('cat.general', 'Berkas Umum');
   }
 
   function setFieldError(elOrId, msg) {
@@ -491,16 +471,72 @@
     return modalStack.length ? modalStack[modalStack.length - 1].id : '';
   }
 
-  function setSyncBadge(text, cls) {
+  const SYNC_KEY_LEGACY_MAP = {
+    'Memuat...': 'sync.loading',
+    'Menyimpan...': 'sync.saving',
+    'Terhubung': 'sync.connected',
+    'Tersimpan': 'sync.saved',
+    'Mode Simulasi Lokal': 'sync.local',
+    'Mode Pratinjau Lokal': 'sync.local',
+    'Pratinjau Pengembang': 'sync.preview',
+    'Terkunci PIN': 'sync.locked',
+    'Tertutup': 'sync.closed',
+    'Tautan Kedaluwarsa': 'sync.expired',
+    'Koneksi Gagal': 'sync.error',
+    'Koneksi Bermasalah': 'sync.error',
+    'Gagal Menyimpan': 'sync.error'
+  };
+
+  let lastSyncState = { keyOrText: 'sync.loading', cls: 'sync-local' };
+
+  function buildSyncIconSvg(cls) {
+    if (cls === 'sync-live') {
+      return '<svg class="sync-icon-svg" width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">' +
+        '<circle cx="8" cy="8" r="6.25" stroke="currentColor" stroke-width="1.5"/>' +
+        '<path d="M5.2 8.2L7.1 10.1L10.9 6.1" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>' +
+      '</svg>';
+    }
+    if (cls === 'sync-saving') {
+      return '<svg class="sync-icon-svg sync-spin" width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">' +
+        '<path d="M8 2.25A5.75 5.75 0 1 1 2.55 9.8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>' +
+      '</svg>';
+    }
+    if (cls === 'sync-err' || cls === 'sync-warn') {
+      return '<svg class="sync-icon-svg" width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">' +
+        '<path d="M8 2.2L14 13H2L8 2.2Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>' +
+        '<line x1="8" y1="6.2" x2="8" y2="9.4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>' +
+        '<circle cx="8" cy="11.3" r="0.8" fill="currentColor"/>' +
+      '</svg>';
+    }
+    return '<svg class="sync-icon-svg" width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">' +
+      '<rect x="2.2" y="3" width="11.6" height="8" rx="1.5" stroke="currentColor" stroke-width="1.5"/>' +
+      '<line x1="5" y1="13" x2="11" y2="13" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>' +
+    '</svg>';
+  }
+
+  function setSyncBadge(textOrKey, cls) {
+    lastSyncState = { keyOrText: textOrKey || 'sync.connected', cls: cls || 'sync-local' };
+    const mappedKey = SYNC_KEY_LEGACY_MAP[textOrKey] || textOrKey;
+    const label = (mappedKey && String(mappedKey).startsWith('sync.'))
+      ? tr(mappedKey, textOrKey)
+      : String(textOrKey || '');
     const badges = [
       document.getElementById('hdr-sync-badge'),
-      document.getElementById('intake-sync-badge')
+      document.getElementById('intake-sync-badge'),
+      document.getElementById('dev-sync-badge')
     ];
+    const iconHtml = buildSyncIconSvg(cls);
     badges.forEach(b => {
       if (!b) return;
-      b.textContent = text;
-      b.className = 'sync-badge ' + cls;
+      b.className = 'sync-badge sync-icon-badge ' + (cls || 'sync-local');
+      b.setAttribute('title', label);
+      b.setAttribute('aria-label', label);
+      b.innerHTML = iconHtml + '<span class="sr-only">' + escapeHtml(label) + '</span>';
     });
+  }
+
+  function refreshSyncBadgeLang() {
+    setSyncBadge(lastSyncState.keyOrText, lastSyncState.cls);
   }
 
   function openConfirmModal(opts) {
@@ -606,7 +642,8 @@
   function applyStudioBranding(agencyName, agencyTagline) {
     const C = global.AgencyHubConfig || {};
     const name = String(agencyName || C.DEFAULT_AGENCY_NAME || 'Agency Hub Studio').trim();
-    const tagline = String(agencyTagline || C.DEFAULT_AGENCY_TAGLINE || 'Portal Permintaan & Pengelolaan Proyek Klien').trim();
+    const defaultTag = tr('app.tagline', C.DEFAULT_AGENCY_TAGLINE || 'Portal Permintaan & Pengelolaan Proyek Klien');
+    const tagline = String(agencyTagline || defaultTag).trim();
     document.querySelectorAll('[data-agency-name="1"]').forEach(el => {
       el.textContent = name;
       el.removeAttribute('aria-busy');
@@ -623,7 +660,7 @@
       tagEl.textContent = tagline;
       tagEl.removeAttribute('aria-busy');
     }
-    document.title = name + ' | Permintaan Proyek & Portal Klien';
+    document.title = name + ' | ' + tr('app.title_suffix', 'Permintaan Proyek & Portal Klien');
     document.querySelectorAll('.brand-logo').forEach(img => {
       if (img.hasAttribute('data-brand-alt')) img.setAttribute('alt', name);
     });
@@ -660,6 +697,7 @@
     closeModalAccessible,
     getTopModalId,
     setSyncBadge,
+    refreshSyncBadgeLang,
     applyStudioBranding
   };
 })(window);

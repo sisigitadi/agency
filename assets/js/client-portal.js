@@ -6,6 +6,20 @@
   const C = global.AgencyHubConfig;
   const U = global.AgencyHubUtils;
   const Api = global.AgencyHubApi;
+  const I18n = global.AgencyHubI18n;
+
+  function t(key, fallback) {
+    return (I18n && typeof I18n.t === 'function') ? I18n.t(key, fallback) : (fallback || key);
+  }
+
+  function isEn() {
+    return I18n && typeof I18n.getLang === 'function' && I18n.getLang() === 'en';
+  }
+
+  function getPageLabel(pageKey) {
+    const p = C.PAGES.find(x => x.key === pageKey);
+    return t('page.' + pageKey + '.label', (p && p.label) || pageKey);
+  }
 
   const sigModes = { proposal: 'draw', revisi: 'draw', uat: 'draw', bast: 'draw' };
   const savedDriveSig = { proposal: null, revisi: null, uat: null, bast: null };
@@ -49,7 +63,7 @@
     if (saved && saved.stored) {
       if (chip) chip.classList.remove('hidden');
       if (chipLabel) {
-        chipLabel.textContent = 'Tanda tangan tersimpan di Drive' + (saved.updatedAt ? ' (' + saved.updatedAt + ')' : '');
+        chipLabel.textContent = t('common.sig_saved', 'Tanda tangan tersimpan di Drive') + (saved.updatedAt ? ' (' + saved.updatedAt + ')' : '');
       }
       if (drawWrap) drawWrap.classList.add('hidden');
       if (typeWrap) typeWrap.classList.add('hidden');
@@ -72,6 +86,9 @@
       '[data-submit-final]',
       '#btn-upload-client-asset',
       '#btn-submit-invoice-payment',
+      '#btn-uat-pass-all',
+      '#btn-golive-check-all',
+      '#btn-bast-check-all',
       '[data-clear-sig]',
       '[data-sig-resign]',
       '[data-clear-local-draft]',
@@ -89,20 +106,24 @@
 
   function renderReviewBanners(data) {
     const revMap = (data && data.review_status) ? data.review_status : {};
+    const lblStatus = isEn() ? 'Status: ' : 'Status: ';
+    const lblAt = isEn() ? 'at ' : 'pada ';
+    const lblNote = isEn() ? 'Note: ' : 'Catatan: ';
+    const lblDir = isEn() ? 'Developer Notes: ' : 'Arahan Pengembang: ';
     C.PAGES.forEach(p => {
       const box = document.getElementById('review-banner-' + p.key);
       if (!box) return;
       const r = revMap[p.key];
       if (!r || !r.status || r.status === 'DRAFT') { box.innerHTML = ''; return; }
       if (r.status === 'APPROVED') {
-        box.innerHTML = '<div class="alert alert-ok"><strong>Status: ' + U.escapeHtml(U.translateStatusLabel('APPROVED')) + '</strong>' +
-          (r.reviewed_at ? ' <span class="hint">pada ' + U.escapeHtml(r.reviewed_at) + ' WIB</span>' : '') +
-          (r.note ? '<div style="margin-top:4px;">Catatan: ' + U.escapeHtml(r.note) + '</div>' : '') + '</div>';
+        box.innerHTML = '<div class="alert alert-ok"><strong>' + lblStatus + U.escapeHtml(U.translateStatusLabel('APPROVED')) + '</strong>' +
+          (r.reviewed_at ? ' <span class="hint">' + lblAt + U.escapeHtml(r.reviewed_at) + ' WIB</span>' : '') +
+          (r.note ? '<div style="margin-top:4px;">' + lblNote + U.escapeHtml(r.note) + '</div>' : '') + '</div>';
       } else if (r.status === 'REVISION_NEEDED') {
-        box.innerHTML = '<div class="alert alert-warn"><strong>Status: ' + U.escapeHtml(U.translateStatusLabel('REVISION_NEEDED')) + '</strong>' +
-          (r.note ? '<div style="margin-top:4px;">Arahan Pengembang: ' + U.escapeHtml(r.note) + '</div>' : '') + '</div>';
+        box.innerHTML = '<div class="alert alert-warn"><strong>' + lblStatus + U.escapeHtml(U.translateStatusLabel('REVISION_NEEDED')) + '</strong>' +
+          (r.note ? '<div style="margin-top:4px;">' + lblDir + U.escapeHtml(r.note) + '</div>' : '') + '</div>';
       } else {
-        box.innerHTML = '<div class="alert alert-info"><strong>Status: ' + U.escapeHtml(U.translateStatusLabel('PENDING_REVIEW')) + '</strong></div>';
+        box.innerHTML = '<div class="alert alert-info"><strong>' + lblStatus + U.escapeHtml(U.translateStatusLabel('PENDING_REVIEW')) + '</strong></div>';
       }
     });
   }
@@ -115,16 +136,16 @@
     const statusBadgeEl = document.getElementById('portal-kickoff-status-badge');
     if (statusBadgeEl) {
       const active = data && data.is_portal_active !== false;
-      statusBadgeEl.textContent = active ? 'Portal Aktif' : 'Portal Nonaktif';
+      statusBadgeEl.textContent = active ? t('kickoff.portal_active', 'Portal Aktif') : t('kickoff.portal_inactive', 'Portal Nonaktif');
       statusBadgeEl.className = 'badge ' + (active ? 'badge-ok' : 'badge-neutral');
     }
 
     const linksWrap = document.getElementById('kickoff-env-links');
     const items = [
-      { label: 'Pratinjau Desain', url: U.sanitizeHttpUrl(urls.design) },
-      { label: 'Halaman Uji Coba (Staging)', url: U.sanitizeHttpUrl(urls.staging) },
-      { label: 'Website Resmi (Live)', url: U.sanitizeHttpUrl(urls.live) },
-      { label: 'Halaman Pengelola (Admin)', url: U.sanitizeHttpUrl(urls.admin) }
+      { label: t('kickoff.env_design', 'Pratinjau Desain'), url: U.sanitizeHttpUrl(urls.design) },
+      { label: t('kickoff.env_staging', 'Halaman Uji Coba (Staging)'), url: U.sanitizeHttpUrl(urls.staging) },
+      { label: t('kickoff.env_live', 'Website Resmi (Live)'), url: U.sanitizeHttpUrl(urls.live) },
+      { label: t('kickoff.env_admin', 'Halaman Pengelola (Admin)'), url: U.sanitizeHttpUrl(urls.admin) }
     ].filter(x => x.url);
 
     linksWrap.innerHTML = items.length
@@ -132,12 +153,12 @@
           '<div class="repeat-card" style="margin-bottom:0;">' +
             '<div class="hint" style="text-transform:uppercase; font-weight:700;">' + U.escapeHtml(it.label) + '</div>' +
             '<div style="margin-top:6px; word-break:break-all;">' +
-              '<a href="' + U.escapeHtml(it.url) + '" target="_blank" rel="noopener noreferrer" class="btn btn-sm">Buka Tautan</a>' +
+              '<a href="' + U.escapeHtml(it.url) + '" target="_blank" rel="noopener noreferrer" class="btn btn-sm">' + U.escapeHtml(t('kickoff.open_link', 'Buka Tautan')) + '</a>' +
               '<div class="hint" style="margin-top:6px;">' + U.escapeHtml(it.url) + '</div>' +
             '</div>' +
           '</div>'
         ).join('')
-      : '<div class="alert alert-info col-span-2" style="margin-bottom:0;">Tautan pratinjau desain dan halaman uji coba akan muncul di sini setelah pengerjaan dimulai.</div>';
+      : '<div class="alert alert-info col-span-2" style="margin-bottom:0;">' + U.escapeHtml(t('kickoff.no_links', 'Tautan pratinjau desain dan halaman uji coba akan muncul di sini setelah pengerjaan dimulai.')) + '</div>';
 
     const statusBadge = st => {
       const label = U.escapeHtml(U.translateStatusLabel(st));
@@ -329,7 +350,11 @@
     const bar = document.getElementById('data-progress-fill');
     const lbl = document.getElementById('data-progress-label');
     if (bar) bar.style.width = pct + '%';
-    if (lbl) lbl.textContent = filled + ' dari ' + inputs.length + ' kolom aktif terisi (' + pct + '%)';
+    if (lbl) {
+      lbl.textContent = isEn()
+        ? (filled + ' of ' + inputs.length + ' active fields completed (' + pct + '%)')
+        : (filled + ' dari ' + inputs.length + ' kolom aktif terisi (' + pct + '%)');
+    }
   }
 
   function renderClientAssetsList() {
@@ -339,8 +364,8 @@
     if (!assets.length) {
       U.renderEmptyState(wrap, {
         illus: 'empty',
-        title: 'Belum ada berkas aset',
-        desc: 'Unggah logo, foto produk, atau dokumen pendukung ke folder Google Drive proyek.'
+        title: t('data.assets_empty_title', 'Belum ada berkas aset'),
+        desc: t('data.assets_empty_desc', 'Unggah logo, foto produk, atau dokumen pendukung ke folder Google Drive proyek.')
       });
       return;
     }
@@ -348,9 +373,9 @@
       '<div class="asset-card">' +
         '<div style="padding:12px 14px;">' +
           '<div class="badge badge-neutral" style="margin-bottom:6px;">' + U.escapeHtml(U.translateAssetCategory(a.category)) + '</div>' +
-          '<div style="font-size:13.5px; font-weight:600; word-break:break-all;">' + U.escapeHtml(a.file_name || 'Berkas') + '</div>' +
-          '<div class="hint" style="margin-top:6px;">Diunggah: ' + U.escapeHtml(a.uploaded_at || '-') + '</div>' +
-          '<div style="margin-top:8px;"><span class="badge badge-ok">Tersimpan di Drive</span></div>' +
+          '<div style="font-size:13.5px; font-weight:600; word-break:break-all;">' + U.escapeHtml(a.file_name || t('common.file', 'Berkas')) + '</div>' +
+          '<div class="hint" style="margin-top:6px;">' + U.escapeHtml(t('common.uploaded', 'Diunggah')) + ': ' + U.escapeHtml(a.uploaded_at || '-') + '</div>' +
+          '<div style="margin-top:8px;"><span class="badge badge-ok">' + U.escapeHtml(t('common.saved_drive', 'Tersimpan di Drive')) + '</span></div>' +
         '</div>' +
       '</div>'
     ).join('');
@@ -364,8 +389,8 @@
     if (!invoices.length) {
       U.renderEmptyState(listEl, {
         illus: 'empty',
-        title: 'Belum ada tagihan diterbitkan',
-        desc: 'Invoice termin pembayaran akan tampil di sini setelah diterbitkan oleh tim studio.'
+        title: t('inv.empty_title', 'Belum ada tagihan diterbitkan'),
+        desc: t('inv.empty_desc', 'Invoice termin pembayaran akan tampil di sini setelah diterbitkan oleh tim studio.')
       });
       detailWrap.classList.add('hidden');
       return;
@@ -377,19 +402,26 @@
       Api.HubState.selectedInvoiceNo = matchQs ? matchQs.invoice_no : invoices[0].invoice_no;
     }
 
+    const colNo = t('inv.col_no', 'No. Invoice');
+    const colTitle = t('inv.col_title', 'Judul Tagihan');
+    const colDue = t('inv.col_due', 'Jatuh Tempo');
+    const colTotal = t('inv.col_total', 'Total');
+    const colStatus = t('inv.col_status', 'Status');
+    const colAct = t('inv.col_action', 'Aksi');
+
     listEl.innerHTML = '<div class="table-wrap"><table class="reflow-table"><thead><tr>' +
-      '<th>No. Invoice</th><th>Judul Tagihan</th><th>Jatuh Tempo</th><th>Total</th><th>Status</th><th>Aksi</th>' +
+      '<th>' + U.escapeHtml(colNo) + '</th><th>' + U.escapeHtml(colTitle) + '</th><th>' + U.escapeHtml(colDue) + '</th><th>' + U.escapeHtml(colTotal) + '</th><th>' + U.escapeHtml(colStatus) + '</th><th>' + U.escapeHtml(colAct) + '</th>' +
       '</tr></thead><tbody>' +
       invoices.map(inv => {
         const stCls = inv.status === 'PAID' ? 'badge-ok' : (inv.status === 'OVERDUE' || inv.status === 'VOID' ? 'badge-err' : 'badge-warn');
         const isSel = inv.invoice_no === Api.HubState.selectedInvoiceNo;
         return '<tr>' +
-          '<td data-label="No. Invoice"><code class="tabular-nums">' + U.escapeHtml(inv.invoice_no) + '</code></td>' +
-          '<td data-label="Judul Tagihan">' + U.escapeHtml(inv.title) + '</td>' +
-          '<td data-label="Jatuh Tempo" class="tabular-nums">' + U.escapeHtml(inv.due_date || '-') + '</td>' +
-          '<td data-label="Total" class="tabular-nums"><strong>' + U.formatIdr(inv.grand_total) + '</strong></td>' +
-          '<td data-label="Status"><span class="badge ' + stCls + '">' + U.escapeHtml(U.translateStatusLabel(inv.status)) + '</span></td>' +
-          '<td data-label="Aksi"><button type="button" class="btn btn-sm ' + (isSel ? 'btn-dark' : '') + '" data-select-client-inv="' + U.escapeHtml(inv.invoice_no) + '">' + (isSel ? 'Sedang Dibuka' : 'Lihat Detail') + '</button></td>' +
+          '<td data-label="' + U.escapeHtml(colNo) + '"><code class="tabular-nums">' + U.escapeHtml(inv.invoice_no) + '</code></td>' +
+          '<td data-label="' + U.escapeHtml(colTitle) + '">' + U.escapeHtml(inv.title) + '</td>' +
+          '<td data-label="' + U.escapeHtml(colDue) + '" class="tabular-nums">' + U.escapeHtml(inv.due_date || '-') + '</td>' +
+          '<td data-label="' + U.escapeHtml(colTotal) + '" class="tabular-nums"><strong>' + U.formatIdr(inv.grand_total) + '</strong></td>' +
+          '<td data-label="' + U.escapeHtml(colStatus) + '"><span class="badge ' + stCls + '">' + U.escapeHtml(U.translateStatusLabel(inv.status)) + '</span></td>' +
+          '<td data-label="' + U.escapeHtml(colAct) + '"><button type="button" class="btn btn-sm ' + (isSel ? 'btn-dark' : '') + '" data-select-client-inv="' + U.escapeHtml(inv.invoice_no) + '">' + (isSel ? U.escapeHtml(t('inv.opened', 'Sedang Dibuka')) : U.escapeHtml(t('inv.view_detail', 'Lihat Detail'))) + '</button></td>' +
         '</tr>';
       }).join('') +
       '</tbody></table></div>';
@@ -950,6 +982,109 @@
     return null;
   }
 
+  function prefillClientContactDefaults(data) {
+    if (!data || typeof data !== 'object') return;
+    const states = data.latest_states || {};
+    const propPayload = (states.proposal && states.proposal.payload) ? states.proposal.payload : {};
+    const urls = (data.milestones && data.milestones.urls) ? data.milestones.urls : {};
+
+    const company = propPayload.company || data.client_name || '';
+    const picName = propPayload.picName || data.client_name || '';
+    const email = propPayload.email || data.client_email || '';
+    const wa = propPayload.wa || '';
+    const address = propPayload.address || '';
+    const liveUrl = U.sanitizeHttpUrl(urls.live || '') || '';
+
+    const setIfEmpty = (id, val) => {
+      if (!val) return;
+      const el = document.getElementById(id);
+      if (el && !String(el.value || '').trim()) el.value = val;
+    };
+
+    setIfEmpty('prop-company', company);
+    setIfEmpty('prop-email', email);
+    setIfEmpty('rev-client-name', picName);
+    setIfEmpty('rev-client-email', email);
+    setIfEmpty('uat-tester-name', picName);
+    setIfEmpty('uat-tester-email', email);
+    setIfEmpty('gl-pic-name', picName);
+    setIfEmpty('gl-pic-email', email);
+    setIfEmpty('gl-store-url', liveUrl);
+    setIfEmpty('bast-receiver-name', picName);
+    setIfEmpty('bast-receiver-email', email);
+    setIfEmpty('bast-store-url', liveUrl);
+
+    const intakeForm = document.getElementById('client-intake-form');
+    if (intakeForm) {
+      const setFormIfEmpty = (name, val) => {
+        if (!val) return;
+        const el = intakeForm.elements.namedItem(name);
+        if (el && !String(el.value || '').trim()) el.value = val;
+      };
+      setFormIfEmpty('BRAND_NAME', company);
+      setFormIfEmpty('EMAIL_CS', email);
+      setFormIfEmpty('WA_NUMBER', wa);
+      setFormIfEmpty('ADDRESS', address);
+    }
+  }
+
+  function renderClientNextActionBar(data) {
+    const bar = document.getElementById('client-next-action-bar');
+    const txtEl = document.getElementById('client-next-action-text');
+    const btn = document.getElementById('btn-client-next-action');
+    if (!bar || !txtEl || !btn) return;
+    if (!data || !data.active_pages) {
+      bar.classList.add('hidden');
+      return;
+    }
+
+    const active = data.active_pages;
+    const states = data.latest_states || {};
+    const rev = data.review_status || {};
+    const invoices = Array.isArray(data.invoices) ? data.invoices.filter(x => x.status !== 'DRAFT' && x.status !== 'VOID') : [];
+
+    let targetPage = '';
+    let message = '';
+
+    const revNeed = C.PAGES.find(p => active[p.key] && rev[p.key] && rev[p.key].status === 'REVISION_NEEDED');
+    if (revNeed) {
+      targetPage = revNeed.key;
+      message = t('next.revision', 'Ada catatan penyesuaian dari pengembang pada salah satu dokumen.') + ' (' + getPageLabel(targetPage) + ')';
+    } else if (active.proposal && (!states.proposal || states.proposal.mode !== 'SUBMIT')) {
+      targetPage = 'proposal';
+      message = t('next.proposal', 'Langkah berikut: Tinjau dan setujui proposal kerja sama proyek.');
+    } else if (active.invoice && invoices.some(inv => inv.status !== 'PAID' && inv.status !== 'VERIFYING')) {
+      targetPage = 'invoice';
+      message = t('next.invoice', 'Langkah berikut: Selesaikan pembayaran tagihan yang aktif agar pengerjaan berlanjut.');
+    } else if (active.data && (!states.data || states.data.mode !== 'SUBMIT')) {
+      targetPage = 'data';
+      message = t('next.data', 'Langkah berikut: Lengkapi materi dan informasi bisnis yang diperlukan tim studio.');
+    } else if (active.uat && (!states.uat || states.uat.mode !== 'SUBMIT')) {
+      targetPage = 'uat';
+      message = t('next.uat', 'Langkah berikut: Uji hasil pengerjaan dan beri persetujuan sebelum rilis.');
+    } else if (active.golive && (!states.golive || states.golive.mode !== 'SUBMIT')) {
+      targetPage = 'golive';
+      message = t('next.golive', 'Langkah berikut: Periksa daftar kesiapan peluncuran website.');
+    } else if (active.bast && (!states.bast || states.bast.mode !== 'SUBMIT')) {
+      targetPage = 'bast';
+      message = t('next.bast', 'Langkah berikut: Konfirmasi serah terima akhir proyek (BAST).');
+    } else {
+      targetPage = '';
+      message = t('next.all_good', 'Semua dokumen tahap aktif sudah terkirim. Pantau progres terbaru di Ringkasan.');
+    }
+
+    bar.classList.remove('hidden');
+    txtEl.textContent = message;
+    if (targetPage && Api.HubState.currentPage !== targetPage) {
+      btn.dataset.targetPage = targetPage;
+      btn.classList.remove('hidden');
+      btn.textContent = t('next.goto_btn', 'Buka Halaman Ini') + ': ' + getPageLabel(targetPage);
+    } else {
+      btn.dataset.targetPage = '';
+      btn.classList.add('hidden');
+    }
+  }
+
   function renderPortalNav() {
     const navEl = document.getElementById('portal-nav-tabs');
     const mobSel = document.getElementById('portal-mobile-nav-select');
@@ -968,18 +1103,19 @@
       let statusTxt = '';
       if (rev && rev.status === 'REVISION_NEEDED') {
         dotCls = 'revision';
-        statusTxt = 'Perlu Penyesuaian';
+        statusTxt = U.translateStatusLabel('REVISION_NEEDED');
       } else if (rev && rev.status === 'APPROVED') {
         dotCls = 'submitted';
-        statusTxt = 'Disetujui';
+        statusTxt = U.translateStatusLabel('APPROVED');
       } else if (st) {
         dotCls = (st.mode === 'SUBMIT' ? 'submitted' : 'draft');
-        statusTxt = (st.mode === 'SUBMIT' ? 'Terkirim' : 'Draf');
+        statusTxt = (st.mode === 'SUBMIT' ? U.translateStatusLabel('SUBMIT') : t('status.DRAFT', 'Draf'));
       }
       const isActive = Api.HubState.currentPage === p.key;
+      const lbl = getPageLabel(p.key);
       return '<button type="button" role="tab" tabindex="' + (isActive ? '0' : '-1') + '" aria-selected="' + (isActive ? 'true' : 'false') + '" aria-controls="page-' + p.key + '" class="nav-tab' + (isActive ? ' active' : '') + '" data-nav-page="' + p.key + '">' +
         '<span class="tab-dot ' + dotCls + '" aria-hidden="true"></span>' +
-        '<span>' + U.escapeHtml(p.label) + '</span>' +
+        '<span>' + U.escapeHtml(lbl) + '</span>' +
         (statusTxt ? '<span class="sr-only"> (' + U.escapeHtml(statusTxt) + ')</span>' : '') +
       '</button>';
     }).join('');
@@ -989,9 +1125,11 @@
         const st = data.latest_states && data.latest_states[p.key];
         const rev = data.review_status && data.review_status[p.key];
         const suffix = (rev && rev.status === 'REVISION_NEEDED')
-          ? ' [Perlu Penyesuaian]'
-          : (rev && rev.status === 'APPROVED' ? ' [Disetujui]' : (st ? (st.mode === 'SUBMIT' ? ' [Terkirim]' : ' [Draf]') : ''));
-        return '<option value="' + U.escapeHtml(p.key) + '">' + U.escapeHtml(p.label + suffix) + '</option>';
+          ? (' [' + U.translateStatusLabel('REVISION_NEEDED') + ']')
+          : (rev && rev.status === 'APPROVED'
+            ? (' [' + U.translateStatusLabel('APPROVED') + ']')
+            : (st ? (' [' + (st.mode === 'SUBMIT' ? U.translateStatusLabel('SUBMIT') : t('status.DRAFT', 'Draf')) + ']') : ''));
+        return '<option value="' + U.escapeHtml(p.key) + '">' + U.escapeHtml(getPageLabel(p.key) + suffix) + '</option>';
       }).join('');
       if (Api.HubState.currentPage && activeList.some(p => p.key === Api.HubState.currentPage)) {
         mobSel.value = Api.HubState.currentPage;
@@ -1088,8 +1226,10 @@
         applyPagePayloadByKey(p.key, st.payload || {});
       }
     });
+    prefillClientContactDefaults(res);
     updateDataProgress();
     renderPortalNav();
+    renderClientNextActionBar(res);
 
     const curPage = Api.HubState.currentPage;
     if (curPage && (!res.active_pages || res.active_pages[curPage] !== true)) {
@@ -1257,6 +1397,7 @@
       if (sec) sec.classList.toggle('hidden', p.key !== pageKey);
     });
     renderPortalNav();
+    renderClientNextActionBar(data);
     if (Api.HubState.sigPads[pageKey] && sigModes[pageKey] === 'draw' && !(savedDriveSig[pageKey] && savedDriveSig[pageKey].stored)) {
       setTimeout(() => Api.HubState.sigPads[pageKey].resize(), 30);
     }
@@ -1301,10 +1442,10 @@
     }
 
     clearTimeout(pageDraftTimer);
-    U.setSyncBadge('Menyimpan...', 'sync-saving');
+    U.setSyncBadge('sync.saving', 'sync-saving');
     setPageActionButtonsDisabled(pageKey, true);
     try {
-      await U.withButtonLock(triggerBtn, mode === 'SUBMIT' ? 'Mengirim...' : 'Menyimpan...', async () => {
+      await U.withButtonLock(triggerBtn, mode === 'SUBMIT' ? t('common.sending', 'Mengirim...') : t('common.saving', 'Menyimpan...'), async () => {
         try {
           const res = await Api.apiCall('saveSubmission', {
             clientToken: Api.getClientToken(Api.HubState.accessToken),
@@ -1324,7 +1465,7 @@
               await loadPortal();
               return;
             }
-            U.setSyncBadge('Gagal Menyimpan', 'sync-err');
+            U.setSyncBadge('sync.error', 'sync-err');
             setPageFormError(pageKey, (res && res.error) ? res.error : 'Gagal menyimpan data.');
             return;
           }
@@ -1332,11 +1473,11 @@
           const badge = document.getElementById('status-badge-' + pageKey);
           const meta = document.getElementById('meta-' + pageKey);
           if (badge) {
-            badge.textContent = mode === 'SUBMIT' ? U.translateStatusLabel('SUBMIT') : 'Draf Tersimpan';
+            badge.textContent = mode === 'SUBMIT' ? U.translateStatusLabel('SUBMIT') : t('status.DRAFT_SAVED', 'Draf Tersimpan');
             badge.className = 'badge ' + (mode === 'SUBMIT' ? 'badge-ok' : 'badge-warn');
           }
           if (meta) {
-            meta.textContent = (mode === 'SUBMIT' ? 'Terkirim final' : 'Draf tersimpan') + ' (' + res.submission_id + ') pada ' + res.submitted_at;
+            meta.textContent = (mode === 'SUBMIT' ? t('common.sent_final', 'Terkirim final') : t('status.DRAFT_SAVED', 'Draf tersimpan')) + ' (' + res.submission_id + ') ' + (isEn() ? 'at ' : 'pada ') + res.submitted_at;
           }
           if (!Api.HubState.portalData.latest_states) Api.HubState.portalData.latest_states = {};
           const nextPayload = Object.assign({}, collected.payload);
@@ -1359,15 +1500,19 @@
             clearTimeout(pageDraftTimer);
             try { sessionStorage.removeItem(getClientDraftKey(Api.HubState.projectId, pageKey)); } catch (e) { }
           }
+          prefillClientContactDefaults(Api.HubState.portalData);
           renderReviewBanners(Api.HubState.portalData);
           renderPortalNav();
+          renderClientNextActionBar(Api.HubState.portalData);
           if (res.sync_version) Api.HubState.clientSyncVersion = res.sync_version;
           lastClientSyncCheckAt = Date.now();
-          U.setSyncBadge('Tersimpan', Api.HubState.isLiveApi ? 'sync-live' : 'sync-local');
-          U.showToast(mode === 'SUBMIT' ? 'Dokumen berhasil dikirim.' : 'Draf berhasil disimpan.');
+          U.setSyncBadge('sync.saved', Api.HubState.isLiveApi ? 'sync-live' : 'sync-local');
+          U.showToast(mode === 'SUBMIT'
+            ? (isEn() ? 'Document submitted.' : 'Dokumen berhasil dikirim.')
+            : (isEn() ? 'Draft saved.' : 'Draf berhasil disimpan.'));
         } catch (err) {
-          U.setSyncBadge('Koneksi Bermasalah', 'sync-err');
-          setPageFormError(pageKey, 'Kendala koneksi: ' + err.message);
+          U.setSyncBadge('sync.error', 'sync-err');
+          setPageFormError(pageKey, (isEn() ? 'Connection issue: ' : 'Kendala koneksi: ') + err.message);
         }
       });
     } finally {
@@ -1385,7 +1530,7 @@
     document.getElementById('hdr-project-pill').textContent = 'PROYEK: ' + Api.HubState.projectId;
     U.applyStudioBranding(res.agency_name, res.agency_tagline);
     U.setSyncBadge(
-      res.preview ? 'Pratinjau Pengembang' : (Api.HubState.isLiveApi ? 'Terhubung' : 'Mode Simulasi Lokal'),
+      res.preview ? 'sync.preview' : (Api.HubState.isLiveApi ? 'sync.connected' : 'sync.local'),
       Api.HubState.isLiveApi ? 'sync-live' : 'sync-local'
     );
 
@@ -1399,14 +1544,14 @@
     document.getElementById('prop-meta-dp').textContent = com.dp_percent || 'DP 50% / Pelunasan 50%';
     document.getElementById('prop-meta-timeline').textContent = com.timeline_note || '7 - 14 Hari Kerja';
     if (com.payment_terms) document.getElementById('prop-payment-terms-text').textContent = com.payment_terms;
-    if (res.client_name) document.getElementById('prop-company').value = res.client_name;
-    if (res.client_email) document.getElementById('prop-email').value = res.client_email;
 
+    prefillClientContactDefaults(res);
     renderClientKickoff(res);
     renderClientAssetsList();
     renderClientInvoices(res);
     renderReviewBanners(res);
     applySavedState(res.latest_states);
+    prefillClientContactDefaults(res);
 
     if (Api.HubState.requestedPage && C.PAGES.some(p => p.key === Api.HubState.requestedPage)) {
       switchPortalPage(Api.HubState.requestedPage);
@@ -1414,6 +1559,7 @@
       const firstActive = C.PAGES.find(p => res.active_pages && res.active_pages[p.key] === true);
       switchPortalPage(firstActive ? firstActive.key : 'kickoff');
     }
+    renderClientNextActionBar(res);
 
     if (res.preview || Api.HubState.isPreviewingClient) {
       stopClientAutoSync();
@@ -1466,7 +1612,7 @@
     showPortalSyncBanner(false);
     pendingPortalSyncPayload = null;
     stopClientAutoSync();
-    U.setSyncBadge('Memuat...', 'sync-saving');
+    U.setSyncBadge('sync.loading', 'sync-saving');
 
     // Mode pratinjau pengembang hanya-baca
     if (o.previewData) {
@@ -1492,7 +1638,7 @@
         document.getElementById('portal-loading-skeleton').classList.add('hidden');
         document.getElementById('portal-error-banner').classList.remove('hidden');
         document.getElementById('portal-error-msg').textContent = 'Gagal memuat pratinjau proyek (' + err.message + ').';
-        U.setSyncBadge('Koneksi Gagal', 'sync-err');
+        U.setSyncBadge('sync.error', 'sync-err');
       }
       return;
     }
@@ -1508,7 +1654,7 @@
         'Tautan versi lama ini sudah tidak berlaku. Silakan minta tautan terbaru ke tim studio.',
         { hideLookup: false }
       );
-      U.setSyncBadge('Tautan Kedaluwarsa', 'sync-warn');
+      U.setSyncBadge('sync.expired', 'sync-warn');
       if (typeof U.openModalAccessible === 'function') {
         U.openModalAccessible('client-lookup-modal', 'lookup-project-code');
       }
@@ -1573,7 +1719,7 @@
       Api.HubState.projectId = meta.project_id || Api.HubState.projectId;
       document.getElementById('hdr-project-pill').textContent = 'PROYEK: ' + (Api.HubState.projectId || '-');
       U.applyStudioBranding(meta.agency_name, meta.agency_tagline);
-      U.setSyncBadge(Api.HubState.isLiveApi ? 'Terkunci PIN' : 'Mode Simulasi Lokal', Api.HubState.isLiveApi ? 'sync-live' : 'sync-local');
+      U.setSyncBadge(Api.HubState.isLiveApi ? 'sync.locked' : 'sync.local', Api.HubState.isLiveApi ? 'sync-live' : 'sync-local');
 
       document.getElementById('portal-nav-tabs').innerHTML = '';
       document.getElementById('gate-client-pin').classList.remove('hidden');
@@ -1592,7 +1738,7 @@
       document.getElementById('portal-loading-skeleton').classList.add('hidden');
       document.getElementById('portal-error-banner').classList.remove('hidden');
       document.getElementById('portal-error-msg').textContent = 'Gagal terhubung ke server (' + err.message + ').';
-      U.setSyncBadge('Koneksi Gagal', 'sync-err');
+      U.setSyncBadge('sync.error', 'sync-err');
     }
   }
 
@@ -2025,6 +2171,7 @@
             if (res.sync_version) Api.HubState.clientSyncVersion = res.sync_version;
             lastClientSyncCheckAt = Date.now();
             renderClientInvoices(Api.HubState.portalData);
+            renderClientNextActionBar(Api.HubState.portalData);
             U.showToast('Konfirmasi pembayaran terkirim. Status menjadi Menunggu Verifikasi.');
           } else if (res && res.authExpired) {
             Api.setClientToken(Api.HubState.accessToken, '');
@@ -2094,6 +2241,59 @@
     if (dismissSyncBtn) {
       dismissSyncBtn.addEventListener('click', () => showPortalSyncBanner(false));
     }
+
+    const nextActionBtn = document.getElementById('btn-client-next-action');
+    if (nextActionBtn) {
+      nextActionBtn.addEventListener('click', () => {
+        const targetPage = nextActionBtn.dataset.targetPage;
+        if (targetPage) switchPortalPage(targetPage);
+      });
+    }
+
+    const uatPassAllBtn = document.getElementById('btn-uat-pass-all');
+    if (uatPassAllBtn) {
+      uatPassAllBtn.addEventListener('click', () => {
+        if (isPreviewMode()) return;
+        document.querySelectorAll('[data-uat-des-status]').forEach(sel => { sel.value = 'Setuju'; });
+        document.querySelectorAll('[data-uat-case-status]').forEach(sel => { sel.value = 'PASS'; });
+        schedulePageDraftAutosave('uat');
+        U.showToast(isEn() ? 'All UAT items marked as Passed.' : 'Semua poin uji coba ditandai Lolos.');
+      });
+    }
+
+    const glCheckAllBtn = document.getElementById('btn-golive-check-all');
+    if (glCheckAllBtn) {
+      glCheckAllBtn.addEventListener('click', () => {
+        if (isPreviewMode()) return;
+        document.querySelectorAll('[data-golive-check]').forEach(chk => { chk.checked = true; });
+        schedulePageDraftAutosave('golive');
+        U.showToast(isEn() ? 'All launch items checked.' : 'Semua daftar periksa peluncuran dicentang.');
+      });
+    }
+
+    const bastCheckAllBtn = document.getElementById('btn-bast-check-all');
+    if (bastCheckAllBtn) {
+      bastCheckAllBtn.addEventListener('click', () => {
+        if (isPreviewMode()) return;
+        document.querySelectorAll('[data-bast-check]').forEach(chk => { chk.checked = true; });
+        schedulePageDraftAutosave('bast');
+        U.showToast(isEn() ? 'All handover items checked.' : 'Semua daftar serah terima dicentang.');
+      });
+    }
+
+    global.addEventListener('agencyhub:lang-changed', () => {
+      const clientView = document.getElementById('client-workspace-view');
+      if (!clientView || clientView.classList.contains('hidden')) return;
+      const d = Api.HubState.portalData;
+      if (!d) return;
+      renderPortalNav();
+      renderReviewBanners(d);
+      renderClientKickoff(d);
+      renderClientAssetsList();
+      renderClientInvoices(d);
+      updateDataProgress();
+      renderClientNextActionBar(d);
+    });
   }
 
   global.AgencyHubClient = {

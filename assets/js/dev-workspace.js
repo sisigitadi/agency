@@ -6,6 +6,15 @@
   const C = global.AgencyHubConfig;
   const U = global.AgencyHubUtils;
   const Api = global.AgencyHubApi;
+  const I18n = global.AgencyHubI18n;
+
+  function t(key, fallback) {
+    return (I18n && typeof I18n.t === 'function') ? I18n.t(key, fallback) : (fallback || key);
+  }
+
+  function isEn() {
+    return I18n && typeof I18n.getLang === 'function' && I18n.getLang() === 'en';
+  }
 
   const PROTECTED_BLUEPRINTS = ['COMPANY_PROFILE', 'LANDING_PAGE', 'CUSTOM_BLANK'];
   const DRIVE_ID_RE = /^[A-Za-z0-9_-]{8,}$/;
@@ -219,6 +228,7 @@
     document.getElementById('client-workspace-view').classList.add('hidden');
     document.getElementById('dev-preview-return-bar').classList.add('hidden');
     document.getElementById('developer-workspace-view').classList.remove('hidden');
+    U.setSyncBadge(Api.HubState.isLiveApi ? 'sync.connected' : 'sync.local', Api.HubState.isLiveApi ? 'sync-live' : 'sync-local');
     switchDevTab(Api.HubState.activeDevTab || 'dev-leads');
     startDevAutoSync();
   }
@@ -322,6 +332,7 @@
 
     const showSkeleton = !silent && !Api.HubState.adminOverview && Api.HubState.isDeveloperMode;
     if (showSkeleton) setDevLoadingState(true);
+    if (!silent && Api.HubState.isDeveloperMode) U.setSyncBadge('sync.loading', 'sync-saving');
 
     try {
       const res = await Api.apiCall('adminGetOverview', { adminToken: token }, 'POST');
@@ -330,6 +341,7 @@
       if (checkAuthExpiredResponse(res)) return false;
       if (!res || !res.ok) {
         if (silent) return false;
+        if (Api.HubState.isDeveloperMode) U.setSyncBadge('sync.error', 'sync-err');
         const msg = (res && res.error) ? res.error : 'Gagal memuat data workspace.';
         U.renderFormErrorSummary('admin-login-err', msg);
         if (Api.HubState.isDeveloperMode) {
@@ -347,11 +359,15 @@
       U.clearFormErrorSummary('admin-login-err');
       const errBox = document.getElementById('dev-error-banner');
       if (errBox) errBox.classList.add('hidden');
+      if (Api.HubState.isDeveloperMode) {
+        U.setSyncBadge(Api.HubState.isLiveApi ? 'sync.connected' : 'sync.local', Api.HubState.isLiveApi ? 'sync-live' : 'sync-local');
+      }
       renderDeveloperWorkspace(o);
       return true;
     } catch (err) {
       if (silent) return false;
       setDevLoadingState(false);
+      if (Api.HubState.isDeveloperMode) U.setSyncBadge('sync.error', 'sync-err');
       const msg = 'Gagal terhubung ke server GAS: ' + err.message;
       U.renderFormErrorSummary('admin-login-err', msg);
       if (Api.HubState.isDeveloperMode) {
@@ -726,16 +742,19 @@
     document.getElementById('ms-url-admin').value = urls.admin || '';
 
     document.getElementById('adm-milestones-editor').innerHTML = Api.HubState.devMilestones.map((ph, idx) =>
-      '<div class="repeat-card">' +
-        '<div class="repeat-head"><strong>' + U.escapeHtml(ph.phase) + '</strong></div>' +
-        '<div class="grid-4">' +
-          '<div class="field"><label for="ms-t-' + idx + '">Judul Tahapan</label><input id="ms-t-' + idx + '" type="text" value="' + U.escapeHtml(ph.title) + '" data-ms-idx="' + idx + '" data-ms-key="title"></div>' +
-          '<div class="field"><label for="ms-s-' + idx + '">Status</label><select id="ms-s-' + idx + '" data-ms-idx="' + idx + '" data-ms-key="status">' +
+      '<div class="repeat-card" style="padding:10px 12px; margin-bottom:8px;">' +
+        '<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">' +
+          '<strong>' + U.escapeHtml(ph.phase) + '</strong>' +
+          '<span class="badge ' + (ph.status === 'DONE' ? 'badge-ok' : (ph.status === 'IN_PROGRESS' ? 'badge-warn' : 'badge-neutral')) + '">' + U.escapeHtml(U.translateStatusLabel(ph.status)) + '</span>' +
+        '</div>' +
+        '<div class="grid-3">' +
+          '<div class="field"><label for="ms-t-' + idx + '">' + U.escapeHtml(isEn() ? 'Stage Title' : 'Judul Tahapan') + '</label><input id="ms-t-' + idx + '" type="text" value="' + U.escapeHtml(ph.title) + '" data-ms-idx="' + idx + '" data-ms-key="title"></div>' +
+          '<div class="field"><label for="ms-s-' + idx + '">' + U.escapeHtml(isEn() ? 'Status' : 'Status') + '</label><select id="ms-s-' + idx + '" data-ms-idx="' + idx + '" data-ms-key="status">' +
             ['PENDING', 'IN_PROGRESS', 'DONE'].map(st => '<option value="' + st + '"' + (ph.status === st ? ' selected' : '') + '>' + U.escapeHtml(U.translateStatusLabel(st)) + '</option>').join('') +
           '</select></div>' +
-          '<div class="field"><label for="ms-b-' + idx + '">Badge Termin (Opsional)</label><input id="ms-b-' + idx + '" type="text" value="' + U.escapeHtml(ph.termin_badge || '') + '" data-ms-idx="' + idx + '" data-ms-key="termin_badge"></div>' +
-          '<div class="field"><label for="ms-d-' + idx + '">Tanggal Target</label><input id="ms-d-' + idx + '" type="text" value="' + U.escapeHtml(ph.target_date || '') + '" data-ms-idx="' + idx + '" data-ms-key="target_date"></div>' +
-          '<div class="field col-span-2"><label for="ms-n-' + idx + '">Catatan</label><input id="ms-n-' + idx + '" type="text" value="' + U.escapeHtml(ph.notes || '') + '" data-ms-idx="' + idx + '" data-ms-key="notes"></div>' +
+          '<div class="field"><label for="ms-b-' + idx + '">' + U.escapeHtml(isEn() ? 'Milestone Tag' : 'Label Termin') + '</label><input id="ms-b-' + idx + '" type="text" value="' + U.escapeHtml(ph.termin_badge || '') + '" data-ms-idx="' + idx + '" data-ms-key="termin_badge"></div>' +
+          '<div class="field"><label for="ms-d-' + idx + '">' + U.escapeHtml(isEn() ? 'Target Date' : 'Tanggal Target') + '</label><input id="ms-d-' + idx + '" type="text" value="' + U.escapeHtml(ph.target_date || '') + '" data-ms-idx="' + idx + '" data-ms-key="target_date"></div>' +
+          '<div class="field col-span-2"><label for="ms-n-' + idx + '">' + U.escapeHtml(isEn() ? 'Notes' : 'Catatan') + '</label><input id="ms-n-' + idx + '" type="text" value="' + U.escapeHtml(ph.notes || '') + '" data-ms-idx="' + idx + '" data-ms-key="notes"></div>' +
         '</div>' +
       '</div>'
     ).join('');
@@ -1053,6 +1072,67 @@
     '</div></div>';
   }
 
+  function openConvertLeadModal(leadId) {
+    const lead = ((Api.HubState.adminOverview && Api.HubState.adminOverview.leads) || []).find(l => l.request_id === leadId);
+    if (!lead) return;
+    Api.HubState.convertingLeadId = lead.request_id;
+    document.getElementById('conv-lead-summary').textContent = lead.request_id + ' | ' + (lead.company_name || lead.client_name) + ' (' + lead.project_type + ')';
+    document.getElementById('conv-lead-bp').value = lead.blueprint_id || 'COMPANY_PROFILE';
+    const bp = ((Api.HubState.adminOverview && Api.HubState.adminOverview.blueprints) || []).find(b => b.blueprint_id === document.getElementById('conv-lead-bp').value);
+    const defPrice = (bp && bp.default_price) || 'Rp 5.000.000';
+    const priceInput = document.getElementById('conv-lead-price');
+    priceInput.value = defPrice;
+    priceInput.dataset.lastAutoPrice = defPrice;
+    document.getElementById('conv-lead-custom-pid').value = '';
+    U.openModalAccessible('convert-lead-modal', 'conv-lead-bp');
+  }
+
+  function renderReadablePayloadSummary(pObj) {
+    if (!pObj || typeof pObj !== 'object') return '';
+    const skipKeys = {
+      signatureDataUrl: true,
+      signatureDriveFileId: true,
+      signatureStoredInDrive: true,
+      signatureMode: true
+    };
+    const rows = [];
+    const pushRow = (k, v) => {
+      if (v === undefined || v === null || v === '') return;
+      if (Array.isArray(v)) {
+        if (!v.length) return;
+        const preview = v.slice(0, 4).map(it => {
+          if (typeof it === 'object' && it !== null) {
+            return it.name || it.title || it.page || it.code || it.id || it.label || JSON.stringify(it);
+          }
+          return String(it);
+        }).join(', ') + (v.length > 4 ? (' (+' + (v.length - 4) + ')') : '');
+        rows.push({ k, v: preview });
+      } else if (typeof v === 'object') {
+        Object.keys(v).forEach(subK => {
+          if (v[subK] !== undefined && v[subK] !== null && v[subK] !== '') {
+            rows.push({ k: subK, v: String(v[subK]) });
+          }
+        });
+      } else if (typeof v === 'boolean') {
+        rows.push({ k, v: v ? (isEn() ? 'Yes' : 'Ya') : (isEn() ? 'No' : 'Tidak') });
+      } else {
+        rows.push({ k, v: String(v) });
+      }
+    };
+    Object.keys(pObj).forEach(k => {
+      if (!skipKeys[k]) pushRow(k, pObj[k]);
+    });
+    if (!rows.length) return '';
+    return '<div class="payload-kv-grid">' +
+      rows.slice(0, 14).map(r =>
+        '<div class="payload-kv-item">' +
+          '<div class="payload-kv-key">' + U.escapeHtml(r.k) + '</div>' +
+          '<div class="payload-kv-val">' + U.escapeHtml(r.v) + '</div>' +
+        '</div>'
+      ).join('') +
+    '</div>';
+  }
+
   function bindDevEvents() {
     const setupForm = document.getElementById('form-dev-setup');
     if (setupForm) {
@@ -1321,25 +1401,15 @@
           '</div>';
         document.getElementById('lead-status-select').value = lead.status || 'NEW';
         Api.HubState.currentInspectLeadId = lead.request_id;
+        const modalConvBtn = document.getElementById('btn-lead-detail-convert');
+        if (modalConvBtn) modalConvBtn.classList.toggle('hidden', Boolean(lead.converted_project_id));
         U.openModalAccessible('lead-detail-modal', 'lead-status-select');
         return;
       }
 
       const convLeadBtn = e.target.closest('[data-open-convert-lead]');
       if (convLeadBtn) {
-        const convLeadId = convLeadBtn.getAttribute('data-open-convert-lead');
-        const lead = ((Api.HubState.adminOverview && Api.HubState.adminOverview.leads) || []).find(l => l.request_id === convLeadId);
-        if (!lead) return;
-        Api.HubState.convertingLeadId = lead.request_id;
-        document.getElementById('conv-lead-summary').textContent = lead.request_id + ' | ' + (lead.company_name || lead.client_name) + ' (' + lead.project_type + ')';
-        document.getElementById('conv-lead-bp').value = lead.blueprint_id || 'COMPANY_PROFILE';
-        const bp = ((Api.HubState.adminOverview && Api.HubState.adminOverview.blueprints) || []).find(b => b.blueprint_id === document.getElementById('conv-lead-bp').value);
-        const defPrice = (bp && bp.default_price) || 'Rp 5.000.000';
-        const priceInput = document.getElementById('conv-lead-price');
-        priceInput.value = defPrice;
-        priceInput.dataset.lastAutoPrice = defPrice;
-        document.getElementById('conv-lead-custom-pid').value = '';
-        U.openModalAccessible('convert-lead-modal', 'conv-lead-bp');
+        openConvertLeadModal(convLeadBtn.getAttribute('data-open-convert-lead'));
         return;
       }
 
@@ -1475,10 +1545,12 @@
               sigHtml = '<div class="card-subtle"><strong>Tanda Tangan Digital</strong><div class="hint" style="margin-top:6px;">Tersimpan di Drive' + (pObj.signatureUpdatedAt ? ' pada ' + U.escapeHtml(pObj.signatureUpdatedAt) : '') + '.</div></div>';
             }
 
+            const summaryGridHtml = renderReadablePayloadSummary(pObj);
             document.getElementById('sub-detail-body').innerHTML =
-              '<div class="card-subtle"><strong>Klien:</strong> ' + U.escapeHtml(sub.client_name) + ' (' + U.escapeHtml(sub.client_email || '-') + ')<div style="white-space:pre-wrap; margin-top:6px;">' + U.escapeHtml(sub.summary_text) + '</div></div>' +
+              '<div class="card-subtle"><strong>' + U.escapeHtml(isEn() ? 'Client:' : 'Klien:') + '</strong> ' + U.escapeHtml(sub.client_name) + ' (' + U.escapeHtml(sub.client_email || '-') + ')<div style="white-space:pre-wrap; margin-top:6px;">' + U.escapeHtml(sub.summary_text) + '</div></div>' +
+              summaryGridHtml +
               sigHtml +
-              '<details class="details-inline"><summary>Lihat Rincian Data Lengkap (JSON)</summary><div class="field" style="margin-top:8px;"><label for="sub-json-view">Data Isian</label><textarea id="sub-json-view" readonly style="min-height:160px;font-family:monospace;font-size:12px;">' + U.escapeHtml(JSON.stringify(pObj, null, 2)) + '</textarea></div></details>';
+              '<details class="details-inline"><summary>' + U.escapeHtml(isEn() ? 'View Raw Form Payload (JSON)' : 'Lihat Rincian Data Lengkap (JSON)') + '</summary><div class="field" style="margin-top:8px;"><label for="sub-json-view">Data Isian</label><textarea id="sub-json-view" readonly style="min-height:160px;font-family:monospace;font-size:12px;">' + U.escapeHtml(JSON.stringify(pObj, null, 2)) + '</textarea></div></details>';
             renderSubmissionAssetsSection(res.assets);
             U.openModalAccessible('submission-detail-modal', 'rev-modal-status');
           } catch (err) { U.showToast('Kendala koneksi: ' + err.message); }
@@ -1833,6 +1905,36 @@
       U.copyText(buildUrl({ p: proj.access_token }), 'Link Portal Privat (' + pid + ')');
     });
 
+    const copyWaInviteBtn = document.getElementById('btn-copy-client-wa-invite');
+    if (copyWaInviteBtn) {
+      copyWaInviteBtn.addEventListener('click', () => {
+        const pid = document.getElementById('adm-project-select').value;
+        if (!pid) { U.showToast(isEn() ? 'Select or create a project first.' : 'Pilih atau buat proyek terlebih dahulu.'); return; }
+        const ov = Api.HubState.adminOverview || {};
+        const proj = (ov.projects || []).find(p => p.project_id === pid);
+        if (!proj || !proj.access_token) {
+          U.showToast(isEn() ? 'Project access link not ready yet.' : 'Token akses proyek belum tersedia.');
+          return;
+        }
+        const url = buildUrl({ p: proj.access_token });
+        const pinVal = (document.getElementById('adm-generated-pin-value') && document.getElementById('adm-generated-pin-value').textContent.trim()) || '';
+        const clientName = proj.client_name || (isEn() ? 'Client' : 'Bapak/Ibu');
+        const msg = isEn()
+          ? ('Hello ' + clientName + ', here is your private project portal for ' + pid + ':\n' + url + (pinVal ? ('\nAccess PIN: ' + pinVal) : '\nUse your project access PIN to sign in.'))
+          : ('Halo ' + clientName + ', berikut tautan portal privat proyek ' + pid + ':\n' + url + (pinVal ? ('\nPIN Akses: ' + pinVal) : '\nSilakan masuk menggunakan PIN proyek Anda.'));
+        U.copyText(msg, isEn() ? 'WhatsApp Portal Invite' : 'Pesan Akses WhatsApp Klien');
+      });
+    }
+
+    const leadDetailConvertBtn = document.getElementById('btn-lead-detail-convert');
+    if (leadDetailConvertBtn) {
+      leadDetailConvertBtn.addEventListener('click', () => {
+        const leadId = Api.HubState.currentInspectLeadId;
+        U.closeModalAccessible('lead-detail-modal');
+        if (leadId) openConvertLeadModal(leadId);
+      });
+    }
+
     document.getElementById('adm-milestones-editor').addEventListener('input', (e) => {
       const idx = e.target.getAttribute('data-ms-idx');
       const key = e.target.getAttribute('data-ms-key');
@@ -1979,15 +2081,17 @@
         if (ok) U.showToast('Daftar kiriman diperbarui.');
       });
     });
-    document.getElementById('btn-save-page-review').addEventListener('click', async function () {
-      await U.withButtonLock(this, 'Menyimpan...', async () => {
+    async function runSavePageReview(btn, overrideStatus) {
+      const statusSel = document.getElementById('rev-modal-status');
+      if (overrideStatus && statusSel) statusSel.value = overrideStatus;
+      await U.withButtonLock(btn, t('common.saving', 'Menyimpan...'), async () => {
         try {
           const res = await Api.apiCall('adminSetPageReview', {
             adminToken: Api.getAdminToken(),
             projectId: Api.HubState.currentInspectProjectId,
             pageKey: Api.HubState.currentInspectPageKey,
             submissionId: Api.HubState.currentInspectSubId,
-            reviewStatus: document.getElementById('rev-modal-status').value,
+            reviewStatus: overrideStatus || (statusSel ? statusSel.value : 'APPROVED'),
             reviewNote: document.getElementById('rev-modal-note').value.trim(),
             notifyClient: document.getElementById('rev-modal-notify').checked
           }, 'POST');
@@ -1995,11 +2099,26 @@
           if (res && res.ok) {
             U.closeModalAccessible('submission-detail-modal');
             await loadAdminOverview({ preserveForms: true });
-            U.showToast('Status review diperbarui.');
-          } else U.showToast((res && res.error) ? res.error : 'Gagal memperbarui status.');
-        } catch (err) { U.showToast('Kendala koneksi: ' + err.message); }
+            U.showToast(isEn() ? 'Review status updated.' : 'Status peninjauan diperbarui.');
+          } else {
+            U.showToast((res && res.error) ? res.error : (isEn() ? 'Failed to update status.' : 'Gagal memperbarui status.'));
+          }
+        } catch (err) {
+          U.showToast((isEn() ? 'Connection issue: ' : 'Kendala koneksi: ') + err.message);
+        }
       });
+    }
+
+    document.getElementById('btn-save-page-review').addEventListener('click', function () {
+      runSavePageReview(this, '');
     });
+
+    const quickApproveBtn = document.getElementById('btn-quick-approve-sub');
+    if (quickApproveBtn) {
+      quickApproveBtn.addEventListener('click', function () {
+        runSavePageReview(this, 'APPROVED');
+      });
+    }
 
     document.getElementById('bp-edit-select').addEventListener('change', (e) => populateBlueprintEditor(e.target.value));
     document.getElementById('btn-bp-new').addEventListener('click', () => {
@@ -2286,6 +2405,17 @@
     });
 
     resetInvoiceBuilder();
+
+    global.addEventListener('agencyhub:lang-changed', () => {
+      const devView = document.getElementById('developer-workspace-view');
+      if (!devView || devView.classList.contains('hidden')) return;
+      if (Api.HubState.adminOverview) {
+        renderQueueSummary();
+        renderLeadsAndInvitesTables();
+        renderDevInvoicesTable();
+        renderDevSubmissionsTable();
+      }
+    });
   }
 
   global.AgencyHubDev = {

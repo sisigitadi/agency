@@ -5,6 +5,7 @@
   --ink: #2A211C;
   --muted: #61534A;
   --accent: #C24E32;
+  --accent-hover: #A63D25;
   --accent-ink: #A63D25;
   --accent-tint: #FBECE7;
   --dark: #2A211C;
@@ -162,6 +163,9 @@ code, .mono {
 }
 
 .sync-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   font-size: 12px;
   font-weight: 600;
   padding: 5px 11px;
@@ -170,10 +174,59 @@ code, .mono {
   background: var(--bg);
   color: var(--ink);
 }
+.sync-icon-badge {
+  width: 36px;
+  height: 36px;
+  min-width: 36px;
+  padding: 0;
+}
+.sync-icon-svg {
+  display: block;
+}
+@keyframes sync-spin-anim {
+  to { transform: rotate(360deg); }
+}
+.sync-spin {
+  animation: sync-spin-anim 1s linear infinite;
+}
 .sync-live { background: var(--ok-bg); color: var(--ok-ink); border-color: var(--ok-border); }
 .sync-local { background: var(--info-bg); color: var(--info-ink); border-color: var(--info-border); }
 .sync-saving { background: var(--warn-bg); color: var(--warn-ink); border-color: var(--warn-border); }
+.sync-warn { background: var(--warn-bg); color: var(--warn-ink); border-color: var(--warn-border); }
 .sync-err { background: var(--err-bg); color: var(--err-ink); border-color: var(--err-border); }
+
+/* Pemilih bahasa ID / EN */
+.lang-switch {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--subtle-border);
+  border-radius: var(--radius-pill);
+  background: var(--bg);
+  padding: 2px;
+  gap: 2px;
+}
+.lang-btn {
+  min-height: 32px;
+  min-width: 34px;
+  padding: 4px 10px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--muted);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 150ms var(--ease), color 150ms var(--ease);
+}
+.lang-btn:hover {
+  color: var(--ink);
+  background: var(--subtle);
+}
+.lang-btn.active {
+  background: var(--dark);
+  color: #FFFDF9;
+}
 
 .nav-strip {
   background: var(--card);
@@ -1249,6 +1302,205 @@ input:focus, select:focus, textarea:focus {
   gap: 10px;
   font-size: 13px;
   color: var(--muted);
+}
+
+/* Accordion card & next-action guidance */
+.details-card {
+  padding: 0;
+}
+.details-card > summary {
+  cursor: pointer;
+  list-style: none;
+  padding: 14px 16px;
+  font-family: 'Fraunces', Georgia, serif;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--ink);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 48px;
+}
+.details-card > summary::-webkit-details-marker {
+  display: none;
+}
+.details-card > summary::after {
+  content: '+';
+  font-family: inherit;
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--accent-ink);
+  flex-shrink: 0;
+}
+.details-card[open] > summary::after {
+  content: '-';
+}
+.details-card-body {
+  padding: 0 16px 16px;
+  border-top: 1px solid var(--line);
+  padding-top: 14px;
+}
+
+.next-action-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 16px;
+  margin-bottom: 16px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--accent-ink);
+  background: var(--accent-tint);
+  color: var(--ink);
+  font-size: 13.5px;
+}
+
+.payload-kv-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+@media (min-width: 640px) {
+  .payload-kv-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.payload-kv-item {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  padding: 8px 10px;
+  background: var(--bg);
+}
+.payload-kv-item span {
+  display: block;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: var(--muted);
+}
+.payload-kv-item strong {
+  display: block;
+  font-size: 13px;
+  margin-top: 2px;
+  overflow-wrap: anywhere;
+}
+
+/* Tema khusus Workspace Pengembang agar kontras & tidak tertukar dengan Portal Klien */
+.dev-theme {
+  --bg: #EEF2F6;
+  --card: #FFFFFF;
+  --subtle: #E6ECF2;
+  --ink: #182230;
+  --muted: #475569;
+  --accent: #0F6270;
+  --accent-hover: #0A4B56;
+  --accent-ink: #0D5663;
+  --accent-tint: #E6F3F5;
+  --dark: #182230;
+  --dark-hover: #263549;
+  --subtle-border: #64748B;
+  --line: #CBD5E1;
+  min-height: 100vh;
+  background-color: #EEF2F6;
+  background-image: radial-gradient(#CBD5E1 1px, transparent 1px);
+  background-size: 22px 22px;
+  color: var(--ink);
+}
+
+.dev-theme .portal-header {
+  background: #182230;
+  color: #F8FAFC;
+  border-top: 4px solid #14B8A6;
+  border-bottom: 1px solid #334155;
+}
+
+.dev-theme .brand-mark {
+  color: #F8FAFC;
+}
+
+.dev-theme .project-pill {
+  background: #243244;
+  border-color: #475569;
+  color: #E2E8F0;
+}
+
+.dev-theme .dev-mode-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: var(--radius-pill);
+  background: #0F6270;
+  border: 1px solid #14B8A6;
+  color: #FFFFFF;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.dev-theme .header-tools .btn:not(.btn-primary):not(.btn-danger) {
+  background: #243244;
+  border-color: #475569;
+  color: #F8FAFC;
+}
+
+.dev-theme .header-tools .btn:not(.btn-primary):not(.btn-danger):hover:not(:disabled) {
+  background: #334155;
+  border-color: #94A3B8;
+}
+
+.dev-theme .header-tools .btn-danger {
+  background: #3B1D24;
+  border-color: #F87171;
+  color: #FECACA;
+}
+
+.dev-theme .lang-switch {
+  background: #243244;
+  border-color: #475569;
+}
+
+.dev-theme .lang-btn {
+  color: #CBD5E1;
+}
+
+.dev-theme .lang-btn:hover {
+  background: #334155;
+  color: #FFFFFF;
+}
+
+.dev-theme .lang-btn.active {
+  background: #0F6270;
+  color: #FFFFFF;
+}
+
+.dev-theme .nav-strip {
+  background: #F8FAFC;
+  border-top-color: #334155;
+  border-bottom: 1px solid #CBD5E1;
+}
+
+.dev-theme .nav-tab.active {
+  background: #0F6270;
+  border-color: #0F6270;
+  color: #FFFFFF;
+}
+
+.dev-theme .card {
+  border-color: #CBD5E1;
+  box-shadow: 0 2px 10px rgba(24, 34, 48, 0.04);
+}
+
+.dev-theme .queue-tile {
+  border-color: #CBD5E1;
+  border-left: 4px solid #0F6270;
+}
+
+.dev-theme .details-card > summary::after {
+  color: #0D5663;
 }
 
 .print-doc-header { display: none; }
