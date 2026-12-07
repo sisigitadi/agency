@@ -9,7 +9,8 @@ Dokumen ini menjadi sumber acuan visual **Agency Hub Portal** yang diselaraskan 
 - **Referensi Langsung**: `https://glossary.sigitadi.id/` (*Catatan Lapangan*, sampul Kraft + kertas bergaris biru tipis + stempel oranye + border tinta tegas).
 - **Pemisahan Identitas Antar-Workspace**:
   - **Stage 0 & Portal Klien (`:root`)**: Sampul **Kraft** (`#C49A6C` dengan border ganda `3px double #A67C52`) di header & footer, isi **Kertas Krim** (`#FAF6EC`) bergaris buku tulis biru tipis (`rgba(110, 151, 184, 0.36)` tiap `28px`), tinta `#1B1712`, kotak pinggir garis putus `--kraft-deep` (`1.5px dashed #A67C52`), dan aksen oranye stempel `#9A3412` / `#E4572E`.
-  - **Workspace Pengembang (`.dev-theme`)**: Edisi **Pitch Black + Blueprint Slate** (header & footer gelap `#1B1712` beraksen `#F26522`, lencana `Mode Pengembang` oranye `#F26522`, latar `#EEF2F5` bermotif dot-grid biru tipis `rgba(29, 92, 133, 0.25)`, kartu putih `#FFFFFF` berbingkai `#1B1712`, serta aksi primer biru langit dalam `#1D5C85`).
+  - **Workspace Pengembang (`.dev-theme`)**: Menggunakan **palet hangat Kraft & Paper yang sama** agar konsisten dan nyaman dilihat, dibedakan halus oleh latar **dot-grid coklat arsitek** (`rgba(166, 124, 82, 0.34)` tiap `20px`), pita atas header `4px solid #9A3412`, dan lencana stempel miring `MODE PENGEMBANG`.
+  - **Ornamen & Animasi Pencatatan**: Klip kertas (`.has-paperclip`) pada kartu utama, catatan bertape (`.tape-note`), tepi buku bertumpuk di bawah `.nav-strip`, staples di kiri header desktop, serta animasi transisi `ledgerPageIn` & `stampSettle` (patuh `@media (prefers-reduced-motion: reduce)`).
 
 ---
 
@@ -37,15 +38,15 @@ Dokumen ini menjadi sumber acuan visual **Agency Hub Portal** yang diselaraskan 
 | `--rule` | `#DCD5C2` | Garis pemisah horizontal tabel dan sub-item | Pemisah halus |
 | `--rule-line` | `rgba(110, 151, 184, 0.36)` | Garis horizontal buku tulis biru transparan | Latar kertas non-konten |
 
-### 3.2 Mode Pengembang (`.dev-theme` / `Pitch Black + Blueprint Slate`)
+### 3.2 Mode Pengembang (`.dev-theme` / `Kraft + Architect Dot-Grid`)
 
 | Elemen / Token | Hex / Nilai | Peran | Rasio Kontras |
 |---|---|---|---|
-| `.dev-theme` `--bg` | `#EEF2F5` | Latar abu biru dingin dengan dot-grid `22px` `rgba(29,92,133,0.25)` | `15.26:1` vs `#1B1712` (PASS AAA) |
-| `.dev-theme` Header & Footer | `#1B1712` | Pitch Black cover beraksen `4px #F26522` + `3px double #574E44` | `#FAF6EC` (`16.52:1` PASS AAA) |
-| `.dev-mode-pill` | `#F26522` | Stempel identitas Workspace Pengembang | `5.65:1` di atas `#1B1712` / ink `#1B1712` (PASS AA) |
-| `.dev-theme` `--accent` | `#1D5C85` | Tombol utama & tab navigasi aktif (`--sky-text`) | `7.19:1` vs `#FFFFFF` (PASS AAA) |
-| `.dev-theme` `--muted` | `#334155` | Subjudul & label pengembang | `8.86:1` di atas `#EEF2F5` (PASS AAA) |
+| `.dev-theme` `--bg` & `--card` | `#FAF6EC` | Kertas krim hangat identik Mode Klien dengan dot-grid `20px` `rgba(166,124,82,0.34)` | `16.52:1` vs `#1B1712` (PASS AAA) |
+| `.dev-theme` Header & Footer | `#C49A6C` | Sampul Kraft hangat dengan pita atas `4px #9A3412` + border `3px double #A67C52` | `#241A0E` (`6.66:1` PASS AA) |
+| `.dev-mode-pill` | `#9A3412` on `#FAF6EC` | Stempel miring (`-2deg`) penanda Mode Pengembang | `6.77:1` (PASS AA) |
+| `.dev-theme` `--accent` | `#9A3412` | Tombol utama, garis kiri kartu antrean (`5px`), & sorotan aktif | `7.31:1` vs `#FAF6EC` (PASS AAA) |
+| `.dev-theme` `.nav-tab.active` | `#1B1712` | Tab aktif tinta pekat dengan teks `--paper` `#FAF6EC` | `16.52:1` (PASS AAA) |
 
 ---
 

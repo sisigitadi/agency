@@ -769,24 +769,49 @@
   }
 
   function recalcInvoiceBuilder() {
-    const sub = Api.HubState.invBuilderItems.reduce((s, it) => s + ((Number(it.qty) || 0) * (Number(it.unit_price) || 0)), 0);
-    const disc = Number(document.getElementById('inv-b-discount').value) || 0;
-    const tax = Number(document.getElementById('inv-b-tax').value) || 0;
-    const grand = Math.round(Math.max(0, sub - disc) * (1 + tax / 100));
+    const items = Api.HubState.invBuilderItems || [];
+    items.forEach((it, idx) => {
+      const rowTotalEl = document.querySelector('[data-ibi-row-total="' + idx + '"]');
+      if (rowTotalEl) {
+        const lineSub = Math.round((Number(it.qty) || 0) * (Number(it.unit_price) || 0));
+        rowTotalEl.textContent = U.formatIdr(lineSub);
+      }
+    });
+    const sub = Math.round(items.reduce((s, it) => s + ((Number(it.qty) || 0) * (Number(it.unit_price) || 0)), 0));
+    const rawDisc = Math.max(0, Number(document.getElementById('inv-b-discount').value) || 0);
+    const disc = Math.min(sub, Math.round(rawDisc));
+    const taxPct = Math.max(0, Number(document.getElementById('inv-b-tax').value) || 0);
+    const taxAmt = Math.round(Math.max(0, sub - disc) * (taxPct / 100));
+    const grand = Math.round(Math.max(0, sub - disc) + taxAmt);
     document.getElementById('inv-b-calc-sub').textContent = U.formatIdr(sub);
+    const discEl = document.getElementById('inv-b-calc-disc');
+    if (discEl) discEl.textContent = U.formatIdr(disc);
+    const taxEl = document.getElementById('inv-b-calc-tax');
+    if (taxEl) taxEl.textContent = U.formatIdr(taxAmt);
     document.getElementById('inv-b-calc-grand').textContent = U.formatIdr(grand);
   }
 
   function renderInvoiceBuilderItems() {
-    document.getElementById('inv-b-items-list').innerHTML = Api.HubState.invBuilderItems.map((it, idx) =>
-      '<div class="repeat-card"><div class="repeat-head"><strong>Item #' + (idx + 1) + '</strong>' +
-      (Api.HubState.invBuilderItems.length > 1 ? '<button type="button" class="btn btn-sm btn-danger" data-rm-inv-item="' + idx + '">Hapus</button>' : '') +
-      '</div><div class="grid-3">' +
-      '<div class="field"><label for="ibi-d-' + idx + '">Deskripsi Item</label><input id="ibi-d-' + idx + '" type="text" value="' + U.escapeHtml(it.description) + '" data-ibi-idx="' + idx + '" data-ibi-key="description"></div>' +
-      '<div class="field"><label for="ibi-q-' + idx + '">Qty</label><input id="ibi-q-' + idx + '" type="number" value="' + U.escapeHtml(it.qty) + '" data-ibi-idx="' + idx + '" data-ibi-key="qty"></div>' +
-      '<div class="field"><label for="ibi-p-' + idx + '">Harga Satuan (IDR)</label><input id="ibi-p-' + idx + '" type="number" value="' + U.escapeHtml(it.unit_price) + '" data-ibi-idx="' + idx + '" data-ibi-key="unit_price"></div>' +
-      '</div></div>'
-    ).join('');
+    const items = Api.HubState.invBuilderItems || [];
+    document.getElementById('inv-b-items-list').innerHTML = items.map((it, idx) => {
+      const lineTotal = Math.round((Number(it.qty) || 0) * (Number(it.unit_price) || 0));
+      return '<div class="inv-item-card">' +
+        '<div class="repeat-head" style="margin-bottom:8px;">' +
+          '<strong>' + (isEn() ? 'Item #' : 'Item #') + (idx + 1) + '</strong>' +
+          '<div class="actions-row">' +
+            '<button type="button" class="btn btn-sm" data-dup-inv-item="' + idx + '">' + (isEn() ? 'Duplicate' : 'Duplikat') + '</button>' +
+            (items.length > 1 ? '<button type="button" class="btn btn-sm btn-danger" data-rm-inv-item="' + idx + '">' + (isEn() ? 'Remove' : 'Hapus') + '</button>' : '') +
+          '</div>' +
+        '</div>' +
+        '<div class="inv-item-grid">' +
+          '<div class="field"><label for="ibi-d-' + idx + '">' + (isEn() ? 'Item / Service Description *' : 'Deskripsi Item / Layanan *') + '</label><input id="ibi-d-' + idx + '" type="text" value="' + U.escapeHtml(it.description || '') + '" placeholder="' + (isEn() ? 'e.g. Landing Page Design' : 'Mis. Desain & Pembuatan Halaman Utama') + '" data-ibi-idx="' + idx + '" data-ibi-key="description"></div>' +
+          '<div class="field"><label for="ibi-q-' + idx + '">Qty</label><input id="ibi-q-' + idx + '" type="number" min="0" step="any" value="' + U.escapeHtml(it.qty !== undefined ? it.qty : 1) + '" data-ibi-idx="' + idx + '" data-ibi-key="qty"></div>' +
+          '<div class="field"><label for="ibi-p-' + idx + '">' + (isEn() ? 'Unit Price (IDR)' : 'Harga Satuan (Rp)') + '</label><input id="ibi-p-' + idx + '" type="number" min="0" value="' + U.escapeHtml(it.unit_price !== undefined ? it.unit_price : 0) + '" data-ibi-idx="' + idx + '" data-ibi-key="unit_price"></div>' +
+          '<div class="field"><span class="field-label">' + (isEn() ? 'Line Total' : 'Total Item') + '</span><div class="inv-item-total-box"><span class="hint">Rp</span><strong data-ibi-row-total="' + idx + '">' + U.escapeHtml(U.formatIdr(lineTotal)) + '</strong></div></div>' +
+        '</div>' +
+        '<div class="field" style="margin-top:8px;"><label for="ibi-n-' + idx + '">' + (isEn() ? 'Item Notes / Details (Optional)' : 'Keterangan Item (Opsional)') + '</label><input id="ibi-n-' + idx + '" type="text" value="' + U.escapeHtml(it.note || '') + '" placeholder="' + (isEn() ? 'Optional item scope or details...' : 'Mis. Rincian lingkup item, ukuran, atau keterangan tambahan...') + '" data-ibi-idx="' + idx + '" data-ibi-key="note"></div>' +
+      '</div>';
+    }).join('');
     recalcInvoiceBuilder();
   }
 
@@ -808,7 +833,7 @@
     document.getElementById('inv-b-admin-note').value = '';
     document.getElementById('inv-b-notify-client').checked = false;
     prefillInvoiceBuilderBank(getDeveloperBankDefault());
-    Api.HubState.invBuilderItems = [{ description: 'Implementasi Proyek Sesuai SOW', qty: 1, unit_price: 0 }];
+    Api.HubState.invBuilderItems = [{ description: 'Implementasi Proyek Sesuai SOW', note: '', qty: 1, unit_price: 0 }];
     renderInvoiceBuilderItems();
   }
 
@@ -950,13 +975,13 @@
           '<div><div class="hint"><strong>Tagihan</strong></div><div><strong>' + U.escapeHtml(inv.title) + '</strong></div><div class="hint tabular-nums">Terbit: ' + U.escapeHtml(inv.issue_date || '-') + ' | Jatuh Tempo: ' + U.escapeHtml(inv.due_date || '-') + '</div></div>' +
         '</div>' +
         '<table class="print-table" style="margin-bottom:16px;"><thead><tr><th>Deskripsi</th><th>Jumlah</th><th>Harga Satuan</th><th>Subtotal</th></tr></thead><tbody>' +
-          items.map(it => '<tr><td>' + U.escapeHtml(it.description) + '</td><td class="tabular-nums">' + U.escapeHtml(it.qty) + '</td><td class="tabular-nums">' + U.formatIdr(it.unit_price) + '</td><td class="tabular-nums"><strong>' + U.formatIdr((Number(it.qty) || 0) * (Number(it.unit_price) || 0)) + '</strong></td></tr>').join('') +
+          items.map(it => '<tr><td><strong>' + U.escapeHtml(it.description) + '</strong>' + (it.note ? '<div class="hint" style="margin-top:2px;">' + U.escapeHtml(it.note) + '</div>' : '') + '</td><td class="tabular-nums">' + U.escapeHtml(it.qty) + '</td><td class="tabular-nums">' + U.formatIdr(it.unit_price) + '</td><td class="tabular-nums"><strong>' + U.formatIdr((Number(it.qty) || 0) * (Number(it.unit_price) || 0)) + '</strong></td></tr>').join('') +
         '</tbody></table>' +
         '<div class="grid-2" style="align-items:start;">' +
           '<div class="card-subtle" style="margin-bottom:0;"><strong>Transfer Pembayaran</strong><div>Bank: ' + U.escapeHtml(bank.bank) + ' | No. Rek: ' + U.escapeHtml(bank.account_no) + '</div><div>a.n. ' + U.escapeHtml(bank.holder_name) + '</div>' + (bank.qris_url ? '<div class="hint">QRIS: ' + U.escapeHtml(bank.qris_url) + '</div>' : '') + (bank.notes ? '<div class="hint">' + U.escapeHtml(bank.notes) + '</div>' : '') + '</div>' +
           '<div class="invoice-totals-box tabular-nums"><div>Subtotal: <strong>' + U.formatIdr(inv.subtotal) + '</strong></div><div>Diskon: <strong>- ' + U.formatIdr(inv.discount) + '</strong></div><div>Pajak (' + U.escapeHtml(inv.tax_pct || 0) + '%): <strong>' + U.formatIdr(taxAmt) + '</strong></div><div class="invoice-grand-total">Total: ' + U.formatIdr(inv.grand_total) + '</div></div>' +
         '</div>' +
-        (inv.admin_note ? '<div class="alert alert-info" style="margin-top:14px; margin-bottom:0;"><strong>Catatan:</strong> ' + U.escapeHtml(inv.admin_note) + '</div>' : '') +
+        (inv.admin_note ? '<div class="alert alert-info" style="margin-top:14px; margin-bottom:0; white-space:pre-wrap;"><strong>Keterangan / Catatan:</strong>\n' + U.escapeHtml(inv.admin_note) + '</div>' : '') +
       '</div>';
 
     const cleanup = () => document.body.classList.remove('printing-dev-invoice');
@@ -1410,6 +1435,17 @@
       const convLeadBtn = e.target.closest('[data-open-convert-lead]');
       if (convLeadBtn) {
         openConvertLeadModal(convLeadBtn.getAttribute('data-open-convert-lead'));
+        return;
+      }
+
+      const dupInvBtn = e.target.closest('[data-dup-inv-item]');
+      if (dupInvBtn) {
+        const dupIdx = parseInt(dupInvBtn.getAttribute('data-dup-inv-item'), 10);
+        const srcItem = Api.HubState.invBuilderItems[dupIdx];
+        if (srcItem) {
+          Api.HubState.invBuilderItems.splice(dupIdx + 1, 0, Object.assign({}, srcItem));
+          renderInvoiceBuilderItems();
+        }
         return;
       }
 
@@ -1979,15 +2015,25 @@
     });
     document.getElementById('btn-reset-invoice-builder').addEventListener('click', resetInvoiceBuilder);
     document.getElementById('btn-inv-add-item').addEventListener('click', () => {
-      Api.HubState.invBuilderItems.push({ description: '', qty: 1, unit_price: 0 });
+      Api.HubState.invBuilderItems.push({ description: '', note: '', qty: 1, unit_price: 0 });
       renderInvoiceBuilderItems();
     });
+    const add3Btn = document.getElementById('btn-inv-add-3-items');
+    if (add3Btn) {
+      add3Btn.addEventListener('click', () => {
+        for (let i = 0; i < 3; i++) {
+          Api.HubState.invBuilderItems.push({ description: '', note: '', qty: 1, unit_price: 0 });
+        }
+        renderInvoiceBuilderItems();
+      });
+    }
     document.getElementById('inv-b-items-list').addEventListener('input', (e) => {
       const idx = e.target.getAttribute('data-ibi-idx');
       const key = e.target.getAttribute('data-ibi-key');
       if (idx !== null && Api.HubState.invBuilderItems[idx]) {
-        Api.HubState.invBuilderItems[idx][key] = key === 'description' ? e.target.value : Number(e.target.value);
-        if (key !== 'description') recalcInvoiceBuilder();
+        const isStr = key === 'description' || key === 'note';
+        Api.HubState.invBuilderItems[idx][key] = isStr ? e.target.value : Number(e.target.value);
+        if (!isStr) recalcInvoiceBuilder();
       }
     });
     document.getElementById('inv-b-discount').addEventListener('input', recalcInvoiceBuilder);

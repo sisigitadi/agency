@@ -3931,11 +3931,14 @@ function handleAdminSaveInvoice_(body) {
   }
 
   const items = Array.isArray(inv.items) ? inv.items.map(function (it) {
-    return {
+    const cleanNote = sanitizeSingleLine_(it.note || '', 160);
+    const entry = {
       description: sanitizeSingleLine_(it.description || '', 200),
       qty: Math.max(0, asNumber_(it.qty, 0)),
       unit_price: Math.max(0, asNumber_(it.unit_price, 0))
     };
+    if (cleanNote) entry.note = cleanNote;
+    return entry;
   }).filter(function (it) { return Boolean(it.description); }) : [];
 
   if (!items.length) {

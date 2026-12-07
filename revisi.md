@@ -2,20 +2,22 @@
 
 **Status Saat Ini:** **Tidak ada revisi tertunda.**
 
-Seluruh item revisi hingga **`R-060`** sudah diterapkan, diverifikasi (`ALL_49_BACKEND_TESTS: PASSED`, `node --check`, DOM ID check, label `for` check, CSS brace check, pemeriksaan 144 kunci i18n `ID`/`EN`, dan pengecekan bebas em dash), dan disinkronkan ke Zona Bawah [prd.md](prd.md) serta [CHANGELOG.md](CHANGELOG.md).
+Seluruh item revisi hingga **`R-061`** sudah diterapkan, diverifikasi (`ALL_50_BACKEND_TESTS: PASSED`, `node --check`, DOM ID check, label `for` check, CSS brace check, pemeriksaan 144 kunci i18n `ID`/`EN`, dan pengecekan bebas em dash), dan disinkronkan ke Zona Bawah [prd.md](prd.md) serta [CHANGELOG.md](CHANGELOG.md).
 
 ---
 
-## Ringkasan Log Eksekusi Terbaru (`R-060`)
+## Ringkasan Log Eksekusi Terbaru (`R-061`)
 
-- **`R-060` (Penyelarasan Penuh Tema `https://glossary.sigitadi.id/` - Glosarium Catatan Lapangan)**:
-  - **Palet, Tipografi, & Manifest (`index.html`, `manifest.webmanifest`, `DESIGN.md`)**: Menggunakan Google Fonts **`Jost`** + **`Source Serif 4`** + **`IBM Plex Mono`** + **`Caveat`**, `theme-color: #C49A6C`, `background_color: #FAF6EC`, dan 3 SVG ilustrasi `#1B1712` + `#9A3412`.
-  - **Sistem CSS Catatan Lapangan (`assets/styles.css`)**: Mengadopsi token persis `glossary.sigitadi.id` (`--kraft: #C49A6C`, `--kraft-deep: #A67C52`, `--paper: #FAF6EC`, `--ink: #1B1712`, `--ink-soft: #4A4238`, `--orange-text: #9A3412`, `--sky-text: #1D5C85`, `--rule: #DCD5C2`, `--rule-line: rgba(110, 151, 184, 0.36)`), sampul header & footer Kraft `3px double`, toolbar kertas `#FAF6EC` tegas, sudut `0px` berbingkai `1.5px solid`, kartu catatan `1.5px dashed #A67C52`, badge stempel `1.8px solid`, serta `.dev-theme` *Pitch Black `#1B1712` + Blueprint Slate dot-grid `#EEF2F5` + aksi `#1D5C85`*.
+- **`R-061` (Palet Hangat Pengembang, Ornamen Klip & Note Bertape, serta Invoice Multi-Item & Keterangan Fleksibel)**:
+  - **Palet Hangat Mode Pengembang (`assets/styles.css`, `DESIGN.md`)**: Mengganti palet biru/slate dingin pada `.dev-theme` ke palet Kraft + kertas krem hangat (`#C49A6C`, `#FAF6EC`, `#1B1712`, `#9A3412`) agar konsisten dengan Mode Klien, sambil tetap menjaga pembeda visual berupa dot-grid coklat hangat (`20px`), garis atas `#9A3412`, dan stempel miring `Mode Pengembang`.
+  - **Ornamen & Animasi Catatan (`assets/styles.css`, `index.html`)**: Menambahkan ornamen klip kertas (`.has-paperclip`), catatan tertempel selotip (`.tape-note`), tepi halaman buku bertumpuk di `.nav-strip::after`, lubang staples di tepi header desktop, serta animasi transisi `ledgerPageIn` & `stampSettle` (patuh `prefers-reduced-motion`).
+  - **Invoice Builder Multi-Item & Keterangan (`index.html`, `assets/js/dev-workspace.js`, `assets/js/client-portal.js`, `assets/js/api.js`, `backend/agency-hub-backend.gs`, `tests/backend.test.js`)**: Menambahkan editor baris item fleksibel dengan `Qty`, `Harga Satuan`, `Total Item` terhitung langsung tanpa pindah fokus, `Keterangan Item` opsional (`it.note`), tombol `Duplikat` & `+ Tambah 3 Baris`, rincian Subtotal/Diskon/Pajak/Grand Total, `<textarea id="inv-b-admin-note">` untuk Keterangan Invoice, tampilan keterangan pada sheet klien & PDF, serta tes ke-50 (`ALL_50_BACKEND_TESTS: PASSED`).
 
 ---
 
 ## Log Eksekusi Sebelumnya
 
+- **`R-060`**: Penyelarasan penuh tema `https://glossary.sigitadi.id/` (`7cbb102`).
 - **`R-059`**: Migrasi awal sistem visual ke Field Notes memo-book system (`6c668b8`).
 - **`R-058`**: Ikon status header (`.sync-icon-badge`), pengalih bahasa penuh `ID`/`EN` (`assets/js/i18n.js`), penyederhanaan UX anti-fatigue klien & pengembang, serta tema awal `.dev-theme` (`d56891a`).
 

@@ -1243,5 +1243,38 @@ test('49. Smart Auto-Sync endpoints (adminGetSyncStatus, getPortalSyncStatus), v
   assert.notStrictEqual(admSync4.sync_version, admSync3.sync_version);
 });
 
+test('50. Multi-item adminSaveInvoice persists item notes, line totals and admin_note', () => {
+  const res = callPost({
+    action: 'adminSaveInvoice',
+    adminToken,
+    invoice: {
+      project_id: convRes.project_id,
+      title: 'Paket Multi-Item Lengkap',
+      status: 'UNPAID',
+      discount: 250000,
+      tax_pct: 10,
+      admin_note: 'Termin pembayaran fleksibel.\nTermasuk domain & SSL tahun pertama.',
+      items: [
+        { description: 'Desain Landing Page', note: 'Responsif mobile & desktop', qty: 1, unit_price: 2500000 },
+        { description: 'Halaman Tambahan', note: 'Tentang Kami & Layanan', qty: 3, unit_price: 500000 },
+        { description: 'Setup Domain .com', qty: 1, unit_price: 250000 }
+      ]
+    }
+  });
+  assert.strictEqual(res.ok, true);
+  // Subtotal = 2,500,000 + 1,500,000 + 250,000 = 4,250,000; - 250,000 = 4,000,000; + 10% tax = 4,400,000
+  assert.strictEqual(res.grand_total, 4400000);
+
+  const ov = callPost({ action: 'adminGetOverview', adminToken });
+  assert.strictEqual(ov.ok, true);
+  const savedInv = (ov.invoices || []).find(i => i.invoice_no === res.invoice_no);
+  assert(savedInv);
+  assert.strictEqual(savedInv.items.length, 3);
+  assert.strictEqual(savedInv.items[0].note, 'Responsif mobile & desktop');
+  assert.strictEqual(savedInv.items[1].qty, 3);
+  assert.strictEqual(savedInv.items[2].note, undefined);
+  assert(savedInv.admin_note.includes('Termin pembayaran fleksibel.'));
+});
+
 assert(passed >= 40, 'At least 40 backend tests must execute');
 console.log('ALL_' + passed + '_BACKEND_TESTS: PASSED');

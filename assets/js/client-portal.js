@@ -459,7 +459,9 @@
     document.getElementById('inv-sheet-items-tbody').innerHTML = items.map(it => {
       const sub = (Number(it.qty) || 0) * (Number(it.unit_price) || 0);
       return '<tr>' +
-        '<td data-label="Deskripsi">' + U.escapeHtml(it.description) + '</td>' +
+        '<td data-label="Deskripsi"><strong>' + U.escapeHtml(it.description) + '</strong>' +
+          (it.note ? '<div class="hint" style="margin-top:2px;">' + U.escapeHtml(it.note) + '</div>' : '') +
+        '</td>' +
         '<td data-label="Jumlah" class="tabular-nums">' + U.escapeHtml(it.qty) + '</td>' +
         '<td data-label="Harga Satuan" class="tabular-nums">' + U.formatIdr(it.unit_price) + '</td>' +
         '<td data-label="Subtotal" class="tabular-nums"><strong>' + U.formatIdr(sub) + '</strong></td>' +
@@ -493,7 +495,8 @@
     const noteBox = document.getElementById('inv-sheet-admin-note-box');
     if (inv.admin_note) {
       noteBox.classList.remove('hidden');
-      noteBox.textContent = 'Catatan Pengembang: ' + inv.admin_note;
+      noteBox.style.whiteSpace = 'pre-wrap';
+      noteBox.textContent = (isEn() ? 'Invoice Notes: ' : 'Keterangan / Catatan: ') + inv.admin_note;
     } else {
       noteBox.classList.add('hidden');
     }

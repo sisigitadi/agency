@@ -1649,11 +1649,16 @@
       const inv = payload.invoice || {};
       const pid = String(inv.project_id || '').trim().toUpperCase();
       if (!pid || !db.projects[pid]) return mockErr('NOT_FOUND', 'Proyek ' + (pid || '-') + ' tidak ditemukan.');
-      const items = (Array.isArray(inv.items) ? inv.items : []).map(it => ({
-        description: String(it.description || '').trim(),
-        qty: Math.max(0, Number(it.qty) || 0),
-        unit_price: Math.max(0, Number(it.unit_price) || 0)
-      })).filter(it => it.description);
+      const items = (Array.isArray(inv.items) ? inv.items : []).map(it => {
+        const cleanNote = String(it.note || '').trim();
+        const obj = {
+          description: String(it.description || '').trim(),
+          qty: Math.max(0, Number(it.qty) || 0),
+          unit_price: Math.max(0, Number(it.unit_price) || 0)
+        };
+        if (cleanNote) obj.note = cleanNote;
+        return obj;
+      }).filter(it => it.description);
       if (!items.length) return mockErr('VALIDATION', 'Invoice minimal memiliki 1 item dengan deskripsi.');
 
       const sub = Math.round(items.reduce((s, it) => s + (it.qty * it.unit_price), 0));
