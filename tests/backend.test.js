@@ -135,6 +135,14 @@ const ssObj = {
   getId: () => 'mock-agency-hub'
 };
 
+const altSheets = {};
+const altSsObj = {
+  getSheetByName: (n) => altSheets[n] || null,
+  insertSheet: (n) => { altSheets[n] = createSheet(n, []); return altSheets[n]; },
+  getUrl: () => 'https://docs.google.com/spreadsheets/d/1lhNvGJajzoDgKyyUM8AGN9Nsoy60wmiT-lyVogHW3zk/edit?gid=0#gid=0',
+  getId: () => '1lhNvGJajzoDgKyyUM8AGN9Nsoy60wmiT-lyVogHW3zk'
+};
+
 const scriptProps = {};
 const scriptCache = {};
 const lockState = { held: false, acquisitions: 0, releases: 0 };
@@ -147,6 +155,11 @@ const ctx = {
   Logger: { log: (m) => logs.push(String(m)) },
   SpreadsheetApp: {
     getActiveSpreadsheet: () => ssObj,
+    openById: (id) => {
+      if (id === 'mock-agency-hub') return ssObj;
+      if (id === '1lhNvGJajzoDgKyyUM8AGN9Nsoy60wmiT-lyVogHW3zk') return altSsObj;
+      throw new Error('Spreadsheet not found: ' + id);
+    },
     getUi: () => ({ createMenu: () => ({ addItem: function () { return this; }, addToUi: function () {} }), alert: () => {} }),
     flush: () => {}
   },
@@ -1037,6 +1050,51 @@ test('46. saveSubmission rejects invalid <=40k signatureDataUrl & blocks signatu
   assert.strictEqual(parsedDet.signatureDriveFileId, undefined);
   assert.strictEqual(parsedDet.signatureStoredInDrive, undefined);
   assert.strictEqual(det.submission.signature_preview_data_url, '');
+});
+
+test('47. adminSaveSettings parses Google Sheets & Drive URLs and switches target spreadsheet safely', () => {
+  const badSheet = callPost({
+    action: 'adminSaveSettings',
+    adminToken,
+    settings: { SPREADSHEET_URL: 'not-a-valid-sheet' }
+  });
+  assert.strictEqual(badSheet.ok, false);
+
+  const missingSheet = callPost({
+    action: 'adminSaveSettings',
+    adminToken,
+    settings: { SPREADSHEET_URL: 'https://docs.google.com/spreadsheets/d/nonexistentSheetId12345/edit' }
+  });
+  assert.strictEqual(missingSheet.ok, false);
+  assert(!scriptProps.TARGET_SPREADSHEET_ID, 'Failed openById must not overwrite TARGET_SPREADSHEET_ID');
+
+  const badDrive = callPost({
+    action: 'adminSaveSettings',
+    adminToken,
+    settings: { ROOT_DRIVE_FOLDER_ID: 'bad!' }
+  });
+  assert.strictEqual(badDrive.ok, false);
+
+  const okSwitch = callPost({
+    action: 'adminSaveSettings',
+    adminToken,
+    settings: {
+      SPREADSHEET_URL: 'https://docs.google.com/spreadsheets/d/1lhNvGJajzoDgKyyUM8AGN9Nsoy60wmiT-lyVogHW3zk/edit?gid=0#gid=0',
+      ROOT_DRIVE_FOLDER_ID: 'https://drive.google.com/drive/folders/1VGmPryh-6vOveD7knxisdwwh2QeiIiaY'
+    }
+  });
+  assert.strictEqual(okSwitch.ok, true);
+  assert.strictEqual(scriptProps.TARGET_SPREADSHEET_ID, '1lhNvGJajzoDgKyyUM8AGN9Nsoy60wmiT-lyVogHW3zk');
+  assert(altSheets.Settings && altSheets.Projects && altSheets.Blueprints, 'New spreadsheet must be initialized with portal tabs');
+  const altDriveRow = altSheets.Settings._data.find(r => r[0] === 'ROOT_DRIVE_FOLDER_ID');
+  assert.strictEqual(altDriveRow[1], '1VGmPryh-6vOveD7knxisdwwh2QeiIiaY');
+
+  const ovAlt = callPost({ action: 'adminGetOverview', adminToken });
+  assert.strictEqual(ovAlt.ok, true);
+  assert.strictEqual(ovAlt.settings.SPREADSHEET_ID, '1lhNvGJajzoDgKyyUM8AGN9Nsoy60wmiT-lyVogHW3zk');
+
+  ctx.resetTargetSpreadsheet();
+  assert.strictEqual(scriptProps.TARGET_SPREADSHEET_ID, undefined);
 });
 
 assert(passed >= 40, 'At least 40 backend tests must execute');

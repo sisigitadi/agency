@@ -175,7 +175,6 @@
 
     <footer class="portal-footer no-print">
       <span data-agency-name="1"></span>
-      <button type="button" class="btn-link" data-open-dev-login="1">Portal Pengembang</button>
     </footer>
   </div>
 
@@ -728,7 +727,6 @@
 
     <footer class="portal-footer no-print">
       <span data-agency-name="1"></span>
-      <button type="button" class="btn-link" data-open-dev-login="1">Portal Pengembang</button>
     </footer>
   </div>
 
@@ -1086,15 +1084,19 @@
       <section id="dev-panel-settings" class="dev-tab-panel hidden">
         <div class="card">
           <div class="card-head">
-            <div><h1>Pengaturan Studio, Google Drive Root &amp; Notifikasi</h1></div>
-            <a id="adm-open-drive-link" href="https://drive.google.com/drive/folders/1VGmPryh-6vOveD7knxisdwwh2QeiIiaY" target="_blank" rel="noopener noreferrer" class="btn btn-sm">Buka Folder Google Drive</a>
+            <div><h1>Pengaturan Studio, Google Sheets, Drive Root &amp; Notifikasi</h1></div>
+            <div class="actions-row">
+              <a id="adm-settings-open-sheet-link" href="#" target="_blank" rel="noopener noreferrer" class="btn btn-sm hidden">Buka Google Sheets</a>
+              <a id="adm-open-drive-link" href="https://drive.google.com/drive/folders/1VGmPryh-6vOveD7knxisdwwh2QeiIiaY" target="_blank" rel="noopener noreferrer" class="btn btn-sm">Buka Folder Google Drive</a>
+            </div>
           </div>
           <div class="grid-3" style="margin-bottom:16px;">
             <div class="field"><label for="adm-agency-name">Nama Studio / Agensi (Maks. 60 karakter)</label><input type="text" id="adm-agency-name" maxlength="60"></div>
             <div class="field"><label for="adm-agency-tagline">Tagline Studio</label><input type="text" id="adm-agency-tagline"></div>
             <div class="field"><label for="adm-agency-wa">Nomor WhatsApp Studio</label><input type="tel" id="adm-agency-wa"></div>
-            <div class="field col-span-2"><label for="adm-root-drive-id">ID Folder Root Google Drive</label><input type="text" id="adm-root-drive-id"></div>
+            <div class="field col-span-2"><label for="adm-spreadsheet-url">Link atau ID Google Sheets Database</label><input type="text" id="adm-spreadsheet-url" placeholder="https://docs.google.com/spreadsheets/d/... atau ID Sheet"></div>
             <div class="field"><label for="adm-max-mb">Maksimum Upload (MB, 1-15)</label><input type="number" id="adm-max-mb" min="1" max="15"></div>
+            <div class="field col-span-2"><label for="adm-root-drive-id">Link atau ID Folder Root Google Drive</label><input type="text" id="adm-root-drive-id" placeholder="https://drive.google.com/drive/folders/... atau ID Folder"></div>
             <div class="field">
               <label for="adm-public-req-passcode">Kode Akses Formulir Request Umum <span id="adm-passcode-status" class="hint"></span></label>
               <input type="password" id="adm-public-req-passcode" placeholder="Kosong = pertahankan kode saat ini" autocomplete="new-password">

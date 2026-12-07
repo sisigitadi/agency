@@ -7,6 +7,8 @@
 const BACKEND_VERSION = '2.0.0';
 const DEFAULT_AGENCY_NAME = 'Agency Hub Studio';
 const DEFAULT_ROOT_DRIVE_FOLDER_ID = '1VGmPryh-6vOveD7knxisdwwh2QeiIiaY';
+const DEFAULT_SPREADSHEET_ID = '1lhNvGJajzoDgKyyUM8AGN9Nsoy60wmiT-lyVogHW3zk';
+const DEFAULT_SPREADSHEET_URL = 'https://docs.google.com/spreadsheets/d/1lhNvGJajzoDgKyyUM8AGN9Nsoy60wmiT-lyVogHW3zk/edit?gid=0#gid=0';
 
 const HASH_ITERATIONS = 2000;
 const ADMIN_SESSION_TTL_SEC = 1800;
@@ -244,7 +246,8 @@ const PROP_KEYS = {
   TELEGRAM_BOT_TOKEN: 'TELEGRAM_BOT_TOKEN',
   PASSCODE_SALT: 'PUBLIC_REQUEST_PASSCODE_SALT',
   PASSCODE_HASH: 'PUBLIC_REQUEST_PASSCODE_HASH',
-  PASSCODE_ITERS: 'PUBLIC_REQUEST_PASSCODE_ITERS'
+  PASSCODE_ITERS: 'PUBLIC_REQUEST_PASSCODE_ITERS',
+  TARGET_SPREADSHEET_ID: 'TARGET_SPREADSHEET_ID'
 };
 
 const MASK_PROP_MARKER = '[DISIMPAN_DI_SCRIPT_PROPERTIES]';
@@ -256,10 +259,50 @@ function onOpen() {
       .addItem('Inisialisasi Database & Drive', 'setupAgencyHubDatabase')
       .addItem('Reset Lockout Login Admin', 'resetAdminLoginLockout')
       .addItem('Reset Password Admin', 'resetAdminPassword')
+      .addItem('Reset Target Spreadsheet ke Sheet Aktif', 'resetTargetSpreadsheet')
       .addToUi();
   } catch (e) {
     // Non-UI trigger context
   }
+}
+
+function resetTargetSpreadsheet() {
+  PropertiesService.getScriptProperties().deleteProperty(PROP_KEYS.TARGET_SPREADSHEET_ID);
+  return { ok: true, message: 'Target Spreadsheet dikembalikan ke Google Sheet aktif bawaan.' };
+}
+
+function extractGoogleResourceId_(raw, kind) {
+  const s = String(raw || '').trim();
+  if (!s) return '';
+  if (kind === 'sheet') {
+    const m = s.match(/\/spreadsheets\/d\/([a-zA-Z0-9_-]{10,})/);
+    if (m) return m[1];
+    if (/^[a-zA-Z0-9_-]{10,}$/.test(s)) return s;
+    return null;
+  }
+  const mf = s.match(/\/folders\/([a-zA-Z0-9_-]{10,})/) || s.match(/[?&]id=([a-zA-Z0-9_-]{10,})/);
+  if (mf) return mf[1];
+  if (/^[a-zA-Z0-9_-]{10,}$/.test(s)) return s;
+  return null;
+}
+
+function getPortalSpreadsheet_() {
+  const props = PropertiesService.getScriptProperties();
+  const targetId = String(props.getProperty(PROP_KEYS.TARGET_SPREADSHEET_ID) || '').trim();
+  if (targetId) {
+    return SpreadsheetApp.openById(targetId);
+  }
+  const active = SpreadsheetApp.getActiveSpreadsheet();
+  if (active) return active;
+  return SpreadsheetApp.openById(DEFAULT_SPREADSHEET_ID);
+}
+
+function getPortalSpreadsheetUrl_(ss) {
+  if (ss && ss.getUrl) {
+    const u = String(ss.getUrl() || '').trim();
+    if (u) return u;
+  }
+  return DEFAULT_SPREADSHEET_URL;
 }
 
 function resetAdminLoginLockout() {
@@ -928,140 +971,144 @@ function normalizeProjectConfig_(rawJson, fallbackBlueprint) {
 /**
  * Idempotent, non-destructive database initialization and schema/security migration.
  */
+function initializePortalSpreadsheet_(ss) {
+  const props = PropertiesService.getScriptProperties();
+
+  const settingsSheet = ensureSheet_(ss, PORTAL_SHEETS.SETTINGS, HEADERS_SETTINGS);
+  const bpSheet = ensureSheet_(ss, PORTAL_SHEETS.BLUEPRINTS, HEADERS_BLUEPRINTS);
+  const invSheet = ensureSheet_(ss, PORTAL_SHEETS.INVITES, HEADERS_INVITES);
+  ensureSheet_(ss, PORTAL_SHEETS.LEADS, HEADERS_LEADS);
+  const projSheet = ensureSheet_(ss, PORTAL_SHEETS.PROJECTS, HEADERS_PROJECTS);
+  ensureSheet_(ss, PORTAL_SHEETS.SUBMISSIONS, HEADERS_SUBMISSIONS);
+  ensureSheet_(ss, PORTAL_SHEETS.LATEST_STATE, HEADERS_LATEST);
+  ensureSheet_(ss, PORTAL_SHEETS.CLIENT_ASSETS, HEADERS_ASSETS);
+  ensureSheet_(ss, PORTAL_SHEETS.INVOICES, HEADERS_INVOICES);
+
+  const defaultSettings = [
+    ['AGENCY_NAME', DEFAULT_AGENCY_NAME, 'Nama agensi pada header portal, invoice & email'],
+    ['AGENCY_TAGLINE', 'Client Request & Project Delivery Portal', 'Subjudul agensi pada halaman permintaan awal'],
+    ['AGENCY_WHATSAPP', '6281234567890', 'Nomor WhatsApp resmi pengembang untuk tombol konfirmasi prospek/klien'],
+    ['ROOT_DRIVE_FOLDER_ID', DEFAULT_ROOT_DRIVE_FOLDER_ID, 'ID Folder Root Google Drive tempat seluruh folder permintaan dan proyek disimpan'],
+    ['PUBLIC_REQUEST_ENABLED', 'TRUE', 'Aktifkan link umum (?mode=request) untuk menerima permintaan proyek baru'],
+    ['PUBLIC_REQUEST_PASSCODE', MASK_PROP_MARKER, 'Hash passcode disimpan di ScriptProperties'],
+    ['EMAIL_ENABLED', 'TRUE', 'Aktifkan notifikasi email otomatis saat permintaan/dokumen masuk'],
+    ['ADMIN_EMAIL', '', 'Email pengembang penerima notifikasi (kosong = otomatis pakai email pemilik Spreadsheet)'],
+    ['EMAIL_CLIENT_COPY', 'TRUE', 'Kirim salinan tiket/konfirmasi ke email prospek dan klien'],
+    ['EMAIL_ON_DRAFT', 'FALSE', 'Kirim email notifikasi juga saat klien klik Simpan Draf'],
+    ['TELEGRAM_ENABLED', 'FALSE', 'Aktifkan notifikasi Telegram Bot'],
+    ['TELEGRAM_BOT_TOKEN', MASK_PROP_MARKER, 'Token Bot Telegram disimpan di ScriptProperties'],
+    ['TELEGRAM_CHAT_ID', '', 'Chat ID Telegram penerima notifikasi'],
+    ['TELEGRAM_ON_DRAFT', 'FALSE', 'Kirim notifikasi Telegram juga saat Simpan Draf'],
+    ['MAX_UPLOAD_MB', '5', 'Batas ukuran maksimum file unggahan (MB)'],
+    ['DEVELOPER_BANK_JSON', JSON.stringify(defaultDeveloperBank_()), 'Rekening bank tujuan & QRIS default untuk Invoice Builder']
+  ];
+
+  const sCol = getHeaderColMap_(settingsSheet, HEADERS_SETTINGS);
+  const existingSettings = settingsSheet.getDataRange().getValues();
+  const existingKeys = {};
+  for (let i = 1; i < existingSettings.length; i++) {
+    const key = asString_(existingSettings[i][colIdx_(sCol, 'key', COL_AH_SETTINGS.KEY)]).trim();
+    if (!key) continue;
+    existingKeys[key] = true;
+    const valIdx = colIdx_(sCol, 'value', COL_AH_SETTINGS.VALUE);
+    const val = asString_(existingSettings[i][valIdx]).trim();
+
+    if (key === 'ADMIN_PIN' && val && val !== '[PINDAHKAN_KE_SCRIPT_PROPERTIES]') {
+      settingsSheet.getRange(i + 1, valIdx + 1).setValue('[PINDAHKAN_KE_SCRIPT_PROPERTIES]');
+    } else if (key === 'TELEGRAM_BOT_TOKEN' && val && val !== MASK_PROP_MARKER) {
+      if (!props.getProperty(PROP_KEYS.TELEGRAM_BOT_TOKEN)) {
+        props.setProperty(PROP_KEYS.TELEGRAM_BOT_TOKEN, val);
+      }
+      settingsSheet.getRange(i + 1, valIdx + 1).setValue(MASK_PROP_MARKER);
+    } else if (key === 'PUBLIC_REQUEST_PASSCODE' && val && val !== MASK_PROP_MARKER) {
+      if (!props.getProperty(PROP_KEYS.PASSCODE_HASH)) {
+        const pSalt = generateRandomHex_(16);
+        const pHash = hashSecretIterative_(val, pSalt, HASH_ITERATIONS);
+        props.setProperty(PROP_KEYS.PASSCODE_SALT, pSalt);
+        props.setProperty(PROP_KEYS.PASSCODE_HASH, pHash);
+        props.setProperty(PROP_KEYS.PASSCODE_ITERS, String(HASH_ITERATIONS));
+      }
+      settingsSheet.getRange(i + 1, valIdx + 1).setValue(MASK_PROP_MARKER);
+    }
+  }
+  defaultSettings.forEach(function (row) {
+    if (!existingKeys[row[0]]) {
+      settingsSheet.appendRow(row);
+    }
+  });
+
+  const bpCol = getHeaderColMap_(bpSheet, HEADERS_BLUEPRINTS);
+  const existingBps = bpSheet.getDataRange().getValues();
+  const bpMap = {};
+  for (let i = 1; i < existingBps.length; i++) {
+    const bpId = asString_(existingBps[i][colIdx_(bpCol, 'blueprint_id', COL_AH_BLUEPRINTS.BLUEPRINT_ID)]).trim();
+    if (bpId) bpMap[normalizeBlueprintId_(bpId)] = true;
+  }
+  getDefaultBlueprintsSeed_().forEach(function (bp) {
+    if (!bpMap[bp.blueprint_id]) {
+      bpSheet.appendRow([
+        bp.blueprint_id,
+        bp.name,
+        bp.category,
+        bp.default_price,
+        bp.default_dp_percent,
+        bp.default_timeline,
+        JSON.stringify(bp.scope),
+        JSON.stringify(bp.data_blocks),
+        JSON.stringify(bp.checklists),
+        bp.updated_at
+      ]);
+    }
+  });
+
+  // Migrate RequestInvites rows without invite_token
+  const invCol = getHeaderColMap_(invSheet, HEADERS_INVITES);
+  const invRows = invSheet.getDataRange().getValues();
+  const invTokenCol = colIdx_(invCol, 'invite_token', COL_AH_INVITES.INVITE_TOKEN) + 1;
+  for (let i = 1; i < invRows.length; i++) {
+    const code = asString_(invRows[i][colIdx_(invCol, 'invite_code', COL_AH_INVITES.INVITE_CODE)]).trim();
+    const tok = asString_(invRows[i][invTokenCol - 1]).trim();
+    if (code && !tok) {
+      invSheet.getRange(i + 1, invTokenCol).setValue(generateRandomHex_(16));
+    }
+  }
+
+  // Migrate Projects rows: ensure access_token and hashed PIN (never leave plaintext PIN)
+  const projCol = getHeaderColMap_(projSheet, HEADERS_PROJECTS);
+  const projRows = projSheet.getDataRange().getValues();
+  const pTokenCol = colIdx_(projCol, 'access_token', COL_AH_PROJECTS.ACCESS_TOKEN) + 1;
+  const pPinCol = colIdx_(projCol, 'access_pin', COL_AH_PROJECTS.ACCESS_PIN) + 1;
+  const pSaltCol = colIdx_(projCol, 'access_pin_salt', COL_AH_PROJECTS.ACCESS_PIN_SALT) + 1;
+  const pHashCol = colIdx_(projCol, 'access_pin_hash', COL_AH_PROJECTS.ACCESS_PIN_HASH) + 1;
+  for (let i = 1; i < projRows.length; i++) {
+    const pid = asString_(projRows[i][colIdx_(projCol, 'project_id', COL_AH_PROJECTS.PROJECT_ID)]).trim();
+    if (!pid) continue;
+    const existingTok = asString_(projRows[i][pTokenCol - 1]).trim();
+    if (!existingTok) {
+      projSheet.getRange(i + 1, pTokenCol).setValue(generateRandomHex_(16));
+    }
+    const oldPin = asString_(projRows[i][pPinCol - 1]).trim();
+    const existingHash = asString_(projRows[i][pHashCol - 1]).trim();
+    if (!existingHash) {
+      const pinToHash = oldPin.length >= 6 ? oldPin : generatePinCode_(6);
+      const salt = generateRandomHex_(16);
+      const hash = hashSecretIterative_(pinToHash, salt, HASH_ITERATIONS);
+      projSheet.getRange(i + 1, pSaltCol).setValue(salt);
+      projSheet.getRange(i + 1, pHashCol).setValue(hash);
+    }
+    if (oldPin) {
+      projSheet.getRange(i + 1, pPinCol).setValue('');
+    }
+  }
+
+  // Flush writes before reading ROOT_DRIVE_FOLDER_ID for Drive tree setup
+  SpreadsheetApp.flush();
+}
+
 function setupAgencyHubDatabase() {
   return withScriptLock_(function () {
-    const ss = SpreadsheetApp.getActiveSpreadsheet();
-    const props = PropertiesService.getScriptProperties();
-
-    const settingsSheet = ensureSheet_(ss, PORTAL_SHEETS.SETTINGS, HEADERS_SETTINGS);
-    const bpSheet = ensureSheet_(ss, PORTAL_SHEETS.BLUEPRINTS, HEADERS_BLUEPRINTS);
-    const invSheet = ensureSheet_(ss, PORTAL_SHEETS.INVITES, HEADERS_INVITES);
-    ensureSheet_(ss, PORTAL_SHEETS.LEADS, HEADERS_LEADS);
-    const projSheet = ensureSheet_(ss, PORTAL_SHEETS.PROJECTS, HEADERS_PROJECTS);
-    ensureSheet_(ss, PORTAL_SHEETS.SUBMISSIONS, HEADERS_SUBMISSIONS);
-    ensureSheet_(ss, PORTAL_SHEETS.LATEST_STATE, HEADERS_LATEST);
-    ensureSheet_(ss, PORTAL_SHEETS.CLIENT_ASSETS, HEADERS_ASSETS);
-    ensureSheet_(ss, PORTAL_SHEETS.INVOICES, HEADERS_INVOICES);
-
-    const defaultSettings = [
-      ['AGENCY_NAME', DEFAULT_AGENCY_NAME, 'Nama agensi pada header portal, invoice & email'],
-      ['AGENCY_TAGLINE', 'Client Request & Project Delivery Portal', 'Subjudul agensi pada halaman permintaan awal'],
-      ['AGENCY_WHATSAPP', '6281234567890', 'Nomor WhatsApp resmi pengembang untuk tombol konfirmasi prospek/klien'],
-      ['ROOT_DRIVE_FOLDER_ID', DEFAULT_ROOT_DRIVE_FOLDER_ID, 'ID Folder Root Google Drive tempat seluruh folder permintaan dan proyek disimpan'],
-      ['PUBLIC_REQUEST_ENABLED', 'TRUE', 'Aktifkan link umum (?mode=request) untuk menerima permintaan proyek baru'],
-      ['PUBLIC_REQUEST_PASSCODE', MASK_PROP_MARKER, 'Hash passcode disimpan di ScriptProperties'],
-      ['EMAIL_ENABLED', 'TRUE', 'Aktifkan notifikasi email otomatis saat permintaan/dokumen masuk'],
-      ['ADMIN_EMAIL', '', 'Email pengembang penerima notifikasi (kosong = otomatis pakai email pemilik Spreadsheet)'],
-      ['EMAIL_CLIENT_COPY', 'TRUE', 'Kirim salinan tiket/konfirmasi ke email prospek dan klien'],
-      ['EMAIL_ON_DRAFT', 'FALSE', 'Kirim email notifikasi juga saat klien klik Simpan Draf'],
-      ['TELEGRAM_ENABLED', 'FALSE', 'Aktifkan notifikasi Telegram Bot'],
-      ['TELEGRAM_BOT_TOKEN', MASK_PROP_MARKER, 'Token Bot Telegram disimpan di ScriptProperties'],
-      ['TELEGRAM_CHAT_ID', '', 'Chat ID Telegram penerima notifikasi'],
-      ['TELEGRAM_ON_DRAFT', 'FALSE', 'Kirim notifikasi Telegram juga saat Simpan Draf'],
-      ['MAX_UPLOAD_MB', '5', 'Batas ukuran maksimum file unggahan (MB)'],
-      ['DEVELOPER_BANK_JSON', JSON.stringify(defaultDeveloperBank_()), 'Rekening bank tujuan & QRIS default untuk Invoice Builder']
-    ];
-
-    const sCol = getHeaderColMap_(settingsSheet, HEADERS_SETTINGS);
-    const existingSettings = settingsSheet.getDataRange().getValues();
-    const existingKeys = {};
-    for (let i = 1; i < existingSettings.length; i++) {
-      const key = asString_(existingSettings[i][colIdx_(sCol, 'key', COL_AH_SETTINGS.KEY)]).trim();
-      if (!key) continue;
-      existingKeys[key] = true;
-      const valIdx = colIdx_(sCol, 'value', COL_AH_SETTINGS.VALUE);
-      const val = asString_(existingSettings[i][valIdx]).trim();
-
-      if (key === 'ADMIN_PIN' && val && val !== '[PINDAHKAN_KE_SCRIPT_PROPERTIES]') {
-        settingsSheet.getRange(i + 1, valIdx + 1).setValue('[PINDAHKAN_KE_SCRIPT_PROPERTIES]');
-      } else if (key === 'TELEGRAM_BOT_TOKEN' && val && val !== MASK_PROP_MARKER) {
-        if (!props.getProperty(PROP_KEYS.TELEGRAM_BOT_TOKEN)) {
-          props.setProperty(PROP_KEYS.TELEGRAM_BOT_TOKEN, val);
-        }
-        settingsSheet.getRange(i + 1, valIdx + 1).setValue(MASK_PROP_MARKER);
-      } else if (key === 'PUBLIC_REQUEST_PASSCODE' && val && val !== MASK_PROP_MARKER) {
-        if (!props.getProperty(PROP_KEYS.PASSCODE_HASH)) {
-          const pSalt = generateRandomHex_(16);
-          const pHash = hashSecretIterative_(val, pSalt, HASH_ITERATIONS);
-          props.setProperty(PROP_KEYS.PASSCODE_SALT, pSalt);
-          props.setProperty(PROP_KEYS.PASSCODE_HASH, pHash);
-          props.setProperty(PROP_KEYS.PASSCODE_ITERS, String(HASH_ITERATIONS));
-        }
-        settingsSheet.getRange(i + 1, valIdx + 1).setValue(MASK_PROP_MARKER);
-      }
-    }
-    defaultSettings.forEach(function (row) {
-      if (!existingKeys[row[0]]) {
-        settingsSheet.appendRow(row);
-      }
-    });
-
-    const bpCol = getHeaderColMap_(bpSheet, HEADERS_BLUEPRINTS);
-    const existingBps = bpSheet.getDataRange().getValues();
-    const bpMap = {};
-    for (let i = 1; i < existingBps.length; i++) {
-      const bpId = asString_(existingBps[i][colIdx_(bpCol, 'blueprint_id', COL_AH_BLUEPRINTS.BLUEPRINT_ID)]).trim();
-      if (bpId) bpMap[normalizeBlueprintId_(bpId)] = true;
-    }
-    getDefaultBlueprintsSeed_().forEach(function (bp) {
-      if (!bpMap[bp.blueprint_id]) {
-        bpSheet.appendRow([
-          bp.blueprint_id,
-          bp.name,
-          bp.category,
-          bp.default_price,
-          bp.default_dp_percent,
-          bp.default_timeline,
-          JSON.stringify(bp.scope),
-          JSON.stringify(bp.data_blocks),
-          JSON.stringify(bp.checklists),
-          bp.updated_at
-        ]);
-      }
-    });
-
-    // Migrate RequestInvites rows without invite_token
-    const invCol = getHeaderColMap_(invSheet, HEADERS_INVITES);
-    const invRows = invSheet.getDataRange().getValues();
-    const invTokenCol = colIdx_(invCol, 'invite_token', COL_AH_INVITES.INVITE_TOKEN) + 1;
-    for (let i = 1; i < invRows.length; i++) {
-      const code = asString_(invRows[i][colIdx_(invCol, 'invite_code', COL_AH_INVITES.INVITE_CODE)]).trim();
-      const tok = asString_(invRows[i][invTokenCol - 1]).trim();
-      if (code && !tok) {
-        invSheet.getRange(i + 1, invTokenCol).setValue(generateRandomHex_(16));
-      }
-    }
-
-    // Migrate Projects rows: ensure access_token and hashed PIN (never leave plaintext PIN)
-    const projCol = getHeaderColMap_(projSheet, HEADERS_PROJECTS);
-    const projRows = projSheet.getDataRange().getValues();
-    const pTokenCol = colIdx_(projCol, 'access_token', COL_AH_PROJECTS.ACCESS_TOKEN) + 1;
-    const pPinCol = colIdx_(projCol, 'access_pin', COL_AH_PROJECTS.ACCESS_PIN) + 1;
-    const pSaltCol = colIdx_(projCol, 'access_pin_salt', COL_AH_PROJECTS.ACCESS_PIN_SALT) + 1;
-    const pHashCol = colIdx_(projCol, 'access_pin_hash', COL_AH_PROJECTS.ACCESS_PIN_HASH) + 1;
-    for (let i = 1; i < projRows.length; i++) {
-      const pid = asString_(projRows[i][colIdx_(projCol, 'project_id', COL_AH_PROJECTS.PROJECT_ID)]).trim();
-      if (!pid) continue;
-      const existingTok = asString_(projRows[i][pTokenCol - 1]).trim();
-      if (!existingTok) {
-        projSheet.getRange(i + 1, pTokenCol).setValue(generateRandomHex_(16));
-      }
-      const oldPin = asString_(projRows[i][pPinCol - 1]).trim();
-      const existingHash = asString_(projRows[i][pHashCol - 1]).trim();
-      if (!existingHash) {
-        const pinToHash = oldPin.length >= 6 ? oldPin : generatePinCode_(6);
-        const salt = generateRandomHex_(16);
-        const hash = hashSecretIterative_(pinToHash, salt, HASH_ITERATIONS);
-        projSheet.getRange(i + 1, pSaltCol).setValue(salt);
-        projSheet.getRange(i + 1, pHashCol).setValue(hash);
-      }
-      if (oldPin) {
-        projSheet.getRange(i + 1, pPinCol).setValue('');
-      }
-    }
-
-    // Flush writes before reading ROOT_DRIVE_FOLDER_ID for Drive tree setup
-    SpreadsheetApp.flush();
+    const ss = getPortalSpreadsheet_();
+    initializePortalSpreadsheet_(ss);
 
     const settingsMap = getSettingsMap_();
     let driveStatus = 'OK';
@@ -1078,13 +1125,14 @@ function setupAgencyHubDatabase() {
       ok: true,
       backend_version: BACKEND_VERSION,
       drive_status: driveStatus,
+      spreadsheet_url: getPortalSpreadsheetUrl_(ss),
       message: 'Database Agency Hub Portal berhasil diinisialisasi & dimigrasi secara aman.'
     };
   });
 }
 
 function getSettingsMap_() {
-  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const ss = getPortalSpreadsheet_();
   const sheet = ss.getSheetByName(PORTAL_SHEETS.SETTINGS);
   const map = {};
   if (!sheet || sheet.getLastRow() === 0) return map;
@@ -1100,7 +1148,7 @@ function getSettingsMap_() {
 }
 
 function getAllBlueprints_() {
-  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const ss = getPortalSpreadsheet_();
   const sheet = ss.getSheetByName(PORTAL_SHEETS.BLUEPRINTS);
   const defaults = getDefaultBlueprintsSeed_();
   if (!sheet || sheet.getLastRow() === 0) return defaults;
@@ -1138,7 +1186,7 @@ function findBlueprintById_(bpId) {
 }
 
 function getAllInvites_() {
-  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const ss = getPortalSpreadsheet_();
   const sheet = ss.getSheetByName(PORTAL_SHEETS.INVITES);
   if (!sheet || sheet.getLastRow() === 0) return [];
   const col = getHeaderColMap_(sheet, HEADERS_INVITES);
@@ -1178,7 +1226,7 @@ function findInviteByToken_(inviteToken) {
 }
 
 function getAllLeads_() {
-  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const ss = getPortalSpreadsheet_();
   const sheet = ss.getSheetByName(PORTAL_SHEETS.LEADS);
   if (!sheet || sheet.getLastRow() === 0) return [];
   const col = getHeaderColMap_(sheet, HEADERS_LEADS);
@@ -1250,7 +1298,7 @@ function mapProjectRow_(r, rowIndex, col, bp) {
 function findProjectRow_(projectId) {
   const target = normalizeProjectId_(projectId);
   if (!target) return null;
-  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const ss = getPortalSpreadsheet_();
   const sheet = ss.getSheetByName(PORTAL_SHEETS.PROJECTS);
   if (!sheet || sheet.getLastRow() === 0) return null;
   const col = getHeaderColMap_(sheet, HEADERS_PROJECTS);
@@ -1270,7 +1318,7 @@ function findProjectRow_(projectId) {
 function findProjectByAccessToken_(accessToken) {
   const target = String(accessToken || '').trim();
   if (!target) return null;
-  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const ss = getPortalSpreadsheet_();
   const sheet = ss.getSheetByName(PORTAL_SHEETS.PROJECTS);
   if (!sheet || sheet.getLastRow() === 0) return null;
   const col = getHeaderColMap_(sheet, HEADERS_PROJECTS);
@@ -1347,7 +1395,7 @@ function getOrCreateProjectDriveTree_(settings, project) {
     const label = sanitizeFolderLabel_((project ? project.project_id : 'PRJ') + '_' + ((project && project.client_name) || 'Client'));
     projectFolder = getOrCreateFolderByName_(activeRoot, label);
     if (project && project.rowIndex) {
-      const ss = SpreadsheetApp.getActiveSpreadsheet();
+      const ss = getPortalSpreadsheet_();
       const projSheet = ss.getSheetByName(PORTAL_SHEETS.PROJECTS);
       if (projSheet) {
         const col = getHeaderColMap_(projSheet, HEADERS_PROJECTS);
@@ -1428,7 +1476,7 @@ function sendLeadEmails_(settings, lead) {
   if (!recipient || !isValidEmail_(recipient)) return 'NO_ADMIN_EMAIL';
 
   const agency = sanitizeAgencyName_(settings.AGENCY_NAME);
-  const ssUrl = SpreadsheetApp.getActiveSpreadsheet().getUrl();
+  const ssUrl = getPortalSpreadsheet_().getUrl();
   const safeAtts = (lead.attachments || []).filter(function (a) { return a && (a.file_name || a.view_url || a.file_url); });
   const attHtml = safeAtts.length
     ? '<ul>' + safeAtts.map(function (a) {
@@ -1489,7 +1537,7 @@ function sendSubmissionEmails_(settings, info) {
   if (!recipient || !isValidEmail_(recipient)) return 'NO_ADMIN_EMAIL';
 
   const agency = sanitizeAgencyName_(settings.AGENCY_NAME);
-  const ssUrl = SpreadsheetApp.getActiveSpreadsheet().getUrl();
+  const ssUrl = getPortalSpreadsheet_().getUrl();
   const pageTitle = sanitizeSingleLine_(PAGE_LABELS[info.pageKey] || info.pageKey, 60);
   const badgeText = info.mode === 'SUBMIT' ? 'SUBMIT FINAL' : 'SIMPAN DRAF';
   const subject = '[' + agency + '] ' + badgeText + ': ' + pageTitle + ' (' + sanitizeSingleLine_(info.projectId, 32) + ')';
@@ -1620,7 +1668,7 @@ function handleAdminSetupPassword_(body) {
     props.setProperty(PROP_KEYS.ADMIN_PASS_ITERS, String(HASH_ITERATIONS));
     props.setProperty(PROP_KEYS.ADMIN_SETUP_DONE, 'TRUE');
 
-    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const ss = getPortalSpreadsheet_();
     const settingsSheet = ensureSheet_(ss, PORTAL_SHEETS.SETTINGS, HEADERS_SETTINGS);
     let agencyName = sanitizeAgencyName_(getSettingsMap_().AGENCY_NAME);
     if (body.agencyName !== undefined && String(body.agencyName).trim()) {
@@ -2117,7 +2165,7 @@ function handleSubmitProjectRequest_(body) {
       }
     }
 
-    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const ss = getPortalSpreadsheet_();
     const leadSheet = ensureSheet_(ss, PORTAL_SHEETS.LEADS, HEADERS_LEADS);
     const requestId = nextMonthlySeqId_(leadSheet, COL_AH_LEADS.REQUEST_ID, 'REQ');
     const now = nowWib_();
@@ -2170,7 +2218,7 @@ function handleSubmitProjectRequest_(body) {
       const createdId = reqFolder.getId();
       if (createdId) {
         withScriptLock_(function () {
-          const ss = SpreadsheetApp.getActiveSpreadsheet();
+          const ss = getPortalSpreadsheet_();
           const leadSheet = ss.getSheetByName(PORTAL_SHEETS.LEADS);
           if (leadSheet) {
             const lCol = getHeaderColMap_(leadSheet, HEADERS_LEADS);
@@ -2221,7 +2269,7 @@ function handleSubmitProjectRequest_(body) {
 /* Client Portal Endpoints */
 
 function getLatestStatesForProject_(projectId, activePages, forClientPortal) {
-  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const ss = getPortalSpreadsheet_();
   const sheet = ss.getSheetByName(PORTAL_SHEETS.LATEST_STATE);
   const states = {};
   if (!sheet || sheet.getLastRow() === 0) return states;
@@ -2257,7 +2305,7 @@ function getLatestStatesForProject_(projectId, activePages, forClientPortal) {
 }
 
 function getAssetsForProject_(projectId, forClientPortal) {
-  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const ss = getPortalSpreadsheet_();
   const sheet = ss.getSheetByName(PORTAL_SHEETS.CLIENT_ASSETS);
   if (!sheet || sheet.getLastRow() === 0) return [];
   const col = getHeaderColMap_(sheet, HEADERS_ASSETS);
@@ -2317,7 +2365,7 @@ function mapInvoiceRow_(r, col) {
 }
 
 function getInvoicesForProject_(projectId, includeDrafts, forClientPortal) {
-  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const ss = getPortalSpreadsheet_();
   const sheet = ss.getSheetByName(PORTAL_SHEETS.INVOICES);
   if (!sheet || sheet.getLastRow() === 0) return [];
   const col = getHeaderColMap_(sheet, HEADERS_INVOICES);
@@ -2492,7 +2540,7 @@ function handleGetPortalState_(body) {
 }
 
 function upsertLatestState_(projectId, pageKey, mode, payloadJson, timestamp, reviewStatus, reviewNote, reviewedAt) {
-  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const ss = getPortalSpreadsheet_();
   const sheet = ensureSheet_(ss, PORTAL_SHEETS.LATEST_STATE, HEADERS_LATEST);
   const col = getHeaderColMap_(sheet, HEADERS_LATEST);
   const stateKey = projectId + '__' + pageKey;
@@ -2608,7 +2656,7 @@ function handleSaveSubmission_(body) {
   const idOutcome = withScriptLock_(function () {
     const p = findProjectByAccessToken_(sess.access_token);
     if (!p || !p.is_portal_active) return errOut_('PORTAL_DISABLED', 'Portal proyek tidak aktif.');
-    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const ss = getPortalSpreadsheet_();
     const subSheet = ensureSheet_(ss, PORTAL_SHEETS.SUBMISSIONS, HEADERS_SUBMISSIONS);
     preSubId = nextMonthlySeqId_(subSheet, COL_AH_SUBMISSIONS.SUBMISSION_ID, 'SUB');
     return { ok: true, project: p };
@@ -2646,7 +2694,7 @@ function handleSaveSubmission_(body) {
       return errOut_('VALIDATION', 'Dokumen ini sudah disetujui dan terkunci.');
     }
 
-    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const ss = getPortalSpreadsheet_();
     const subSheet = ensureSheet_(ss, PORTAL_SHEETS.SUBMISSIONS, HEADERS_SUBMISSIONS);
     const keepCurStatus = curRev.status === 'REVISION_NEEDED' || curRev.status === 'APPROVED';
     const revStatus = mode === 'SUBMIT'
@@ -2710,7 +2758,7 @@ function handleSaveSubmission_(body) {
     : 'SKIPPED_DRAFT';
 
   withScriptLock_(function () {
-    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const ss = getPortalSpreadsheet_();
     const subSheet = ss.getSheetByName(PORTAL_SHEETS.SUBMISSIONS);
     if (subSheet && writeRes.subRowNum <= subSheet.getLastRow()) {
       const sCol = getHeaderColMap_(subSheet, HEADERS_SUBMISSIONS);
@@ -2795,7 +2843,7 @@ function handleUploadClientAsset_(body) {
 
   // Allocate asset ID under micro-lock before uploading to Drive
   const assetId = withScriptLock_(function () {
-    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const ss = getPortalSpreadsheet_();
     const assetSheet = ensureSheet_(ss, PORTAL_SHEETS.CLIENT_ASSETS, HEADERS_ASSETS);
     return nextMonthlySeqId_(assetSheet, COL_AH_ASSETS.ASSET_ID, 'AST');
   });
@@ -2814,7 +2862,7 @@ function handleUploadClientAsset_(body) {
   }
 
   withScriptLock_(function () {
-    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const ss = getPortalSpreadsheet_();
     const assetSheet = ensureSheet_(ss, PORTAL_SHEETS.CLIENT_ASSETS, HEADERS_ASSETS);
     assetSheet.appendRow([
       assetId,
@@ -2892,7 +2940,7 @@ function handleSubmitInvoicePayment_(body) {
       return errOut_('VALIDATION', 'Halaman invoice sedang dinonaktifkan oleh pengembang.');
     }
 
-    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const ss = getPortalSpreadsheet_();
     const invSheet = ensureSheet_(ss, PORTAL_SHEETS.INVOICES, HEADERS_INVOICES);
     const col = getHeaderColMap_(invSheet, HEADERS_INVOICES);
     const rows = invSheet.getDataRange().getValues();
@@ -2972,7 +3020,7 @@ function handleAdminOverview_(body) {
     return errOut_('AUTH_EXPIRED', 'Sesi pengembang telah berakhir. Silakan masuk ulang.', { authExpired: true });
   }
 
-  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const ss = getPortalSpreadsheet_();
   const props = PropertiesService.getScriptProperties();
   const settings = getSettingsMap_();
   const blueprints = getAllBlueprints_();
@@ -3051,11 +3099,13 @@ function handleAdminOverview_(body) {
 
   const rootDriveId = String(settings.ROOT_DRIVE_FOLDER_ID || DEFAULT_ROOT_DRIVE_FOLDER_ID).trim() || DEFAULT_ROOT_DRIVE_FOLDER_ID;
   const developerBankJson = settings.DEVELOPER_BANK_JSON || JSON.stringify(defaultDeveloperBank_());
+  const ssUrl = getPortalSpreadsheetUrl_(ss);
+  const ssId = (ss && ss.getId) ? String(ss.getId() || DEFAULT_SPREADSHEET_ID) : DEFAULT_SPREADSHEET_ID;
 
   return {
     ok: true,
     backend_version: BACKEND_VERSION,
-    spreadsheet_url: ss.getUrl(),
+    spreadsheet_url: ssUrl,
     root_drive_url: 'https://drive.google.com/drive/folders/' + rootDriveId,
     resolved_admin_email: resolveAdminEmail_(settings),
     settings: {
@@ -3063,6 +3113,8 @@ function handleAdminOverview_(body) {
       AGENCY_TAGLINE: sanitizeSingleLine_(settings.AGENCY_TAGLINE || 'Client Request & Project Delivery Portal', 120),
       AGENCY_WHATSAPP: sanitizeSingleLine_(settings.AGENCY_WHATSAPP || '', 32),
       ROOT_DRIVE_FOLDER_ID: rootDriveId,
+      SPREADSHEET_ID: ssId,
+      SPREADSHEET_URL: ssUrl,
       PUBLIC_REQUEST_ENABLED: asBool_(settings.PUBLIC_REQUEST_ENABLED, true),
       has_public_passcode: Boolean(props.getProperty(PROP_KEYS.PASSCODE_HASH)),
       EMAIL_ENABLED: asBool_(settings.EMAIL_ENABLED, true),
@@ -3120,7 +3172,7 @@ function handleAdminResetClientPin_(body) {
     const hash = hashSecretIterative_(rawPin, salt, HASH_ITERATIONS);
     const now = nowWib_();
 
-    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const ss = getPortalSpreadsheet_();
     const projSheet = ensureSheet_(ss, PORTAL_SHEETS.PROJECTS, HEADERS_PROJECTS);
     const col = getHeaderColMap_(projSheet, HEADERS_PROJECTS);
     projSheet.getRange(project.rowIndex, colIdx_(col, 'access_pin', COL_AH_PROJECTS.ACCESS_PIN) + 1).setValue('');
@@ -3148,7 +3200,7 @@ function handleAdminCreateInvite_(body) {
     return errOut_('AUTH_EXPIRED', 'Sesi pengembang telah berakhir. Silakan masuk ulang.', { authExpired: true });
   }
   return withScriptLock_(function () {
-    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const ss = getPortalSpreadsheet_();
     const sheet = ensureSheet_(ss, PORTAL_SHEETS.INVITES, HEADERS_INVITES);
     const code = nextMonthlySeqId_(sheet, COL_AH_INVITES.INVITE_CODE, 'INVREQ');
     const inviteToken = generateRandomHex_(16);
@@ -3198,7 +3250,7 @@ function handleAdminUpdateLeadStatus_(body) {
       return errOut_('VALIDATION', 'Gunakan tombol Konversi ke Proyek untuk mengubah status ke CONVERTED.');
     }
 
-    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const ss = getPortalSpreadsheet_();
     const sheet = ensureSheet_(ss, PORTAL_SHEETS.LEADS, HEADERS_LEADS);
     const col = getHeaderColMap_(sheet, HEADERS_LEADS);
     sheet.getRange(lead.rowIndex, colIdx_(col, 'status', COL_AH_LEADS.STATUS) + 1).setValue(status);
@@ -3237,7 +3289,7 @@ function handleAdminConvertLeadToProject_(body) {
       };
     }
 
-    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const ss = getPortalSpreadsheet_();
     const projSheet = ensureSheet_(ss, PORTAL_SHEETS.PROJECTS, HEADERS_PROJECTS);
     const leadSheet = ensureSheet_(ss, PORTAL_SHEETS.LEADS, HEADERS_LEADS);
 
@@ -3352,7 +3404,7 @@ function handleAdminConvertLeadToProject_(body) {
     });
     if (folderId) {
       withScriptLock_(function () {
-        const ss = SpreadsheetApp.getActiveSpreadsheet();
+        const ss = getPortalSpreadsheet_();
         const projSheet = ss.getSheetByName(PORTAL_SHEETS.PROJECTS);
         if (projSheet) {
           const pCol = getHeaderColMap_(projSheet, HEADERS_PROJECTS);
@@ -3395,7 +3447,7 @@ function handleAdminSaveProject_(body) {
   }
 
   const lockRes = withScriptLock_(function () {
-    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const ss = getPortalSpreadsheet_();
     const sheet = ensureSheet_(ss, PORTAL_SHEETS.PROJECTS, HEADERS_PROJECTS);
     const col = getHeaderColMap_(sheet, HEADERS_PROJECTS);
     const existing = findProjectRow_(projectId);
@@ -3519,7 +3571,7 @@ function handleAdminSaveProject_(body) {
       const createdId = tree.root.getId();
       if (createdId) {
         withScriptLock_(function () {
-          const ss = SpreadsheetApp.getActiveSpreadsheet();
+          const ss = getPortalSpreadsheet_();
           const sheet = ss.getSheetByName(PORTAL_SHEETS.PROJECTS);
           if (sheet) {
             const col = getHeaderColMap_(sheet, HEADERS_PROJECTS);
@@ -3573,7 +3625,7 @@ function handleAdminSaveMilestones_(body) {
   return withScriptLock_(function () {
     const project = findProjectRow_(pid);
     if (!project) return errOut_('NOT_FOUND', 'Proyek tidak ditemukan.');
-    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const ss = getPortalSpreadsheet_();
     const sheet = ensureSheet_(ss, PORTAL_SHEETS.PROJECTS, HEADERS_PROJECTS);
     const col = getHeaderColMap_(sheet, HEADERS_PROJECTS);
     const now = nowWib_();
@@ -3601,7 +3653,7 @@ function handleAdminSaveBlueprint_(body) {
   if (sizeErr) return errOut_('VALIDATION', sizeErr);
 
   return withScriptLock_(function () {
-    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const ss = getPortalSpreadsheet_();
     const sheet = ensureSheet_(ss, PORTAL_SHEETS.BLUEPRINTS, HEADERS_BLUEPRINTS);
     const col = getHeaderColMap_(sheet, HEADERS_BLUEPRINTS);
     const rows = sheet.getDataRange().getValues();
@@ -3648,7 +3700,7 @@ function handleAdminDeleteBlueprint_(body) {
   }
 
   return withScriptLock_(function () {
-    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const ss = getPortalSpreadsheet_();
     const projSheet = ss.getSheetByName(PORTAL_SHEETS.PROJECTS);
     if (projSheet && projSheet.getLastRow() > 1) {
       const pCol = getHeaderColMap_(projSheet, HEADERS_PROJECTS);
@@ -3720,7 +3772,7 @@ function handleAdminSaveInvoice_(body) {
     const project = findProjectRow_(projectId);
     if (!project) return errOut_('NOT_FOUND', 'Proyek ' + projectId + ' tidak ditemukan.');
 
-    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const ss = getPortalSpreadsheet_();
     const sheet = ensureSheet_(ss, PORTAL_SHEETS.INVOICES, HEADERS_INVOICES);
     const col = getHeaderColMap_(sheet, HEADERS_INVOICES);
     const rows = sheet.getDataRange().getValues();
@@ -3822,7 +3874,7 @@ function handleAdminDeleteInvoice_(body) {
   if (!invoiceNo) return errOut_('VALIDATION', 'Nomor invoice wajib diisi.');
 
   return withScriptLock_(function () {
-    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const ss = getPortalSpreadsheet_();
     const sheet = ensureSheet_(ss, PORTAL_SHEETS.INVOICES, HEADERS_INVOICES);
     const col = getHeaderColMap_(sheet, HEADERS_INVOICES);
     const rows = sheet.getDataRange().getValues();
@@ -3845,7 +3897,7 @@ function handleAdminGetSubmissionDetail_(body) {
   const subId = String(body.submissionId || '').trim().toUpperCase();
   if (!subId) return errOut_('VALIDATION', 'ID kiriman wajib diisi.');
 
-  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const ss = getPortalSpreadsheet_();
   const sheet = ss.getSheetByName(PORTAL_SHEETS.SUBMISSIONS);
   if (!sheet || sheet.getLastRow() === 0) return errOut_('NOT_FOUND', 'Kiriman tidak ditemukan.');
   const col = getHeaderColMap_(sheet, HEADERS_SUBMISSIONS);
@@ -3921,7 +3973,7 @@ function handleAdminSetPageReview_(body) {
     const project = findProjectRow_(projectId);
     if (!project) return errOut_('NOT_FOUND', 'Proyek tidak ditemukan.');
 
-    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const ss = getPortalSpreadsheet_();
     const now = nowWib_();
 
     if (submissionId) {
@@ -4037,7 +4089,31 @@ function handleAdminSaveSettings_(body) {
   if (s.AGENCY_NAME !== undefined) updates.AGENCY_NAME = sanitizeAgencyName_(s.AGENCY_NAME);
   if (s.AGENCY_TAGLINE !== undefined) updates.AGENCY_TAGLINE = sanitizeSingleLine_(s.AGENCY_TAGLINE, 120);
   if (s.AGENCY_WHATSAPP !== undefined) updates.AGENCY_WHATSAPP = sanitizeSingleLine_(s.AGENCY_WHATSAPP, 32);
-  if (s.ROOT_DRIVE_FOLDER_ID !== undefined) updates.ROOT_DRIVE_FOLDER_ID = sanitizeSingleLine_(s.ROOT_DRIVE_FOLDER_ID, 120) || DEFAULT_ROOT_DRIVE_FOLDER_ID;
+  if (s.ROOT_DRIVE_FOLDER_ID !== undefined) {
+    const rawDrive = String(s.ROOT_DRIVE_FOLDER_ID || '').trim();
+    if (!rawDrive) {
+      updates.ROOT_DRIVE_FOLDER_ID = DEFAULT_ROOT_DRIVE_FOLDER_ID;
+    } else {
+      const parsedDriveId = extractGoogleResourceId_(rawDrive, 'folder');
+      if (!parsedDriveId) {
+        return errOut_('VALIDATION', 'Format link atau ID Folder Google Drive tidak valid.');
+      }
+      updates.ROOT_DRIVE_FOLDER_ID = parsedDriveId;
+    }
+  }
+  let targetSheetAction = null;
+  if (s.SPREADSHEET_URL !== undefined || s.SPREADSHEET_ID !== undefined) {
+    const rawSheet = String((s.SPREADSHEET_URL !== undefined ? s.SPREADSHEET_URL : s.SPREADSHEET_ID) || '').trim();
+    if (!rawSheet) {
+      targetSheetAction = { clear: true };
+    } else {
+      const parsedSheetId = extractGoogleResourceId_(rawSheet, 'sheet');
+      if (!parsedSheetId) {
+        return errOut_('VALIDATION', 'Format link atau ID Google Sheets tidak valid.');
+      }
+      targetSheetAction = { id: parsedSheetId };
+    }
+  }
   if (s.PUBLIC_REQUEST_ENABLED !== undefined) updates.PUBLIC_REQUEST_ENABLED = asBool_(s.PUBLIC_REQUEST_ENABLED, true) ? 'TRUE' : 'FALSE';
   if (s.EMAIL_ENABLED !== undefined) updates.EMAIL_ENABLED = asBool_(s.EMAIL_ENABLED, true) ? 'TRUE' : 'FALSE';
   if (s.ADMIN_EMAIL !== undefined) {
@@ -4082,7 +4158,30 @@ function handleAdminSaveSettings_(body) {
       updates.PUBLIC_REQUEST_PASSCODE = MASK_PROP_MARKER;
     }
 
-    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    let ss = getPortalSpreadsheet_();
+    if (targetSheetAction) {
+      if (targetSheetAction.clear) {
+        props.deleteProperty(PROP_KEYS.TARGET_SPREADSHEET_ID);
+        ss = getPortalSpreadsheet_();
+      } else if (targetSheetAction.id) {
+        const curId = (ss && ss.getId) ? String(ss.getId() || '') : '';
+        if (targetSheetAction.id !== curId) {
+          let nextSs = null;
+          try {
+            nextSs = SpreadsheetApp.openById(targetSheetAction.id);
+          } catch (err) {
+            return errOut_('VALIDATION', 'Google Sheets tujuan tidak dapat dibuka. Pastikan ID benar dan akun Apps Script memiliki akses edit.');
+          }
+          if (!nextSs) {
+            return errOut_('VALIDATION', 'Google Sheets tujuan tidak ditemukan.');
+          }
+          props.setProperty(PROP_KEYS.TARGET_SPREADSHEET_ID, targetSheetAction.id);
+          initializePortalSpreadsheet_(nextSs);
+          ss = nextSs;
+        }
+      }
+    }
+
     const sheet = ensureSheet_(ss, PORTAL_SHEETS.SETTINGS, HEADERS_SETTINGS);
     if (Object.keys(updates).length > 0) {
       setSettingValuesBatch_(sheet, updates);
@@ -4093,7 +4192,8 @@ function handleAdminSaveSettings_(body) {
       ok: true,
       backend_version: BACKEND_VERSION,
       saved_at: nowWib_(),
-      agency_name: sanitizeAgencyName_(finalSettings.AGENCY_NAME)
+      agency_name: sanitizeAgencyName_(finalSettings.AGENCY_NAME),
+      spreadsheet_url: getPortalSpreadsheetUrl_(ss)
     };
   });
 }

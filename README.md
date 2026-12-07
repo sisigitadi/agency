@@ -41,9 +41,9 @@ Aplikasi portal agensi mandiri tanpa build step (*zero-cost serverless*) untuk m
 - **Halaman Permintaan Proyek Umum (Stage 0)**: `?mode=request` atau `/`
 - **Link Undangan Privat Prospek**: `?invite=<invite_token>` (token acak satu kali pakai)
 - **Portal Klien Proyek**: `?p=<access_token>` (token acak dengan PIN klien wajib)
-- **Masuk Workspace Pengembang**: Klik tautan **Portal Pengembang** di footer atau buka `?admin=1`.
+- **Masuk Workspace Pengembang**: Buka langsung melalui parameter URL `?admin=1` (tautan pengembang tidak ditampilkan di halaman prospek maupun halaman klien).
   - Pada kunjungan pertama sebelum password diatur, modal login otomatis menampilkan formulir **Atur Password Pengembang** (minimal 10 karakter) beserta kolom opsional **Nama Studio**.
-  - Jika lupa password atau terkunci setelah 5 kali percobaan gagal (lockout 15 menit), buka Google Sheet database dan gunakan menu **Agency Hub Portal > Reset Lockout Login Admin** atau **Reset Password Admin**.
+  - Jika lupa password, terkunci setelah 5 kali percobaan gagal (lockout 15 menit), atau salah mengarahkan target Sheet, buka Google Sheet database dan gunakan menu **Agency Hub Portal > Reset Lockout Login Admin**, **Reset Password Admin**, atau **Reset Target Spreadsheet ke Sheet Aktif**.
 - **Pengujian Lokal**:
   - Suite backend: `node tests/backend.test.js`
   - Server statis lokal (mode simulasi mock): jalankan `node serve.js` lalu buka `http://127.0.0.1:3457/?api=mock`

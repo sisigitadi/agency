@@ -150,13 +150,13 @@ Bagian ini mendokumentasikan kondisi aktual sistem **v2.0.0** setelah seluruh im
 
 | Berkas | Peran Terkini (`v2.0.0`) |
 |---|---|
-| `index.html` | Struktur DOM 3 workspace aksesibel keyboard, form setup/ganti password admin, pemilih navigasi mobile, modal konfirmasi & salin manual, serta 3 `<template>` ilustrasi SVG garis (`tpl-illus-empty`, `tpl-illus-success`, `tpl-illus-error`). |
+| `index.html` | Struktur DOM 3 workspace aksesibel keyboard, form setup/ganti password admin, pemilih navigasi mobile, modal konfirmasi & salin manual, input link/ID Spreadsheet & Drive di Tab 7, serta 3 `<template>` ilustrasi SVG garis (`tpl-illus-empty`, `tpl-illus-success`, `tpl-illus-error`). Halaman klien & Stage 0 bebas tautan ke portal pengembang. |
 | `assets/styles.css` | Sistem desain studio kreatif hangat (terracotta `#C24E32`/`#A63D25`, krem kertas `#FAF6F0`/`#FFFDF9`, tinta `#2A211C`, `Fraunces` + `Plus Jakarta Sans`, radius sedang, isolasi cetak Proposal/Invoice/BAST, `:focus-visible` kontras tinggi, reflow `<= 959px`). |
 | `assets/img/logo-192.png`, `assets/img/logo-512.png` | Aset logo resmi monogram perisai "SA" (`192x192` dan `512x512` PNG) untuk header (`40px`), lembar cetak (`56px`), favicon, `apple-touch-icon`, dan manifest PWA. |
 | `assets/js/config.js` | Konfigurasi `APP_VERSION: '2.0.0'`, `DEFAULT_AGENCY_NAME`, `DEFAULT_PORTAL_API_URL` (endpoint GAS `/exec` aktif), `LOCAL_MOCK_KEY: 'agency_hub_mock_db_v2'`, daftar halaman portal (`PAGES`), blok data, milestone, dan blueprint bawaan. |
 | `assets/js/ui-utils.js` | Helper `sanitizeHttpUrl`, `validateFileForUpload`, `SignaturePad` (anti tainted-canvas, auto-downscale `<= 38KB`, mode ketik keyboard, `pointercancel`), `modalStack` per-entri, `openConfirmModal`, `openCopyFallbackModal`, `renderEmptyState`/`renderErrorState`, `setFieldError`/`clearFieldErrors`, `applyStudioBranding`, `translateStatusLabel`, dan `findByAttrValue`. |
 | `assets/js/api.js` | Transport `POST text/plain` (timeout 25 detik via `AbortController`), manajemen token sesi di `sessionStorage`, proteksi override URL `?api=`, dan `mockApiHandler` berparitas penuh dengan kontrak backend. |
-| `assets/js/app.js` | Router URL (`?mode=request`, `?invite=`, `?p=`, `?admin=1`, `?api=mock`), deteksi link lama `?project=PRJ-...`, modal lookup token, serta akses pengembang dari footer (tanpa pemicu 9x klik). |
+| `assets/js/app.js` | Router URL (`?mode=request`, `?invite=`, `?p=`, `?admin=1`, `?api=mock`), deteksi link lama `?project=PRJ-...`, dan modal lookup token (akses admin khusus lewat `?admin=1` tanpa tombol pemicu di halaman klien/publik). |
 | `assets/js/intake.js` | Stage 0 intake dengan `verifyRequestPasscode`, proteksi undangan `OPEN`, mutual lock upload vs submit, pemulihan draf `sessionStorage`, validasi inline, dan halaman sukses berilustrasi. |
 | `assets/js/client-portal.js` | Portal klien berbasis `getPortalMeta` -> `verifyClientPin` -> `getPortalState`, draf `sessionStorage` per proyek, tanda tangan gambar & ketik keyboard + chip Drive tersimpan, bayar invoice 1-aksi, mode pratinjau hanya-baca, serta cetak terisolasi `afterprint`. |
 | `assets/js/dev-workspace.js` | Workspace Pengembang 7 tab: setup/login/ganti password admin, ringkasan antrean nyata, salin link token acak, reset PIN klien 1-kali, hapus blueprint kustom terlindungi, pratinjau portal `adminPreviewPortal`, dan manajemen state non-destruktif antar tab. |
@@ -192,5 +192,6 @@ Bagian ini mendokumentasikan kondisi aktual sistem **v2.0.0** setelah seluruh im
 ## 5. Log Pembaruan Resmi
 
 - **2026-12-07 (`v2.0.0`)**: Penyelesaian Fase 2 (`R-001` s.d. `R-052`) mencakup hardening autentikasi penuh, token acak link klien & undangan, privasi Google Drive & tanda tangan (Keputusan 5), migrasi `getValues()` + `LockService`, paritas penuh mock `agency_hub_mock_db_v2`, perlindungan blueprint bawaan/terpakai, identitas studio dinamis + logo, dan implementasi sistem desain studio kreatif hangat [DESIGN.md](file:///e:/My%20Drive/Project/Agency%20Hub%20Portal/DESIGN.md).
+- **2026-12-07 (`R-053` & `R-054`)**: Penghapusan tombol tautan Portal Pengembang dari footer halaman klien & Stage 0 publik (`?admin=1` sebagai rute masuk khusus), serta penambahan input link/ID Google Sheets & Google Drive dinamis di Tab 7 Pengaturan (`ScriptProperties` `TARGET_SPREADSHEET_ID` dengan fallback `1lhNvGJajzoDgKyyUM8AGN9Nsoy60wmiT-lyVogHW3zk` dan inisialisasi non-destruktif saat berpindah Sheet).
 
 

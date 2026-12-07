@@ -229,6 +229,8 @@
         AGENCY_TAGLINE: C.DEFAULT_AGENCY_TAGLINE || 'Client Request & Project Delivery Portal',
         AGENCY_WHATSAPP: '6281234567890',
         ROOT_DRIVE_FOLDER_ID: C.ROOT_DRIVE_FOLDER_ID,
+        SPREADSHEET_ID: '1lhNvGJajzoDgKyyUM8AGN9Nsoy60wmiT-lyVogHW3zk',
+        SPREADSHEET_URL: 'https://docs.google.com/spreadsheets/d/1lhNvGJajzoDgKyyUM8AGN9Nsoy60wmiT-lyVogHW3zk/edit?gid=0#gid=0',
         PUBLIC_REQUEST_ENABLED: true,
         PUBLIC_REQUEST_PASSCODE_SALT: '',
         PUBLIC_REQUEST_PASSCODE_HASH: '',
@@ -1248,6 +1250,9 @@
 
     if (action === 'adminGetOverview') {
       const rootDriveId = String(db.settings.ROOT_DRIVE_FOLDER_ID || C.ROOT_DRIVE_FOLDER_ID).trim() || C.ROOT_DRIVE_FOLDER_ID;
+      const defaultSsId = '1lhNvGJajzoDgKyyUM8AGN9Nsoy60wmiT-lyVogHW3zk';
+      const ssId = String(db.settings.SPREADSHEET_ID || defaultSsId).trim() || defaultSsId;
+      const ssUrl = String(db.settings.SPREADSHEET_URL || ('https://docs.google.com/spreadsheets/d/' + ssId + '/edit?gid=0#gid=0')).trim();
       const bankJsonStr = typeof db.settings.DEVELOPER_BANK_JSON === 'string'
         ? db.settings.DEVELOPER_BANK_JSON
         : JSON.stringify(db.settings.DEVELOPER_BANK_JSON || {});
@@ -1269,7 +1274,7 @@
       return {
         ok: true,
         backend_version: C.APP_VERSION,
-        spreadsheet_url: '',
+        spreadsheet_url: ssUrl,
         root_drive_url: 'https://drive.google.com/drive/folders/' + rootDriveId,
         resolved_admin_email: db.settings.ADMIN_EMAIL || 'mode-lokal@example.com',
         settings: {
@@ -1277,6 +1282,8 @@
           AGENCY_TAGLINE: db.settings.AGENCY_TAGLINE || C.DEFAULT_AGENCY_TAGLINE,
           AGENCY_WHATSAPP: db.settings.AGENCY_WHATSAPP || '',
           ROOT_DRIVE_FOLDER_ID: rootDriveId,
+          SPREADSHEET_ID: ssId,
+          SPREADSHEET_URL: ssUrl,
           PUBLIC_REQUEST_ENABLED: db.settings.PUBLIC_REQUEST_ENABLED !== false,
           EMAIL_ENABLED: Boolean(db.settings.EMAIL_ENABLED),
           ADMIN_EMAIL: db.settings.ADMIN_EMAIL || '',
@@ -1681,7 +1688,32 @@
       }
       if (s.AGENCY_TAGLINE !== undefined) db.settings.AGENCY_TAGLINE = String(s.AGENCY_TAGLINE).trim();
       if (s.AGENCY_WHATSAPP !== undefined) db.settings.AGENCY_WHATSAPP = String(s.AGENCY_WHATSAPP).trim();
-      if (s.ROOT_DRIVE_FOLDER_ID !== undefined) db.settings.ROOT_DRIVE_FOLDER_ID = String(s.ROOT_DRIVE_FOLDER_ID).trim() || C.ROOT_DRIVE_FOLDER_ID;
+      if (s.ROOT_DRIVE_FOLDER_ID !== undefined) {
+        const rawD = String(s.ROOT_DRIVE_FOLDER_ID || '').trim();
+        if (!rawD) {
+          db.settings.ROOT_DRIVE_FOLDER_ID = C.ROOT_DRIVE_FOLDER_ID;
+        } else {
+          const mF = rawD.match(/\/folders\/([a-zA-Z0-9_-]{10,})/) || rawD.match(/[?&]id=([a-zA-Z0-9_-]{10,})/);
+          const dId = mF ? mF[1] : (/^[a-zA-Z0-9_-]{10,}$/.test(rawD) ? rawD : '');
+          if (!dId) return mockErr('VALIDATION', 'Format link atau ID Folder Google Drive tidak valid.');
+          db.settings.ROOT_DRIVE_FOLDER_ID = dId;
+        }
+      }
+      if (s.SPREADSHEET_URL !== undefined || s.SPREADSHEET_ID !== undefined) {
+        const rawS = String((s.SPREADSHEET_URL !== undefined ? s.SPREADSHEET_URL : s.SPREADSHEET_ID) || '').trim();
+        if (!rawS) {
+          db.settings.SPREADSHEET_ID = '1lhNvGJajzoDgKyyUM8AGN9Nsoy60wmiT-lyVogHW3zk';
+          db.settings.SPREADSHEET_URL = 'https://docs.google.com/spreadsheets/d/1lhNvGJajzoDgKyyUM8AGN9Nsoy60wmiT-lyVogHW3zk/edit?gid=0#gid=0';
+        } else {
+          const mS = rawS.match(/\/spreadsheets\/d\/([a-zA-Z0-9_-]{10,})/);
+          const sId = mS ? mS[1] : (/^[a-zA-Z0-9_-]{10,}$/.test(rawS) ? rawS : '');
+          if (!sId) return mockErr('VALIDATION', 'Format link atau ID Google Sheets tidak valid.');
+          db.settings.SPREADSHEET_ID = sId;
+          db.settings.SPREADSHEET_URL = /^https:\/\/docs\.google\.com\/spreadsheets\/d\//i.test(rawS)
+            ? rawS
+            : ('https://docs.google.com/spreadsheets/d/' + sId + '/edit?gid=0#gid=0');
+        }
+      }
       if (s.PUBLIC_REQUEST_ENABLED !== undefined) db.settings.PUBLIC_REQUEST_ENABLED = Boolean(s.PUBLIC_REQUEST_ENABLED);
       if (s.CLEAR_PUBLIC_PASSCODE) {
         db.settings.PUBLIC_REQUEST_PASSCODE_SALT = '';
@@ -1716,7 +1748,8 @@
         ok: true,
         backend_version: C.APP_VERSION,
         saved_at: now,
-        agency_name: db.settings.AGENCY_NAME || C.DEFAULT_AGENCY_NAME
+        agency_name: db.settings.AGENCY_NAME || C.DEFAULT_AGENCY_NAME,
+        spreadsheet_url: db.settings.SPREADSHEET_URL || 'https://docs.google.com/spreadsheets/d/1lhNvGJajzoDgKyyUM8AGN9Nsoy60wmiT-lyVogHW3zk/edit?gid=0#gid=0'
       };
     }
 

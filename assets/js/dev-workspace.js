@@ -387,6 +387,8 @@
       document.getElementById('adm-agency-name').value = agencyName;
       document.getElementById('adm-agency-tagline').value = agencyTagline;
       document.getElementById('adm-agency-wa').value = s.AGENCY_WHATSAPP || '';
+      const sheetInput = document.getElementById('adm-spreadsheet-url');
+      if (sheetInput) sheetInput.value = ov.spreadsheet_url || s.SPREADSHEET_URL || s.SPREADSHEET_ID || '';
       document.getElementById('adm-root-drive-id').value = s.ROOT_DRIVE_FOLDER_ID || C.ROOT_DRIVE_FOLDER_ID;
       const driveHref = U.sanitizeHttpUrl(ov.root_drive_url || C.ROOT_DRIVE_FOLDER_URL, false) || C.ROOT_DRIVE_FOLDER_URL;
       document.getElementById('adm-open-drive-link').href = driveHref;
@@ -418,14 +420,17 @@
       if (!document.getElementById('inv-b-bank').value && bankDef.bank) prefillInvoiceBuilderBank(bankDef);
     }
 
-    const sheetLink = document.getElementById('adm-open-sheet-link');
-    const safeSheetUrl = U.sanitizeHttpUrl(ov.spreadsheet_url, false);
-    if (safeSheetUrl) {
-      sheetLink.href = safeSheetUrl;
-      sheetLink.classList.remove('hidden');
-    } else {
-      sheetLink.classList.add('hidden');
-    }
+    const safeSheetUrl = U.sanitizeHttpUrl(ov.spreadsheet_url || (s && s.SPREADSHEET_URL) || '', false);
+    ['adm-open-sheet-link', 'adm-settings-open-sheet-link'].forEach(linkId => {
+      const linkEl = document.getElementById(linkId);
+      if (!linkEl) return;
+      if (safeSheetUrl) {
+        linkEl.href = safeSheetUrl;
+        linkEl.classList.remove('hidden');
+      } else {
+        linkEl.classList.add('hidden');
+      }
+    });
     document.getElementById('adm-gas-url').value = Api.getApiUrl();
   }
 
@@ -1990,6 +1995,7 @@
         AGENCY_NAME: agencyName,
         AGENCY_TAGLINE: document.getElementById('adm-agency-tagline').value.trim(),
         AGENCY_WHATSAPP: document.getElementById('adm-agency-wa').value.trim(),
+        SPREADSHEET_URL: document.getElementById('adm-spreadsheet-url') ? document.getElementById('adm-spreadsheet-url').value.trim() : '',
         ROOT_DRIVE_FOLDER_ID: document.getElementById('adm-root-drive-id').value.trim() || C.ROOT_DRIVE_FOLDER_ID,
         PUBLIC_REQUEST_ENABLED: document.getElementById('adm-public-req-enabled').checked,
         CLEAR_PUBLIC_PASSCODE: clearPasscode,

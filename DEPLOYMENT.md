@@ -38,10 +38,11 @@ Repository memakai workflow `.github/workflows/deploy-pages.yml` yang otomatis m
 
 ## 4. Konfigurasi Awal Setelah Live
 
-1. Buka `https://sisigitadi.github.io/agency/?admin=1`.
+1. Buka `https://sisigitadi.github.io/agency/?admin=1` (tautan ke Workspace Pengembang tidak ditampilkan di halaman klien maupun halaman permintaan awal).
 2. Jika belum pernah diatur, modal login otomatis menampilkan formulir **Atur Password Pengembang** (minimal 10 karakter) dan kolom opsional **Nama Studio**.
 3. Masuk ke Workspace Pengembang lalu buka **Tab 7. Pengaturan & GAS** untuk melengkapi:
    - Nama Studio, Tagline, dan Nomor WhatsApp resmi.
+   - **Link atau ID Google Sheets Database** (`https://docs.google.com/spreadsheets/d/1lhNvGJajzoDgKyyUM8AGN9Nsoy60wmiT-lyVogHW3zk/edit?gid=0#gid=0` sebagai default fallback) dan **Link atau ID Folder Root Google Drive** (keduanya menerima link penuh maupun ID mentah dan otomatis menginisialisasi tab jika berpindah Sheet, tanpa perlu mengubah kode).
    - Email admin, info rekening bank transfer, serta opsional Token Bot Telegram / Passcode Stage 0.
 4. Untuk setiap proyek klien, salin tautan berformat `?p=<access_token>` beserta PIN klien (tautan lama `?project=PRJ-...` sudah dinonaktifkan).
 
@@ -49,6 +50,6 @@ Repository memakai workflow `.github/workflows/deploy-pages.yml` yang otomatis m
 
 ## 5. Pemulihan Darurat & Rollback
 
-- **Terkunci (Lockout 5x gagal / 15 menit) atau Lupa Password Admin**: Buka Google Sheet database, lalu klik menu **Agency Hub Portal > Reset Lockout Login Admin** atau **Reset Password Admin**.
+- **Terkunci (Lockout 5x gagal / 15 menit), Lupa Password, atau Salah Target Sheet**: Buka Google Sheet database, lalu klik menu **Agency Hub Portal > Reset Lockout Login Admin**, **Reset Password Admin**, atau **Reset Target Spreadsheet ke Sheet Ini**.
 - **Rollback Frontend**: Lakukan `git revert` pada commit terkait lalu push ke `main` agar GitHub Actions mempublikasikan ulang versi sebelumnya.
 - **Rollback Backend GAS**: Buka **Deploy > Manage deployments > Edit** dan pilih versi deployment stabil sebelumnya.

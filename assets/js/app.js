@@ -69,7 +69,7 @@
     global.AgencyHubClient.bindClientPortalEvents();
     global.AgencyHubDev.bindDevEvents();
 
-    // Delegated triggers for Client Lookup and Developer Login
+    // Delegated trigger for Client Lookup
     document.addEventListener('click', (e) => {
       const lookupBtn = e.target.closest('[data-open-client-lookup]');
       if (lookupBtn) {
@@ -77,11 +77,6 @@
         if (form) U.clearFieldErrors(form);
         U.clearFormErrorSummary('lookup-project-err');
         U.openModalAccessible('client-lookup-modal', 'lookup-project-code');
-        return;
-      }
-      const devBtn = e.target.closest('[data-open-dev-login]');
-      if (devBtn && global.AgencyHubDev) {
-        global.AgencyHubDev.openDevLoginModal();
       }
     });
 
