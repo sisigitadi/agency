@@ -1,0 +1,2145 @@
+/**
+ * 7-tab Developer Workspace for leads, projects, milestones, invoices, reviews, blueprints, and studio settings.
+ */
+
+(function (global) {
+  const C = global.AgencyHubConfig;
+  const U = global.AgencyHubUtils;
+  const Api = global.AgencyHubApi;
+
+  const PROTECTED_BLUEPRINTS = ['COMPANY_PROFILE', 'LANDING_PAGE', 'CUSTOM_BLANK'];
+  const DRIVE_ID_RE = /^[A-Za-z0-9_-]{8,}$/;
+
+  function buildUrl(paramsObj) {
+    const base = window.location.origin + window.location.pathname;
+    const qs = new URLSearchParams();
+    Object.keys(paramsObj || {}).forEach(k => {
+      if (paramsObj[k] !== undefined && paramsObj[k] !== '') qs.set(k, paramsObj[k]);
+    });
+    const str = qs.toString();
+    return str ? (base + '?' + str) : base;
+  }
+
+  function buildPrivateDriveUrl(driveFileId) {
+    const fid = String(driveFileId || '').trim();
+    if (!DRIVE_ID_RE.test(fid)) return '';
+    return U.sanitizeHttpUrl('https://drive.google.com/file/d/' + encodeURIComponent(fid) + '/view', false);
+  }
+
+  function formatLockoutText(retrySec, baseMsg) {
+    const sec = Math.max(1, Number(retrySec) || 0);
+    if (!sec) return baseMsg || 'Akses dikunci sementara.';
+    const mins = Math.ceil(sec / 60);
+    return (baseMsg || 'Terlalu banyak percobaan gagal.') + ' Coba lagi dalam ' + mins + ' menit (' + sec + ' detik).';
+  }
+
+  function showAuthModalMode(isConfigured) {
+    const titleEl = document.getElementById('dev-login-title');
+    const subEl = document.getElementById('dev-login-subtitle');
+    const setupPanel = document.getElementById('dev-setup-panel');
+    const signinPanel = document.getElementById('dev-signin-panel');
+
+    if (setupPanel) U.clearFieldErrors(setupPanel);
+    if (signinPanel) U.clearFieldErrors(signinPanel);
+    U.clearFormErrorSummary('admin-setup-err');
+    U.clearFormErrorSummary('admin-login-err');
+
+    if (isConfigured) {
+      if (titleEl) titleEl.textContent = 'Masuk Workspace Pengembang';
+      if (subEl) subEl.textContent = 'Kelola Inbox Permintaan, Undangan, Proyek, Blueprint, dan Tagihan Invoice.';
+      if (setupPanel) setupPanel.classList.add('hidden');
+      if (signinPanel) signinPanel.classList.remove('hidden');
+      setTimeout(() => {
+        const inp = document.getElementById('admin-pin-input');
+        if (inp) inp.focus();
+      }, 30);
+    } else {
+      if (titleEl) titleEl.textContent = 'Atur Password Pengembang';
+      if (subEl) subEl.textContent = 'Langkah awal sebelum menggunakan Workspace Pengembang.';
+      if (setupPanel) setupPanel.classList.remove('hidden');
+      if (signinPanel) signinPanel.classList.add('hidden');
+      setTimeout(() => {
+        const inp = document.getElementById('setup-agency-name') || document.getElementById('setup-password');
+        if (inp) inp.focus();
+      }, 30);
+    }
+  }
+
+  async function openDevLoginModal(skipTokenCheck) {
+    const existingToken = !skipTokenCheck && Api.getAdminToken();
+    if (existingToken) {
+      enterDeveloperWorkspace();
+      const ok = await loadAdminOverview();
+      if (ok) return;
+      if (!Api.getAdminToken()) return;
+    }
+
+    const apiInput = document.getElementById('admin-api-url-login');
+    if (apiInput) apiInput.value = Api.getApiUrl();
+    ['admin-pin-input', 'setup-password', 'setup-password-confirm'].forEach(id => {
+      const el = document.getElementById(id);
+      if (el) el.value = '';
+    });
+
+    showAuthModalMode(true);
+    U.openModalAccessible('dev-login-modal', 'admin-pin-input');
+
+    try {
+      const status = await Api.apiCall('getAuthStatus', {}, 'POST');
+      if (status && status.ok) {
+        if (status.agency_name) {
+          Api.HubState.agencyName = status.agency_name;
+          Api.HubState.agencyTagline = status.agency_tagline || Api.HubState.agencyTagline;
+          U.applyStudioBranding(status.agency_name, status.agency_tagline);
+        }
+        showAuthModalMode(Boolean(status.admin_configured));
+      }
+    } catch (err) {
+      U.renderFormErrorSummary('admin-login-err', 'Gagal memeriksa status server: ' + err.message);
+    }
+  }
+
+  function handleAdminAuthExpired(msg) {
+    Api.setAdminToken('');
+    Api.HubState.isDeveloperMode = false;
+    Api.HubState.isPreviewingClient = false;
+    Api.HubState.adminOverview = null;
+    document.getElementById('developer-workspace-view').classList.add('hidden');
+    document.getElementById('dev-preview-return-bar').classList.add('hidden');
+    U.showToast(msg || 'Sesi pengembang telah berakhir. Silakan masuk kembali.');
+    openDevLoginModal(true);
+  }
+
+  function checkAuthExpiredResponse(res) {
+    if (res && res.authExpired) {
+      handleAdminAuthExpired(res.error);
+      return true;
+    }
+    return false;
+  }
+
+  function enterDeveloperWorkspace() {
+    Api.HubState.isDeveloperMode = true;
+    Api.HubState.isPreviewingClient = false;
+    U.closeModalAccessible('dev-login-modal');
+    document.getElementById('intake-request-view').classList.add('hidden');
+    document.getElementById('client-workspace-view').classList.add('hidden');
+    document.getElementById('dev-preview-return-bar').classList.add('hidden');
+    document.getElementById('developer-workspace-view').classList.remove('hidden');
+    switchDevTab(Api.HubState.activeDevTab || 'dev-leads');
+  }
+
+  async function exitDeveloperWorkspace() {
+    const token = Api.getAdminToken();
+    if (token) {
+      try {
+        await Api.apiCall('adminLogout', { adminToken: token }, 'POST');
+      } catch (e) { }
+    }
+    Api.setAdminToken('');
+    Api.HubState.isDeveloperMode = false;
+    Api.HubState.isPreviewingClient = false;
+    Api.HubState.adminOverview = null;
+    Api.HubState.passcode = '';
+    document.getElementById('developer-workspace-view').classList.add('hidden');
+    document.getElementById('dev-preview-return-bar').classList.add('hidden');
+    if (global.AgencyHubApp && typeof global.AgencyHubApp.routeApp === 'function') {
+      global.AgencyHubApp.routeApp(true);
+    } else {
+      global.AgencyHubIntake.loadIntakeView('');
+    }
+  }
+
+  async function previewAsClient() {
+    const selPid = document.getElementById('adm-project-select').value || Api.HubState.projectId;
+    if (!selPid) {
+      U.showToast('Pilih atau buat proyek terlebih dahulu sebelum pratinjau.');
+      return;
+    }
+    const btn = document.getElementById('btn-dev-preview-client');
+    await U.withButtonLock(btn, 'Memuat...', async () => {
+      try {
+        const res = await Api.apiCall('adminPreviewPortal', {
+          adminToken: Api.getAdminToken(),
+          projectId: selPid
+        }, 'POST');
+        if (checkAuthExpiredResponse(res)) return;
+        if (!res || !res.ok) {
+          U.showToast((res && res.error) ? res.error : 'Gagal memuat pratinjau portal klien.');
+          return;
+        }
+        Api.HubState.projectId = res.project_id || selPid;
+        Api.HubState.requestedPage = '';
+        Api.HubState.isPreviewingClient = true;
+        document.getElementById('dev-preview-pid').textContent = Api.HubState.projectId;
+        document.getElementById('developer-workspace-view').classList.add('hidden');
+        document.getElementById('intake-request-view').classList.add('hidden');
+        document.getElementById('client-workspace-view').classList.remove('hidden');
+        document.getElementById('dev-preview-return-bar').classList.remove('hidden');
+        global.AgencyHubClient.loadPortal({ previewData: res, pageKey: '' });
+      } catch (err) {
+        U.showToast('Kendala koneksi saat pratinjau: ' + err.message);
+      }
+    });
+  }
+
+  async function returnToDeveloperWorkspace() {
+    Api.HubState.isPreviewingClient = false;
+    document.getElementById('dev-preview-return-bar').classList.add('hidden');
+    document.getElementById('client-workspace-view').classList.add('hidden');
+    document.getElementById('developer-workspace-view').classList.remove('hidden');
+    await loadAdminOverview({ preserveForms: true });
+  }
+
+  function switchDevTab(tabKey) {
+    Api.HubState.activeDevTab = tabKey;
+    document.querySelectorAll('[data-dev-tab]').forEach(btn => {
+      const active = btn.getAttribute('data-dev-tab') === tabKey;
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-selected', active ? 'true' : 'false');
+      btn.setAttribute('tabindex', active ? '0' : '-1');
+    });
+    const mobileSel = document.getElementById('dev-mobile-nav-select');
+    if (mobileSel && mobileSel.value !== tabKey) mobileSel.value = tabKey;
+    document.querySelectorAll('.dev-tab-panel').forEach(panel => {
+      panel.classList.toggle('hidden', panel.id !== 'dev-panel-' + tabKey.replace('dev-', ''));
+    });
+  }
+
+  function setDevLoadingState(isLoading) {
+    const skel = document.getElementById('dev-loading-skeleton');
+    const errBox = document.getElementById('dev-error-banner');
+    if (skel) skel.classList.toggle('hidden', !isLoading);
+    if (isLoading && errBox) errBox.classList.add('hidden');
+  }
+
+  async function loadAdminOverview(opts) {
+    const o = opts || {};
+    const token = Api.getAdminToken();
+    if (!token) {
+      handleAdminAuthExpired('Silakan masuk terlebih dahulu.');
+      return false;
+    }
+
+    const showSkeleton = !Api.HubState.adminOverview && Api.HubState.isDeveloperMode;
+    if (showSkeleton) setDevLoadingState(true);
+
+    try {
+      const res = await Api.apiCall('adminGetOverview', { adminToken: token }, 'POST');
+      setDevLoadingState(false);
+
+      if (checkAuthExpiredResponse(res)) return false;
+      if (!res || !res.ok) {
+        const msg = (res && res.error) ? res.error : 'Gagal memuat data workspace.';
+        U.renderFormErrorSummary('admin-login-err', msg);
+        if (Api.HubState.isDeveloperMode) {
+          const errBox = document.getElementById('dev-error-banner');
+          const errMsg = document.getElementById('dev-error-msg');
+          if (errMsg) errMsg.textContent = msg;
+          if (errBox) errBox.classList.remove('hidden');
+        }
+        return false;
+      }
+
+      Api.HubState.adminOverview = res;
+      U.clearFormErrorSummary('admin-login-err');
+      const errBox = document.getElementById('dev-error-banner');
+      if (errBox) errBox.classList.add('hidden');
+      renderDeveloperWorkspace(o);
+      return true;
+    } catch (err) {
+      setDevLoadingState(false);
+      const msg = 'Gagal terhubung ke server GAS: ' + err.message;
+      U.renderFormErrorSummary('admin-login-err', msg);
+      if (Api.HubState.isDeveloperMode) {
+        const errBox = document.getElementById('dev-error-banner');
+        const errMsg = document.getElementById('dev-error-msg');
+        if (errMsg) errMsg.textContent = msg;
+        if (errBox) errBox.classList.remove('hidden');
+      }
+      U.showToast(msg);
+      return false;
+    }
+  }
+
+  function getDeveloperBankDefault() {
+    const ov = Api.HubState.adminOverview || {};
+    const s = ov.settings || {};
+    if (s.developer_bank && typeof s.developer_bank === 'object') return s.developer_bank;
+    if (typeof s.DEVELOPER_BANK_JSON === 'string') {
+      try { return JSON.parse(s.DEVELOPER_BANK_JSON); } catch (e) { return {}; }
+    }
+    return s.DEVELOPER_BANK_JSON || {};
+  }
+
+  function syncProjectDropdowns(pid) {
+    ['adm-project-select', 'inv-b-project', 'inv-filter-project', 'sub-filter-project'].forEach(id => {
+      const el = document.getElementById(id);
+      if (el && Array.from(el.options).some(o => o.value === pid)) el.value = pid;
+    });
+  }
+
+  function renderQueueSummary() {
+    const ov = Api.HubState.adminOverview || {};
+    const leadsCount = (ov.leads || []).filter(l => l.status === 'NEW').length;
+    const invCount = (ov.invoices || []).filter(i => i.status === 'VERIFYING').length;
+    const subCount = (ov.submissions || []).filter(s => s.mode === 'SUBMIT' && s.review_status === 'PENDING_REVIEW').length;
+
+    const lEl = document.getElementById('dev-q-leads-count');
+    const iEl = document.getElementById('dev-q-invoices-count');
+    const sEl = document.getElementById('dev-q-submissions-count');
+    if (lEl) lEl.textContent = String(leadsCount);
+    if (iEl) iEl.textContent = String(invCount);
+    if (sEl) sEl.textContent = String(subCount);
+  }
+
+  function showGeneratedClientPin(pinValue) {
+    const box = document.getElementById('adm-generated-pin-box');
+    const valEl = document.getElementById('adm-generated-pin-value');
+    if (!box || !valEl) return;
+    if (!pinValue) {
+      box.classList.add('hidden');
+      valEl.textContent = '';
+      return;
+    }
+    valEl.textContent = String(pinValue);
+    box.classList.remove('hidden');
+  }
+
+  function renderDeveloperWorkspace(opts) {
+    const o = opts || {};
+    const preserveForms = Boolean(o.preserveForms);
+    const ov = Api.HubState.adminOverview;
+    if (!ov) return;
+    const s = ov.settings || {};
+    const projects = ov.projects || [];
+    const blueprints = ov.blueprints || C.DEFAULT_BLUEPRINTS;
+
+    const banner = document.getElementById('dev-backend-upgrade-banner');
+    if (banner) {
+      const needsUpgrade = Api.HubState.isLiveApi && (!ov.backend_version || !Array.isArray(ov.leads));
+      banner.classList.toggle('hidden', !needsUpgrade);
+    }
+
+    const agencyName = s.AGENCY_NAME || C.DEFAULT_AGENCY_NAME;
+    const agencyTagline = s.AGENCY_TAGLINE || C.DEFAULT_AGENCY_TAGLINE;
+    Api.HubState.agencyName = agencyName;
+    Api.HubState.agencyTagline = agencyTagline;
+    U.applyStudioBranding(agencyName, agencyTagline);
+
+    const pubReqUrl = buildUrl({ mode: 'request' });
+    document.getElementById('adm-public-request-url').value = pubReqUrl;
+
+    const bpOptionsHtml = blueprints.map(b =>
+      '<option value="' + U.escapeHtml(b.blueprint_id) + '">' + U.escapeHtml(b.name) + ' (' + U.escapeHtml(b.blueprint_id) + ')</option>'
+    ).join('');
+    ['inv-create-bp', 'conv-lead-bp', 'adm-proj-bp', 'bp-edit-select'].forEach(id => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      const prev = el.value;
+      el.innerHTML = bpOptionsHtml;
+      if (prev && blueprints.some(b => b.blueprint_id === prev)) el.value = prev;
+    });
+    if (!preserveForms) {
+      populateBlueprintEditor(document.getElementById('bp-edit-select').value);
+    }
+
+    renderQueueSummary();
+    renderLeadsAndInvitesTables();
+
+    const sel = document.getElementById('adm-project-select');
+    const prevSel = sel.value || Api.HubState.projectId;
+    sel.innerHTML = projects.length
+      ? projects.map(p => '<option value="' + U.escapeHtml(p.project_id) + '">' + U.escapeHtml(p.project_id + ' - ' + (p.client_name || 'Tanpa Nama')) + '</option>').join('')
+      : '<option value="">Belum ada proyek</option>';
+    if (projects.some(p => p.project_id === prevSel)) sel.value = prevSel;
+    const activePid = sel.value || (projects[0] ? projects[0].project_id : '');
+    document.getElementById('dev-hdr-project-pill').textContent = 'PROYEK: ' + (activePid || '-');
+
+    const invProj = document.getElementById('inv-b-project');
+    const prevInvProj = invProj.value || activePid;
+    invProj.innerHTML = sel.innerHTML;
+    if (projects.some(p => p.project_id === prevInvProj)) invProj.value = prevInvProj;
+
+    const invFilter = document.getElementById('inv-filter-project');
+    const prevInvFilt = invFilter.value;
+    invFilter.innerHTML = '<option value="">Semua Proyek</option>' + (projects.length ? sel.innerHTML : '');
+    if (prevInvFilt && projects.some(p => p.project_id === prevInvFilt)) invFilter.value = prevInvFilt;
+
+    const subFiltProj = document.getElementById('sub-filter-project');
+    const prevSubProj = subFiltProj.value;
+    subFiltProj.innerHTML = '<option value="">Semua Proyek</option>' + (projects.length ? sel.innerHTML : '');
+    if (prevSubProj) subFiltProj.value = prevSubProj;
+
+    const subFiltPage = document.getElementById('sub-filter-page');
+    if (subFiltPage.options.length <= 1) {
+      subFiltPage.innerHTML = '<option value="">Semua Dokumen</option>' + C.PAGES.map(p => '<option value="' + p.key + '">' + U.escapeHtml(p.label) + '</option>').join('');
+    }
+
+    if (activePid && !preserveForms) {
+      populateAdminProjectForm(activePid);
+      populateDevMilestonesForm(activePid);
+    }
+    renderDevInvoicesTable();
+    renderDevSubmissionsTable();
+
+    if (!preserveForms) {
+      document.getElementById('adm-agency-name').value = agencyName;
+      document.getElementById('adm-agency-tagline').value = agencyTagline;
+      document.getElementById('adm-agency-wa').value = s.AGENCY_WHATSAPP || '';
+      document.getElementById('adm-root-drive-id').value = s.ROOT_DRIVE_FOLDER_ID || C.ROOT_DRIVE_FOLDER_ID;
+      const driveHref = U.sanitizeHttpUrl(ov.root_drive_url || C.ROOT_DRIVE_FOLDER_URL, false) || C.ROOT_DRIVE_FOLDER_URL;
+      document.getElementById('adm-open-drive-link').href = driveHref;
+      document.getElementById('adm-public-req-enabled').checked = s.PUBLIC_REQUEST_ENABLED !== false;
+      document.getElementById('adm-public-req-passcode').value = '';
+      document.getElementById('adm-clear-passcode').checked = false;
+      const passBadge = document.getElementById('adm-passcode-status');
+      if (passBadge) passBadge.textContent = s.has_public_passcode ? '(Kode Akses Aktif)' : '(Terbuka)';
+      document.getElementById('adm-admin-email').value = s.ADMIN_EMAIL || '';
+      document.getElementById('adm-resolved-email-hint').textContent = 'Target aktif saat ini: ' + (ov.resolved_admin_email || '-');
+      document.getElementById('adm-email-enabled').checked = Boolean(s.EMAIL_ENABLED);
+      document.getElementById('adm-email-client-copy').checked = Boolean(s.EMAIL_CLIENT_COPY);
+      document.getElementById('adm-email-on-draft').checked = Boolean(s.EMAIL_ON_DRAFT);
+      document.getElementById('adm-tg-token').value = '';
+      document.getElementById('adm-clear-tg-token').checked = false;
+      const tgBadge = document.getElementById('adm-tg-token-status');
+      if (tgBadge) tgBadge.textContent = s.has_telegram_token ? '(Token Tersimpan)' : '(Belum Diatur)';
+      document.getElementById('adm-tg-chatid').value = s.TELEGRAM_CHAT_ID || '';
+      document.getElementById('adm-tg-enabled').checked = Boolean(s.TELEGRAM_ENABLED);
+      document.getElementById('adm-tg-on-draft').checked = Boolean(s.TELEGRAM_ON_DRAFT);
+      document.getElementById('adm-max-mb').value = s.MAX_UPLOAD_MB || 5;
+
+      const bankDef = getDeveloperBankDefault();
+      document.getElementById('adm-bank-name').value = bankDef.bank || '';
+      document.getElementById('adm-bank-acc').value = bankDef.account_no || '';
+      document.getElementById('adm-bank-holder').value = bankDef.holder_name || '';
+      document.getElementById('adm-bank-qris').value = bankDef.qris_url || '';
+      document.getElementById('adm-bank-notes').value = bankDef.notes || '';
+      if (!document.getElementById('inv-b-bank').value && bankDef.bank) prefillInvoiceBuilderBank(bankDef);
+    }
+
+    const sheetLink = document.getElementById('adm-open-sheet-link');
+    const safeSheetUrl = U.sanitizeHttpUrl(ov.spreadsheet_url, false);
+    if (safeSheetUrl) {
+      sheetLink.href = safeSheetUrl;
+      sheetLink.classList.remove('hidden');
+    } else {
+      sheetLink.classList.add('hidden');
+    }
+    document.getElementById('adm-gas-url').value = Api.getApiUrl();
+  }
+
+  function renderTableEmptyRow(tbody, colSpan, opts) {
+    tbody.innerHTML = '<tr><td colspan="' + colSpan + '"><div class="table-empty-slot"></div></td></tr>';
+    const slot = tbody.querySelector('.table-empty-slot');
+    if (slot) U.renderEmptyState(slot, opts);
+  }
+
+  function renderLeadsAndInvitesTables() {
+    const ov = Api.HubState.adminOverview || {};
+    const allLeads = ov.leads || [];
+    const fStatus = (document.getElementById('lead-filter-status').value || '').toUpperCase();
+    const leads = allLeads.filter(l => !fStatus || l.status === fStatus);
+
+    const leadsBody = document.getElementById('adm-leads-tbody');
+    if (!leads.length) {
+      if (fStatus && allLeads.length) {
+        renderTableEmptyRow(leadsBody, 6, {
+          title: 'Tidak ada permintaan pada status ini',
+          desc: 'Coba ubah atau reset filter status untuk melihat seluruh permintaan masuk.',
+          actionLabel: 'Reset Filter',
+          onAction: () => {
+            document.getElementById('lead-filter-status').value = '';
+            renderLeadsAndInvitesTables();
+          }
+        });
+      } else {
+        renderTableEmptyRow(leadsBody, 6, {
+          title: 'Belum ada permintaan proyek masuk',
+          desc: 'Bagikan tautan umum atau buat tautan undangan privat di atas agar calon klien dapat mengisi brief awal.'
+        });
+      }
+    } else {
+      leadsBody.innerHTML = leads.map(l => {
+        const stCls = l.status === 'CONVERTED' ? 'badge-ok' : (l.status === 'NEW' ? 'badge-dark' : (l.status === 'ARCHIVED' ? 'badge-neutral' : 'badge-warn'));
+        return '<tr>' +
+          '<td data-label="Tiket"><code class="tabular-nums">' + U.escapeHtml(l.request_id) + '</code><br><span class="hint">' + U.escapeHtml(l.created_at) + '</span></td>' +
+          '<td data-label="Prospek"><strong>' + U.escapeHtml(l.client_name) + '</strong>' + (l.company_name ? '<br>' + U.escapeHtml(l.company_name) : '') + '<br><span class="hint">WA: ' + U.escapeHtml(l.client_wa) + '</span></td>' +
+          '<td data-label="Layanan & Budget"><strong>' + U.escapeHtml(l.project_type) + '</strong><br><span class="hint">' + U.escapeHtml(l.budget_range || '-') + ' | Target: ' + U.escapeHtml(l.target_deadline || '-') + '</span></td>' +
+          '<td data-label="Ringkasan Brief"><span class="hint" style="white-space:pre-line;">' + U.escapeHtml((l.brief_summary || '').slice(0, 140)) + '</span></td>' +
+          '<td data-label="Status"><span class="badge ' + stCls + '">' + U.escapeHtml(l.status) + '</span>' +
+            (l.converted_project_id ? '<br><span class="hint">-&gt; <code>' + U.escapeHtml(l.converted_project_id) + '</code></span>' : '') +
+          '</td>' +
+          '<td data-label="Aksi"><div class="actions-row">' +
+            '<button type="button" class="btn btn-sm" data-inspect-lead="' + U.escapeHtml(l.request_id) + '">Detail</button>' +
+            (!l.converted_project_id
+              ? '<button type="button" class="btn btn-sm btn-primary" data-open-convert-lead="' + U.escapeHtml(l.request_id) + '">Konversi ke Proyek</button>'
+              : '<button type="button" class="btn btn-sm" data-jump-project="' + U.escapeHtml(l.converted_project_id) + '">Buka Proyek</button>') +
+          '</div></td>' +
+        '</tr>';
+      }).join('');
+    }
+
+    const invites = ov.invites || [];
+    const invBody = document.getElementById('adm-invites-tbody');
+    if (!invites.length) {
+      renderTableEmptyRow(invBody, 5, {
+        title: 'Belum ada tautan undangan privat',
+        desc: 'Gunakan formulir di atas untuk membuat undangan bertoken acak bagi calon klien tertentu.'
+      });
+    } else {
+      invBody.innerHTML = invites.map(iv => {
+        const tok = iv.invite_token || iv.invite_code;
+        const invUrl = buildUrl({ invite: tok });
+        const stCls = iv.status === 'USED' ? 'badge-ok' : (iv.status === 'EXPIRED' ? 'badge-err' : 'badge-dark');
+        const waMsg = 'Halo ' + (iv.prospect_name || 'Bapak/Ibu') + ', silakan lengkapi brief awal permintaan proyek Anda melalui tautan privat berikut:\n' + invUrl;
+        const waHref = U.sanitizeHttpUrl('https://wa.me/?text=' + encodeURIComponent(waMsg), false);
+        return '<tr>' +
+          '<td data-label="Kode"><code class="tabular-nums">' + U.escapeHtml(iv.invite_code) + '</code></td>' +
+          '<td data-label="Prospek"><strong>' + U.escapeHtml(iv.prospect_name || '-') + '</strong><br><span class="hint">' + U.escapeHtml(iv.prospect_wa || iv.prospect_email || '') + '</span></td>' +
+          '<td data-label="Blueprint"><code>' + U.escapeHtml(iv.preset_blueprint_id) + '</code></td>' +
+          '<td data-label="Status"><span class="badge ' + stCls + '">' + U.escapeHtml(iv.status) + '</span></td>' +
+          '<td data-label="Aksi"><div class="actions-row">' +
+            '<button type="button" class="btn btn-sm" data-copy-url="' + U.escapeHtml(invUrl) + '" data-copy-lbl="Link Undangan">Salin Link</button>' +
+            (waHref ? '<a href="' + U.escapeHtml(waHref) + '" target="_blank" rel="noopener noreferrer" class="btn btn-sm">Kirim WA</a>' : '') +
+          '</div></td>' +
+        '</tr>';
+      }).join('');
+    }
+  }
+
+  function populateAdminProjectForm(projectId) {
+    const ov = Api.HubState.adminOverview;
+    if (!ov) return;
+    const proj = (ov.projects || []).find(p => p.project_id === projectId);
+    if (!proj) return;
+    document.getElementById('dev-hdr-project-pill').textContent = 'PROYEK: ' + proj.project_id;
+    document.getElementById('adm-client-name').value = proj.client_name || '';
+    document.getElementById('adm-client-email').value = proj.client_email || '';
+    document.getElementById('adm-client-pin').value = '';
+    const pinBadge = document.getElementById('adm-client-pin-status');
+    if (pinBadge) {
+      pinBadge.textContent = proj.has_access_pin ? 'PIN Aktif' : 'Belum Diatur';
+      pinBadge.className = 'badge ' + (proj.has_access_pin ? 'badge-ok' : 'badge-warn');
+    }
+    document.getElementById('adm-proj-bp').value = proj.blueprint_id || 'COMPANY_PROFILE';
+    document.getElementById('adm-portal-active').checked = proj.is_portal_active !== false;
+
+    const com = proj.commercial || {};
+    document.getElementById('adm-sow-number').value = com.sow_number || ('SOW/' + proj.project_id);
+    document.getElementById('adm-package-price').value = com.package_price || '';
+    document.getElementById('adm-dp-percent').value = com.dp_percent || 'DP 50% / Pelunasan 50%';
+    document.getElementById('adm-timeline').value = com.timeline_note || '';
+    document.getElementById('adm-dev-name').value = com.developer_name || '';
+    document.getElementById('adm-dev-contact').value = com.developer_contact || '';
+    document.getElementById('adm-payment-terms').value = com.payment_terms || '';
+
+    const cfg = proj.project_config || {};
+    document.getElementById('adm-cfg-in-scope').value = (cfg.in_scope || []).join('\n');
+    document.getElementById('adm-cfg-out-scope').value = (cfg.out_scope || []).join('\n');
+    document.getElementById('adm-cfg-deliverables').value = (cfg.deliverables || []).map(d => (d.code ? d.code + ' | ' : '') + d.name).join('\n');
+    const chk = cfg.checklists || {};
+    Api.HubState.pendingProjectUatDesign = Array.isArray(chk.uat_design) ? chk.uat_design.map(x => Object.assign({}, x)) : null;
+    document.getElementById('adm-cfg-uat').value = (chk.uat_cases || []).map(c => (c.id ? c.id + ' | ' : '') + c.label).join('\n');
+    document.getElementById('adm-cfg-golive').value = (chk.golive || []).join('\n');
+    document.getElementById('adm-cfg-bast').value = (chk.bast || []).join('\n');
+
+    const activeBlocks = Array.isArray(cfg.data_blocks) ? cfg.data_blocks : ['brand_identity', 'visual_assets'];
+    document.getElementById('adm-cfg-data-blocks').innerHTML = C.DATA_BLOCK_CATALOG.map(b =>
+      '<label class="check-label" for="adm-blk-' + b.id + '">' +
+        '<input type="checkbox" id="adm-blk-' + b.id + '" data-adm-cfg-block="' + b.id + '"' + (activeBlocks.indexOf(b.id) !== -1 ? ' checked' : '') + '>' +
+        '<span>' + U.escapeHtml(b.title) + '</span>' +
+      '</label>'
+    ).join('');
+
+    const togglesWrap = document.getElementById('adm-page-toggles');
+    togglesWrap.innerHTML = C.PAGES.map(p => {
+      const isActive = Boolean(proj.active_pages && proj.active_pages[p.key]);
+      const shareUrl = proj.access_token ? buildUrl({ p: proj.access_token, page: p.key }) : '';
+      return '<div class="switch-row">' +
+        '<div style="flex:1; min-width:210px;">' +
+          '<strong>' + U.escapeHtml(p.label) + '</strong>' +
+          '<div class="hint">' + U.escapeHtml(p.desc) + '</div>' +
+        '</div>' +
+        '<div class="actions-row">' +
+          (shareUrl ? '<a href="' + U.escapeHtml(shareUrl) + '" target="_blank" rel="noopener noreferrer" class="btn btn-sm">Buka Link</a>' : '') +
+          (shareUrl ? '<button type="button" class="btn btn-sm" data-copy-url="' + U.escapeHtml(shareUrl) + '" data-copy-lbl="Link ' + U.escapeHtml(p.label) + '">Salin Link</button>' : '') +
+          '<label class="check-label" for="adm-toggle-' + p.key + '" style="min-width:128px;">' +
+            '<input type="checkbox" id="adm-toggle-' + p.key + '" data-adm-page-toggle="' + p.key + '"' + (isActive ? ' checked' : '') + '>' +
+            '<span data-adm-toggle-label="' + p.key + '">' + (isActive ? 'Aktif' : 'Nonaktif') + '</span>' +
+          '</label>' +
+        '</div>' +
+      '</div>';
+    }).join('');
+  }
+
+  function parseLinesToDeliverables(raw, prefix) {
+    return String(raw || '').split(/\r?\n/).map(s => s.trim()).filter(Boolean).map((line, i) => {
+      const parts = line.split('|');
+      if (parts.length >= 2) return { code: parts[0].trim(), name: parts.slice(1).join('|').trim() };
+      return { code: (prefix || 'MOD') + '-' + String(i + 1).padStart(2, '0'), name: line };
+    });
+  }
+
+  function parseLinesToUatCases(raw) {
+    return String(raw || '').split(/\r?\n/).map(s => s.trim()).filter(Boolean).map((line, i) => {
+      const parts = line.split('|');
+      if (parts.length >= 2) return { id: parts[0].trim(), label: parts.slice(1).join('|').trim() };
+      return { id: 'UAT-' + String(i + 1).padStart(2, '0'), label: line };
+    });
+  }
+
+  function populateDevMilestonesForm(projectId) {
+    const ov = Api.HubState.adminOverview;
+    if (!ov) return;
+    const proj = (ov.projects || []).find(p => p.project_id === projectId);
+    if (!proj) return;
+    document.getElementById('ms-proj-label').textContent = proj.project_id;
+    const ms = proj.milestones || { urls: {}, phases: C.DEFAULT_MILESTONES_SEED };
+    const urls = ms.urls || {};
+    Api.HubState.devMilestones = (Array.isArray(ms.phases) && ms.phases.length ? ms.phases : C.DEFAULT_MILESTONES_SEED).map(x => Object.assign({}, x));
+
+    document.getElementById('ms-url-design').value = urls.design || '';
+    document.getElementById('ms-url-staging').value = urls.staging || '';
+    document.getElementById('ms-url-live').value = urls.live || '';
+    document.getElementById('ms-url-admin').value = urls.admin || '';
+
+    document.getElementById('adm-milestones-editor').innerHTML = Api.HubState.devMilestones.map((ph, idx) =>
+      '<div class="repeat-card">' +
+        '<div class="repeat-head"><strong>' + U.escapeHtml(ph.phase) + '</strong></div>' +
+        '<div class="grid-4">' +
+          '<div class="field"><label for="ms-t-' + idx + '">Judul Tahapan</label><input id="ms-t-' + idx + '" type="text" value="' + U.escapeHtml(ph.title) + '" data-ms-idx="' + idx + '" data-ms-key="title"></div>' +
+          '<div class="field"><label for="ms-s-' + idx + '">Status</label><select id="ms-s-' + idx + '" data-ms-idx="' + idx + '" data-ms-key="status">' +
+            ['PENDING', 'IN_PROGRESS', 'DONE'].map(st => '<option value="' + st + '"' + (ph.status === st ? ' selected' : '') + '>' + U.escapeHtml(U.translateStatusLabel(st)) + ' (' + st + ')</option>').join('') +
+          '</select></div>' +
+          '<div class="field"><label for="ms-b-' + idx + '">Badge Termin (Opsional)</label><input id="ms-b-' + idx + '" type="text" value="' + U.escapeHtml(ph.termin_badge || '') + '" data-ms-idx="' + idx + '" data-ms-key="termin_badge"></div>' +
+          '<div class="field"><label for="ms-d-' + idx + '">Tanggal Target</label><input id="ms-d-' + idx + '" type="text" value="' + U.escapeHtml(ph.target_date || '') + '" data-ms-idx="' + idx + '" data-ms-key="target_date"></div>' +
+          '<div class="field col-span-2"><label for="ms-n-' + idx + '">Catatan</label><input id="ms-n-' + idx + '" type="text" value="' + U.escapeHtml(ph.notes || '') + '" data-ms-idx="' + idx + '" data-ms-key="notes"></div>' +
+        '</div>' +
+      '</div>'
+    ).join('');
+  }
+
+  function prefillInvoiceBuilderBank(bankDef) {
+    document.getElementById('inv-b-bank').value = bankDef.bank || '';
+    document.getElementById('inv-b-acc').value = bankDef.account_no || '';
+    document.getElementById('inv-b-holder').value = bankDef.holder_name || '';
+    document.getElementById('inv-b-qris').value = bankDef.qris_url || '';
+    document.getElementById('inv-b-pay-note').value = bankDef.notes || '';
+  }
+
+  function recalcInvoiceBuilder() {
+    const sub = Api.HubState.invBuilderItems.reduce((s, it) => s + ((Number(it.qty) || 0) * (Number(it.unit_price) || 0)), 0);
+    const disc = Number(document.getElementById('inv-b-discount').value) || 0;
+    const tax = Number(document.getElementById('inv-b-tax').value) || 0;
+    const grand = Math.round(Math.max(0, sub - disc) * (1 + tax / 100));
+    document.getElementById('inv-b-calc-sub').textContent = U.formatIdr(sub);
+    document.getElementById('inv-b-calc-grand').textContent = U.formatIdr(grand);
+  }
+
+  function renderInvoiceBuilderItems() {
+    document.getElementById('inv-b-items-list').innerHTML = Api.HubState.invBuilderItems.map((it, idx) =>
+      '<div class="repeat-card"><div class="repeat-head"><strong>Item #' + (idx + 1) + '</strong>' +
+      (Api.HubState.invBuilderItems.length > 1 ? '<button type="button" class="btn btn-sm btn-danger" data-rm-inv-item="' + idx + '">Hapus</button>' : '') +
+      '</div><div class="grid-3">' +
+      '<div class="field"><label for="ibi-d-' + idx + '">Deskripsi Item</label><input id="ibi-d-' + idx + '" type="text" value="' + U.escapeHtml(it.description) + '" data-ibi-idx="' + idx + '" data-ibi-key="description"></div>' +
+      '<div class="field"><label for="ibi-q-' + idx + '">Qty</label><input id="ibi-q-' + idx + '" type="number" value="' + U.escapeHtml(it.qty) + '" data-ibi-idx="' + idx + '" data-ibi-key="qty"></div>' +
+      '<div class="field"><label for="ibi-p-' + idx + '">Harga Satuan (IDR)</label><input id="ibi-p-' + idx + '" type="number" value="' + U.escapeHtml(it.unit_price) + '" data-ibi-idx="' + idx + '" data-ibi-key="unit_price"></div>' +
+      '</div></div>'
+    ).join('');
+    recalcInvoiceBuilder();
+  }
+
+  function resetInvoiceBuilder() {
+    const today = new Date().toISOString().slice(0, 10);
+    const builderCard = document.getElementById('dev-invoice-builder-card');
+    if (builderCard) U.clearFieldErrors(builderCard);
+    U.clearFormErrorSummary('invoice-builder-error');
+    document.getElementById('inv-builder-heading').textContent = 'Buat Invoice Baru';
+    const noInput = document.getElementById('inv-b-no');
+    noInput.value = '';
+    noInput.readOnly = false;
+    document.getElementById('inv-b-title').value = '';
+    document.getElementById('inv-b-status').value = 'UNPAID';
+    document.getElementById('inv-b-issue').value = today;
+    document.getElementById('inv-b-due').value = U.addDaysIso(today, 7);
+    document.getElementById('inv-b-discount').value = '0';
+    document.getElementById('inv-b-tax').value = '0';
+    document.getElementById('inv-b-admin-note').value = '';
+    document.getElementById('inv-b-notify-client').checked = false;
+    prefillInvoiceBuilderBank(getDeveloperBankDefault());
+    Api.HubState.invBuilderItems = [{ description: 'Implementasi Proyek Sesuai SOW', qty: 1, unit_price: 0 }];
+    renderInvoiceBuilderItems();
+  }
+
+  function applyInvoicePreset(kind) {
+    const ov = Api.HubState.adminOverview || {};
+    const pid = document.getElementById('inv-b-project').value || document.getElementById('adm-project-select').value;
+    const proj = (ov.projects || []).find(p => p.project_id === pid) || (ov.projects || [])[0] || {};
+    const com = proj.commercial || {};
+    const total = U.parseIdrNumber(com.package_price) || 5000000;
+    const m = String(com.dp_percent || '50%').match(/(\d+)\s*%/);
+    const dpPct = m ? Math.min(100, Math.max(1, Number(m[1]))) : 50;
+    const dpAmt = Math.round(total * (dpPct / 100));
+    const finalAmt = Math.max(0, total - dpAmt) || total;
+    const today = new Date().toISOString().slice(0, 10);
+
+    document.getElementById('inv-builder-heading').textContent = 'Buat Invoice Baru (' + (kind === 'dp' ? 'Termin DP' : 'Pelunasan') + ')';
+    const noInput = document.getElementById('inv-b-no');
+    noInput.value = '';
+    noInput.readOnly = false;
+    document.getElementById('inv-b-project').value = pid;
+    document.getElementById('inv-b-status').value = 'UNPAID';
+    document.getElementById('inv-b-issue').value = today;
+    document.getElementById('inv-b-due').value = U.addDaysIso(today, 7);
+    document.getElementById('inv-b-discount').value = '0';
+    document.getElementById('inv-b-tax').value = '0';
+
+    if (kind === 'dp') {
+      document.getElementById('inv-b-title').value = 'Termin DP ' + dpPct + '% Proyek (' + (proj.client_name || pid) + ')';
+      document.getElementById('inv-b-admin-note').value = 'Pembayaran termin DP ' + dpPct + '% untuk memulai eksekusi proyek.';
+      Api.HubState.invBuilderItems = [{ description: 'DP ' + dpPct + '% (' + (com.sow_number || pid) + ')', qty: 1, unit_price: dpAmt }];
+    } else {
+      const remPct = Math.max(0, 100 - dpPct) || 50;
+      document.getElementById('inv-b-title').value = 'Termin Pelunasan ' + remPct + '% Go-Live & BAST (' + (proj.client_name || pid) + ')';
+      document.getElementById('inv-b-admin-note').value = 'Pelunasan sebelum cutover Go-Live dan serah terima BAST.';
+      Api.HubState.invBuilderItems = [{ description: 'Pelunasan ' + remPct + '% (' + (com.sow_number || pid) + ')', qty: 1, unit_price: finalAmt }];
+    }
+    if (!document.getElementById('inv-b-bank').value) prefillInvoiceBuilderBank(getDeveloperBankDefault());
+    renderInvoiceBuilderItems();
+    U.showToast('Preset ' + (kind === 'dp' ? 'DP Termin 1' : 'Pelunasan Termin 2') + ' diterapkan untuk ' + pid + '.');
+  }
+
+  function renderDevInvoicesTable() {
+    const tbody = document.getElementById('adm-invoices-tbody');
+    const ov = Api.HubState.adminOverview || {};
+    const all = ov.invoices || [];
+    const projects = ov.projects || [];
+    const fProj = document.getElementById('inv-filter-project').value;
+    const invoices = fProj ? all.filter(x => x.project_id === fProj) : all;
+    if (!invoices.length) {
+      if (fProj && all.length) {
+        renderTableEmptyRow(tbody, 7, {
+          title: 'Belum ada invoice untuk proyek ini',
+          desc: 'Tampilkan seluruh invoice atau gunakan Preset DP di bawah untuk membuat tagihan.',
+          actionLabel: 'Reset Filter',
+          onAction: () => {
+            document.getElementById('inv-filter-project').value = '';
+            renderDevInvoicesTable();
+          }
+        });
+      } else {
+        renderTableEmptyRow(tbody, 7, {
+          title: 'Belum ada tagihan invoice',
+          desc: 'Gunakan Preset DP atau Invoice Builder di bawah untuk menerbitkan invoice pertama.'
+        });
+      }
+      return;
+    }
+    tbody.innerHTML = invoices.map(inv => {
+      const stCls = inv.status === 'PAID' ? 'badge-ok' : (inv.status === 'OVERDUE' ? 'badge-err' : (inv.status === 'DRAFT' || inv.status === 'VOID' ? 'badge-neutral' : 'badge-warn'));
+      const proj = projects.find(p => p.project_id === inv.project_id) || {};
+      const invUrl = proj.access_token ? buildUrl({ p: proj.access_token, page: 'invoice', invoice: inv.invoice_no }) : '';
+      const safeProofUrl = U.sanitizeHttpUrl(inv.payment_proof_url, false);
+      const proofHtml = safeProofUrl
+        ? '<a href="' + U.escapeHtml(safeProofUrl) + '" target="_blank" rel="noopener noreferrer" class="btn btn-sm">Buka Bukti</a><br>'
+        : (inv.has_payment_proof
+            ? '<span class="badge badge-ok">' + U.escapeHtml(inv.payment_proof_name || 'Bukti Terlampir') + '</span><br>'
+            : '<span class="hint">Belum ada bukti</span><br>');
+
+      return '<tr>' +
+        '<td data-label="No. Invoice"><code class="tabular-nums">' + U.escapeHtml(inv.invoice_no) + '</code></td>' +
+        '<td data-label="Proyek & Judul"><strong>' + U.escapeHtml(inv.project_id) + '</strong><br>' + U.escapeHtml(inv.title) + '</td>' +
+        '<td data-label="Jatuh Tempo" class="tabular-nums">' + U.escapeHtml(inv.due_date || '-') + '</td>' +
+        '<td data-label="Total" class="tabular-nums"><strong>' + U.formatIdr(inv.grand_total) + '</strong></td>' +
+        '<td data-label="Status"><span class="badge ' + stCls + '">' + U.escapeHtml(inv.status) + '</span></td>' +
+        '<td data-label="Bukti">' + proofHtml +
+          (inv.client_note ? '<span class="hint">' + U.escapeHtml(inv.client_note) + '</span>' : '') +
+        '</td>' +
+        '<td data-label="Aksi"><div class="actions-row">' +
+          '<button type="button" class="btn btn-sm" data-inv-edit="' + U.escapeHtml(inv.invoice_no) + '">Edit</button>' +
+          (inv.status !== 'PAID' && inv.status !== 'VOID' ? '<button type="button" class="btn btn-sm btn-primary" data-inv-paid="' + U.escapeHtml(inv.invoice_no) + '">Tandai PAID</button>' : '') +
+          (invUrl ? '<button type="button" class="btn btn-sm" data-copy-url="' + U.escapeHtml(invUrl) + '" data-copy-lbl="Link Invoice">Salin Link</button>' : '') +
+          '<button type="button" class="btn btn-sm" data-inv-wa="' + U.escapeHtml(inv.invoice_no) + '">Kirim WA</button>' +
+          '<button type="button" class="btn btn-sm" data-inv-print="' + U.escapeHtml(inv.invoice_no) + '">Cetak PDF</button>' +
+          '<button type="button" class="btn btn-sm btn-danger" data-inv-del="' + U.escapeHtml(inv.invoice_no) + '">Hapus</button>' +
+        '</div></td>' +
+      '</tr>';
+    }).join('');
+  }
+
+  function printDevInvoiceSync(invNo) {
+    const ov = Api.HubState.adminOverview || {};
+    const inv = (ov.invoices || []).find(x => x.invoice_no === invNo);
+    if (!inv) { U.showToast('Invoice tidak ditemukan.'); return; }
+    const proj = (ov.projects || []).find(p => p.project_id === inv.project_id) || {};
+    const com = proj.commercial || {};
+    const s = ov.settings || {};
+    const agencyName = s.AGENCY_NAME || C.DEFAULT_AGENCY_NAME;
+    const devBank = getDeveloperBankDefault();
+    const pi = inv.payment_info || {};
+    const bank = {
+      bank: pi.bank || devBank.bank || '-',
+      account_no: pi.account_no || devBank.account_no || '-',
+      holder_name: pi.holder_name || devBank.holder_name || '-',
+      qris_url: U.sanitizeHttpUrl(pi.qris_url || devBank.qris_url || '', false),
+      notes: pi.notes || devBank.notes || ''
+    };
+    const items = Array.isArray(inv.items) ? inv.items : [];
+    const taxAmt = Math.max(0, (Number(inv.subtotal) || 0) - (Number(inv.discount) || 0)) * ((Number(inv.tax_pct) || 0) / 100);
+    const stCls = inv.status === 'PAID' ? 'badge-ok' : (inv.status === 'OVERDUE' ? 'badge-err' : (inv.status === 'DRAFT' || inv.status === 'VOID' ? 'badge-neutral' : 'badge-warn'));
+    const host = document.getElementById('dev-print-invoice-host');
+    host.innerHTML =
+      '<div class="invoice-sheet">' +
+        '<div style="display:flex; justify-content:space-between; gap:16px; border-bottom:1px solid var(--line); padding-bottom:14px; margin-bottom:16px;">' +
+          '<div style="display:flex; align-items:center; gap:12px;">' +
+            '<img class="brand-logo brand-logo-print" src="assets/img/logo-192.png" alt="" width="56" height="56">' +
+            '<div>' +
+              '<div class="font-display" style="font-size:20px; font-weight:700;">' + U.escapeHtml(agencyName) + '</div>' +
+              '<div class="hint">' + U.escapeHtml((com.developer_name || '') + (com.developer_contact ? ' | WA: ' + com.developer_contact : '')) + '</div>' +
+            '</div>' +
+          '</div>' +
+          '<div style="text-align:right;">' +
+            '<div class="font-display" style="font-size:18px; font-weight:700;">INVOICE</div>' +
+            '<div><code class="tabular-nums">' + U.escapeHtml(inv.invoice_no) + '</code></div>' +
+            '<div style="margin-top:4px;"><span class="badge ' + stCls + '">' + U.escapeHtml(U.translateStatusLabel(inv.status)) + '</span></div>' +
+          '</div>' +
+        '</div>' +
+        '<div class="grid-2" style="margin-bottom:16px;">' +
+          '<div><div class="hint"><strong>Ditagihkan Kepada</strong></div><div><strong>' + U.escapeHtml(proj.client_name || inv.project_id) + '</strong></div><div class="hint">' + U.escapeHtml(proj.client_email || '') + ' | ' + U.escapeHtml(inv.project_id) + '</div></div>' +
+          '<div><div class="hint"><strong>Tagihan</strong></div><div><strong>' + U.escapeHtml(inv.title) + '</strong></div><div class="hint tabular-nums">Terbit: ' + U.escapeHtml(inv.issue_date || '-') + ' | Jatuh Tempo: ' + U.escapeHtml(inv.due_date || '-') + '</div></div>' +
+        '</div>' +
+        '<table class="reflow-table" style="margin-bottom:16px;"><thead><tr><th>Deskripsi</th><th>Qty</th><th>Harga Satuan</th><th>Subtotal</th></tr></thead><tbody>' +
+          items.map(it => '<tr><td>' + U.escapeHtml(it.description) + '</td><td class="tabular-nums">' + U.escapeHtml(it.qty) + '</td><td class="tabular-nums">' + U.formatIdr(it.unit_price) + '</td><td class="tabular-nums"><strong>' + U.formatIdr((Number(it.qty) || 0) * (Number(it.unit_price) || 0)) + '</strong></td></tr>').join('') +
+        '</tbody></table>' +
+        '<div class="grid-2" style="align-items:start;">' +
+          '<div class="card-subtle" style="margin-bottom:0;"><strong>Transfer Pembayaran</strong><div>Bank: ' + U.escapeHtml(bank.bank) + ' | No. Rek: ' + U.escapeHtml(bank.account_no) + '</div><div>a.n. ' + U.escapeHtml(bank.holder_name) + '</div>' + (bank.qris_url ? '<div class="hint">QRIS: ' + U.escapeHtml(bank.qris_url) + '</div>' : '') + (bank.notes ? '<div class="hint">' + U.escapeHtml(bank.notes) + '</div>' : '') + '</div>' +
+          '<div style="text-align:right; font-size:13px;" class="tabular-nums"><div>Subtotal: <strong>' + U.formatIdr(inv.subtotal) + '</strong></div><div>Diskon: <strong>- ' + U.formatIdr(inv.discount) + '</strong></div><div>Pajak (' + U.escapeHtml(inv.tax_pct || 0) + '%): <strong>' + U.formatIdr(taxAmt) + '</strong></div><div style="font-size:18px; font-weight:700; margin-top:8px; padding-top:8px; border-top:1px solid var(--line);">Total: ' + U.formatIdr(inv.grand_total) + '</div></div>' +
+        '</div>' +
+        (inv.admin_note ? '<div class="alert alert-info" style="margin-top:14px; margin-bottom:0;"><strong>Catatan:</strong> ' + U.escapeHtml(inv.admin_note) + '</div>' : '') +
+      '</div>';
+
+    const cleanup = () => document.body.classList.remove('printing-dev-invoice');
+    window.addEventListener('afterprint', cleanup, { once: true });
+    document.body.classList.add('printing-dev-invoice');
+    window.print();
+    setTimeout(cleanup, 1200);
+  }
+
+  function renderDevSubmissionsTable() {
+    const ov = Api.HubState.adminOverview || {};
+    const allSubs = ov.submissions || [];
+    const fProj = document.getElementById('sub-filter-project').value;
+    const fPage = document.getElementById('sub-filter-page').value;
+    const fMode = document.getElementById('sub-filter-mode').value;
+    const list = allSubs.filter(s =>
+      (!fProj || s.project_id === fProj) &&
+      (!fPage || s.page_key === fPage) &&
+      (!fMode || s.mode === fMode)
+    );
+    const tbody = document.getElementById('adm-submissions-tbody');
+    if (!list.length) {
+      if ((fProj || fPage || fMode) && allSubs.length) {
+        renderTableEmptyRow(tbody, 6, {
+          title: 'Tidak ada kiriman pada filter ini',
+          desc: 'Reset filter untuk melihat seluruh kiriman dokumen dari klien.',
+          actionLabel: 'Reset Filter',
+          onAction: () => {
+            document.getElementById('sub-filter-project').value = '';
+            document.getElementById('sub-filter-page').value = '';
+            document.getElementById('sub-filter-mode').value = '';
+            renderDevSubmissionsTable();
+          }
+        });
+      } else {
+        renderTableEmptyRow(tbody, 6, {
+          title: 'Belum ada kiriman dokumen klien',
+          desc: 'Kiriman Proposal, Change Request, Form Data, UAT, Go-Live, dan BAST akan tampil di sini.'
+        });
+      }
+      return;
+    }
+    tbody.innerHTML = list.map(sub => {
+      const rev = sub.review_status || '';
+      const revBadge = rev === 'APPROVED' ? '<span class="badge badge-ok">Disetujui</span>' :
+        (rev === 'REVISION_NEEDED' ? '<span class="badge badge-err">Perlu Revisi</span>' : '<span class="badge badge-neutral">' + U.escapeHtml(U.translateStatusLabel(rev || sub.mode)) + '</span>');
+      return '<tr>' +
+        '<td data-label="ID"><code class="tabular-nums">' + U.escapeHtml(sub.submission_id) + '</code></td>' +
+        '<td data-label="Proyek & Halaman"><strong>' + U.escapeHtml(sub.project_id) + '</strong><br>' + U.escapeHtml(sub.page_key) + '</td>' +
+        '<td data-label="Review"><span class="badge ' + (sub.mode === 'SUBMIT' ? 'badge-dark' : 'badge-neutral') + '">' + U.escapeHtml(sub.mode) + '</span> ' + revBadge + '</td>' +
+        '<td data-label="Klien & Ringkasan"><strong>' + U.escapeHtml(sub.client_name || '-') + '</strong><br><span class="hint">' + U.escapeHtml((sub.summary_text || '').slice(0, 130)) + '</span></td>' +
+        '<td data-label="Waktu" class="tabular-nums">' + U.escapeHtml(sub.submitted_at) + '</td>' +
+        '<td data-label="Aksi"><button type="button" class="btn btn-sm btn-dark" data-inspect-sub="' + U.escapeHtml(sub.submission_id) + '">Inspeksi &amp; Review</button></td>' +
+      '</tr>';
+    }).join('');
+  }
+
+  function populateBlueprintEditor(bpId) {
+    const ov = Api.HubState.adminOverview || {};
+    const list = ov.blueprints || C.DEFAULT_BLUEPRINTS;
+    const bp = list.find(b => b.blueprint_id === bpId) || list[0];
+    if (!bp) return;
+    document.getElementById('bp-id').value = bp.blueprint_id;
+    document.getElementById('bp-name').value = bp.name || '';
+    document.getElementById('bp-category').value = bp.category || '';
+    document.getElementById('bp-price').value = bp.default_price || '';
+    document.getElementById('bp-dp').value = bp.default_dp_percent || '';
+    document.getElementById('bp-timeline').value = bp.default_timeline || '';
+    const scope = bp.scope || {};
+    const chk = bp.checklists || {};
+    document.getElementById('bp-in-scope').value = (scope.in_scope || []).join('\n');
+    document.getElementById('bp-out-scope').value = (scope.out_scope || []).join('\n');
+    document.getElementById('bp-deliverables').value = (scope.deliverables || []).map(d => (d.code ? d.code + ' | ' : '') + d.name).join('\n');
+    document.getElementById('bp-uat').value = (chk.uat_cases || []).map(c => (c.id ? c.id + ' | ' : '') + c.label).join('\n');
+    document.getElementById('bp-golive').value = (chk.golive || []).join('\n');
+    document.getElementById('bp-bast').value = (chk.bast || []).join('\n');
+    const blocks = Array.isArray(bp.data_blocks) ? bp.data_blocks : ['brand_identity', 'visual_assets'];
+    document.getElementById('bp-data-blocks').innerHTML = C.DATA_BLOCK_CATALOG.map(b =>
+      '<label class="check-label" for="bp-blk-' + b.id + '">' +
+        '<input type="checkbox" id="bp-blk-' + b.id + '" data-bp-block="' + b.id + '"' + (blocks.indexOf(b.id) !== -1 ? ' checked' : '') + '>' +
+        '<span>' + U.escapeHtml(b.title) + '</span>' +
+      '</label>'
+    ).join('');
+
+    const delBtn = document.getElementById('btn-bp-delete');
+    if (delBtn) {
+      const isProtected = PROTECTED_BLUEPRINTS.indexOf(bp.blueprint_id) !== -1;
+      delBtn.disabled = isProtected;
+      delBtn.title = isProtected ? 'Blueprint bawaan dilindungi dan tidak dapat dihapus.' : 'Hapus blueprint kustom ini';
+    }
+  }
+
+  function renderSubmissionAssetsSection(assets) {
+    const host = document.getElementById('sub-detail-assets');
+    if (!host) return;
+    const list = Array.isArray(assets) ? assets : [];
+    if (!list.length) {
+      host.innerHTML = '<div class="card-subtle" style="margin:0;"><strong>Aset Proyek Terunggah</strong><div class="hint" style="margin-top:4px;">Belum ada aset file diunggah untuk proyek ini.</div></div>';
+      return;
+    }
+    host.innerHTML = '<div class="card-subtle" style="margin:0;"><strong>Aset Proyek Terunggah (' + list.length + ')</strong><div style="margin-top:8px; display:flex; flex-direction:column; gap:6px;">' +
+      list.map(a => {
+        const safeUrl = U.sanitizeHttpUrl(a.view_url || a.file_url, false) || buildPrivateDriveUrl(a.drive_file_id);
+        return '<div class="switch-row" style="margin:0; padding:8px 10px;">' +
+          '<div><strong>' + U.escapeHtml(a.file_name || 'Berkas') + '</strong> <span class="badge badge-neutral">' + U.escapeHtml(a.category || 'general') + '</span>' +
+          '<div class="hint">' + U.escapeHtml(a.uploaded_by || '-') + ' | ' + U.escapeHtml(a.uploaded_at || '-') + '</div></div>' +
+          (safeUrl ? '<a href="' + U.escapeHtml(safeUrl) + '" target="_blank" rel="noopener noreferrer" class="btn btn-sm">Buka di Drive</a>' : '<span class="hint">Tersimpan di Drive</span>') +
+        '</div>';
+      }).join('') +
+    '</div></div>';
+  }
+
+  function bindDevEvents() {
+    const setupForm = document.getElementById('form-dev-setup');
+    if (setupForm) {
+      setupForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        U.clearFieldErrors(setupForm);
+        U.clearFormErrorSummary('admin-setup-err');
+
+        const agencyInput = document.getElementById('setup-agency-name');
+        const pwdInput = document.getElementById('setup-password');
+        const confirmInput = document.getElementById('setup-password-confirm');
+        const agencyName = agencyInput ? agencyInput.value.replace(/[\r\n]+/g, ' ').trim() : '';
+        const pwd = pwdInput ? pwdInput.value : '';
+        const confirmPwd = confirmInput ? confirmInput.value : '';
+
+        if (agencyName.length > 60) {
+          const msg = 'Nama studio maksimal 60 karakter.';
+          U.setFieldError(agencyInput, msg);
+          U.renderFormErrorSummary('admin-setup-err', msg);
+          agencyInput.focus();
+          return;
+        }
+        if (pwd.length < 10) {
+          const msg = 'Password pengembang minimal 10 karakter.';
+          U.setFieldError(pwdInput, msg);
+          U.renderFormErrorSummary('admin-setup-err', msg);
+          pwdInput.focus();
+          return;
+        }
+        if (pwd !== confirmPwd) {
+          const msg = 'Konfirmasi password tidak cocok.';
+          U.setFieldError(confirmInput, msg);
+          U.renderFormErrorSummary('admin-setup-err', msg);
+          confirmInput.focus();
+          return;
+        }
+
+        await U.withButtonLock(document.getElementById('btn-admin-setup'), 'Menyimpan...', async () => {
+          try {
+            const res = await Api.apiCall('adminSetupPassword', { password: pwd, agencyName }, 'POST');
+            if (!res || !res.ok) {
+              U.renderFormErrorSummary('admin-setup-err', (res && res.error) ? res.error : 'Gagal menyimpan password.');
+              return;
+            }
+            Api.setAdminToken(res.adminToken || '');
+            pwdInput.value = '';
+            confirmInput.value = '';
+            if (res.agency_name) U.applyStudioBranding(res.agency_name, Api.HubState.agencyTagline);
+            const ok = await loadAdminOverview();
+            if (ok) enterDeveloperWorkspace();
+          } catch (err) {
+            U.renderFormErrorSummary('admin-setup-err', 'Kendala koneksi: ' + err.message);
+          }
+        });
+      });
+    }
+
+    const loginForm = document.getElementById('form-dev-login');
+    if (loginForm) {
+      loginForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        U.clearFieldErrors(loginForm);
+        U.clearFormErrorSummary('admin-login-err');
+
+        if (!Api.isForcedMockMode()) {
+          const apiInput = document.getElementById('admin-api-url-login');
+          const customApi = apiInput ? apiInput.value.trim() : '';
+          if (customApi && !Api.isValidGasUrl(customApi)) {
+            const msg = 'URL GAS harus diawali https://script.google.com/macros/s/ dan diakhiri /exec.';
+            U.setFieldError(apiInput, msg);
+            U.renderFormErrorSummary('admin-login-err', msg);
+            apiInput.focus();
+            return;
+          }
+          if (customApi && customApi !== String(C.DEFAULT_PORTAL_API_URL || '').trim()) {
+            localStorage.setItem(C.LOCAL_API_URL_KEY, customApi);
+          } else {
+            localStorage.removeItem(C.LOCAL_API_URL_KEY);
+          }
+        }
+
+        const pwdEl = document.getElementById('admin-pin-input');
+        const password = pwdEl ? pwdEl.value : '';
+        if (!password) {
+          const msg = 'Masukkan password pengembang terlebih dahulu.';
+          U.setFieldError(pwdEl, msg);
+          U.renderFormErrorSummary('admin-login-err', msg);
+          if (pwdEl) pwdEl.focus();
+          return;
+        }
+
+        await U.withButtonLock(document.getElementById('btn-admin-login'), 'Memverifikasi...', async () => {
+          try {
+            const res = await Api.apiCall('adminLogin', { password }, 'POST');
+            if (!res || !res.ok) {
+              if (res && res.admin_configured === false) {
+                showAuthModalMode(false);
+                U.renderFormErrorSummary('admin-setup-err', res.error || 'Atur password admin terlebih dahulu.');
+                return;
+              }
+              const errMsg = (res && res.locked)
+                ? formatLockoutText(res.retry_after_sec, res.error)
+                : ((res && res.error) ? res.error : 'Password pengembang tidak sesuai.');
+              U.renderFormErrorSummary('admin-login-err', errMsg);
+              if (pwdEl) pwdEl.focus();
+              return;
+            }
+            Api.setAdminToken(res.adminToken || '');
+            if (pwdEl) pwdEl.value = '';
+            const ok = await loadAdminOverview();
+            if (ok) enterDeveloperWorkspace();
+          } catch (err) {
+            U.renderFormErrorSummary('admin-login-err', 'Gagal terhubung ke server: ' + err.message);
+          }
+        });
+      });
+    }
+
+    document.getElementById('btn-close-dev-login').addEventListener('click', () => U.closeModalAccessible('dev-login-modal'));
+    document.getElementById('btn-close-sub-detail').addEventListener('click', () => U.closeModalAccessible('submission-detail-modal'));
+    document.getElementById('btn-close-lead-detail').addEventListener('click', () => U.closeModalAccessible('lead-detail-modal'));
+    document.getElementById('btn-close-convert-lead').addEventListener('click', () => U.closeModalAccessible('convert-lead-modal'));
+
+    document.getElementById('btn-dev-preview-client').addEventListener('click', previewAsClient);
+    document.getElementById('btn-return-dev-workspace').addEventListener('click', returnToDeveloperWorkspace);
+    document.getElementById('btn-dev-logout').addEventListener('click', exitDeveloperWorkspace);
+    document.getElementById('btn-dev-refresh').addEventListener('click', async function () {
+      await U.withButtonLock(this, 'Memuat...', async () => {
+        const ok = await loadAdminOverview();
+        if (ok) U.showToast('Data workspace diperbarui.');
+      });
+    });
+
+    const retryOverviewBtn = document.getElementById('btn-retry-dev-overview');
+    if (retryOverviewBtn) {
+      retryOverviewBtn.addEventListener('click', async function () {
+        await U.withButtonLock(this, 'Memuat...', async () => {
+          await loadAdminOverview();
+        });
+      });
+    }
+
+    document.getElementById('btn-banner-open-gas-tab').addEventListener('click', () => {
+      switchDevTab('dev-settings');
+      document.getElementById('adm-gas-url').scrollIntoView({ behavior: 'smooth', block: 'center' });
+    });
+
+    const devNavTabs = document.getElementById('dev-nav-tabs');
+    devNavTabs.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-dev-tab]');
+      if (btn) switchDevTab(btn.getAttribute('data-dev-tab'));
+    });
+    devNavTabs.addEventListener('keydown', (e) => {
+      const tabs = Array.from(devNavTabs.querySelectorAll('[role="tab"]'));
+      if (!tabs.length) return;
+      const curIdx = tabs.indexOf(document.activeElement);
+      if (curIdx === -1) return;
+      let nextIdx = -1;
+      if (e.key === 'ArrowRight') nextIdx = (curIdx + 1) % tabs.length;
+      else if (e.key === 'ArrowLeft') nextIdx = (curIdx - 1 + tabs.length) % tabs.length;
+      else if (e.key === 'Home') nextIdx = 0;
+      else if (e.key === 'End') nextIdx = tabs.length - 1;
+      if (nextIdx !== -1) {
+        e.preventDefault();
+        const nextTab = tabs[nextIdx];
+        switchDevTab(nextTab.getAttribute('data-dev-tab'));
+        nextTab.focus();
+      }
+    });
+
+    const devMobileSelect = document.getElementById('dev-mobile-nav-select');
+    if (devMobileSelect) {
+      devMobileSelect.addEventListener('change', (e) => {
+        if (e.target.value) switchDevTab(e.target.value);
+      });
+    }
+
+    const queueSummary = document.getElementById('dev-queue-summary');
+    if (queueSummary) {
+      queueSummary.addEventListener('click', (e) => {
+        const tile = e.target.closest('[data-jump-dev-queue]');
+        if (!tile) return;
+        const target = tile.getAttribute('data-jump-dev-queue');
+        if (target === 'leads') {
+          const filter = document.getElementById('lead-filter-status');
+          if (filter) filter.value = 'NEW';
+          renderLeadsAndInvitesTables();
+          switchDevTab('dev-leads');
+        } else if (target === 'invoices') {
+          const invFilter = document.getElementById('inv-filter-project');
+          if (invFilter) invFilter.value = '';
+          renderDevInvoicesTable();
+          switchDevTab('dev-invoices');
+        } else if (target === 'submissions') {
+          const modeFilter = document.getElementById('sub-filter-mode');
+          if (modeFilter) modeFilter.value = 'SUBMIT';
+          renderDevSubmissionsTable();
+          switchDevTab('dev-submissions');
+        }
+      });
+    }
+
+    document.getElementById('developer-workspace-view').addEventListener('click', async (e) => {
+      const copyBtn = e.target.closest('[data-copy-url]');
+      if (copyBtn) { U.copyText(copyBtn.getAttribute('data-copy-url'), copyBtn.getAttribute('data-copy-lbl') || 'Tautan'); return; }
+
+      const jumpBtn = e.target.closest('[data-jump-project]');
+      if (jumpBtn) {
+        const jumpPid = jumpBtn.getAttribute('data-jump-project');
+        syncProjectDropdowns(jumpPid);
+        populateAdminProjectForm(jumpPid);
+        populateDevMilestonesForm(jumpPid);
+        switchDevTab('dev-projects');
+        return;
+      }
+
+      const inspectLeadBtn = e.target.closest('[data-inspect-lead]');
+      if (inspectLeadBtn) {
+        const inspectLeadId = inspectLeadBtn.getAttribute('data-inspect-lead');
+        const lead = ((Api.HubState.adminOverview && Api.HubState.adminOverview.leads) || []).find(l => l.request_id === inspectLeadId);
+        if (!lead) return;
+        const p = lead.payload || {};
+        const atts = (lead.attachments || []).map(a => {
+          const href = U.sanitizeHttpUrl(a.view_url || a.file_url, false) || buildPrivateDriveUrl(a.drive_file_id);
+          return '<li style="margin-bottom:6px;">' +
+            (href
+              ? '<a href="' + U.escapeHtml(href) + '" target="_blank" rel="noopener noreferrer" class="btn btn-sm">' + U.escapeHtml(a.file_name || 'Lampiran') + '</a>'
+              : '<span class="badge badge-neutral">' + U.escapeHtml(a.file_name || 'Lampiran') + '</span>') +
+          '</li>';
+        }).join('');
+        document.getElementById('lead-detail-meta').textContent = lead.request_id + ' | ' + lead.created_at + ' | Status: ' + lead.status;
+        document.getElementById('lead-detail-body').innerHTML =
+          '<div class="grid-2" style="margin-bottom:12px;">' +
+            '<div class="card-subtle" style="margin:0;"><strong>Nama:</strong> ' + U.escapeHtml(lead.client_name) + '<br><strong>Perusahaan:</strong> ' + U.escapeHtml(lead.company_name || '-') + '<br><strong>WA / Email:</strong> ' + U.escapeHtml(lead.client_wa) + ' / ' + U.escapeHtml(lead.client_email || '-') + '</div>' +
+            '<div class="card-subtle" style="margin:0;"><strong>Layanan:</strong> ' + U.escapeHtml(lead.project_type) + ' (<code>' + U.escapeHtml(lead.blueprint_id) + '</code>)<br><strong>Budget:</strong> ' + U.escapeHtml(lead.budget_range || '-') + '<br><strong>Target:</strong> ' + U.escapeHtml(lead.target_deadline || '-') + '</div>' +
+          '</div>' +
+          '<div class="card-subtle"><strong>Tujuan &amp; Ringkasan Brief:</strong><div style="white-space:pre-wrap; margin-top:6px;">' + U.escapeHtml(lead.brief_summary) + '</div>' +
+            (p.goals ? '<div class="hint" style="margin-top:6px;">Tujuan Bisnis: ' + U.escapeHtml(p.goals) + '</div>' : '') +
+            (p.reference_urls ? '<div class="hint">Referensi: ' + U.escapeHtml(p.reference_urls) + '</div>' : '') +
+            (atts ? '<div style="margin-top:8px;"><strong>Lampiran Drive:</strong><ul style="margin:6px 0 0;padding-left:0;list-style:none;">' + atts + '</ul></div>' : '') +
+          '</div>';
+        document.getElementById('lead-status-select').value = lead.status || 'NEW';
+        Api.HubState.currentInspectLeadId = lead.request_id;
+        U.openModalAccessible('lead-detail-modal', 'lead-status-select');
+        return;
+      }
+
+      const convLeadBtn = e.target.closest('[data-open-convert-lead]');
+      if (convLeadBtn) {
+        const convLeadId = convLeadBtn.getAttribute('data-open-convert-lead');
+        const lead = ((Api.HubState.adminOverview && Api.HubState.adminOverview.leads) || []).find(l => l.request_id === convLeadId);
+        if (!lead) return;
+        Api.HubState.convertingLeadId = lead.request_id;
+        document.getElementById('conv-lead-summary').textContent = lead.request_id + ' | ' + (lead.company_name || lead.client_name) + ' (' + lead.project_type + ')';
+        document.getElementById('conv-lead-bp').value = lead.blueprint_id || 'COMPANY_PROFILE';
+        const bp = ((Api.HubState.adminOverview && Api.HubState.adminOverview.blueprints) || []).find(b => b.blueprint_id === document.getElementById('conv-lead-bp').value);
+        const defPrice = (bp && bp.default_price) || 'Rp 5.000.000';
+        const priceInput = document.getElementById('conv-lead-price');
+        priceInput.value = defPrice;
+        priceInput.dataset.lastAutoPrice = defPrice;
+        document.getElementById('conv-lead-custom-pid').value = '';
+        U.openModalAccessible('convert-lead-modal', 'conv-lead-bp');
+        return;
+      }
+
+      const rmInvBtn = e.target.closest('[data-rm-inv-item]');
+      if (rmInvBtn) {
+        Api.HubState.invBuilderItems.splice(parseInt(rmInvBtn.getAttribute('data-rm-inv-item'), 10), 1);
+        renderInvoiceBuilderItems();
+        return;
+      }
+
+      const editInvBtn = e.target.closest('[data-inv-edit]');
+      if (editInvBtn) {
+        const editInv = editInvBtn.getAttribute('data-inv-edit');
+        const inv = ((Api.HubState.adminOverview && Api.HubState.adminOverview.invoices) || []).find(x => x.invoice_no === editInv);
+        if (!inv) return;
+        document.getElementById('inv-builder-heading').textContent = 'Ubah Invoice ' + inv.invoice_no;
+        const noInput = document.getElementById('inv-b-no');
+        noInput.value = inv.invoice_no;
+        noInput.readOnly = true;
+        document.getElementById('inv-b-project').value = inv.project_id;
+        document.getElementById('inv-b-title').value = inv.title || '';
+        document.getElementById('inv-b-status').value = inv.status || 'UNPAID';
+        document.getElementById('inv-b-issue').value = inv.issue_date || '';
+        document.getElementById('inv-b-due').value = inv.due_date || '';
+        document.getElementById('inv-b-discount').value = inv.discount || 0;
+        document.getElementById('inv-b-tax').value = inv.tax_pct || 0;
+        document.getElementById('inv-b-notify-client').checked = false;
+        const pi = inv.payment_info || {};
+        document.getElementById('inv-b-bank').value = pi.bank || '';
+        document.getElementById('inv-b-acc').value = pi.account_no || '';
+        document.getElementById('inv-b-holder').value = pi.holder_name || '';
+        document.getElementById('inv-b-qris').value = pi.qris_url || '';
+        document.getElementById('inv-b-pay-note').value = pi.notes || '';
+        document.getElementById('inv-b-admin-note').value = inv.admin_note || '';
+        Api.HubState.invBuilderItems = (Array.isArray(inv.items) && inv.items.length) ? inv.items.map(x => Object.assign({}, x)) : [{ description: '', qty: 1, unit_price: 0 }];
+        renderInvoiceBuilderItems();
+        document.getElementById('dev-invoice-builder-card').scrollIntoView({ behavior: 'smooth' });
+        return;
+      }
+
+      const paidInvBtn = e.target.closest('[data-inv-paid]');
+      if (paidInvBtn) {
+        const paidInv = paidInvBtn.getAttribute('data-inv-paid');
+        const inv = ((Api.HubState.adminOverview && Api.HubState.adminOverview.invoices) || []).find(x => x.invoice_no === paidInv);
+        if (!inv) return;
+        await U.withButtonLock(paidInvBtn, 'Menyimpan...', async () => {
+          try {
+            const res = await Api.apiCall('adminSaveInvoice', {
+              adminToken: Api.getAdminToken(),
+              notifyClient: true,
+              invoice: Object.assign({}, inv, { status: 'PAID' })
+            }, 'POST');
+            if (checkAuthExpiredResponse(res)) return;
+            if (res && res.ok) { await loadAdminOverview({ preserveForms: true }); U.showToast('Invoice ' + paidInv + ' ditandai Lunas.'); }
+            else U.showToast((res && res.error) ? res.error : 'Gagal memperbarui invoice.');
+          } catch (err) { U.showToast('Kendala koneksi: ' + err.message); }
+        });
+        return;
+      }
+
+      const waInvBtn = e.target.closest('[data-inv-wa]');
+      if (waInvBtn) {
+        const waInv = waInvBtn.getAttribute('data-inv-wa');
+        const ov = Api.HubState.adminOverview || {};
+        const inv = (ov.invoices || []).find(x => x.invoice_no === waInv);
+        if (!inv) return;
+        const proj = (ov.projects || []).find(p => p.project_id === inv.project_id) || {};
+        if (!proj.access_token) {
+          U.showToast('Token akses proyek tidak tersedia untuk tautan invoice.');
+          return;
+        }
+        const pi = inv.payment_info || getDeveloperBankDefault();
+        const url = buildUrl({ p: proj.access_token, page: 'invoice', invoice: inv.invoice_no });
+        const msg = 'Halo ' + (proj.client_name || inv.project_id) + ',\nBerikut tagihan proyek Anda:\nNo. Invoice: ' + inv.invoice_no + '\nJudul: ' + inv.title + '\nTotal: ' + U.formatIdr(inv.grand_total) + '\nJatuh Tempo: ' + (inv.due_date || '-') + '\nTransfer ke ' + (pi.bank || '-') + ' ' + (pi.account_no || '-') + ' a.n. ' + (pi.holder_name || '-') + '\nDetail & unggah bukti bayar:\n' + url;
+        const waHref = U.sanitizeHttpUrl('https://wa.me/?text=' + encodeURIComponent(msg), false);
+        if (waHref) window.open(waHref, '_blank', 'noopener,noreferrer');
+        return;
+      }
+
+      const printInvBtn = e.target.closest('[data-inv-print]');
+      if (printInvBtn) { printDevInvoiceSync(printInvBtn.getAttribute('data-inv-print')); return; }
+
+      const delInvBtn = e.target.closest('[data-inv-del]');
+      if (delInvBtn) {
+        const delInv = delInvBtn.getAttribute('data-inv-del');
+        U.openConfirmModal({
+          title: 'Hapus Invoice ' + delInv,
+          desc: 'Invoice yang dihapus tidak dapat dikembalikan. Pastikan nomor ini belum dibayar oleh klien.',
+          okLabel: 'Hapus Invoice',
+          danger: true,
+          onConfirm: async () => {
+            await U.withButtonLock(delInvBtn, 'Menghapus...', async () => {
+              try {
+                const res = await Api.apiCall('adminDeleteInvoice', { adminToken: Api.getAdminToken(), invoiceNo: delInv }, 'POST');
+                if (checkAuthExpiredResponse(res)) return;
+                if (res && res.ok) { await loadAdminOverview({ preserveForms: true }); U.showToast('Invoice ' + delInv + ' dihapus.'); }
+                else U.showToast((res && res.error) ? res.error : 'Gagal menghapus invoice.');
+              } catch (err) { U.showToast('Kendala koneksi: ' + err.message); }
+            });
+          }
+        });
+        return;
+      }
+
+      const inspectSubBtn = e.target.closest('[data-inspect-sub]');
+      if (inspectSubBtn) {
+        const inspectSubId = inspectSubBtn.getAttribute('data-inspect-sub');
+        await U.withButtonLock(inspectSubBtn, 'Memuat...', async () => {
+          try {
+            const res = await Api.apiCall('adminGetSubmissionDetail', { adminToken: Api.getAdminToken(), submissionId: inspectSubId }, 'POST');
+            if (checkAuthExpiredResponse(res)) return;
+            if (!res || !res.ok || !res.submission) { U.showToast((res && res.error) ? res.error : 'Gagal memuat kiriman.'); return; }
+            const sub = res.submission;
+            Api.HubState.currentInspectSubId = sub.submission_id;
+            Api.HubState.currentInspectProjectId = sub.project_id;
+            Api.HubState.currentInspectPageKey = sub.page_key;
+            document.getElementById('sub-detail-meta').textContent = sub.submission_id + ' | ' + sub.project_id + ' | ' + sub.page_key + ' | ' + sub.submitted_at;
+            document.getElementById('rev-modal-status').value = sub.review_status && sub.review_status !== 'DRAFT' ? sub.review_status : 'APPROVED';
+            document.getElementById('rev-modal-note').value = sub.review_note || '';
+            let pObj = {};
+            try { pObj = JSON.parse(sub.payload_json || '{}'); } catch (err2) { }
+            const sigDataUrl = U.sanitizeHttpUrl(pObj.signatureDataUrl || '', true);
+            const sigDriveId = sub.signature_drive_file_id || pObj.signatureDriveFileId || '';
+            const sigDriveUrl = sigDriveId ? buildPrivateDriveUrl(sigDriveId) : '';
+            delete pObj.signatureDataUrl;
+
+            let sigHtml = '';
+            if (sigDataUrl && sigDataUrl.startsWith('data:image/')) {
+              sigHtml = '<div class="card-subtle"><strong>Tanda Tangan Digital</strong><div style="margin-top:8px;background:#FFF;border:1px solid var(--line);padding:8px;"><img src="' + U.escapeHtml(sigDataUrl) + '" alt="Tanda tangan" style="max-height:130px;max-width:100%;"></div></div>';
+            } else if (sigDriveUrl) {
+              sigHtml = '<div class="card-subtle"><strong>Tanda Tangan Digital</strong><div class="actions-row" style="margin-top:8px;"><span class="badge badge-ok">Tersimpan di Drive Privat</span><a href="' + U.escapeHtml(sigDriveUrl) + '" target="_blank" rel="noopener noreferrer" class="btn btn-sm">Buka Tanda Tangan di Drive</a></div></div>';
+            } else if (pObj.signatureStoredInDrive) {
+              sigHtml = '<div class="card-subtle"><strong>Tanda Tangan Digital</strong><div class="hint" style="margin-top:6px;">Tersimpan di Drive' + (pObj.signatureUpdatedAt ? ' pada ' + U.escapeHtml(pObj.signatureUpdatedAt) : '') + '.</div></div>';
+            }
+
+            document.getElementById('sub-detail-body').innerHTML =
+              '<div class="card-subtle"><strong>Klien:</strong> ' + U.escapeHtml(sub.client_name) + ' (' + U.escapeHtml(sub.client_email || '-') + ')<div style="white-space:pre-wrap; margin-top:6px;">' + U.escapeHtml(sub.summary_text) + '</div></div>' +
+              sigHtml +
+              '<div class="field"><label for="sub-json-view">Payload JSON</label><textarea id="sub-json-view" readonly style="min-height:160px;font-family:monospace;font-size:12px;">' + U.escapeHtml(JSON.stringify(pObj, null, 2)) + '</textarea></div>';
+            renderSubmissionAssetsSection(res.assets);
+            U.openModalAccessible('submission-detail-modal', 'rev-modal-status');
+          } catch (err) { U.showToast('Kendala koneksi: ' + err.message); }
+        });
+      }
+    });
+
+    document.getElementById('btn-copy-public-req-url').addEventListener('click', () => {
+      U.copyText(document.getElementById('adm-public-request-url').value, 'Link Permintaan Proyek Umum');
+    });
+    document.getElementById('lead-filter-status').addEventListener('change', renderLeadsAndInvitesTables);
+
+    document.getElementById('btn-create-invite').addEventListener('click', async function () {
+      await U.withButtonLock(this, 'Membuat...', async () => {
+        try {
+          const res = await Api.apiCall('adminCreateInvite', {
+            adminToken: Api.getAdminToken(),
+            invite: {
+              prospect_name: document.getElementById('inv-create-name').value.trim(),
+              prospect_email: document.getElementById('inv-create-email').value.trim(),
+              prospect_wa: document.getElementById('inv-create-wa').value.trim(),
+              preset_blueprint_id: document.getElementById('inv-create-bp').value,
+              custom_note: document.getElementById('inv-create-note').value.trim()
+            }
+          }, 'POST');
+          if (checkAuthExpiredResponse(res)) return;
+          if (res && res.ok) {
+            ['inv-create-name', 'inv-create-email', 'inv-create-wa', 'inv-create-note'].forEach(id => { document.getElementById(id).value = ''; });
+            await loadAdminOverview({ preserveForms: true });
+            const tok = res.invite_token || res.invite_code;
+            U.copyText(buildUrl({ invite: tok }), 'Link Undangan ' + res.invite_code);
+          } else {
+            U.showToast((res && res.error) ? res.error : 'Gagal membuat link undangan.');
+          }
+        } catch (err) { U.showToast('Kendala koneksi: ' + err.message); }
+      });
+    });
+
+    document.getElementById('btn-update-lead-status').addEventListener('click', async function () {
+      await U.withButtonLock(this, 'Menyimpan...', async () => {
+        try {
+          const res = await Api.apiCall('adminUpdateLeadStatus', {
+            adminToken: Api.getAdminToken(),
+            requestId: Api.HubState.currentInspectLeadId,
+            status: document.getElementById('lead-status-select').value
+          }, 'POST');
+          if (checkAuthExpiredResponse(res)) return;
+          if (res && res.ok) {
+            U.closeModalAccessible('lead-detail-modal');
+            await loadAdminOverview({ preserveForms: true });
+            U.showToast('Status permintaan diperbarui.');
+          } else U.showToast((res && res.error) ? res.error : 'Gagal memperbarui status.');
+        } catch (err) { U.showToast('Kendala koneksi: ' + err.message); }
+      });
+    });
+
+    document.getElementById('conv-lead-bp').addEventListener('change', (e) => {
+      const bp = ((Api.HubState.adminOverview && Api.HubState.adminOverview.blueprints) || []).find(b => b.blueprint_id === e.target.value);
+      const priceInput = document.getElementById('conv-lead-price');
+      const nextPrice = (bp && bp.default_price) || 'Rp 5.000.000';
+      const curVal = priceInput.value.trim();
+      if (!curVal || curVal === priceInput.dataset.lastAutoPrice) {
+        priceInput.value = nextPrice;
+      }
+      priceInput.dataset.lastAutoPrice = nextPrice;
+    });
+
+    document.getElementById('btn-confirm-convert-lead').addEventListener('click', async function () {
+      await U.withButtonLock(this, 'Mengonversi...', async () => {
+        try {
+          const res = await Api.apiCall('adminConvertLeadToProject', {
+            adminToken: Api.getAdminToken(),
+            requestId: Api.HubState.convertingLeadId,
+            options: {
+              project_id: document.getElementById('conv-lead-custom-pid').value.trim().toUpperCase(),
+              blueprint_id: document.getElementById('conv-lead-bp').value,
+              package_price: document.getElementById('conv-lead-price').value.trim(),
+              active_pages: { kickoff: true, proposal: true, revisi: false, data: true, invoice: true, uat: false, golive: false, bast: false }
+            }
+          }, 'POST');
+          if (checkAuthExpiredResponse(res)) return;
+          if (res && res.ok) {
+            U.closeModalAccessible('convert-lead-modal');
+            await loadAdminOverview();
+            syncProjectDropdowns(res.project_id);
+            populateAdminProjectForm(res.project_id);
+            populateDevMilestonesForm(res.project_id);
+            renderDevInvoicesTable();
+            renderDevSubmissionsTable();
+            switchDevTab('dev-projects');
+            showGeneratedClientPin(res.generated_client_pin || '');
+            if (res.drive_warning) {
+              U.showToast('Proyek dibuat, namun ada catatan Drive: ' + res.drive_warning);
+            } else {
+              U.showToast('Lead berhasil dikonversi menjadi Proyek ' + res.project_id + '.');
+            }
+          } else U.showToast((res && res.error) ? res.error : 'Gagal mengonversi lead.');
+        } catch (err) { U.showToast('Kendala koneksi: ' + err.message); }
+      });
+    });
+
+    document.getElementById('adm-project-select').addEventListener('change', (e) => {
+      const pid = e.target.value;
+      showGeneratedClientPin('');
+      syncProjectDropdowns(pid);
+      populateAdminProjectForm(pid);
+      populateDevMilestonesForm(pid);
+      renderDevInvoicesTable();
+      renderDevSubmissionsTable();
+    });
+
+    document.getElementById('adm-page-toggles').addEventListener('change', (e) => {
+      const pk = e.target.getAttribute('data-adm-page-toggle');
+      if (pk) {
+        const lbl = document.querySelector('[data-adm-toggle-label="' + pk + '"]');
+        if (lbl) lbl.textContent = e.target.checked ? 'Aktif' : 'Nonaktif';
+      }
+    });
+
+    document.getElementById('btn-apply-bp-to-project').addEventListener('click', () => {
+      const bpId = document.getElementById('adm-proj-bp').value;
+      const bp = ((Api.HubState.adminOverview && Api.HubState.adminOverview.blueprints) || []).find(b => b.blueprint_id === bpId);
+      if (!bp) return;
+      const scope = bp.scope || {};
+      const chk = bp.checklists || {};
+      Api.HubState.pendingProjectUatDesign = Array.isArray(chk.uat_design) ? chk.uat_design.map(x => Object.assign({}, x)) : null;
+      document.getElementById('adm-cfg-in-scope').value = (scope.in_scope || []).join('\n');
+      document.getElementById('adm-cfg-out-scope').value = (scope.out_scope || []).join('\n');
+      document.getElementById('adm-cfg-deliverables').value = (scope.deliverables || []).map(d => (d.code ? d.code + ' | ' : '') + d.name).join('\n');
+      document.getElementById('adm-cfg-uat').value = (chk.uat_cases || []).map(c => (c.id ? c.id + ' | ' : '') + c.label).join('\n');
+      document.getElementById('adm-cfg-golive').value = (chk.golive || []).join('\n');
+      document.getElementById('adm-cfg-bast').value = (chk.bast || []).join('\n');
+      const blocks = Array.isArray(bp.data_blocks) ? bp.data_blocks : ['brand_identity', 'visual_assets'];
+      document.querySelectorAll('[data-adm-cfg-block]').forEach(el => {
+        el.checked = blocks.indexOf(el.getAttribute('data-adm-cfg-block')) !== -1;
+      });
+      U.showToast('Blueprint ' + bp.name + ' diterapkan ke form proyek. Klik Simpan Pengaturan Proyek.');
+    });
+
+    document.getElementById('btn-create-project').addEventListener('click', async function () {
+      const projPanel = document.getElementById('dev-panel-projects');
+      if (projPanel) U.clearFieldErrors(projPanel);
+      U.clearFormErrorSummary('project-form-error');
+
+      const rawInput = document.getElementById('adm-new-project-id');
+      const rawId = rawInput.value.trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
+      if (!rawId) {
+        const msg = 'Masukkan kode proyek baru terlebih dahulu.';
+        U.setFieldError(rawInput, msg);
+        U.renderFormErrorSummary('project-form-error', msg);
+        rawInput.focus();
+        return;
+      }
+      const bp = ((Api.HubState.adminOverview && Api.HubState.adminOverview.blueprints) || [])[0] || C.DEFAULT_BLUEPRINTS[0];
+      const ov = Api.HubState.adminOverview || {};
+      const agencyName = (ov.settings && ov.settings.AGENCY_NAME) || C.DEFAULT_AGENCY_NAME;
+      const yearStr = new Date().getFullYear();
+
+      await U.withButtonLock(this, 'Membuat...', async () => {
+        try {
+          const res = await Api.apiCall('adminSaveProject', {
+            adminToken: Api.getAdminToken(),
+            project: {
+              project_id: rawId,
+              blueprint_id: bp.blueprint_id,
+              client_name: rawId,
+              client_email: '',
+              is_portal_active: true,
+              active_pages: { kickoff: true, proposal: true, revisi: false, data: true, invoice: true, uat: false, golive: false, bast: false },
+              commercial: {
+                sow_number: 'SOW/' + rawId + '/' + yearStr,
+                package_price: bp.default_price || 'Rp 5.000.000',
+                dp_percent: bp.default_dp_percent || 'DP 50% / Pelunasan 50%',
+                timeline_note: bp.default_timeline || '7 - 14 Hari Kerja',
+                developer_name: document.getElementById('adm-agency-name').value || agencyName,
+                developer_contact: document.getElementById('adm-agency-wa').value || ''
+              },
+              milestones: { urls: {}, phases: JSON.parse(JSON.stringify(C.DEFAULT_MILESTONES_SEED)) }
+            }
+          }, 'POST');
+          if (checkAuthExpiredResponse(res)) return;
+          if (res && res.ok) {
+            rawInput.value = '';
+            await loadAdminOverview();
+            syncProjectDropdowns(res.project_id);
+            populateAdminProjectForm(res.project_id);
+            populateDevMilestonesForm(res.project_id);
+            renderDevInvoicesTable();
+            renderDevSubmissionsTable();
+            showGeneratedClientPin(res.generated_client_pin || '');
+            U.showToast('Proyek ' + res.project_id + ' berhasil dibuat.');
+          } else U.showToast((res && res.error) ? res.error : 'Gagal membuat proyek.');
+        } catch (err) { U.showToast('Kendala koneksi: ' + err.message); }
+      });
+    });
+
+    const copyGenPinBtn = document.getElementById('btn-copy-generated-pin');
+    if (copyGenPinBtn) {
+      copyGenPinBtn.addEventListener('click', () => {
+        const pinVal = document.getElementById('adm-generated-pin-value').textContent.trim();
+        if (pinVal) U.copyText(pinVal, 'PIN Klien');
+      });
+    }
+
+    const resetClientPinBtn = document.getElementById('btn-reset-client-pin');
+    if (resetClientPinBtn) {
+      resetClientPinBtn.addEventListener('click', () => {
+        const pid = document.getElementById('adm-project-select').value;
+        if (!pid) { U.showToast('Pilih proyek terlebih dahulu.'); return; }
+        const customPinInput = document.getElementById('adm-client-pin');
+        const customPin = customPinInput ? customPinInput.value.trim() : '';
+        if (customPin && customPin.length < 6) {
+          const msg = 'PIN portal klien minimal 6 karakter.';
+          U.setFieldError(customPinInput, msg);
+          U.renderFormErrorSummary('project-form-error', msg);
+          customPinInput.focus();
+          return;
+        }
+        U.openConfirmModal({
+          title: 'Reset PIN Portal Proyek ' + pid,
+          desc: customPin
+            ? 'PIN portal proyek ini akan diganti dengan PIN baru yang Anda masukkan. Klien harus memasukkan PIN baru tersebut.'
+            : 'Sistem akan membuat PIN acak baru yang hanya ditampilkan satu kali. PIN lama tidak lagi berlaku.',
+          okLabel: 'Reset PIN Klien',
+          danger: true,
+          onConfirm: async () => {
+            await U.withButtonLock(resetClientPinBtn, 'Mereset...', async () => {
+              try {
+                const payload = { adminToken: Api.getAdminToken(), projectId: pid };
+                if (customPin) payload.newPin = customPin;
+                const res = await Api.apiCall('adminResetClientPin', payload, 'POST');
+                if (checkAuthExpiredResponse(res)) return;
+                if (res && res.ok) {
+                  if (customPinInput) customPinInput.value = '';
+                  showGeneratedClientPin(res.generated_client_pin || '');
+                  await loadAdminOverview({ preserveForms: true });
+                  populateAdminProjectForm(pid);
+                  U.showToast('PIN klien baru berhasil dibuat. Segera salin dan kirim ke klien.');
+                } else {
+                  U.showToast((res && res.error) ? res.error : 'Gagal mereset PIN klien.');
+                }
+              } catch (err) {
+                U.showToast('Kendala koneksi: ' + err.message);
+              }
+            });
+          }
+        });
+      });
+    }
+
+    document.getElementById('btn-save-project').addEventListener('click', async function () {
+      const projPanel = document.getElementById('dev-panel-projects');
+      if (projPanel) U.clearFieldErrors(projPanel);
+      U.clearFormErrorSummary('project-form-error');
+
+      const pid = document.getElementById('adm-project-select').value;
+      if (!pid) { U.showToast('Pilih atau buat proyek terlebih dahulu.'); return; }
+
+      const pinInput = document.getElementById('adm-client-pin');
+      const newClientPin = pinInput ? pinInput.value.trim() : '';
+      if (newClientPin && newClientPin.length < 6) {
+        const msg = 'PIN portal klien minimal 6 karakter (kosongkan jika tidak ingin mengubah PIN).';
+        U.setFieldError(pinInput, msg);
+        U.renderFormErrorSummary('project-form-error', msg);
+        pinInput.focus();
+        return;
+      }
+
+      const ov = Api.HubState.adminOverview || {};
+      const existing = (ov.projects || []).find(p => p.project_id === pid) || {};
+      const existingChk = (existing.project_config && existing.project_config.checklists) || {};
+      const existingCom = existing.commercial || {};
+      const activePages = {};
+      C.PAGES.forEach(p => {
+        const chk = document.querySelector('[data-adm-page-toggle="' + p.key + '"]');
+        activePages[p.key] = Boolean(chk && chk.checked);
+      });
+      const dataBlocks = Array.from(document.querySelectorAll('[data-adm-cfg-block]:checked')).map(el => el.getAttribute('data-adm-cfg-block'));
+      const projectConfig = {
+        in_scope: document.getElementById('adm-cfg-in-scope').value.split(/\r?\n/).map(s => s.trim()).filter(Boolean),
+        out_scope: document.getElementById('adm-cfg-out-scope').value.split(/\r?\n/).map(s => s.trim()).filter(Boolean),
+        deliverables: parseLinesToDeliverables(document.getElementById('adm-cfg-deliverables').value, 'MOD'),
+        data_blocks: dataBlocks.length ? dataBlocks : ['brand_identity', 'visual_assets'],
+        checklists: {
+          uat_design: Api.HubState.pendingProjectUatDesign || existingChk.uat_design || C.DEFAULT_BLUEPRINTS[0].checklists.uat_design,
+          uat_cases: parseLinesToUatCases(document.getElementById('adm-cfg-uat').value),
+          golive: document.getElementById('adm-cfg-golive').value.split(/\r?\n/).map(s => s.trim()).filter(Boolean),
+          bast: document.getElementById('adm-cfg-bast').value.split(/\r?\n/).map(s => s.trim()).filter(Boolean)
+        }
+      };
+
+      const projectPayload = {
+        project_id: pid,
+        blueprint_id: document.getElementById('adm-proj-bp').value,
+        client_name: document.getElementById('adm-client-name').value.trim(),
+        client_email: document.getElementById('adm-client-email').value.trim(),
+        is_portal_active: document.getElementById('adm-portal-active').checked,
+        active_pages: activePages,
+        project_config: projectConfig,
+        commercial: {
+          sow_number: document.getElementById('adm-sow-number').value.trim(),
+          package_price: document.getElementById('adm-package-price').value.trim(),
+          dp_percent: document.getElementById('adm-dp-percent').value.trim(),
+          timeline_note: document.getElementById('adm-timeline').value.trim(),
+          developer_name: document.getElementById('adm-dev-name').value.trim(),
+          developer_contact: document.getElementById('adm-dev-contact').value.trim(),
+          payment_terms: document.getElementById('adm-payment-terms').value.trim(),
+          brief_notes: existingCom.brief_notes || ''
+        }
+      };
+      if (newClientPin) projectPayload.access_pin = newClientPin;
+
+      await U.withButtonLock(this, 'Menyimpan...', async () => {
+        try {
+          const res = await Api.apiCall('adminSaveProject', {
+            adminToken: Api.getAdminToken(),
+            project: projectPayload
+          }, 'POST');
+          if (checkAuthExpiredResponse(res)) return;
+          if (res && res.ok) {
+            if (pinInput) pinInput.value = '';
+            showGeneratedClientPin(res.generated_client_pin || '');
+            await loadAdminOverview({ preserveForms: true });
+            populateAdminProjectForm(pid);
+            const savedProj = ((Api.HubState.adminOverview && Api.HubState.adminOverview.projects) || []).find(p => p.project_id === pid);
+            const persistedPages = res.active_pages || (savedProj && savedProj.active_pages) || {};
+            const mismatch = C.PAGES.map(p => p.key).filter(k => Boolean(persistedPages[k]) !== Boolean(activePages[k]));
+            if ((Api.HubState.isLiveApi && !res.backend_version) || mismatch.length) {
+              document.getElementById('dev-backend-upgrade-banner').classList.remove('hidden');
+              U.showToast('PERINGATAN: Status halaman belum tersimpan di server GAS.');
+            } else {
+              U.showToast('Pengaturan proyek ' + pid + ' disimpan & terverifikasi.');
+            }
+          } else {
+            const msg = (res && res.error) ? res.error : 'Gagal menyimpan proyek.';
+            U.renderFormErrorSummary('project-form-error', msg);
+            U.showToast(msg);
+          }
+        } catch (err) { U.showToast('Kendala koneksi: ' + err.message); }
+      });
+    });
+
+    document.getElementById('btn-copy-full-portal').addEventListener('click', () => {
+      const pid = document.getElementById('adm-project-select').value;
+      if (!pid) { U.showToast('Pilih atau buat proyek terlebih dahulu.'); return; }
+      const ov = Api.HubState.adminOverview || {};
+      const proj = (ov.projects || []).find(p => p.project_id === pid);
+      if (!proj || !proj.access_token) {
+        U.showToast('Token akses proyek belum tersedia. Simpan atau muat ulang proyek.');
+        return;
+      }
+      U.copyText(buildUrl({ p: proj.access_token }), 'Link Portal Privat (' + pid + ')');
+    });
+
+    document.getElementById('adm-milestones-editor').addEventListener('input', (e) => {
+      const idx = e.target.getAttribute('data-ms-idx');
+      const key = e.target.getAttribute('data-ms-key');
+      if (idx !== null && Api.HubState.devMilestones[idx]) Api.HubState.devMilestones[idx][key] = e.target.value;
+    });
+    document.getElementById('adm-milestones-editor').addEventListener('change', (e) => {
+      const idx = e.target.getAttribute('data-ms-idx');
+      const key = e.target.getAttribute('data-ms-key');
+      if (idx !== null && Api.HubState.devMilestones[idx]) Api.HubState.devMilestones[idx][key] = e.target.value;
+    });
+    document.getElementById('btn-save-milestones').addEventListener('click', async function () {
+      const pid = document.getElementById('adm-project-select').value;
+      if (!pid) { U.showToast('Pilih atau buat proyek terlebih dahulu.'); return; }
+      await U.withButtonLock(this, 'Menyimpan...', async () => {
+        try {
+          const res = await Api.apiCall('adminSaveMilestones', {
+            adminToken: Api.getAdminToken(),
+            projectId: pid,
+            milestones: {
+              urls: {
+                design: document.getElementById('ms-url-design').value.trim(),
+                staging: document.getElementById('ms-url-staging').value.trim(),
+                live: document.getElementById('ms-url-live').value.trim(),
+                admin: document.getElementById('ms-url-admin').value.trim()
+              },
+              phases: Api.HubState.devMilestones
+            }
+          }, 'POST');
+          if (checkAuthExpiredResponse(res)) return;
+          if (res && res.ok) { await loadAdminOverview({ preserveForms: true }); U.showToast('Milestone proyek ' + pid + ' disimpan.'); }
+          else U.showToast((res && res.error) ? res.error : 'Gagal menyimpan milestone.');
+        } catch (err) { U.showToast('Kendala koneksi: ' + err.message); }
+      });
+    });
+
+    document.getElementById('inv-filter-project').addEventListener('change', renderDevInvoicesTable);
+    document.getElementById('btn-preset-inv-dp').addEventListener('click', () => applyInvoicePreset('dp'));
+    document.getElementById('btn-preset-inv-final').addEventListener('click', () => applyInvoicePreset('final'));
+    document.getElementById('btn-new-invoice-form').addEventListener('click', () => {
+      resetInvoiceBuilder();
+      document.getElementById('dev-invoice-builder-card').scrollIntoView({ behavior: 'smooth' });
+    });
+    document.getElementById('btn-reset-invoice-builder').addEventListener('click', resetInvoiceBuilder);
+    document.getElementById('btn-inv-add-item').addEventListener('click', () => {
+      Api.HubState.invBuilderItems.push({ description: '', qty: 1, unit_price: 0 });
+      renderInvoiceBuilderItems();
+    });
+    document.getElementById('inv-b-items-list').addEventListener('input', (e) => {
+      const idx = e.target.getAttribute('data-ibi-idx');
+      const key = e.target.getAttribute('data-ibi-key');
+      if (idx !== null && Api.HubState.invBuilderItems[idx]) {
+        Api.HubState.invBuilderItems[idx][key] = key === 'description' ? e.target.value : Number(e.target.value);
+        if (key !== 'description') recalcInvoiceBuilder();
+      }
+    });
+    document.getElementById('inv-b-discount').addEventListener('input', recalcInvoiceBuilder);
+    document.getElementById('inv-b-tax').addEventListener('input', recalcInvoiceBuilder);
+
+    document.getElementById('btn-save-invoice').addEventListener('click', async function () {
+      const builderCard = document.getElementById('dev-invoice-builder-card');
+      if (builderCard) U.clearFieldErrors(builderCard);
+      U.clearFormErrorSummary('invoice-builder-error');
+
+      const projSel = document.getElementById('inv-b-project');
+      const titleInput = document.getElementById('inv-b-title');
+      const qrisInput = document.getElementById('inv-b-qris');
+      const projId = projSel ? projSel.value : '';
+      const title = titleInput ? titleInput.value.trim() : '';
+      const qrisVal = qrisInput ? qrisInput.value.trim() : '';
+
+      if (!projId) {
+        const msg = 'Pilih kode proyek terlebih dahulu.';
+        U.setFieldError(projSel, msg);
+        U.renderFormErrorSummary('invoice-builder-error', msg);
+        if (projSel) projSel.focus();
+        return;
+      }
+      if (!title) {
+        const msg = 'Judul tagihan invoice wajib diisi.';
+        U.setFieldError(titleInput, msg);
+        U.renderFormErrorSummary('invoice-builder-error', msg);
+        if (titleInput) titleInput.focus();
+        return;
+      }
+      if (qrisVal && !U.sanitizeHttpUrl(qrisVal, false)) {
+        const msg = 'URL QRIS harus berupa tautan http:// atau https:// yang valid.';
+        U.setFieldError(qrisInput, msg);
+        U.renderFormErrorSummary('invoice-builder-error', msg);
+        if (qrisInput) qrisInput.focus();
+        return;
+      }
+      const validItems = (Api.HubState.invBuilderItems || []).filter(it => String(it.description || '').trim());
+      if (!validItems.length) {
+        const msg = 'Isi minimal satu rincian item tagihan.';
+        U.renderFormErrorSummary('invoice-builder-error', msg);
+        return;
+      }
+
+      await U.withButtonLock(this, 'Menyimpan...', async () => {
+        try {
+          const res = await Api.apiCall('adminSaveInvoice', {
+            adminToken: Api.getAdminToken(),
+            notifyClient: document.getElementById('inv-b-notify-client').checked,
+            invoice: {
+              invoice_no: document.getElementById('inv-b-no').value.trim(),
+              project_id: projId,
+              title,
+              issue_date: document.getElementById('inv-b-issue').value,
+              due_date: document.getElementById('inv-b-due').value,
+              items: validItems,
+              discount: Number(document.getElementById('inv-b-discount').value) || 0,
+              tax_pct: Number(document.getElementById('inv-b-tax').value) || 0,
+              status: document.getElementById('inv-b-status').value,
+              admin_note: document.getElementById('inv-b-admin-note').value.trim(),
+              payment_info: {
+                bank: document.getElementById('inv-b-bank').value.trim(),
+                account_no: document.getElementById('inv-b-acc').value.trim(),
+                holder_name: document.getElementById('inv-b-holder').value.trim(),
+                qris_url: qrisVal,
+                notes: document.getElementById('inv-b-pay-note').value.trim()
+              }
+            }
+          }, 'POST');
+          if (checkAuthExpiredResponse(res)) return;
+          if (res && res.ok) {
+            resetInvoiceBuilder();
+            await loadAdminOverview({ preserveForms: true });
+            U.showToast('Invoice ' + res.invoice_no + ' berhasil disimpan.');
+          } else {
+            const msg = (res && res.error) ? res.error : 'Gagal menyimpan invoice.';
+            U.renderFormErrorSummary('invoice-builder-error', msg);
+            U.showToast(msg);
+          }
+        } catch (err) { U.showToast('Kendala koneksi: ' + err.message); }
+      });
+    });
+
+    ['sub-filter-project', 'sub-filter-page', 'sub-filter-mode'].forEach(id => {
+      document.getElementById(id).addEventListener('change', renderDevSubmissionsTable);
+    });
+    document.getElementById('btn-refresh-submissions').addEventListener('click', async function () {
+      await U.withButtonLock(this, 'Memuat...', async () => {
+        const ok = await loadAdminOverview({ preserveForms: true });
+        if (ok) U.showToast('Daftar kiriman diperbarui.');
+      });
+    });
+    document.getElementById('btn-save-page-review').addEventListener('click', async function () {
+      await U.withButtonLock(this, 'Menyimpan...', async () => {
+        try {
+          const res = await Api.apiCall('adminSetPageReview', {
+            adminToken: Api.getAdminToken(),
+            projectId: Api.HubState.currentInspectProjectId,
+            pageKey: Api.HubState.currentInspectPageKey,
+            submissionId: Api.HubState.currentInspectSubId,
+            reviewStatus: document.getElementById('rev-modal-status').value,
+            reviewNote: document.getElementById('rev-modal-note').value.trim(),
+            notifyClient: document.getElementById('rev-modal-notify').checked
+          }, 'POST');
+          if (checkAuthExpiredResponse(res)) return;
+          if (res && res.ok) {
+            U.closeModalAccessible('submission-detail-modal');
+            await loadAdminOverview({ preserveForms: true });
+            U.showToast('Status review diperbarui.');
+          } else U.showToast((res && res.error) ? res.error : 'Gagal memperbarui status.');
+        } catch (err) { U.showToast('Kendala koneksi: ' + err.message); }
+      });
+    });
+
+    document.getElementById('bp-edit-select').addEventListener('change', (e) => populateBlueprintEditor(e.target.value));
+    document.getElementById('btn-bp-new').addEventListener('click', () => {
+      document.getElementById('bp-id').value = '';
+      document.getElementById('bp-name').value = '';
+      document.getElementById('bp-category').value = '';
+      document.getElementById('bp-price').value = 'Rp 5.000.000';
+      document.getElementById('bp-dp').value = 'DP 50% / Pelunasan 50%';
+      document.getElementById('bp-timeline').value = '7 - 14 Hari Kerja';
+      document.getElementById('bp-in-scope').value = '';
+      document.getElementById('bp-out-scope').value = '';
+      document.getElementById('bp-deliverables').value = '';
+      document.getElementById('bp-uat').value = '';
+      document.getElementById('bp-golive').value = '';
+      document.getElementById('bp-bast').value = '';
+      const delBtn = document.getElementById('btn-bp-delete');
+      if (delBtn) delBtn.disabled = true;
+    });
+
+    const bpDeleteBtn = document.getElementById('btn-bp-delete');
+    if (bpDeleteBtn) {
+      bpDeleteBtn.addEventListener('click', () => {
+        const bpId = document.getElementById('bp-edit-select').value || document.getElementById('bp-id').value.trim().toUpperCase();
+        if (!bpId) { U.showToast('Pilih blueprint yang ingin dihapus.'); return; }
+        if (PROTECTED_BLUEPRINTS.indexOf(bpId) !== -1) {
+          U.showToast('Blueprint bawaan tidak dapat dihapus.');
+          return;
+        }
+        U.openConfirmModal({
+          title: 'Hapus Blueprint ' + bpId,
+          desc: 'Blueprint kustom yang dihapus tidak dapat dipulihkan. Penghapusan ditolak bila masih dipakai oleh proyek aktif.',
+          okLabel: 'Hapus Blueprint',
+          danger: true,
+          onConfirm: async () => {
+            await U.withButtonLock(bpDeleteBtn, 'Menghapus...', async () => {
+              try {
+                const res = await Api.apiCall('adminDeleteBlueprint', {
+                  adminToken: Api.getAdminToken(),
+                  blueprintId: bpId
+                }, 'POST');
+                if (checkAuthExpiredResponse(res)) return;
+                if (res && res.ok) {
+                  await loadAdminOverview();
+                  U.showToast('Blueprint ' + bpId + ' dihapus.');
+                } else {
+                  U.showToast((res && res.error) ? res.error : 'Gagal menghapus blueprint.');
+                }
+              } catch (err) { U.showToast('Kendala koneksi: ' + err.message); }
+            });
+          }
+        });
+      });
+    }
+
+    document.getElementById('btn-save-blueprint').addEventListener('click', async function () {
+      const bpPanel = document.getElementById('dev-panel-blueprints');
+      if (bpPanel) U.clearFieldErrors(bpPanel);
+
+      const bpIdInput = document.getElementById('bp-id');
+      const bpNameInput = document.getElementById('bp-name');
+      const bpId = bpIdInput.value.trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
+      const name = bpNameInput.value.trim();
+      if (!bpId) {
+        U.setFieldError(bpIdInput, 'Kode Blueprint (ID) wajib diisi.');
+        U.showToast('ID Blueprint dan Nama Layanan wajib diisi.');
+        bpIdInput.focus();
+        return;
+      }
+      if (!name) {
+        U.setFieldError(bpNameInput, 'Nama Layanan wajib diisi.');
+        U.showToast('ID Blueprint dan Nama Layanan wajib diisi.');
+        bpNameInput.focus();
+        return;
+      }
+
+      const blocks = Array.from(document.querySelectorAll('[data-bp-block]:checked')).map(el => el.getAttribute('data-bp-block'));
+      const existingBp = ((Api.HubState.adminOverview && Api.HubState.adminOverview.blueprints) || []).find(b => b.blueprint_id === bpId);
+      const existingUatDesign = existingBp && existingBp.checklists && Array.isArray(existingBp.checklists.uat_design)
+        ? existingBp.checklists.uat_design
+        : C.DEFAULT_BLUEPRINTS[0].checklists.uat_design;
+
+      await U.withButtonLock(this, 'Menyimpan...', async () => {
+        try {
+          const res = await Api.apiCall('adminSaveBlueprint', {
+            adminToken: Api.getAdminToken(),
+            blueprint: {
+              blueprint_id: bpId,
+              name,
+              category: document.getElementById('bp-category').value.trim() || 'Custom',
+              default_price: document.getElementById('bp-price').value.trim(),
+              default_dp_percent: document.getElementById('bp-dp').value.trim(),
+              default_timeline: document.getElementById('bp-timeline').value.trim(),
+              scope: {
+                in_scope: document.getElementById('bp-in-scope').value.split(/\r?\n/).map(s => s.trim()).filter(Boolean),
+                out_scope: document.getElementById('bp-out-scope').value.split(/\r?\n/).map(s => s.trim()).filter(Boolean),
+                deliverables: parseLinesToDeliverables(document.getElementById('bp-deliverables').value, 'MOD')
+              },
+              data_blocks: blocks.length ? blocks : ['brand_identity', 'visual_assets'],
+              checklists: {
+                uat_design: existingUatDesign,
+                uat_cases: parseLinesToUatCases(document.getElementById('bp-uat').value),
+                golive: document.getElementById('bp-golive').value.split(/\r?\n/).map(s => s.trim()).filter(Boolean),
+                bast: document.getElementById('bp-bast').value.split(/\r?\n/).map(s => s.trim()).filter(Boolean)
+              }
+            }
+          }, 'POST');
+          if (checkAuthExpiredResponse(res)) return;
+          if (res && res.ok) {
+            await loadAdminOverview();
+            document.getElementById('bp-edit-select').value = res.blueprint_id;
+            populateBlueprintEditor(res.blueprint_id);
+            U.showToast('Blueprint ' + res.blueprint_id + ' disimpan.');
+          } else U.showToast((res && res.error) ? res.error : 'Gagal menyimpan blueprint.');
+        } catch (err) { U.showToast('Kendala koneksi: ' + err.message); }
+      });
+    });
+
+    document.getElementById('btn-save-settings').addEventListener('click', async function () {
+      const settingsPanel = document.getElementById('dev-panel-settings');
+      if (settingsPanel) U.clearFieldErrors(settingsPanel);
+
+      const nameInput = document.getElementById('adm-agency-name');
+      const agencyName = nameInput ? nameInput.value.replace(/[\r\n]+/g, ' ').trim() : '';
+      if (!agencyName || agencyName.length > 60) {
+        U.setFieldError(nameInput, 'Nama studio wajib diisi (maksimal 60 karakter).');
+        U.showToast('Nama studio wajib diisi dan maksimal 60 karakter.');
+        if (nameInput) nameInput.focus();
+        return;
+      }
+
+      const newPasscode = document.getElementById('adm-public-req-passcode').value.trim();
+      const clearPasscode = document.getElementById('adm-clear-passcode').checked;
+      const newTgToken = document.getElementById('adm-tg-token').value.trim();
+      const clearTgToken = document.getElementById('adm-clear-tg-token').checked;
+
+      const settingsPayload = {
+        AGENCY_NAME: agencyName,
+        AGENCY_TAGLINE: document.getElementById('adm-agency-tagline').value.trim(),
+        AGENCY_WHATSAPP: document.getElementById('adm-agency-wa').value.trim(),
+        ROOT_DRIVE_FOLDER_ID: document.getElementById('adm-root-drive-id').value.trim() || C.ROOT_DRIVE_FOLDER_ID,
+        PUBLIC_REQUEST_ENABLED: document.getElementById('adm-public-req-enabled').checked,
+        CLEAR_PUBLIC_PASSCODE: clearPasscode,
+        ADMIN_EMAIL: document.getElementById('adm-admin-email').value.trim(),
+        EMAIL_ENABLED: document.getElementById('adm-email-enabled').checked,
+        EMAIL_CLIENT_COPY: document.getElementById('adm-email-client-copy').checked,
+        EMAIL_ON_DRAFT: document.getElementById('adm-email-on-draft').checked,
+        TELEGRAM_ENABLED: document.getElementById('adm-tg-enabled').checked,
+        CLEAR_TELEGRAM_TOKEN: clearTgToken,
+        TELEGRAM_CHAT_ID: document.getElementById('adm-tg-chatid').value.trim(),
+        TELEGRAM_ON_DRAFT: document.getElementById('adm-tg-on-draft').checked,
+        MAX_UPLOAD_MB: document.getElementById('adm-max-mb').value || '5',
+        DEVELOPER_BANK_JSON: JSON.stringify({
+          bank: document.getElementById('adm-bank-name').value.trim(),
+          account_no: document.getElementById('adm-bank-acc').value.trim(),
+          holder_name: document.getElementById('adm-bank-holder').value.trim(),
+          qris_url: document.getElementById('adm-bank-qris').value.trim(),
+          notes: document.getElementById('adm-bank-notes').value.trim()
+        })
+      };
+      if (newPasscode && !clearPasscode) settingsPayload.PUBLIC_REQUEST_PASSCODE = newPasscode;
+      if (newTgToken && !clearTgToken) settingsPayload.TELEGRAM_BOT_TOKEN = newTgToken;
+
+      await U.withButtonLock(this, 'Menyimpan...', async () => {
+        try {
+          const res = await Api.apiCall('adminSaveSettings', {
+            adminToken: Api.getAdminToken(),
+            settings: settingsPayload
+          }, 'POST');
+          if (checkAuthExpiredResponse(res)) return;
+          if (res && res.ok) {
+            U.applyStudioBranding(res.agency_name || agencyName, settingsPayload.AGENCY_TAGLINE);
+            await loadAdminOverview();
+            U.showToast('Pengaturan studio disimpan.');
+          } else U.showToast((res && res.error) ? res.error : 'Gagal menyimpan pengaturan.');
+        } catch (err) { U.showToast('Kendala koneksi: ' + err.message); }
+      });
+    });
+
+    const changePwdBtn = document.getElementById('btn-change-admin-password');
+    if (changePwdBtn) {
+      changePwdBtn.addEventListener('click', async function () {
+        const curEl = document.getElementById('adm-pwd-current');
+        const newEl = document.getElementById('adm-pwd-new');
+        const confEl = document.getElementById('adm-pwd-confirm');
+        [curEl, newEl, confEl].forEach(el => {
+          if (el && el.closest('.field')) U.clearFieldErrors(el.closest('.field'));
+        });
+
+        const curPwd = curEl ? curEl.value : '';
+        const newPwd = newEl ? newEl.value : '';
+        const confPwd = confEl ? confEl.value : '';
+
+        if (!curPwd) {
+          U.setFieldError(curEl, 'Password saat ini wajib diisi.');
+          if (curEl) curEl.focus();
+          return;
+        }
+        if (newPwd.length < 10) {
+          U.setFieldError(newEl, 'Password baru minimal 10 karakter.');
+          if (newEl) newEl.focus();
+          return;
+        }
+        if (newPwd !== confPwd) {
+          U.setFieldError(confEl, 'Konfirmasi password baru tidak cocok.');
+          if (confEl) confEl.focus();
+          return;
+        }
+
+        await U.withButtonLock(this, 'Memperbarui...', async () => {
+          try {
+            const res = await Api.apiCall('adminChangePassword', {
+              adminToken: Api.getAdminToken(),
+              currentPassword: curPwd,
+              newPassword: newPwd
+            }, 'POST');
+            if (checkAuthExpiredResponse(res)) return;
+            if (res && res.ok) {
+              if (res.adminToken) Api.setAdminToken(res.adminToken);
+              curEl.value = '';
+              newEl.value = '';
+              confEl.value = '';
+              U.showToast('Password pengembang berhasil diperbarui.');
+            } else {
+              U.showToast((res && res.error) ? res.error : 'Gagal memperbarui password.');
+            }
+          } catch (err) { U.showToast('Kendala koneksi: ' + err.message); }
+        });
+      });
+    }
+
+    document.getElementById('btn-test-email').addEventListener('click', async function () {
+      await U.withButtonLock(this, 'Mengirim...', async () => {
+        try {
+          const res = await Api.apiCall('adminTestNotification', { adminToken: Api.getAdminToken(), channel: 'email' }, 'POST');
+          if (checkAuthExpiredResponse(res)) return;
+          U.showToast(res && res.ok ? 'Email uji terkirim ke ' + (res.target || 'admin') : 'Status uji email: ' + ((res && res.status) || 'gagal'));
+        } catch (err) { U.showToast('Kendala koneksi: ' + err.message); }
+      });
+    });
+
+    document.getElementById('btn-test-tg').addEventListener('click', async function () {
+      await U.withButtonLock(this, 'Mengirim...', async () => {
+        try {
+          const res = await Api.apiCall('adminTestNotification', { adminToken: Api.getAdminToken(), channel: 'telegram' }, 'POST');
+          if (checkAuthExpiredResponse(res)) return;
+          U.showToast(res && res.ok ? 'Pesan uji Telegram berhasil dikirim.' : 'Status uji Telegram: ' + ((res && res.status) || 'gagal'));
+        } catch (err) { U.showToast('Kendala koneksi: ' + err.message); }
+      });
+    });
+
+    document.getElementById('btn-save-gas-url').addEventListener('click', async function () {
+      const gasInput = document.getElementById('adm-gas-url');
+      if (gasInput && gasInput.closest('.card-subtle')) U.clearFieldErrors(gasInput.closest('.card-subtle'));
+      const val = gasInput ? gasInput.value.trim() : '';
+      if (val && !Api.isValidGasUrl(val)) {
+        U.setFieldError(gasInput, 'URL GAS harus diawali https://script.google.com/macros/s/ dan diakhiri /exec.');
+        U.showToast('Format URL Web App GAS tidak valid.');
+        if (gasInput) gasInput.focus();
+        return;
+      }
+      if (val && val !== String(C.DEFAULT_PORTAL_API_URL || '').trim()) {
+        localStorage.setItem(C.LOCAL_API_URL_KEY, val);
+      } else {
+        localStorage.removeItem(C.LOCAL_API_URL_KEY);
+      }
+      await U.withButtonLock(this, 'Menguji...', async () => {
+        try {
+          const ping = await Api.apiCall('ping', {}, 'GET');
+          if (Api.isForcedMockMode()) {
+            U.showToast('URL disimpan, namun ?api=mock di alamat halaman sedang memaksa mode simulasi lokal.');
+          } else if (ping && ping.ok) {
+            U.showToast(Api.HubState.isLiveApi
+              ? ('Koneksi GAS aktif (v' + (ping.backend_version || C.APP_VERSION) + ').')
+              : 'Mode simulasi lokal aktif (URL GAS kosong).');
+          } else {
+            U.showToast('URL disimpan (mode lokal).');
+          }
+          await loadAdminOverview({ preserveForms: true });
+        } catch (err) {
+          U.showToast('Koneksi GAS gagal: ' + err.message);
+        }
+      });
+    });
+
+    resetInvoiceBuilder();
+  }
+
+  global.AgencyHubDev = {
+    openDevLoginModal,
+    bindDevEvents
+  };
+})(window);

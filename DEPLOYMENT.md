@@ -1,0 +1,55 @@
+# Panduan Deployment & Operasional (`v2.0.0`)
+
+Dokumen ini menjelaskan prosedur lengkap untuk menjalankan backend Google Apps Script (GAS) dan mempublikasikan frontend statis **Agency Hub Portal** ke GitHub Pages (`https://sisigitadi.github.io/agency/`).
+
+---
+
+## 1. Arsitektur Produksi
+
+- **Frontend Statis**: `index.html`, `manifest.webmanifest`, dan folder `assets/` (tanpa build step). Workflow GitHub Actions hanya mempublikasikan berkas statis frontend ke GitHub Pages sehingga `backend/`, `tests/`, dan dokumen perencanaan internal tidak disajikan sebagai halaman web publik.
+- **Backend Serverless**: `backend/agency-hub-backend.gs` dijalankan sebagai Google Apps Script Web App (`Execute as: Me`, `Who has access: Anyone`) yang terhubung ke Google Sheets (9 tab) dan Google Drive privat.
+- **Endpoint GAS Aktif**: `DEFAULT_PORTAL_API_URL` pada `assets/js/config.js` sudah mengarah ke URL `/exec` produksi.
+
+---
+
+## 2. Setup & Update Backend Google Apps Script
+
+1. Buka Google Sheet database di dalam folder Google Drive proyek (`ROOT_DRIVE_FOLDER_ID`).
+2. Buka **Extensions > Apps Script**, tempel seluruh isi `backend/agency-hub-backend.gs`, lalu simpan (`Ctrl+S`).
+3. Jalankan fungsi **`setupAgencyHubDatabase`** satu kali (setujui izin Google Sheets, Drive, `MailApp`, dan `UrlFetchApp`).
+   - Proses ini idempoten dan non-destruktif: menambahkan tab/kolom baru di sisi kanan tanpa menghapus data eksisting serta membuat folder Drive `01_Incoming_Requests` dan `02_Active_Projects`.
+4. Deploy Web App:
+   - **Deploy pertama kali**: **Deploy > New deployment > Web app** (`Execute as: Me`, `Who has access: Anyone`), lalu salin URL `/exec` ke `DEFAULT_PORTAL_API_URL` di `assets/js/config.js`.
+   - **Pembaruan berikutnya**: **Deploy > Manage deployments > Edit > Version: New version > Deploy** agar URL `/exec` tetap sama.
+
+---
+
+## 3. Publikasi Frontend ke GitHub Pages (`https://github.com/sisigitadi/agency`)
+
+Repository memakai workflow `.github/workflows/deploy-pages.yml` yang otomatis menjalankan `node tests/backend.test.js`, validasi sintaks JS, dan mempublikasikan artefak statis setiap ada push ke branch `main`.
+
+### Langkah Aktivasi Pertama Kali
+1. Pastikan branch `main` sudah di-push ke `https://github.com/sisigitadi/agency`.
+2. Di halaman repository GitHub, buka **Settings > Pages**.
+3. Pada bagian **Build and deployment > Source**, pilih **GitHub Actions**.
+4. Tunggu workflow **Deploy Agency Hub Portal to GitHub Pages** selesai (hijau).
+5. Situs akan live di: `https://sisigitadi.github.io/agency/`
+
+---
+
+## 4. Konfigurasi Awal Setelah Live
+
+1. Buka `https://sisigitadi.github.io/agency/?admin=1`.
+2. Jika belum pernah diatur, modal login otomatis menampilkan formulir **Atur Password Pengembang** (minimal 10 karakter) dan kolom opsional **Nama Studio**.
+3. Masuk ke Workspace Pengembang lalu buka **Tab 7. Pengaturan & GAS** untuk melengkapi:
+   - Nama Studio, Tagline, dan Nomor WhatsApp resmi.
+   - Email admin, info rekening bank transfer, serta opsional Token Bot Telegram / Passcode Stage 0.
+4. Untuk setiap proyek klien, salin tautan berformat `?p=<access_token>` beserta PIN klien (tautan lama `?project=PRJ-...` sudah dinonaktifkan).
+
+---
+
+## 5. Pemulihan Darurat & Rollback
+
+- **Terkunci (Lockout 5x gagal / 15 menit) atau Lupa Password Admin**: Buka Google Sheet database, lalu klik menu **Agency Hub Portal > Reset Lockout Login Admin** atau **Reset Password Admin**.
+- **Rollback Frontend**: Lakukan `git revert` pada commit terkait lalu push ke `main` agar GitHub Actions mempublikasikan ulang versi sebelumnya.
+- **Rollback Backend GAS**: Buka **Deploy > Manage deployments > Edit** dan pilih versi deployment stabil sebelumnya.

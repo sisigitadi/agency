@@ -1,0 +1,1800 @@
+/**
+ * API transport layer, session storage helpers, and contract-aligned MockDB (?api=mock).
+ */
+
+(function (global) {
+  const C = global.AgencyHubConfig;
+  const U = global.AgencyHubUtils;
+
+  const ADMIN_TOKEN_KEY = 'agency_hub_admin_token_v2';
+  const INTAKE_TOKEN_KEY = 'agency_hub_intake_token_v2';
+  const CLIENT_TOKEN_PREFIX = 'agency_hub_client_token_v2_';
+  const BUILTIN_BLUEPRINTS = ['COMPANY_PROFILE', 'LANDING_PAGE', 'CUSTOM_BLANK'];
+  const VALID_PAGES = ['kickoff', 'proposal', 'revisi', 'data', 'invoice', 'uat', 'golive', 'bast'];
+  const SIGNOFF_LOCK_PAGES = ['proposal', 'uat', 'golive', 'bast'];
+  const ALLOWED_ASSET_CATEGORIES = ['general', 'logo', 'photo', 'document', 'brand_guideline', 'content', 'payment_proof', 'deliverable'];
+  const ALLOWED_INVOICE_STATUSES = ['DRAFT', 'UNPAID', 'VERIFYING', 'PAID', 'OVERDUE', 'VOID'];
+  const ALLOWED_REVIEW_STATUSES = ['PENDING_REVIEW', 'APPROVED', 'REVISION_NEEDED'];
+
+  function readSession(key) {
+    try { return sessionStorage.getItem(key) || ''; } catch (e) { return ''; }
+  }
+
+  function writeSession(key, val) {
+    try {
+      if (val) sessionStorage.setItem(key, val);
+      else sessionStorage.removeItem(key);
+    } catch (e) { }
+  }
+
+  const HubState = {
+    projectId: '',
+    accessToken: '',
+    requestedPage: '',
+    currentPage: '',
+    inviteToken: '',
+    intakeToken: readSession(INTAKE_TOKEN_KEY),
+    clientToken: '',
+    adminToken: readSession(ADMIN_TOKEN_KEY),
+    isLiveApi: false,
+    portalData: null,
+    requestConfig: null,
+    intakeAttachments: [],
+    intakeStep: 1,
+    adminOverview: null,
+    isDeveloperMode: false,
+    isPreviewingClient: false,
+    activeDevTab: 'dev-leads',
+    selectedInvoiceNo: '',
+    currentInspectSubId: '',
+    currentInspectProjectId: '',
+    currentInspectPageKey: '',
+    currentInspectLeadId: '',
+    convertingLeadId: '',
+    returnRoute: null,
+    agencyName: '',
+    agencyTagline: '',
+    sigPads: {},
+    crAdd: [{ name: '', need: '', priority: 'Prioritas Tinggi', notes: '' }],
+    crRemove: [{ code: '', reason: '' }],
+    crRevise: [{ module: '', asIs: '', toBe: '' }],
+    sitemapRows: [{ page: 'Beranda', goal: 'Menjelaskan proposisi nilai utama', cta: 'Hubungi Kami' }],
+    copyServices: [{ title: '', summary: '' }],
+    invBuilderItems: [{ description: '', qty: 1, unit_price: 0 }],
+    devMilestones: []
+  };
+
+  function setAdminToken(token) {
+    HubState.adminToken = String(token || '').trim();
+    writeSession(ADMIN_TOKEN_KEY, HubState.adminToken);
+  }
+
+  function getAdminToken() {
+    if (!HubState.adminToken) HubState.adminToken = readSession(ADMIN_TOKEN_KEY);
+    return HubState.adminToken;
+  }
+
+  function setIntakeToken(token) {
+    HubState.intakeToken = String(token || '').trim();
+    writeSession(INTAKE_TOKEN_KEY, HubState.intakeToken);
+  }
+
+  function getIntakeToken() {
+    if (!HubState.intakeToken) HubState.intakeToken = readSession(INTAKE_TOKEN_KEY);
+    return HubState.intakeToken;
+  }
+
+  function setClientToken(accessToken, token) {
+    const cleanTok = String(token || '').trim();
+    HubState.clientToken = cleanTok;
+    if (accessToken) writeSession(CLIENT_TOKEN_PREFIX + accessToken, cleanTok);
+  }
+
+  function getClientToken(accessToken) {
+    if (accessToken) {
+      const stored = readSession(CLIENT_TOKEN_PREFIX + accessToken);
+      if (stored) HubState.clientToken = stored;
+      else if (HubState.accessToken !== accessToken) HubState.clientToken = '';
+    }
+    return HubState.clientToken;
+  }
+
+  function isValidGasUrl(raw) {
+    const s = String(raw || '').trim();
+    return /^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/(exec|dev)(\?.*)?$/i.test(s);
+  }
+
+  function isForcedMockMode() {
+    const qsApi = new URLSearchParams(window.location.search).get('api');
+    return Boolean(qsApi && qsApi.trim().toLowerCase() === 'mock');
+  }
+
+  function getApiUrl() {
+    if (isForcedMockMode()) return '';
+    const defaultUrl = String(C.DEFAULT_PORTAL_API_URL || '').trim();
+    const qsApi = new URLSearchParams(window.location.search).get('api');
+    if (qsApi) {
+      const trimmed = qsApi.trim();
+      if (defaultUrl) return defaultUrl;
+      if (isValidGasUrl(trimmed)) return trimmed;
+    }
+    const saved = localStorage.getItem(C.LOCAL_API_URL_KEY);
+    if (saved && isValidGasUrl(saved)) return saved.trim();
+    return isValidGasUrl(defaultUrl) ? defaultUrl : '';
+  }
+
+  /* Compact pure-JS SHA-256 so mock password/PIN hashing works over both HTTPS and plain HTTP LAN origins. */
+  function sha256Hex(str) {
+    const bytes = new TextEncoder().encode(String(str || ''));
+    const K = [
+      0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+      0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+      0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+      0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+      0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+      0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+      0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+      0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2
+    ];
+    const H = [0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19];
+    const bitLen = bytes.length * 8;
+    const paddedLen = Math.ceil((bytes.length + 9) / 64) * 64;
+    const msg = new Uint8Array(paddedLen);
+    msg.set(bytes);
+    msg[bytes.length] = 0x80;
+    const view = new DataView(msg.buffer);
+    view.setUint32(paddedLen - 4, bitLen >>> 0, false);
+    view.setUint32(paddedLen - 8, Math.floor(bitLen / 0x100000000), false);
+    const w = new Uint32Array(64);
+    const rotr = (x, n) => (x >>> n) | (x << (32 - n));
+    for (let off = 0; off < paddedLen; off += 64) {
+      for (let i = 0; i < 16; i++) w[i] = view.getUint32(off + i * 4, false);
+      for (let i = 16; i < 64; i++) {
+        const s0 = rotr(w[i - 15], 7) ^ rotr(w[i - 15], 18) ^ (w[i - 15] >>> 3);
+        const s1 = rotr(w[i - 2], 17) ^ rotr(w[i - 2], 19) ^ (w[i - 2] >>> 10);
+        w[i] = (w[i - 16] + s0 + w[i - 7] + s1) >>> 0;
+      }
+      let [a, b, c, d, e, f, g, h] = H;
+      for (let i = 0; i < 64; i++) {
+        const S1 = rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25);
+        const ch = (e & f) ^ (~e & g);
+        const temp1 = (h + S1 + ch + K[i] + w[i]) >>> 0;
+        const S0 = rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22);
+        const maj = (a & b) ^ (a & c) ^ (b & c);
+        const temp2 = (S0 + maj) >>> 0;
+        h = g; g = f; f = e; e = (d + temp1) >>> 0;
+        d = c; c = b; b = a; a = (temp1 + temp2) >>> 0;
+      }
+      H[0] = (H[0] + a) >>> 0; H[1] = (H[1] + b) >>> 0; H[2] = (H[2] + c) >>> 0; H[3] = (H[3] + d) >>> 0;
+      H[4] = (H[4] + e) >>> 0; H[5] = (H[5] + f) >>> 0; H[6] = (H[6] + g) >>> 0; H[7] = (H[7] + h) >>> 0;
+    }
+    return H.map(x => x.toString(16).padStart(8, '0')).join('');
+  }
+
+  function randomHex(byteLen) {
+    const arr = new Uint8Array(byteLen || 16);
+    if (global.crypto && global.crypto.getRandomValues) {
+      global.crypto.getRandomValues(arr);
+    } else {
+      for (let i = 0; i < arr.length; i++) arr[i] = Math.floor(Math.random() * 256);
+    }
+    return Array.from(arr).map(b => b.toString(16).padStart(2, '0')).join('');
+  }
+
+  function constantTimeEqual(a, b) {
+    const sa = String(a || '');
+    const sb = String(b || '');
+    const max = Math.max(sa.length, sb.length);
+    let diff = sa.length ^ sb.length;
+    for (let i = 0; i < max; i++) {
+      diff |= (sa.charCodeAt(i) || 0) ^ (sb.charCodeAt(i) || 0);
+    }
+    return diff === 0;
+  }
+
+  function hashSecretIterative(secret, salt, iterations) {
+    const iters = Math.max(100, Math.min(2000, Number(iterations || 200)));
+    let cur = sha256Hex(salt + ':' + secret);
+    for (let i = 1; i < iters; i++) {
+      cur = sha256Hex(cur + ':' + salt);
+    }
+    return cur;
+  }
+
+  function sanitizeAgencyName(raw) {
+    return String(raw || '').replace(/[\r\n\t]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60);
+  }
+
+  function buildSeedMockDb() {
+    const companyBp = JSON.parse(JSON.stringify(C.DEFAULT_BLUEPRINTS[0]));
+    const demoSalt = 'demo_salt_prj_001';
+    const demoPinHash = hashSecretIterative('123456', demoSalt, 200);
+    return {
+      auth: {
+        configured: false,
+        salt: '',
+        hash: '',
+        iters: 200
+      },
+      sessions: {
+        admin: {},
+        client: {},
+        intake: {}
+      },
+      lockouts: {},
+      throttles: { global: [], byEmail: {} },
+      uploadedTempFiles: {},
+      settings: {
+        AGENCY_NAME: C.DEFAULT_AGENCY_NAME || 'Agency Hub Studio',
+        AGENCY_TAGLINE: C.DEFAULT_AGENCY_TAGLINE || 'Client Request & Project Delivery Portal',
+        AGENCY_WHATSAPP: '6281234567890',
+        ROOT_DRIVE_FOLDER_ID: C.ROOT_DRIVE_FOLDER_ID,
+        PUBLIC_REQUEST_ENABLED: true,
+        PUBLIC_REQUEST_PASSCODE_SALT: '',
+        PUBLIC_REQUEST_PASSCODE_HASH: '',
+        EMAIL_ENABLED: true,
+        ADMIN_EMAIL: '',
+        EMAIL_CLIENT_COPY: true,
+        EMAIL_ON_DRAFT: false,
+        TELEGRAM_ENABLED: false,
+        TELEGRAM_BOT_TOKEN: '',
+        TELEGRAM_CHAT_ID: '',
+        TELEGRAM_ON_DRAFT: false,
+        MAX_UPLOAD_MB: 5,
+        DEVELOPER_BANK_JSON: JSON.stringify({
+          bank: 'BCA',
+          account_no: '1234567890',
+          holder_name: C.DEFAULT_AGENCY_NAME || 'Agency Hub Studio',
+          qris_url: '',
+          notes: 'Cantumkan nomor invoice pada berita transfer.'
+        })
+      },
+      blueprints: JSON.parse(JSON.stringify(C.DEFAULT_BLUEPRINTS)),
+      invites: [
+        {
+          invite_code: 'INVREQ-202612-001',
+          invite_token: 'invdemo202612001a1b2c3d4e5f60718',
+          prospect_name: 'Budi Santoso',
+          prospect_email: 'budi@contohbrand.id',
+          prospect_wa: '628129990001',
+          preset_blueprint_id: 'COMPANY_PROFILE',
+          custom_note: 'Undangan pengisian brief awal website perusahaan.',
+          status: 'OPEN',
+          created_at: '2026-12-07 09:00:00',
+          used_at: ''
+        }
+      ],
+      leads: [
+        {
+          request_id: 'REQ-202612-001',
+          invite_code: '',
+          client_name: 'Rina Kusuma',
+          company_name: 'PT Sinar Karya Konstruksi',
+          client_email: 'rina@sinarkarya.co.id',
+          client_wa: '6281377788899',
+          project_type: 'Company Profile',
+          blueprint_id: 'COMPANY_PROFILE',
+          budget_range: 'Rp 5 Juta - Rp 10 Juta',
+          target_deadline: '3 Minggu',
+          brief_summary: 'Butuh website company profile modern untuk tender B2B dengan galeri proyek dan halaman layanan.',
+          payload: { industry: 'Konstruksi & Infrastruktur', reference_urls: 'https://contoh-referensi.id', goals: 'Meningkatkan kredibilitas tender B2B' },
+          attachments: [],
+          drive_folder_id: 'mock_req_folder_001',
+          status: 'NEW',
+          converted_project_id: '',
+          created_at: '2026-12-07 09:30:00'
+        }
+      ],
+      projects: {
+        'PRJ-202612-001': {
+          project_id: 'PRJ-202612-001',
+          access_token: 'prjdemo2026120019f8e7d6c5b4a3210',
+          source_request_id: '',
+          blueprint_id: 'COMPANY_PROFILE',
+          client_name: 'Nusantara Arch Studio',
+          client_email: 'hello@nusantaraarch.id',
+          access_pin_salt: demoSalt,
+          access_pin_hash: demoPinHash,
+          access_pin_iters: 200,
+          has_access_pin: true,
+          is_portal_active: true,
+          active_pages: {
+            kickoff: true, proposal: true, revisi: true, data: true,
+            invoice: true, uat: true, golive: false, bast: false
+          },
+          commercial: {
+            sow_number: 'SOW/AH/2026/001',
+            developer_name: C.DEFAULT_AGENCY_NAME || 'Agency Hub Studio',
+            developer_contact: '6281234567890',
+            package_price: 'Rp 6.000.000',
+            dp_percent: 'DP 50% / Pelunasan 50%',
+            timeline_note: '10 - 14 Hari Kerja setelah materi lengkap',
+            payment_terms: 'Pembayaran termin DP 50% di awal pengerjaan dan Pelunasan 50% sebelum Go-Live & BAST.',
+            brief_notes: ''
+          },
+          project_config: {
+            in_scope: companyBp.scope.in_scope.slice(),
+            out_scope: companyBp.scope.out_scope.slice(),
+            deliverables: companyBp.scope.deliverables.slice(),
+            data_blocks: companyBp.data_blocks.slice(),
+            checklists: JSON.parse(JSON.stringify(companyBp.checklists))
+          },
+          milestones: JSON.parse(JSON.stringify({
+            urls: {
+              staging: 'https://staging.example.com/nusantara-arch',
+              live: '',
+              design: 'https://figma.com/file/mock-nusantara-arch',
+              admin: ''
+            },
+            phases: C.DEFAULT_MILESTONES_SEED
+          })),
+          review_status: {},
+          drive_folder_id: 'mock_prj_folder_001',
+          updated_at: '2026-12-07 10:00:00'
+        }
+      },
+      latestStates: {},
+      submissions: [],
+      assets: [],
+      invoices: [
+        {
+          invoice_no: 'INV-202612-001',
+          project_id: 'PRJ-202612-001',
+          title: 'Termin DP 50% Website Company Profile',
+          issue_date: '2026-12-07',
+          due_date: '2026-12-14',
+          items: [{ description: 'DP 50% Website Company Profile Nusantara Arch Studio', qty: 1, unit_price: 3000000 }],
+          subtotal: 3000000,
+          discount: 0,
+          tax_pct: 0,
+          grand_total: 3000000,
+          payment_info: {
+            bank: 'BCA',
+            account_no: '1234567890',
+            holder_name: C.DEFAULT_AGENCY_NAME || 'Agency Hub Studio',
+            qris_url: '',
+            notes: 'Cantumkan nomor invoice pada berita transfer.'
+          },
+          status: 'UNPAID',
+          payment_proof_url: '',
+          payment_proof_name: '',
+          client_note: '',
+          admin_note: 'Pembayaran DP memulai Fase 2 dan pembukaan akses staging.',
+          paid_at: '',
+          created_at: '2026-12-07 10:00:00',
+          updated_at: '2026-12-07 10:00:00'
+        },
+        {
+          invoice_no: 'INV-202612-002',
+          project_id: 'PRJ-202612-001',
+          title: 'Termin Pelunasan 50% Go-Live & BAST',
+          issue_date: '2026-12-18',
+          due_date: '2026-12-25',
+          items: [{ description: 'Pelunasan 50% Implementasi & Serah Terima', qty: 1, unit_price: 3000000 }],
+          subtotal: 3000000,
+          discount: 0,
+          tax_pct: 0,
+          grand_total: 3000000,
+          payment_info: {
+            bank: 'BCA',
+            account_no: '1234567890',
+            holder_name: C.DEFAULT_AGENCY_NAME || 'Agency Hub Studio',
+            qris_url: '',
+            notes: 'Cantumkan nomor invoice pada berita transfer.'
+          },
+          status: 'DRAFT',
+          payment_proof_url: '',
+          payment_proof_name: '',
+          client_note: '',
+          admin_note: 'Draft internal pengembang.',
+          paid_at: '',
+          created_at: '2026-12-07 10:05:00',
+          updated_at: '2026-12-07 10:05:00'
+        }
+      ]
+    };
+  }
+
+  function loadMockDb() {
+    const fallback = buildSeedMockDb();
+    try {
+      const raw = localStorage.getItem(C.LOCAL_MOCK_KEY);
+      if (!raw) return fallback;
+      const parsed = JSON.parse(raw);
+      return Object.assign({}, fallback, parsed, {
+        auth: Object.assign({}, fallback.auth, parsed.auth || {}),
+        sessions: Object.assign({}, fallback.sessions, parsed.sessions || {}),
+        lockouts: Object.assign({}, parsed.lockouts || {}),
+        throttles: Object.assign({}, fallback.throttles, parsed.throttles || {}),
+        uploadedTempFiles: Object.assign({}, parsed.uploadedTempFiles || {}),
+        settings: Object.assign({}, fallback.settings, parsed.settings || {}),
+        blueprints: Array.isArray(parsed.blueprints) && parsed.blueprints.length ? parsed.blueprints : fallback.blueprints,
+        invites: Array.isArray(parsed.invites) ? parsed.invites : fallback.invites,
+        leads: Array.isArray(parsed.leads) ? parsed.leads : fallback.leads,
+        projects: Object.assign({}, fallback.projects, parsed.projects || {}),
+        latestStates: (parsed.latestStates && typeof parsed.latestStates === 'object') ? parsed.latestStates : {},
+        invoices: Array.isArray(parsed.invoices) ? parsed.invoices : fallback.invoices,
+        assets: Array.isArray(parsed.assets) ? parsed.assets : [],
+        submissions: Array.isArray(parsed.submissions) ? parsed.submissions : []
+      });
+    } catch (e) {
+      return fallback;
+    }
+  }
+
+  function saveMockDb(db) {
+    localStorage.setItem(C.LOCAL_MOCK_KEY, JSON.stringify(db));
+  }
+
+  function mockErr(code, msg, extra) {
+    return Object.assign({
+      ok: false,
+      backend_version: C.APP_VERSION,
+      error_code: code,
+      error: msg
+    }, extra || {});
+  }
+
+  function nextMockSeq(list, field, prefixBase) {
+    const ym = new Date().toISOString().slice(0, 7).replace('-', '');
+    const prefix = prefixBase + '-' + ym + '-';
+    let maxN = 0;
+    (list || []).forEach(x => {
+      const id = String((x && x[field]) || '');
+      if (id.indexOf(prefix) === 0) {
+        const n = parseInt(id.slice(prefix.length), 10);
+        if (!isNaN(n) && n > maxN) maxN = n;
+      }
+    });
+    return prefix + String(maxN + 1).padStart(3, '0');
+  }
+
+  function mockNowStr() {
+    return new Date().toISOString().replace('T', ' ').slice(0, 19);
+  }
+
+  function checkMockLockout(db, key) {
+    const rec = db.lockouts[key];
+    if (!rec) return null;
+    const nowMs = Date.now();
+    if (rec.lockedUntil && nowMs < rec.lockedUntil) {
+      return Math.max(1, Math.ceil((rec.lockedUntil - nowMs) / 1000));
+    }
+    if (rec.lockedUntil && nowMs >= rec.lockedUntil) {
+      delete db.lockouts[key];
+    }
+    return null;
+  }
+
+  function recordMockFailure(db, key) {
+    const nowMs = Date.now();
+    const rec = db.lockouts[key] || { fails: 0, firstAt: nowMs, lockedUntil: 0 };
+    if (nowMs - rec.firstAt > 15 * 60 * 1000) {
+      rec.fails = 0;
+      rec.firstAt = nowMs;
+    }
+    rec.fails += 1;
+    if (rec.fails >= 5) {
+      rec.lockedUntil = nowMs + 900 * 1000;
+      db.lockouts[key] = rec;
+      return { locked: true, retry_after_sec: 900, remaining_attempts: 0 };
+    }
+    db.lockouts[key] = rec;
+    return { locked: false, remaining_attempts: Math.max(0, 5 - rec.fails) };
+  }
+
+  function clearMockLockout(db, key) {
+    if (db.lockouts[key]) delete db.lockouts[key];
+  }
+
+  function issueMockSession(db, bucket, meta) {
+    const token = randomHex(32);
+    const hash = sha256Hex(token);
+    const nowMs = Date.now();
+    const ttlMs = bucket === 'admin' ? 1800 * 1000 : 7200 * 1000;
+    db.sessions[bucket][hash] = Object.assign({
+      createdAt: nowMs,
+      expiresAt: nowMs + ttlMs,
+      absoluteExpiresAt: nowMs + (bucket === 'admin' ? 14400 * 1000 : 7200 * 1000)
+    }, meta || {});
+    return token;
+  }
+
+  function verifyMockSession(db, bucket, token) {
+    if (!token) return null;
+    const hash = sha256Hex(String(token).trim());
+    const rec = db.sessions[bucket] && db.sessions[bucket][hash];
+    if (!rec) return null;
+    const nowMs = Date.now();
+    if (nowMs > rec.expiresAt || nowMs > rec.absoluteExpiresAt) {
+      delete db.sessions[bucket][hash];
+      return null;
+    }
+    if (bucket === 'admin') {
+      rec.expiresAt = Math.min(rec.absoluteExpiresAt, nowMs + 1800 * 1000);
+    }
+    return { hash, rec };
+  }
+
+  function parseBankObj(raw) {
+    if (raw && typeof raw === 'object') return raw;
+    try { return JSON.parse(raw || '{}'); } catch (e) { return {}; }
+  }
+
+  function sanitizeMockClientAssets(assets) {
+    return (assets || []).map(a => ({
+      asset_id: a.asset_id,
+      project_id: a.project_id,
+      category: a.category,
+      file_name: a.file_name,
+      mime_type: a.mime_type,
+      uploaded_by: a.uploaded_by,
+      uploaded_at: a.uploaded_at
+    }));
+  }
+
+  function sanitizeMockPortalInvoices(invoices) {
+    return (invoices || []).filter(inv => inv.status !== 'DRAFT').map(inv => ({
+      invoice_no: inv.invoice_no,
+      project_id: inv.project_id,
+      title: inv.title,
+      issue_date: inv.issue_date,
+      due_date: inv.due_date,
+      items: inv.items,
+      subtotal: inv.subtotal,
+      discount: inv.discount,
+      tax_pct: inv.tax_pct,
+      grand_total: inv.grand_total,
+      payment_info: inv.payment_info,
+      status: inv.status,
+      has_payment_proof: Boolean(inv.payment_proof_url || inv.payment_proof_name),
+      payment_proof_name: inv.payment_proof_name || '',
+      client_note: inv.client_note || '',
+      admin_note: inv.admin_note || '',
+      paid_at: inv.paid_at || '',
+      created_at: inv.created_at,
+      updated_at: inv.updated_at
+    }));
+  }
+
+  function sanitizeMockLatestStates(statesMap) {
+    const out = {};
+    Object.keys(statesMap || {}).forEach(pk => {
+      const st = statesMap[pk];
+      const p = Object.assign({}, st.payload || {});
+      if (p.signatureDataUrl && !String(p.signatureDataUrl).startsWith('data:image/')) {
+        delete p.signatureDataUrl;
+        p.signatureStoredInDrive = true;
+        p.signatureUpdatedAt = p.signatureUpdatedAt || st.updated_at;
+      }
+      out[pk] = Object.assign({}, st, { payload: p });
+    });
+    return out;
+  }
+
+  function buildMockPortalPayload(db, proj, requestedPage, isPreview) {
+    const rawStates = {};
+    Object.keys(proj.active_pages || {}).forEach(pk => {
+      if (proj.active_pages[pk] && db.latestStates[proj.project_id + '__' + pk]) {
+        rawStates[pk] = db.latestStates[proj.project_id + '__' + pk];
+      }
+    });
+    const reqPg = String(requestedPage || '').trim().toLowerCase();
+    const pageLocked = Boolean(reqPg && VALID_PAGES.indexOf(reqPg) !== -1 && proj.active_pages[reqPg] !== true);
+    const projInvoices = (db.invoices || []).filter(inv => inv.project_id === proj.project_id);
+    const projAssets = (db.assets || []).filter(a => a.project_id === proj.project_id);
+    return {
+      ok: true,
+      backend_version: C.APP_VERSION,
+      preview: Boolean(isPreview),
+      page_locked: pageLocked,
+      requested_page: reqPg,
+      agency_name: db.settings.AGENCY_NAME || C.DEFAULT_AGENCY_NAME,
+      agency_tagline: db.settings.AGENCY_TAGLINE || C.DEFAULT_AGENCY_TAGLINE,
+      agency_whatsapp: db.settings.AGENCY_WHATSAPP || '',
+      project_id: proj.project_id,
+      source_request_id: proj.source_request_id || '',
+      blueprint_id: proj.blueprint_id,
+      client_name: proj.client_name,
+      client_email: proj.client_email,
+      has_access_pin: true,
+      is_portal_active: Boolean(proj.is_portal_active),
+      active_pages: proj.active_pages,
+      commercial: proj.commercial,
+      project_config: proj.project_config,
+      milestones: proj.milestones,
+      review_status: proj.review_status || {},
+      latest_states: sanitizeMockLatestStates(rawStates),
+      assets: sanitizeMockClientAssets(projAssets),
+      invoices: proj.active_pages.invoice === true ? sanitizeMockPortalInvoices(projInvoices) : [],
+      developer_bank: parseBankObj(db.settings.DEVELOPER_BANK_JSON),
+      max_upload_mb: Math.max(1, Math.min(15, Number(db.settings.MAX_UPLOAD_MB || 5) || 5))
+    };
+  }
+
+  function validateMockUpload(db, payload) {
+    const mime = String(payload.mimeType || '').toLowerCase();
+    const normMime = mime === 'image/jpg' ? 'image/jpeg' : mime;
+    const allowed = ['image/png', 'image/jpeg', 'image/webp', 'application/pdf'];
+    if (allowed.indexOf(normMime) === -1) {
+      return mockErr('VALIDATION', 'Format file tidak didukung. Gunakan PNG, JPG, WEBP, atau PDF.');
+    }
+    const maxMb = Math.max(1, Math.min(15, Number(db.settings.MAX_UPLOAD_MB || 5) || 5));
+    const rawB64 = String(payload.base64Data || '').replace(/^data:[^;]+;base64,/i, '').trim();
+    if (!rawB64) return mockErr('VALIDATION', 'Data file kosong.');
+    const approxBytes = Math.ceil(rawB64.length * 0.75);
+    if (approxBytes > maxMb * 1024 * 1024) {
+      return mockErr('VALIDATION', 'Ukuran file melebihi batas ' + maxMb + ' MB.');
+    }
+    return { ok: true, mimeType: normMime, cleanName: String(payload.fileName || 'berkas').replace(/[\\/:*?"<>|]/g, '_').slice(0, 120) };
+  }
+
+  function findMockProjectByAccessToken(db, accessToken) {
+    const tok = String(accessToken || '').trim();
+    if (!tok) return null;
+    const keys = Object.keys(db.projects || {});
+    for (let i = 0; i < keys.length; i++) {
+      const p = db.projects[keys[i]];
+      if (p && p.access_token && constantTimeEqual(p.access_token, tok)) return p;
+    }
+    return null;
+  }
+
+  function findMockInviteByToken(db, inviteToken) {
+    const tok = String(inviteToken || '').trim();
+    if (!tok) return null;
+    return (db.invites || []).find(x => x.invite_token && constantTimeEqual(x.invite_token, tok)) || null;
+  }
+
+  function mockApiHandler(action, payload) {
+    const db = loadMockDb();
+    const now = mockNowStr();
+
+    if (action === 'ping') {
+      return { ok: true, service: 'Agency Hub Portal Mock', backend_version: C.APP_VERSION, time: now };
+    }
+
+    if (action === 'getAuthStatus') {
+      return {
+        ok: true,
+        backend_version: C.APP_VERSION,
+        admin_configured: Boolean(db.auth && db.auth.configured),
+        agency_name: db.settings.AGENCY_NAME || C.DEFAULT_AGENCY_NAME,
+        agency_tagline: db.settings.AGENCY_TAGLINE || C.DEFAULT_AGENCY_TAGLINE
+      };
+    }
+
+    if (action === 'adminSetupPassword') {
+      if (db.auth && db.auth.configured) {
+        return mockErr('CONFLICT', 'Password pengembang sudah dikonfigurasi.');
+      }
+      const pwd = String(payload.password || '');
+      if (pwd.length < 10) {
+        return mockErr('VALIDATION', 'Password pengembang minimal 10 karakter.');
+      }
+      if (pwd === '202699' || /^(\d)\1+$/.test(pwd)) {
+        return mockErr('VALIDATION', 'Gunakan password yang lebih kuat dan tidak mudah ditebak.');
+      }
+      const agencyName = sanitizeAgencyName(payload.agencyName);
+      if (agencyName) {
+        db.settings.AGENCY_NAME = agencyName;
+        const bank = parseBankObj(db.settings.DEVELOPER_BANK_JSON);
+        if (!bank.holder_name || bank.holder_name === C.DEFAULT_AGENCY_NAME) bank.holder_name = agencyName;
+        db.settings.DEVELOPER_BANK_JSON = JSON.stringify(bank);
+      }
+      const salt = randomHex(16);
+      db.auth = { configured: true, salt, hash: hashSecretIterative(pwd, salt, 200), iters: 200 };
+      const adminToken = issueMockSession(db, 'admin', {});
+      saveMockDb(db);
+      return {
+        ok: true,
+        backend_version: C.APP_VERSION,
+        adminToken,
+        expires_in: 1800,
+        agency_name: db.settings.AGENCY_NAME || C.DEFAULT_AGENCY_NAME
+      };
+    }
+
+    if (action === 'adminLogin') {
+      if (!db.auth || !db.auth.configured) {
+        return mockErr('VALIDATION', 'Password pengembang belum diatur.', { admin_configured: false });
+      }
+      const waitSec = checkMockLockout(db, 'lock_admin');
+      if (waitSec) {
+        saveMockDb(db);
+        return mockErr('LOCKED', 'Terlalu banyak percobaan gagal. Coba lagi dalam ' + waitSec + ' detik.', { locked: true, retry_after_sec: waitSec });
+      }
+      const pwd = String(payload.password || '');
+      const candidateHash = hashSecretIterative(pwd, db.auth.salt, db.auth.iters || 200);
+      if (!constantTimeEqual(candidateHash, db.auth.hash)) {
+        const failInfo = recordMockFailure(db, 'lock_admin');
+        saveMockDb(db);
+        if (failInfo.locked) {
+          return mockErr('LOCKED', 'Terlalu banyak percobaan gagal. Akun dikunci selama 15 menit.', { locked: true, retry_after_sec: failInfo.retry_after_sec });
+        }
+        return mockErr('VALIDATION', 'Password pengembang tidak sesuai. Sisa percobaan: ' + failInfo.remaining_attempts + '.', { remaining_attempts: failInfo.remaining_attempts });
+      }
+      clearMockLockout(db, 'lock_admin');
+      const adminToken = issueMockSession(db, 'admin', {});
+      saveMockDb(db);
+      return { ok: true, backend_version: C.APP_VERSION, adminToken, expires_in: 1800 };
+    }
+
+    if (action === 'adminLogout') {
+      const tok = String(payload.adminToken || '').trim();
+      if (tok && db.sessions.admin) {
+        delete db.sessions.admin[sha256Hex(tok)];
+        saveMockDb(db);
+      }
+      return { ok: true, backend_version: C.APP_VERSION };
+    }
+
+    if (action === 'verifyRequestPasscode') {
+      const waitSec = checkMockLockout(db, 'lock_passcode');
+      if (waitSec) {
+        saveMockDb(db);
+        return mockErr('LOCKED', 'Terlalu banyak percobaan kode akses gagal. Coba lagi dalam ' + waitSec + ' detik.', { locked: true, retry_after_sec: waitSec });
+      }
+      const hasPass = Boolean(db.settings.PUBLIC_REQUEST_PASSCODE_HASH);
+      if (!hasPass) {
+        const intakeToken = issueMockSession(db, 'intake', {});
+        saveMockDb(db);
+        return { ok: true, backend_version: C.APP_VERSION, intakeToken, expires_in: 7200 };
+      }
+      const provided = String(payload.passcode || '').trim();
+      const candHash = hashSecretIterative(provided, db.settings.PUBLIC_REQUEST_PASSCODE_SALT || '', 200);
+      if (!provided || !constantTimeEqual(candHash, db.settings.PUBLIC_REQUEST_PASSCODE_HASH)) {
+        const failInfo = recordMockFailure(db, 'lock_passcode');
+        saveMockDb(db);
+        if (failInfo.locked) {
+          return mockErr('LOCKED', 'Terlalu banyak percobaan gagal. Coba lagi dalam 15 menit.', { locked: true, retry_after_sec: failInfo.retry_after_sec });
+        }
+        return mockErr('VALIDATION', 'Kode akses formulir tidak sesuai. Sisa percobaan: ' + failInfo.remaining_attempts + '.', { remaining_attempts: failInfo.remaining_attempts });
+      }
+      clearMockLockout(db, 'lock_passcode');
+      const intakeToken = issueMockSession(db, 'intake', {});
+      saveMockDb(db);
+      return { ok: true, backend_version: C.APP_VERSION, intakeToken, expires_in: 7200 };
+    }
+
+    if (action === 'getRequestConfig') {
+      const invTok = String(payload.inviteToken || '').trim();
+      if (invTok) {
+        const inv = findMockInviteByToken(db, invTok);
+        if (!inv || inv.status === 'EXPIRED') {
+          return mockErr('INVITE_INVALID', 'Link undangan permintaan proyek tidak ditemukan atau kedaluwarsa.', { inviteInvalid: true });
+        }
+        if (inv.status === 'USED') {
+          return mockErr('INVITE_INVALID', 'Link undangan ini sudah digunakan untuk mengirim brief proyek.', { inviteInvalid: true, inviteUsed: true });
+        }
+        return {
+          ok: true,
+          backend_version: C.APP_VERSION,
+          agency_name: db.settings.AGENCY_NAME || C.DEFAULT_AGENCY_NAME,
+          agency_tagline: db.settings.AGENCY_TAGLINE || C.DEFAULT_AGENCY_TAGLINE,
+          agency_whatsapp: db.settings.AGENCY_WHATSAPP || '',
+          public_request_enabled: db.settings.PUBLIC_REQUEST_ENABLED !== false,
+          requires_passcode: false,
+          passcode_verified: true,
+          max_upload_mb: Math.max(1, Math.min(15, Number(db.settings.MAX_UPLOAD_MB || 5) || 5)),
+          blueprints: (db.blueprints || []).map(bp => ({
+            blueprint_id: bp.blueprint_id,
+            name: bp.name,
+            category: bp.category,
+            default_price: bp.default_price,
+            default_timeline: bp.default_timeline
+          })),
+          invite: {
+            invite_code: inv.invite_code,
+            invite_token: inv.invite_token,
+            prospect_name: inv.prospect_name,
+            prospect_email: inv.prospect_email,
+            prospect_wa: inv.prospect_wa,
+            preset_blueprint_id: inv.preset_blueprint_id,
+            custom_note: inv.custom_note,
+            status: inv.status
+          }
+        };
+      }
+
+      const publicEnabled = db.settings.PUBLIC_REQUEST_ENABLED !== false;
+      if (!publicEnabled) {
+        return {
+          ok: true,
+          backend_version: C.APP_VERSION,
+          agency_name: db.settings.AGENCY_NAME || C.DEFAULT_AGENCY_NAME,
+          agency_tagline: db.settings.AGENCY_TAGLINE || C.DEFAULT_AGENCY_TAGLINE,
+          agency_whatsapp: '',
+          public_request_enabled: false,
+          requires_passcode: false,
+          passcode_verified: false,
+          max_upload_mb: Math.max(1, Math.min(15, Number(db.settings.MAX_UPLOAD_MB || 5) || 5)),
+          blueprints: [],
+          invite: null
+        };
+      }
+
+      const requiresPass = Boolean(db.settings.PUBLIC_REQUEST_PASSCODE_HASH);
+      const providedIntakeTok = String(payload.intakeToken || '').trim();
+      const intakeSess = requiresPass && providedIntakeTok ? verifyMockSession(db, 'intake', providedIntakeTok) : null;
+      if (requiresPass && !intakeSess) {
+        return {
+          ok: true,
+          backend_version: C.APP_VERSION,
+          agency_name: db.settings.AGENCY_NAME || C.DEFAULT_AGENCY_NAME,
+          agency_tagline: db.settings.AGENCY_TAGLINE || C.DEFAULT_AGENCY_TAGLINE,
+          agency_whatsapp: '',
+          public_request_enabled: true,
+          requires_passcode: true,
+          passcode_verified: false,
+          authExpired: Boolean(providedIntakeTok),
+          max_upload_mb: Math.max(1, Math.min(15, Number(db.settings.MAX_UPLOAD_MB || 5) || 5)),
+          blueprints: [],
+          invite: null
+        };
+      }
+
+      return {
+        ok: true,
+        backend_version: C.APP_VERSION,
+        agency_name: db.settings.AGENCY_NAME || C.DEFAULT_AGENCY_NAME,
+        agency_tagline: db.settings.AGENCY_TAGLINE || C.DEFAULT_AGENCY_TAGLINE,
+        agency_whatsapp: db.settings.AGENCY_WHATSAPP || '',
+        public_request_enabled: true,
+        requires_passcode: requiresPass,
+        passcode_verified: true,
+        max_upload_mb: Math.max(1, Math.min(15, Number(db.settings.MAX_UPLOAD_MB || 5) || 5)),
+        blueprints: (db.blueprints || []).map(bp => ({
+          blueprint_id: bp.blueprint_id,
+          name: bp.name,
+          category: bp.category,
+          default_price: bp.default_price,
+          default_timeline: bp.default_timeline
+        })),
+        invite: null
+      };
+    }
+
+    if (action === 'uploadRequestAttachment') {
+      const invTok = String(payload.inviteToken || '').trim();
+      const inv = invTok ? findMockInviteByToken(db, invTok) : null;
+      if (invTok && (!inv || inv.status !== 'OPEN')) {
+        return mockErr('INVITE_INVALID', 'Undangan tidak valid atau sudah digunakan.', { inviteInvalid: true });
+      }
+      if (!inv) {
+        if (db.settings.PUBLIC_REQUEST_ENABLED === false) {
+          return mockErr('VALIDATION', 'Formulir permintaan proyek umum sedang dinonaktifkan.');
+        }
+        if (db.settings.PUBLIC_REQUEST_PASSCODE_HASH) {
+          const sess = verifyMockSession(db, 'intake', payload.intakeToken);
+          if (!sess) return mockErr('AUTH_EXPIRED', 'Sesi kode akses tidak valid atau kedaluwarsa.', { authExpired: true });
+        }
+      }
+      const val = validateMockUpload(db, payload);
+      if (!val.ok) return val;
+      const fileId = 'mock_req_file_' + randomHex(6);
+      db.uploadedTempFiles[fileId] = { file_name: val.cleanName, mime_type: val.mimeType, uploaded_at: now };
+      saveMockDb(db);
+      return {
+        ok: true,
+        backend_version: C.APP_VERSION,
+        file_name: val.cleanName,
+        mime_type: val.mimeType,
+        drive_file_id: fileId,
+        uploaded_at: now
+      };
+    }
+
+    if (action === 'submitProjectRequest') {
+      const invTok = String(payload.inviteToken || '').trim();
+      const inv = invTok ? findMockInviteByToken(db, invTok) : null;
+      if (invTok && (!inv || inv.status !== 'OPEN')) {
+        return mockErr('INVITE_INVALID', 'Kode undangan tidak valid atau sudah digunakan.', { inviteInvalid: true, inviteUsed: Boolean(inv && inv.status === 'USED') });
+      }
+      if (!inv) {
+        if (db.settings.PUBLIC_REQUEST_ENABLED === false) {
+          return mockErr('VALIDATION', 'Formulir permintaan proyek umum sedang dinonaktifkan.');
+        }
+        if (db.settings.PUBLIC_REQUEST_PASSCODE_HASH) {
+          const sess = verifyMockSession(db, 'intake', payload.intakeToken);
+          if (!sess) return mockErr('AUTH_EXPIRED', 'Sesi kode akses tidak valid atau kedaluwarsa.', { authExpired: true });
+        }
+      }
+      const clientName = String(payload.clientName || '').trim();
+      const clientWa = String(payload.clientWa || '').trim();
+      if (!clientName || !clientWa) {
+        return mockErr('VALIDATION', 'Nama PIC dan nomor WhatsApp aktif wajib diisi.');
+      }
+
+      const nowMs = Date.now();
+      db.throttles.global = (db.throttles.global || []).filter(t => nowMs - t < 10 * 60 * 1000);
+      if (db.throttles.global.length >= 10) {
+        return mockErr('RATE_LIMITED', 'Terlalu banyak permintaan masuk dalam waktu singkat. Coba beberapa menit lagi.');
+      }
+      const emailKey = String(payload.clientEmail || '').trim().toLowerCase();
+      if (emailKey) {
+        const list = (db.throttles.byEmail[emailKey] || []).filter(t => nowMs - t < 60 * 60 * 1000);
+        if (list.length >= 3) {
+          return mockErr('RATE_LIMITED', 'Batas pengiriman per alamat email tercapai. Coba lagi nanti.');
+        }
+        list.push(nowMs);
+        db.throttles.byEmail[emailKey] = list;
+      }
+      db.throttles.global.push(nowMs);
+
+      const safeAtts = (Array.isArray(payload.attachments) ? payload.attachments : []).map(a => {
+        const fid = String((a && a.drive_file_id) || '').trim();
+        if (fid && db.uploadedTempFiles[fid]) {
+          return Object.assign({ drive_file_id: fid }, db.uploadedTempFiles[fid]);
+        }
+        const safeUrl = U.sanitizeHttpUrl(a && (a.view_url || a.file_url), false);
+        if (safeUrl) {
+          return { file_name: String((a && a.file_name) || 'Lampiran'), mime_type: String((a && a.mime_type) || ''), file_url: safeUrl, uploaded_at: now };
+        }
+        return null;
+      }).filter(Boolean);
+
+      const reqId = nextMockSeq(db.leads, 'request_id', 'REQ');
+      const bp = (db.blueprints || []).find(b => b.blueprint_id === payload.blueprintId) || db.blueprints[0];
+      db.leads.unshift({
+        request_id: reqId,
+        invite_code: inv ? inv.invite_code : '',
+        client_name: clientName,
+        company_name: String(payload.companyName || '').trim(),
+        client_email: String(payload.clientEmail || '').trim(),
+        client_wa: clientWa,
+        project_type: String(payload.projectType || (bp ? bp.category : 'Custom')).trim(),
+        blueprint_id: String(payload.blueprintId || (bp ? bp.blueprint_id : 'CUSTOM_BLANK')).trim(),
+        budget_range: String(payload.budgetRange || '').trim(),
+        target_deadline: String(payload.targetDeadline || '').trim(),
+        brief_summary: String(payload.briefSummary || '').trim(),
+        payload: payload.payload || {},
+        attachments: safeAtts,
+        drive_folder_id: 'mock_req_' + reqId,
+        status: 'NEW',
+        converted_project_id: '',
+        created_at: now
+      });
+      if (inv) {
+        inv.status = 'USED';
+        inv.used_at = now;
+      }
+      saveMockDb(db);
+      return {
+        ok: true,
+        backend_version: C.APP_VERSION,
+        request_id: reqId,
+        created_at: now,
+        email_status: 'MOCK_OK',
+        telegram_status: 'MOCK_DISABLED',
+        agency_name: db.settings.AGENCY_NAME || C.DEFAULT_AGENCY_NAME,
+        agency_whatsapp: db.settings.AGENCY_WHATSAPP || ''
+      };
+    }
+
+    if (action === 'getPortalMeta') {
+      const proj = findMockProjectByAccessToken(db, payload.accessToken);
+      if (!proj) return mockErr('NOT_FOUND', 'Link atau token portal proyek tidak ditemukan.', { notFound: true });
+      if (!proj.is_portal_active) return mockErr('PORTAL_DISABLED', 'Portal proyek ini sedang dinonaktifkan oleh pengembang.', { portalDisabled: true });
+      return {
+        ok: true,
+        backend_version: C.APP_VERSION,
+        requiresClientPin: true,
+        project_id: proj.project_id,
+        agency_name: db.settings.AGENCY_NAME || C.DEFAULT_AGENCY_NAME,
+        agency_tagline: db.settings.AGENCY_TAGLINE || C.DEFAULT_AGENCY_TAGLINE
+      };
+    }
+
+    if (action === 'verifyClientPin') {
+      const proj = findMockProjectByAccessToken(db, payload.accessToken);
+      if (!proj) return mockErr('NOT_FOUND', 'Link atau token portal proyek tidak ditemukan.', { notFound: true });
+      if (!proj.is_portal_active) return mockErr('PORTAL_DISABLED', 'Portal proyek ini sedang dinonaktifkan oleh pengembang.', { portalDisabled: true });
+      const lockKey = 'lock_prj_' + proj.project_id;
+      const waitSec = checkMockLockout(db, lockKey);
+      if (waitSec) {
+        saveMockDb(db);
+        return mockErr('LOCKED', 'Terlalu banyak percobaan PIN salah. Coba lagi dalam ' + waitSec + ' detik.', { locked: true, retry_after_sec: waitSec });
+      }
+      const pin = String(payload.clientPin || '').trim();
+      const candHash = hashSecretIterative(pin, proj.access_pin_salt || '', proj.access_pin_iters || 200);
+      if (!pin || !constantTimeEqual(candHash, proj.access_pin_hash)) {
+        const failInfo = recordMockFailure(db, lockKey);
+        saveMockDb(db);
+        if (failInfo.locked) {
+          return mockErr('LOCKED', 'Terlalu banyak percobaan PIN salah. Akses dikunci 15 menit.', { locked: true, retry_after_sec: failInfo.retry_after_sec });
+        }
+        return mockErr('VALIDATION', 'PIN proyek tidak sesuai. Sisa percobaan: ' + failInfo.remaining_attempts + '.', { pinInvalid: true, remaining_attempts: failInfo.remaining_attempts });
+      }
+      clearMockLockout(db, lockKey);
+      const clientToken = issueMockSession(db, 'client', { project_id: proj.project_id });
+      saveMockDb(db);
+      return { ok: true, backend_version: C.APP_VERSION, clientToken, expires_in: 7200, project_id: proj.project_id };
+    }
+
+    if (action === 'getPortalState') {
+      const sess = verifyMockSession(db, 'client', payload.clientToken);
+      if (!sess) return mockErr('AUTH_EXPIRED', 'Sesi portal klien telah berakhir. Masukkan PIN kembali.', { authExpired: true });
+      const proj = db.projects[sess.rec.project_id];
+      if (!proj) return mockErr('NOT_FOUND', 'Proyek tidak ditemukan.', { notFound: true });
+      if (!proj.is_portal_active) return mockErr('PORTAL_DISABLED', 'Portal proyek sedang dinonaktifkan.', { portalDisabled: true });
+      return buildMockPortalPayload(db, proj, payload.page, false);
+    }
+
+    if (action === 'saveSubmission') {
+      const sess = verifyMockSession(db, 'client', payload.clientToken);
+      if (!sess) return mockErr('AUTH_EXPIRED', 'Sesi portal klien telah berakhir. Masukkan PIN kembali.', { authExpired: true });
+      const proj = db.projects[sess.rec.project_id];
+      if (!proj || !proj.is_portal_active) return mockErr('PORTAL_DISABLED', 'Portal proyek tidak ditemukan atau dinonaktifkan.');
+      const pageKey = String(payload.pageKey || '').trim().toLowerCase();
+      if (VALID_PAGES.indexOf(pageKey) === -1) return mockErr('VALIDATION', 'Halaman tidak valid.');
+      if (!proj.active_pages || proj.active_pages[pageKey] !== true) {
+        return mockErr('VALIDATION', 'Halaman ini sedang dinonaktifkan oleh pengembang.');
+      }
+      const curRev = proj.review_status && proj.review_status[pageKey];
+      if (SIGNOFF_LOCK_PAGES.indexOf(pageKey) !== -1 && curRev && curRev.status === 'APPROVED') {
+        return mockErr('VALIDATION', 'Dokumen ini sudah disetujui (APPROVED) dan tidak dapat diubah lagi.');
+      }
+
+      const mode = String(payload.mode || 'SUBMIT').toUpperCase() === 'DRAFT' ? 'DRAFT' : 'SUBMIT';
+      const payloadObj = Object.assign({}, payload.payload || {});
+      if (payloadObj.signatureDataUrl !== undefined && payloadObj.signatureDataUrl !== '') {
+        const sigRaw = String(payloadObj.signatureDataUrl).trim();
+        const safeSig = U.sanitizeHttpUrl(sigRaw, true);
+        if (!safeSig || !/^data:image\/(png|jpeg|jpg|webp);base64,/i.test(safeSig)) {
+          return mockErr('VALIDATION', 'Format tanda tangan digital tidak valid. Gunakan tanda tangan kanvas atau ketik.');
+        }
+        payloadObj.signatureDataUrl = safeSig;
+      }
+      let sigStoredInDrive = false;
+      const rawJsonCheck = JSON.stringify(payloadObj);
+      if (typeof payloadObj.signatureDataUrl === 'string' && payloadObj.signatureDataUrl.startsWith('data:image/') && rawJsonCheck.length > 40000) {
+        sigStoredInDrive = true;
+        delete payloadObj.signatureDataUrl;
+        payloadObj.signatureStoredInDrive = true;
+        payloadObj.signatureDriveFileId = 'mock_sig_' + randomHex(6);
+        payloadObj.signatureUpdatedAt = now;
+      }
+      const finalJson = JSON.stringify(payloadObj);
+      if (finalJson.length >= 48000) {
+        return mockErr('VALIDATION', 'Ukuran data isian melebihi batas sel penyimpanan.');
+      }
+
+      const subId = nextMockSeq(db.submissions, 'submission_id', 'SUB');
+      const prevState = db.latestStates[proj.project_id + '__' + pageKey];
+      const nextRevStatus = mode === 'SUBMIT'
+        ? 'PENDING_REVIEW'
+        : ((prevState && prevState.review_status === 'REVISION_NEEDED') ? 'REVISION_NEEDED' : 'DRAFT');
+
+      db.submissions.unshift({
+        submission_id: subId,
+        project_id: proj.project_id,
+        page_key: pageKey,
+        mode,
+        client_name: payload.clientName || proj.client_name || '',
+        client_email: payload.clientEmail || proj.client_email || '',
+        summary_text: payload.summaryText || '',
+        payload_json: finalJson,
+        signature_name: payload.signatureName || '',
+        signature_drive_file_id: payloadObj.signatureDriveFileId || '',
+        submitted_at: now,
+        email_status: 'MOCK_OK',
+        telegram_status: 'MOCK_DISABLED',
+        review_status: nextRevStatus,
+        review_note: (nextRevStatus === 'REVISION_NEEDED' && prevState) ? (prevState.review_note || '') : '',
+        reviewed_at: ''
+      });
+      db.latestStates[proj.project_id + '__' + pageKey] = {
+        mode,
+        payload: payloadObj,
+        updated_at: now,
+        review_status: nextRevStatus,
+        review_note: (nextRevStatus === 'REVISION_NEEDED' && prevState) ? (prevState.review_note || '') : '',
+        reviewed_at: ''
+      };
+      if (mode === 'SUBMIT') {
+        if (!proj.review_status) proj.review_status = {};
+        proj.review_status[pageKey] = { status: 'PENDING_REVIEW', note: '', reviewed_at: '' };
+      }
+      proj.updated_at = now;
+      saveMockDb(db);
+      return {
+        ok: true,
+        backend_version: C.APP_VERSION,
+        submission_id: subId,
+        submitted_at: now,
+        review_status: nextRevStatus,
+        signature_stored_in_drive: sigStoredInDrive,
+        email_status: 'MOCK_OK',
+        telegram_status: 'MOCK_DISABLED'
+      };
+    }
+
+    if (action === 'uploadClientAsset') {
+      let proj = null;
+      let isAdminCaller = false;
+      if (payload.adminToken) {
+        const admSess = verifyMockSession(db, 'admin', payload.adminToken);
+        if (!admSess) return mockErr('AUTH_EXPIRED', 'Sesi pengembang telah berakhir.', { authExpired: true });
+        isAdminCaller = true;
+        proj = db.projects[String(payload.projectId || '').trim().toUpperCase()];
+      } else {
+        const cliSess = verifyMockSession(db, 'client', payload.clientToken);
+        if (!cliSess) return mockErr('AUTH_EXPIRED', 'Sesi portal klien telah berakhir.', { authExpired: true });
+        proj = db.projects[cliSess.rec.project_id];
+      }
+      if (!proj || (!isAdminCaller && !proj.is_portal_active)) {
+        return mockErr('NOT_FOUND', 'Proyek tidak ditemukan atau portal dinonaktifkan.');
+      }
+      const category = String(payload.category || 'general').trim().toLowerCase();
+      if (ALLOWED_ASSET_CATEGORIES.indexOf(category) === -1 || (category === 'deliverable' && !isAdminCaller)) {
+        return mockErr('VALIDATION', 'Kategori unggahan tidak valid.');
+      }
+      const val = validateMockUpload(db, payload);
+      if (!val.ok) return val;
+
+      const assetId = nextMockSeq(db.assets, 'asset_id', 'AST');
+      const driveFileId = 'mock_ast_' + randomHex(6);
+      const rec = {
+        asset_id: assetId,
+        project_id: proj.project_id,
+        category,
+        file_name: val.cleanName,
+        mime_type: val.mimeType,
+        file_url: 'https://drive.google.com/file/d/' + driveFileId + '/view',
+        view_url: 'https://drive.google.com/file/d/' + driveFileId + '/view',
+        drive_file_id: driveFileId,
+        uploaded_by: String(payload.uploadedBy || (isAdminCaller ? 'Developer' : (proj.client_name || 'Client'))),
+        uploaded_at: now
+      };
+      db.assets.unshift(rec);
+      saveMockDb(db);
+      const out = {
+        ok: true,
+        backend_version: C.APP_VERSION,
+        asset_id: rec.asset_id,
+        category: rec.category,
+        file_name: rec.file_name,
+        mime_type: rec.mime_type,
+        uploaded_by: rec.uploaded_by,
+        uploaded_at: rec.uploaded_at
+      };
+      if (isAdminCaller) {
+        out.file_url = rec.file_url;
+        out.view_url = rec.view_url;
+      }
+      return out;
+    }
+
+    if (action === 'submitInvoicePayment') {
+      const sess = verifyMockSession(db, 'client', payload.clientToken);
+      if (!sess) return mockErr('AUTH_EXPIRED', 'Sesi portal klien telah berakhir.', { authExpired: true });
+      const proj = db.projects[sess.rec.project_id];
+      if (!proj || !proj.is_portal_active) return mockErr('PORTAL_DISABLED', 'Portal proyek dinonaktifkan.');
+      if (!proj.active_pages || proj.active_pages.invoice !== true) {
+        return mockErr('VALIDATION', 'Halaman invoice sedang dinonaktifkan oleh pengembang.');
+      }
+      const invNo = String(payload.invoiceNo || '').trim().toUpperCase();
+      const inv = (db.invoices || []).find(x => x.invoice_no === invNo && x.project_id === proj.project_id);
+      if (!inv) return mockErr('NOT_FOUND', 'Invoice tidak ditemukan pada proyek ini.');
+      if (['UNPAID', 'OVERDUE', 'VERIFYING'].indexOf(inv.status) === -1) {
+        return mockErr('VALIDATION', 'Konfirmasi pembayaran tidak dapat dikirim untuk invoice berstatus ' + inv.status + '.');
+      }
+
+      const proofAssetId = String(payload.paymentProofAssetId || '').trim().toUpperCase();
+      const proofUrlInput = String(payload.paymentProofUrl || '').trim();
+      let proofUrl = '';
+      let proofName = '';
+      if (proofAssetId) {
+        const asset = (db.assets || []).find(a => a.asset_id === proofAssetId && a.project_id === proj.project_id && a.category === 'payment_proof');
+        if (!asset) return mockErr('VALIDATION', 'Aset bukti pembayaran tidak ditemukan pada proyek ini.');
+        proofUrl = asset.file_url;
+        proofName = asset.file_name;
+      } else if (proofUrlInput) {
+        const safeUrl = U.sanitizeHttpUrl(proofUrlInput, false);
+        if (!safeUrl || !safeUrl.startsWith('https://')) {
+          return mockErr('VALIDATION', 'URL bukti pembayaran wajib berupa tautan https:// yang sah.');
+        }
+        proofUrl = safeUrl;
+        proofName = 'Tautan bukti eksternal';
+      } else {
+        return mockErr('VALIDATION', 'Bukti pembayaran wajib dilampirkan.');
+      }
+
+      inv.status = 'VERIFYING';
+      inv.payment_proof_url = proofUrl;
+      inv.payment_proof_name = proofName;
+      inv.client_note = String(payload.clientNote || '').trim();
+      inv.updated_at = now;
+      saveMockDb(db);
+      return {
+        ok: true,
+        backend_version: C.APP_VERSION,
+        invoice_no: inv.invoice_no,
+        status: 'VERIFYING',
+        updated_at: now,
+        has_payment_proof: true,
+        email_status: 'MOCK_OK',
+        telegram_status: 'MOCK_DISABLED'
+      };
+    }
+
+    // All remaining endpoints require a valid adminToken
+    const adminSess = verifyMockSession(db, 'admin', payload.adminToken);
+    if (!adminSess) {
+      return mockErr('AUTH_EXPIRED', 'Sesi pengembang tidak valid atau telah berakhir. Silakan masuk kembali.', { authExpired: true });
+    }
+
+    if (action === 'adminChangePassword') {
+      const curPwd = String(payload.currentPassword || '');
+      const newPwd = String(payload.newPassword || '');
+      const curHash = hashSecretIterative(curPwd, db.auth.salt, db.auth.iters || 200);
+      if (!constantTimeEqual(curHash, db.auth.hash)) {
+        return mockErr('VALIDATION', 'Password saat ini tidak sesuai.');
+      }
+      if (newPwd.length < 10) {
+        return mockErr('VALIDATION', 'Password baru minimal 10 karakter.');
+      }
+      if (newPwd === '202699' || /^(\d)\1+$/.test(newPwd)) {
+        return mockErr('VALIDATION', 'Gunakan kombinasi password yang lebih kuat.');
+      }
+      const newSalt = randomHex(16);
+      db.auth = { configured: true, salt: newSalt, hash: hashSecretIterative(newPwd, newSalt, 200), iters: 200 };
+      db.sessions.admin = {};
+      const nextToken = issueMockSession(db, 'admin', {});
+      saveMockDb(db);
+      return { ok: true, backend_version: C.APP_VERSION, adminToken: nextToken, expires_in: 1800 };
+    }
+
+    if (action === 'adminGetOverview') {
+      const rootDriveId = String(db.settings.ROOT_DRIVE_FOLDER_ID || C.ROOT_DRIVE_FOLDER_ID).trim() || C.ROOT_DRIVE_FOLDER_ID;
+      const bankJsonStr = typeof db.settings.DEVELOPER_BANK_JSON === 'string'
+        ? db.settings.DEVELOPER_BANK_JSON
+        : JSON.stringify(db.settings.DEVELOPER_BANK_JSON || {});
+      const safeProjects = Object.keys(db.projects).map(k => {
+        const p = Object.assign({}, db.projects[k]);
+        delete p.access_pin;
+        delete p.access_pin_salt;
+        delete p.access_pin_hash;
+        delete p.access_pin_iters;
+        p.has_access_pin = true;
+        return p;
+      });
+      const safeSubs = (db.submissions || []).slice(0, 100).map(s => {
+        const copy = Object.assign({}, s);
+        delete copy.payload_json;
+        return copy;
+      });
+      saveMockDb(db);
+      return {
+        ok: true,
+        backend_version: C.APP_VERSION,
+        spreadsheet_url: '',
+        root_drive_url: 'https://drive.google.com/drive/folders/' + rootDriveId,
+        resolved_admin_email: db.settings.ADMIN_EMAIL || 'mode-lokal@example.com',
+        settings: {
+          AGENCY_NAME: db.settings.AGENCY_NAME || C.DEFAULT_AGENCY_NAME,
+          AGENCY_TAGLINE: db.settings.AGENCY_TAGLINE || C.DEFAULT_AGENCY_TAGLINE,
+          AGENCY_WHATSAPP: db.settings.AGENCY_WHATSAPP || '',
+          ROOT_DRIVE_FOLDER_ID: rootDriveId,
+          PUBLIC_REQUEST_ENABLED: db.settings.PUBLIC_REQUEST_ENABLED !== false,
+          EMAIL_ENABLED: Boolean(db.settings.EMAIL_ENABLED),
+          ADMIN_EMAIL: db.settings.ADMIN_EMAIL || '',
+          EMAIL_CLIENT_COPY: Boolean(db.settings.EMAIL_CLIENT_COPY),
+          EMAIL_ON_DRAFT: Boolean(db.settings.EMAIL_ON_DRAFT),
+          TELEGRAM_ENABLED: Boolean(db.settings.TELEGRAM_ENABLED),
+          TELEGRAM_CHAT_ID: db.settings.TELEGRAM_CHAT_ID || '',
+          TELEGRAM_ON_DRAFT: Boolean(db.settings.TELEGRAM_ON_DRAFT),
+          MAX_UPLOAD_MB: Math.max(1, Math.min(15, Number(db.settings.MAX_UPLOAD_MB || 5) || 5)),
+          DEVELOPER_BANK_JSON: bankJsonStr,
+          developer_bank: parseBankObj(bankJsonStr),
+          has_telegram_token: Boolean(db.settings.TELEGRAM_BOT_TOKEN),
+          has_public_passcode: Boolean(db.settings.PUBLIC_REQUEST_PASSCODE_HASH)
+        },
+        blueprints: db.blueprints,
+        invites: db.invites,
+        leads: db.leads,
+        projects: safeProjects,
+        submissions: safeSubs,
+        invoices: db.invoices,
+        assets: db.assets
+      };
+    }
+
+    if (action === 'adminPreviewPortal') {
+      const pid = String(payload.projectId || '').trim().toUpperCase();
+      const proj = db.projects[pid];
+      if (!proj) return mockErr('NOT_FOUND', 'Proyek tidak ditemukan.');
+      saveMockDb(db);
+      return buildMockPortalPayload(db, proj, '', true);
+    }
+
+    if (action === 'adminResetClientPin') {
+      const pid = String(payload.projectId || '').trim().toUpperCase();
+      const proj = db.projects[pid];
+      if (!proj) return mockErr('NOT_FOUND', 'Proyek tidak ditemukan.');
+      const newPin = String(payload.newPin || '').trim() || String(Math.floor(100000 + Math.random() * 900000));
+      if (newPin.length < 6) return mockErr('VALIDATION', 'PIN klien minimal 6 karakter.');
+      const salt = randomHex(16);
+      proj.access_pin_salt = salt;
+      proj.access_pin_hash = hashSecretIterative(newPin, salt, 200);
+      proj.access_pin_iters = 200;
+      proj.has_access_pin = true;
+      proj.updated_at = now;
+      clearMockLockout(db, 'lock_prj_' + pid);
+      saveMockDb(db);
+      return { ok: true, backend_version: C.APP_VERSION, project_id: pid, generated_client_pin: newPin, has_access_pin: true };
+    }
+
+    if (action === 'adminCreateInvite') {
+      const code = nextMockSeq(db.invites, 'invite_code', 'INVREQ');
+      const token = randomHex(16);
+      const inv = payload.invite || {};
+      db.invites.unshift({
+        invite_code: code,
+        invite_token: token,
+        prospect_name: String(inv.prospect_name || '').trim(),
+        prospect_email: String(inv.prospect_email || '').trim(),
+        prospect_wa: String(inv.prospect_wa || '').trim(),
+        preset_blueprint_id: String(inv.preset_blueprint_id || 'COMPANY_PROFILE').trim().toUpperCase(),
+        custom_note: String(inv.custom_note || '').trim(),
+        status: 'OPEN',
+        created_at: now,
+        used_at: ''
+      });
+      saveMockDb(db);
+      return { ok: true, backend_version: C.APP_VERSION, invite_code: code, invite_token: token, created_at: now };
+    }
+
+    if (action === 'adminUpdateLeadStatus') {
+      const lead = (db.leads || []).find(l => l.request_id === String(payload.requestId || '').trim().toUpperCase());
+      if (!lead) return mockErr('NOT_FOUND', 'Lead tidak ditemukan.');
+      const st = String(payload.status || 'FOLLOW_UP').trim().toUpperCase();
+      if (['NEW', 'FOLLOW_UP', 'CONVERTED', 'ARCHIVED'].indexOf(st) === -1) {
+        return mockErr('VALIDATION', 'Status lead tidak valid.');
+      }
+      lead.status = st;
+      saveMockDb(db);
+      return { ok: true, backend_version: C.APP_VERSION, request_id: lead.request_id, status: lead.status };
+    }
+
+    if (action === 'adminConvertLeadToProject') {
+      const lead = (db.leads || []).find(l => l.request_id === String(payload.requestId || '').trim().toUpperCase());
+      if (!lead) return mockErr('NOT_FOUND', 'Lead tidak ditemukan.');
+      if (lead.converted_project_id && db.projects[lead.converted_project_id]) {
+        const existingP = db.projects[lead.converted_project_id];
+        return {
+          ok: true,
+          backend_version: C.APP_VERSION,
+          project_id: existingP.project_id,
+          access_token: existingP.access_token,
+          has_access_pin: true,
+          active_pages: existingP.active_pages,
+          already_converted: true
+        };
+      }
+      const opts = payload.options || {};
+      const customPid = String(opts.project_id || '').trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
+      if (customPid && db.projects[customPid]) {
+        return mockErr('CONFLICT', 'Kode proyek ' + customPid + ' sudah digunakan.');
+      }
+      const existingList = Object.keys(db.projects).map(k => ({ project_id: k }));
+      const pid = customPid || nextMockSeq(existingList, 'project_id', 'PRJ');
+      const bpId = String(opts.blueprint_id || lead.blueprint_id || 'COMPANY_PROFILE').trim().toUpperCase();
+      const bp = (db.blueprints || []).find(b => b.blueprint_id === bpId) || db.blueprints[0];
+      const activePages = Object.assign({
+        kickoff: true, proposal: true, revisi: false, data: true, invoice: true, uat: false, golive: false, bast: false
+      }, opts.active_pages || {});
+
+      const pinProvided = String(opts.access_pin || '').trim();
+      if (pinProvided && pinProvided.length < 6) {
+        return mockErr('VALIDATION', 'PIN klien minimal 6 karakter.');
+      }
+      const effectivePin = pinProvided || String(Math.floor(100000 + Math.random() * 900000));
+      const salt = randomHex(16);
+      const accessToken = randomHex(16);
+      const yearStr = String(new Date().getFullYear());
+
+      db.projects[pid] = {
+        project_id: pid,
+        access_token: accessToken,
+        source_request_id: lead.request_id,
+        blueprint_id: bpId,
+        client_name: lead.company_name || lead.client_name || pid,
+        client_email: lead.client_email || '',
+        access_pin_salt: salt,
+        access_pin_hash: hashSecretIterative(effectivePin, salt, 200),
+        access_pin_iters: 200,
+        has_access_pin: true,
+        is_portal_active: true,
+        active_pages: activePages,
+        commercial: {
+          sow_number: 'SOW/' + pid + '/' + yearStr,
+          developer_name: db.settings.AGENCY_NAME || C.DEFAULT_AGENCY_NAME,
+          developer_contact: db.settings.AGENCY_WHATSAPP || '',
+          package_price: String(opts.package_price || bp.default_price || 'Rp 5.000.000'),
+          dp_percent: String(opts.dp_percent || bp.default_dp_percent || 'DP 50% / Pelunasan 50%'),
+          timeline_note: String(opts.timeline_note || lead.target_deadline || bp.default_timeline || '7 - 14 Hari Kerja'),
+          payment_terms: String(opts.payment_terms || ''),
+          brief_notes: lead.brief_summary || ''
+        },
+        project_config: {
+          in_scope: bp.scope.in_scope.slice(),
+          out_scope: bp.scope.out_scope.slice(),
+          deliverables: bp.scope.deliverables.map(x => Object.assign({}, x)),
+          data_blocks: bp.data_blocks.slice(),
+          checklists: JSON.parse(JSON.stringify(bp.checklists))
+        },
+        milestones: JSON.parse(JSON.stringify({ urls: { staging: '', live: '', design: '', admin: '' }, phases: C.DEFAULT_MILESTONES_SEED })),
+        review_status: {},
+        drive_folder_id: 'mock_prj_' + pid,
+        updated_at: now
+      };
+      lead.status = 'CONVERTED';
+      lead.converted_project_id = pid;
+      saveMockDb(db);
+      const resp = {
+        ok: true,
+        backend_version: C.APP_VERSION,
+        project_id: pid,
+        access_token: accessToken,
+        has_access_pin: true,
+        drive_folder_id: 'mock_prj_' + pid,
+        active_pages: activePages
+      };
+      if (!pinProvided) resp.generated_client_pin = effectivePin;
+      return resp;
+    }
+
+    if (action === 'adminSaveProject') {
+      const p = payload.project || {};
+      const rawPid = String(p.project_id || '').trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
+      if (!rawPid) return mockErr('VALIDATION', 'Kode proyek wajib diisi.');
+      const prev = db.projects[rawPid] || null;
+      const bp = (db.blueprints || []).find(b => b.blueprint_id === (p.blueprint_id || (prev && prev.blueprint_id) || 'COMPANY_PROFILE')) || db.blueprints[0];
+      const activePages = p.active_pages || (prev && prev.active_pages) || {
+        kickoff: true, proposal: true, revisi: false, data: true, invoice: true, uat: false, golive: false, bast: false
+      };
+
+      const rawPin = String(p.access_pin || '').trim();
+      if (rawPin && rawPin.length < 6) {
+        return mockErr('VALIDATION', 'PIN klien minimal 6 karakter.');
+      }
+      let generatedPin = '';
+      let salt = prev ? prev.access_pin_salt : '';
+      let pinHash = prev ? prev.access_pin_hash : '';
+      if (rawPin) {
+        salt = randomHex(16);
+        pinHash = hashSecretIterative(rawPin, salt, 200);
+      } else if (!prev || !pinHash) {
+        generatedPin = String(Math.floor(100000 + Math.random() * 900000));
+        salt = randomHex(16);
+        pinHash = hashSecretIterative(generatedPin, salt, 200);
+      }
+
+      const accessToken = (prev && prev.access_token) ? prev.access_token : randomHex(16);
+      const isActive = p.is_portal_active !== undefined ? Boolean(p.is_portal_active) : (prev ? prev.is_portal_active : true);
+
+      const savedProj = Object.assign({}, prev || {}, p, {
+        project_id: rawPid,
+        access_token: accessToken,
+        blueprint_id: p.blueprint_id || (prev && prev.blueprint_id) || bp.blueprint_id,
+        is_portal_active: isActive,
+        access_pin_salt: salt,
+        access_pin_hash: pinHash,
+        access_pin_iters: 200,
+        has_access_pin: true,
+        active_pages: activePages,
+        project_config: p.project_config || (prev && prev.project_config) || {
+          in_scope: bp.scope.in_scope.slice(),
+          out_scope: bp.scope.out_scope.slice(),
+          deliverables: bp.scope.deliverables.map(x => Object.assign({}, x)),
+          data_blocks: bp.data_blocks.slice(),
+          checklists: JSON.parse(JSON.stringify(bp.checklists))
+        },
+        milestones: p.milestones || (prev && prev.milestones) || { urls: { staging: '', live: '', design: '', admin: '' }, phases: C.DEFAULT_MILESTONES_SEED },
+        review_status: (prev && prev.review_status) || {},
+        updated_at: now
+      });
+      delete savedProj.access_pin;
+      db.projects[rawPid] = savedProj;
+      saveMockDb(db);
+      const out = {
+        ok: true,
+        backend_version: C.APP_VERSION,
+        project_id: rawPid,
+        access_token: accessToken,
+        has_access_pin: true,
+        active_pages: savedProj.active_pages,
+        updated_at: now
+      };
+      if (generatedPin) out.generated_client_pin = generatedPin;
+      return out;
+    }
+
+    if (action === 'adminSaveMilestones') {
+      const pid = String(payload.projectId || '').trim().toUpperCase();
+      if (!db.projects[pid]) return mockErr('NOT_FOUND', 'Proyek tidak ditemukan.');
+      db.projects[pid].milestones = payload.milestones;
+      db.projects[pid].updated_at = now;
+      saveMockDb(db);
+      return { ok: true, backend_version: C.APP_VERSION, project_id: pid, updated_at: now };
+    }
+
+    if (action === 'adminSaveBlueprint') {
+      const bp = payload.blueprint || {};
+      const bpId = String(bp.blueprint_id || '').trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
+      if (!bpId) return mockErr('VALIDATION', 'Kode Blueprint (ID) wajib diisi.');
+      const idx = (db.blueprints || []).findIndex(b => b.blueprint_id === bpId);
+      const record = Object.assign({}, bp, { blueprint_id: bpId, updated_at: now });
+      if (idx !== -1) db.blueprints[idx] = record;
+      else db.blueprints.push(record);
+      saveMockDb(db);
+      return { ok: true, backend_version: C.APP_VERSION, blueprint_id: bpId, updated_at: now };
+    }
+
+    if (action === 'adminDeleteBlueprint') {
+      const bpId = String(payload.blueprintId || '').trim().toUpperCase();
+      if (!bpId) return mockErr('VALIDATION', 'ID Blueprint wajib diisi.');
+      if (BUILTIN_BLUEPRINTS.indexOf(bpId) !== -1) {
+        return mockErr('VALIDATION', 'Blueprint bawaan (' + bpId + ') dilindungi dan tidak dapat dihapus.');
+      }
+      const usedCount = Object.keys(db.projects || {}).filter(k => db.projects[k].blueprint_id === bpId).length;
+      if (usedCount > 0) {
+        return mockErr('VALIDATION', 'Blueprint ini masih dipakai oleh ' + usedCount + ' proyek aktif sehingga tidak dapat dihapus.');
+      }
+      const before = (db.blueprints || []).length;
+      db.blueprints = (db.blueprints || []).filter(b => b.blueprint_id !== bpId);
+      if (db.blueprints.length === before) return mockErr('NOT_FOUND', 'Blueprint tidak ditemukan.');
+      saveMockDb(db);
+      return { ok: true, backend_version: C.APP_VERSION, deleted: bpId };
+    }
+
+    if (action === 'adminSaveInvoice') {
+      const inv = payload.invoice || {};
+      const pid = String(inv.project_id || '').trim().toUpperCase();
+      if (!pid || !db.projects[pid]) return mockErr('NOT_FOUND', 'Proyek ' + (pid || '-') + ' tidak ditemukan.');
+      const items = (Array.isArray(inv.items) ? inv.items : []).map(it => ({
+        description: String(it.description || '').trim(),
+        qty: Math.max(0, Number(it.qty) || 0),
+        unit_price: Math.max(0, Number(it.unit_price) || 0)
+      })).filter(it => it.description);
+      if (!items.length) return mockErr('VALIDATION', 'Invoice minimal memiliki 1 item dengan deskripsi.');
+
+      const sub = Math.round(items.reduce((s, it) => s + (it.qty * it.unit_price), 0));
+      const disc = Math.min(sub, Math.max(0, Number(inv.discount) || 0));
+      const tax = Math.max(0, Number(inv.tax_pct) || 0);
+      const grand = Math.round(Math.max(0, sub - disc) * (1 + tax / 100));
+      const status = String(inv.status || 'UNPAID').trim().toUpperCase();
+      if (ALLOWED_INVOICE_STATUSES.indexOf(status) === -1) {
+        return mockErr('VALIDATION', 'Status invoice tidak valid.');
+      }
+
+      const inputNo = String(inv.invoice_no || '').trim().toUpperCase();
+      let existing = null;
+      let idx = -1;
+      if (inputNo) {
+        idx = (db.invoices || []).findIndex(x => x.invoice_no === inputNo);
+        if (idx === -1) return mockErr('NOT_FOUND', 'Nomor invoice ' + inputNo + ' tidak ditemukan.');
+        existing = db.invoices[idx];
+        if (existing.project_id !== pid) {
+          return mockErr('VALIDATION', 'Nomor invoice ' + inputNo + ' terdaftar pada proyek berbeda (' + existing.project_id + ').');
+        }
+      }
+      const no = inputNo || nextMockSeq(db.invoices, 'invoice_no', 'INV');
+      const paidAt = status === 'PAID' ? (inv.paid_at || (existing && existing.paid_at) || now) : '';
+      const record = {
+        invoice_no: no,
+        project_id: pid,
+        title: String(inv.title || ('Tagihan ' + pid)).trim(),
+        issue_date: inv.issue_date || now.slice(0, 10),
+        due_date: inv.due_date || '',
+        items,
+        subtotal: sub,
+        discount: disc,
+        tax_pct: tax,
+        grand_total: grand,
+        payment_info: Object.assign({}, parseBankObj(db.settings.DEVELOPER_BANK_JSON), inv.payment_info || {}),
+        status,
+        payment_proof_url: inv.payment_proof_url !== undefined ? inv.payment_proof_url : (existing ? existing.payment_proof_url : ''),
+        payment_proof_name: existing ? (existing.payment_proof_name || '') : '',
+        client_note: inv.client_note !== undefined ? inv.client_note : (existing ? existing.client_note : ''),
+        admin_note: inv.admin_note !== undefined ? inv.admin_note : (existing ? existing.admin_note : ''),
+        paid_at: paidAt,
+        created_at: existing ? existing.created_at : now,
+        updated_at: now
+      };
+      if (idx !== -1) db.invoices[idx] = record;
+      else db.invoices.unshift(record);
+      saveMockDb(db);
+      return { ok: true, backend_version: C.APP_VERSION, invoice_no: no, grand_total: grand, status, email_status: 'MOCK_OK' };
+    }
+
+    if (action === 'adminDeleteInvoice') {
+      const no = String(payload.invoiceNo || '').trim().toUpperCase();
+      const before = (db.invoices || []).length;
+      db.invoices = (db.invoices || []).filter(x => x.invoice_no !== no);
+      if (db.invoices.length === before) return mockErr('NOT_FOUND', 'Invoice tidak ditemukan.');
+      saveMockDb(db);
+      return { ok: true, backend_version: C.APP_VERSION, deleted: no };
+    }
+
+    if (action === 'adminGetSubmissionDetail') {
+      const subId = String(payload.submissionId || '').trim().toUpperCase();
+      const sub = (db.submissions || []).find(s => s.submission_id === subId);
+      if (!sub) return mockErr('NOT_FOUND', 'Kiriman tidak ditemukan.');
+      return {
+        ok: true,
+        backend_version: C.APP_VERSION,
+        submission: sub,
+        assets: (db.assets || []).filter(a => a.project_id === sub.project_id)
+      };
+    }
+
+    if (action === 'adminSetPageReview') {
+      const pid = String(payload.projectId || '').trim().toUpperCase();
+      const pageKey = String(payload.pageKey || '').trim().toLowerCase();
+      const revStatus = String(payload.reviewStatus || '').trim().toUpperCase();
+      const subId = String(payload.submissionId || '').trim().toUpperCase();
+      const proj = db.projects[pid];
+      if (!proj) return mockErr('NOT_FOUND', 'Proyek tidak ditemukan.');
+      if (VALID_PAGES.indexOf(pageKey) === -1) return mockErr('VALIDATION', 'Halaman tidak valid.');
+      if (ALLOWED_REVIEW_STATUSES.indexOf(revStatus) === -1) return mockErr('VALIDATION', 'Status review tidak valid.');
+
+      if (subId) {
+        const sub = (db.submissions || []).find(s => s.submission_id === subId);
+        if (!sub || sub.project_id !== pid || sub.page_key !== pageKey) {
+          return mockErr('VALIDATION', 'ID kiriman tidak cocok dengan proyek atau halaman terkait.');
+        }
+        sub.review_status = revStatus;
+        sub.review_note = payload.reviewNote || '';
+        sub.reviewed_at = now;
+      }
+      if (!proj.review_status) proj.review_status = {};
+      proj.review_status[pageKey] = { status: revStatus, note: payload.reviewNote || '', reviewed_at: now };
+      proj.updated_at = now;
+
+      const stKey = pid + '__' + pageKey;
+      if (db.latestStates[stKey]) {
+        db.latestStates[stKey].review_status = revStatus;
+        db.latestStates[stKey].review_note = payload.reviewNote || '';
+        db.latestStates[stKey].reviewed_at = now;
+      } else {
+        db.latestStates[stKey] = {
+          mode: 'SUBMIT',
+          payload: {},
+          updated_at: now,
+          review_status: revStatus,
+          review_note: payload.reviewNote || '',
+          reviewed_at: now
+        };
+      }
+      saveMockDb(db);
+      return { ok: true, backend_version: C.APP_VERSION, review_status: revStatus, reviewed_at: now, email_status: 'MOCK_OK' };
+    }
+
+    if (action === 'adminSaveSettings') {
+      const s = payload.settings || {};
+      if (s.AGENCY_NAME !== undefined) {
+        const cleanName = sanitizeAgencyName(s.AGENCY_NAME);
+        db.settings.AGENCY_NAME = cleanName || C.DEFAULT_AGENCY_NAME;
+      }
+      if (s.AGENCY_TAGLINE !== undefined) db.settings.AGENCY_TAGLINE = String(s.AGENCY_TAGLINE).trim();
+      if (s.AGENCY_WHATSAPP !== undefined) db.settings.AGENCY_WHATSAPP = String(s.AGENCY_WHATSAPP).trim();
+      if (s.ROOT_DRIVE_FOLDER_ID !== undefined) db.settings.ROOT_DRIVE_FOLDER_ID = String(s.ROOT_DRIVE_FOLDER_ID).trim() || C.ROOT_DRIVE_FOLDER_ID;
+      if (s.PUBLIC_REQUEST_ENABLED !== undefined) db.settings.PUBLIC_REQUEST_ENABLED = Boolean(s.PUBLIC_REQUEST_ENABLED);
+      if (s.CLEAR_PUBLIC_PASSCODE) {
+        db.settings.PUBLIC_REQUEST_PASSCODE_SALT = '';
+        db.settings.PUBLIC_REQUEST_PASSCODE_HASH = '';
+      } else if (s.PUBLIC_REQUEST_PASSCODE !== undefined && String(s.PUBLIC_REQUEST_PASSCODE).trim() !== '') {
+        const pSalt = randomHex(16);
+        db.settings.PUBLIC_REQUEST_PASSCODE_SALT = pSalt;
+        db.settings.PUBLIC_REQUEST_PASSCODE_HASH = hashSecretIterative(String(s.PUBLIC_REQUEST_PASSCODE).trim(), pSalt, 200);
+      }
+      if (s.EMAIL_ENABLED !== undefined) db.settings.EMAIL_ENABLED = Boolean(s.EMAIL_ENABLED);
+      if (s.ADMIN_EMAIL !== undefined) db.settings.ADMIN_EMAIL = String(s.ADMIN_EMAIL).trim();
+      if (s.EMAIL_CLIENT_COPY !== undefined) db.settings.EMAIL_CLIENT_COPY = Boolean(s.EMAIL_CLIENT_COPY);
+      if (s.EMAIL_ON_DRAFT !== undefined) db.settings.EMAIL_ON_DRAFT = Boolean(s.EMAIL_ON_DRAFT);
+      if (s.TELEGRAM_ENABLED !== undefined) db.settings.TELEGRAM_ENABLED = Boolean(s.TELEGRAM_ENABLED);
+      if (s.CLEAR_TELEGRAM_TOKEN) {
+        db.settings.TELEGRAM_BOT_TOKEN = '';
+      } else if (s.TELEGRAM_BOT_TOKEN !== undefined && String(s.TELEGRAM_BOT_TOKEN).trim() !== '') {
+        db.settings.TELEGRAM_BOT_TOKEN = String(s.TELEGRAM_BOT_TOKEN).trim();
+      }
+      if (s.TELEGRAM_CHAT_ID !== undefined) db.settings.TELEGRAM_CHAT_ID = String(s.TELEGRAM_CHAT_ID).trim();
+      if (s.TELEGRAM_ON_DRAFT !== undefined) db.settings.TELEGRAM_ON_DRAFT = Boolean(s.TELEGRAM_ON_DRAFT);
+      if (s.MAX_UPLOAD_MB !== undefined) {
+        db.settings.MAX_UPLOAD_MB = Math.max(1, Math.min(15, Number(s.MAX_UPLOAD_MB || 5) || 5));
+      }
+      if (s.DEVELOPER_BANK_JSON !== undefined) {
+        db.settings.DEVELOPER_BANK_JSON = typeof s.DEVELOPER_BANK_JSON === 'string'
+          ? s.DEVELOPER_BANK_JSON
+          : JSON.stringify(s.DEVELOPER_BANK_JSON);
+      }
+      saveMockDb(db);
+      return {
+        ok: true,
+        backend_version: C.APP_VERSION,
+        saved_at: now,
+        agency_name: db.settings.AGENCY_NAME || C.DEFAULT_AGENCY_NAME
+      };
+    }
+
+    if (action === 'adminTestNotification') {
+      return { ok: true, backend_version: C.APP_VERSION, channel: payload.channel || 'email', status: 'SENT', target: 'mode-lokal@example.com' };
+    }
+
+    return mockErr('VALIDATION', 'Aksi mock tidak dikenal: ' + action);
+  }
+
+  function handleAuthExpiredCleanup(action, parsed) {
+    if (!parsed || !parsed.authExpired) return;
+    if (String(action || '').startsWith('admin')) {
+      setAdminToken('');
+    } else if (action === 'getRequestConfig' || action === 'uploadRequestAttachment' || action === 'submitProjectRequest') {
+      setIntakeToken('');
+    } else {
+      setClientToken(HubState.accessToken, '');
+    }
+  }
+
+  async function apiCall(action, payload, method) {
+    const url = getApiUrl();
+    if (!url) {
+      HubState.isLiveApi = false;
+      const mockRes = mockApiHandler(action, payload || {});
+      handleAuthExpiredCleanup(action, mockRes);
+      return mockRes;
+    }
+    HubState.isLiveApi = true;
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 25000);
+    try {
+      let res;
+      if (method === 'GET' && action === 'ping') {
+        const qs = new URLSearchParams(Object.assign({ action }, payload || {}));
+        res = await fetch(url + '?' + qs.toString(), { method: 'GET', signal: controller.signal });
+      } else {
+        // Semua endpoint non-ping menggunakan POST text/plain untuk menghindari CORS preflight GAS.
+        res = await fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify(Object.assign({ action }, payload || {})),
+          signal: controller.signal
+        });
+      }
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      const rawText = await res.text();
+      let parsed;
+      try {
+        parsed = JSON.parse(rawText);
+      } catch (e) {
+        throw new Error('Respons server bukan JSON yang valid. Periksa URL Web App GAS (/exec).');
+      }
+      handleAuthExpiredCleanup(action, parsed);
+      return parsed;
+    } catch (err) {
+      if (err && err.name === 'AbortError') {
+        throw new Error('Permintaan ke server melebihi batas waktu (timeout). Silakan coba lagi.');
+      }
+      throw err;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  global.AgencyHubApi = {
+    HubState,
+    getApiUrl,
+    isValidGasUrl,
+    isForcedMockMode,
+    getAdminToken,
+    setAdminToken,
+    getIntakeToken,
+    setIntakeToken,
+    getClientToken,
+    setClientToken,
+    apiCall
+  };
+})(window);

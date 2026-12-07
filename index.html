@@ -1,0 +1,1337 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#2A211C">
+  <title>Portal Proyek</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" type="image/png" sizes="192x192" href="assets/img/logo-192.png">
+  <link rel="apple-touch-icon" href="assets/img/logo-192.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="assets/styles.css">
+</head>
+<body>
+
+  <!-- Bilah kembali mode pratinjau pengembang -->
+  <div id="dev-preview-return-bar" class="dev-preview-bar hidden no-print">
+    <div class="dev-preview-bar-inner">
+      <div style="font-size:13px; font-weight:600;">
+        Mode Pratinjau Klien (Hanya-Baca) aktif untuk proyek <strong id="dev-preview-pid">PRJ-202612-001</strong>. Tombol kirim dinonaktifkan.
+      </div>
+      <button type="button" class="btn btn-sm" id="btn-return-dev-workspace">Kembali ke Workspace Pengembang</button>
+    </div>
+  </div>
+
+  <!-- Workspace 0: Permintaan proyek awal dan discovery brief -->
+  <div id="intake-request-view">
+    <header class="portal-header">
+      <div class="header-inner">
+        <div class="brand-block">
+          <img class="brand-logo" src="assets/img/logo-192.png" alt="" width="40" height="40">
+          <div>
+            <span class="brand-mark" id="intake-hdr-agency" data-agency-name="1" aria-busy="true"></span>
+            <div class="hint" id="intake-hdr-tagline" aria-busy="true"></div>
+          </div>
+        </div>
+        <div class="header-tools">
+          <span id="intake-sync-badge" class="sync-badge sync-local" role="status">Memuat...</span>
+          <button type="button" class="btn btn-sm" data-open-client-lookup="1">Sudah Punya Tautan Proyek?</button>
+        </div>
+      </div>
+    </header>
+
+    <main class="container">
+      <div id="intake-loading" class="skeleton-box" role="status" aria-busy="true" aria-label="Memuat formulir permintaan proyek">
+        <div class="hint" style="margin-bottom:10px;">Memuat formulir permintaan proyek...</div>
+        <div class="skel-line" style="width:45%;"></div>
+        <div class="skel-line" style="width:80%;"></div>
+        <div class="skel-line" style="width:65%;"></div>
+      </div>
+
+      <div id="intake-gate-box" class="gate-box hidden">
+        <div id="intake-gate-illus" class="empty-state-illus" aria-hidden="true"></div>
+        <h1 id="intake-gate-title" style="margin:0 0 8px; font-size:20px;">Formulir Permintaan Ditutup</h1>
+        <p id="intake-gate-desc" class="card-sub" style="margin:0 0 16px;">Hubungi studio untuk mendapatkan tautan undangan khusus proyek Anda.</p>
+        <div class="actions-row">
+          <button type="button" class="btn btn-primary hidden" id="btn-retry-intake">Coba Muat Ulang</button>
+          <button type="button" class="btn btn-dark" data-open-client-lookup="1">Buka Portal Proyek Eksisting</button>
+        </div>
+      </div>
+
+      <div id="intake-passcode-box" class="gate-box hidden">
+        <h1 style="margin:0 0 8px; font-size:20px;">Kode Akses Permintaan Proyek</h1>
+        <p class="card-sub" style="margin:0 0 14px;">Masukkan kode akses yang dibagikan tim studio untuk membuka formulir brief awal.</p>
+        <form id="form-intake-passcode" onsubmit="return false;">
+          <div class="field" style="margin-bottom:12px;">
+            <label for="input-intake-passcode">Kode Akses Formulir</label>
+            <input type="password" id="input-intake-passcode" placeholder="Masukkan kode akses" autocomplete="off">
+          </div>
+          <div id="intake-passcode-err" class="alert alert-err hidden" role="alert"></div>
+          <button type="submit" class="btn btn-primary" id="btn-unlock-intake-passcode" style="width:100%;">Buka Formulir Permintaan</button>
+        </form>
+      </div>
+
+      <section id="intake-form-card" class="card hidden">
+        <div class="card-head">
+          <div>
+            <h1>Ajukan Permintaan Proyek Baru (Brief Awal)</h1>
+            <div class="card-sub">Ceritakan kebutuhan awal proyek Anda agar tim studio dapat menyusun proposal, estimasi biaya, jadwal, dan ruang kerja proyek.</div>
+          </div>
+          <span class="badge badge-accent">Brief Awal</span>
+        </div>
+
+        <div id="intake-invite-banner" class="alert alert-ok hidden">
+          <strong>Undangan Khusus Terdeteksi:</strong> <span id="intake-invite-meta"></span>
+        </div>
+
+        <div class="stepper-wrap" role="tablist" aria-label="Langkah permintaan proyek">
+          <button type="button" class="step-pill active" id="intake-tab-1" role="tab" aria-selected="true" aria-controls="intake-panel-1" data-intake-step="1"><span>Langkah 1</span><strong>Identitas &amp; Kontak</strong></button>
+          <button type="button" class="step-pill" id="intake-tab-2" role="tab" aria-selected="false" aria-controls="intake-panel-2" data-intake-step="2"><span>Langkah 2</span><strong>Layanan &amp; Kebutuhan</strong></button>
+          <button type="button" class="step-pill" id="intake-tab-3" role="tab" aria-selected="false" aria-controls="intake-panel-3" data-intake-step="3"><span>Langkah 3</span><strong>Budget, Referensi &amp; File</strong></button>
+        </div>
+
+        <form id="project-request-form" onsubmit="return false;" novalidate>
+          <div class="intake-step-panel" id="intake-panel-1" role="tabpanel" aria-labelledby="intake-tab-1" data-intake-panel="1">
+            <div class="grid-2">
+              <div class="field"><label for="req-client-name">Nama Lengkap PIC / Pemohon *</label><input type="text" id="req-client-name" placeholder="Nama lengkap Anda" required></div>
+              <div class="field"><label for="req-company-name">Nama Brand / Perusahaan / Usaha</label><input type="text" id="req-company-name" placeholder="Nama brand atau perusahaan"></div>
+              <div class="field"><label for="req-client-wa">Nomor WhatsApp Aktif *</label><input type="tel" id="req-client-wa" placeholder="Contoh: 6281234567890" required></div>
+              <div class="field"><label for="req-client-email">Email Resmi (untuk salinan tiket &amp; proposal)</label><input type="email" id="req-client-email" placeholder="nama@perusahaan.com"></div>
+              <div class="field col-span-2"><label for="req-industry">Bidang Usaha / Industri</label><input type="text" id="req-industry" placeholder="Contoh: Konstruksi, Klinik Kesehatan, Konsultan, Kuliner, Edukasi"></div>
+            </div>
+          </div>
+
+          <div class="intake-step-panel hidden" id="intake-panel-2" role="tabpanel" aria-labelledby="intake-tab-2" data-intake-panel="2">
+            <div class="grid-2">
+              <div class="field col-span-2">
+                <label for="req-blueprint-id">Pilih Kategori / Jenis Layanan Proyek *</label>
+                <select id="req-blueprint-id"></select>
+                <div class="hint" id="req-blueprint-hint"></div>
+              </div>
+              <div class="field col-span-2"><label for="req-project-type">Nama / Jenis Proyek Spesifik (Opsional)</label><input type="text" id="req-project-type" placeholder="Contoh: Company Profile Multi Bahasa / Portal Booking Klinik"></div>
+              <div class="field col-span-2"><label for="req-goals">Tujuan Utama Proyek &amp; Target Audiens</label><input type="text" id="req-goals" placeholder="Contoh: Meningkatkan kredibilitas tender B2B dan konversi WhatsApp"></div>
+              <div class="field col-span-2"><label for="req-brief-summary">Ringkasan Kebutuhan, Fitur &amp; Masalah yang Ingin Diselesaikan *</label><textarea id="req-brief-summary" style="min-height:130px;" placeholder="Jelaskan gambaran proyek, halaman atau fitur wajib, integrasi khusus, maupun kendala yang saat ini dihadapi..."></textarea></div>
+            </div>
+          </div>
+
+          <div class="intake-step-panel hidden" id="intake-panel-3" role="tabpanel" aria-labelledby="intake-tab-3" data-intake-panel="3">
+            <div class="grid-2" style="margin-bottom:14px;">
+              <div class="field">
+                <label for="req-budget-range">Estimasi Kisaran Budget</label>
+                <select id="req-budget-range">
+                  <option value="Di bawah Rp 3 Juta">Di bawah Rp 3 Juta</option>
+                  <option value="Rp 3 Juta - Rp 5 Juta">Rp 3 Juta - Rp 5 Juta</option>
+                  <option value="Rp 5 Juta - Rp 10 Juta" selected>Rp 5 Juta - Rp 10 Juta</option>
+                  <option value="Rp 10 Juta - Rp 25 Juta">Rp 10 Juta - Rp 25 Juta</option>
+                  <option value="Di atas Rp 25 Juta / Kustom">Di atas Rp 25 Juta / Kustom</option>
+                </select>
+              </div>
+              <div class="field"><label for="req-target-deadline">Target Waktu Peluncuran</label><input type="text" id="req-target-deadline" placeholder="Contoh: Akhir bulan ini / 3 Minggu / Fleksibel"></div>
+              <div class="field"><label for="req-existing-domain">Website / Domain Saat Ini (Jika Ada)</label><input type="text" id="req-existing-domain" placeholder="https://brandanda.com atau Belum ada"></div>
+              <div class="field"><label for="req-reference-urls">Link Website Referensi yang Disukai</label><input type="text" id="req-reference-urls" placeholder="https://contoh1.com, https://contoh2.com"></div>
+            </div>
+
+            <div class="card-subtle" style="margin-bottom:0;">
+              <h2 class="font-display" style="font-size:15px; margin:0 0 6px;">Unggah Dokumen Brief, Pitch Deck, atau Referensi Visual (Opsional)</h2>
+              <p class="hint" style="margin:0 0 10px;">File tersimpan aman secara privat di Google Drive studio. Format yang diterima: PNG, JPG, WEBP, atau PDF.</p>
+              <div class="actions-row" style="margin-bottom:10px;">
+                <input type="file" id="req-attachment-file" accept=".png,.jpg,.jpeg,.webp,.pdf" style="flex:1; min-width:220px;">
+                <button type="button" class="btn" id="btn-upload-req-attachment">Unggah ke Drive</button>
+              </div>
+              <div id="intake-attachments-list"></div>
+            </div>
+          </div>
+
+          <div id="intake-form-error" class="alert alert-err hidden" role="alert" style="margin-top:16px; margin-bottom:0;"></div>
+
+          <div class="submit-bar">
+            <div class="hint">Draf formulir tersimpan sementara pada sesi tab peramban ini.</div>
+            <div class="actions-row">
+              <button type="button" class="btn hidden" id="btn-intake-prev">Sebelumnya</button>
+              <button type="button" class="btn btn-dark" id="btn-intake-next">Lanjut Langkah Berikutnya</button>
+              <button type="button" class="btn btn-primary hidden" id="btn-intake-submit">Kirim Permintaan Proyek</button>
+            </div>
+          </div>
+        </form>
+      </section>
+
+      <section id="intake-success-card" class="card hidden">
+        <div id="intake-success-illus" class="empty-state-illus" aria-hidden="true"></div>
+        <div class="alert alert-ok" style="margin-bottom:14px;">
+          <strong>Permintaan Proyek Berhasil Dikirim!</strong>
+        </div>
+        <h1 style="margin:0 0 6px; font-size:20px;">Nomor Tiket Anda: <code id="intake-ticket-id">REQ-202612-001</code></h1>
+        <p id="intake-ticket-summary" class="card-sub" style="margin:0 0 16px;"></p>
+        <p style="font-size:14px;">Brief Anda sudah diterima oleh tim studio beserta lampirannya. Setelah brief ditinjau, Anda akan menerima tautan Portal Proyek khusus serta PIN akses untuk melihat Proposal, Invoice DP, dan Form Onboarding.</p>
+        <div class="actions-row" style="margin-top:16px;">
+          <a id="btn-intake-wa-confirm" href="#" target="_blank" rel="noopener noreferrer" class="btn btn-primary">Konfirmasi via WhatsApp Studio</a>
+          <button type="button" class="btn" id="btn-intake-new-another">Ajukan Permintaan Lain</button>
+        </div>
+      </section>
+    </main>
+
+    <footer class="portal-footer no-print">
+      <span data-agency-name="1"></span>
+      <button type="button" class="btn-link" data-open-dev-login="1">Portal Pengembang</button>
+    </footer>
+  </div>
+
+  <!-- Workspace 1: Portal proyek klien -->
+  <div id="client-workspace-view" class="hidden">
+    <header class="portal-header">
+      <div class="header-inner">
+        <div class="brand-block">
+          <img class="brand-logo" src="assets/img/logo-192.png" alt="" width="40" height="40">
+          <span class="brand-mark" id="hdr-agency-name" data-agency-name="1" aria-busy="true"></span>
+          <span class="project-pill" id="hdr-project-pill">PROYEK: -</span>
+        </div>
+        <div class="header-tools">
+          <span id="hdr-sync-badge" class="sync-badge sync-local" role="status">Memuat...</span>
+          <button type="button" class="btn btn-sm" data-open-client-lookup="1">Ganti Tautan Proyek</button>
+        </div>
+      </div>
+      <nav class="nav-strip" aria-label="Navigasi dokumen proyek klien">
+        <div class="mobile-nav-select-wrap">
+          <label for="portal-mobile-nav-select" class="sr-only">Pilih Halaman Portal</label>
+          <select id="portal-mobile-nav-select" class="mobile-nav-select"></select>
+        </div>
+        <div class="nav-inner" id="portal-nav-tabs" role="tablist"></div>
+      </nav>
+    </header>
+
+    <main class="container">
+      <div id="portal-loading-skeleton" class="skeleton-box" role="status" aria-busy="true" aria-label="Memuat portal proyek">
+        <div class="hint" style="margin-bottom:10px;">Memuat data portal proyek...</div>
+        <div class="skel-line" style="width:40%;"></div>
+        <div class="skel-line" style="width:85%;"></div>
+        <div class="skel-line" style="width:65%;"></div>
+      </div>
+
+      <div id="portal-error-banner" class="alert alert-err hidden" role="alert">
+        <strong>Gagal memuat data proyek</strong>
+        <div id="portal-error-msg" style="margin:4px 0 10px;"></div>
+        <button type="button" class="btn btn-sm btn-dark" id="btn-retry-portal">Coba Muat Ulang</button>
+      </div>
+
+      <section id="gate-client-pin" class="gate-box hidden">
+        <h1 style="margin:0 0 8px; font-size:20px;">Portal Dilindungi PIN Klien</h1>
+        <p class="card-sub" style="margin:0 0 14px;">Masukkan PIN proyek yang dibagikan tim studio untuk membuka dokumen proyek ini.</p>
+        <form id="form-client-pin" onsubmit="return false;">
+          <div class="field" style="margin-bottom:12px;">
+            <label for="input-client-pin">PIN Akses Proyek</label>
+            <input type="password" id="input-client-pin" placeholder="Masukkan PIN proyek" autocomplete="current-password">
+          </div>
+          <div id="gate-pin-error" class="alert alert-err hidden" role="alert">PIN proyek tidak sesuai.</div>
+          <button type="submit" class="btn btn-primary" id="btn-verify-client-pin" style="width:100%;">Buka Portal Proyek</button>
+        </form>
+      </section>
+
+      <section id="gate-locked" class="gate-box hidden">
+        <div id="gate-locked-illus" class="empty-state-illus" aria-hidden="true"></div>
+        <span class="badge badge-warn" style="margin-bottom:10px;">Akses Dibatasi</span>
+        <h1 id="gate-locked-title" style="margin:0 0 8px; font-size:20px;">Halaman Sedang Dinonaktifkan</h1>
+        <p id="gate-locked-desc" class="card-sub" style="margin:0 0 16px;">Dokumen ini sedang dinonaktifkan oleh pengembang sesuai tahapan proyek saat ini.</p>
+        <div class="actions-row">
+          <button type="button" class="btn btn-dark hidden" id="btn-go-first-active">Buka Halaman yang Tersedia</button>
+          <button type="button" class="btn hidden" id="btn-gate-open-lookup" data-open-client-lookup="1">Masukkan Tautan / Kode Baru</button>
+        </div>
+      </section>
+
+      <div id="portal-pages-wrap" class="hidden">
+        <!-- Halaman 1: Progres & Tautan Kerja -->
+        <section id="page-kickoff" class="portal-page hidden" role="tabpanel" aria-label="Progres dan Panduan">
+          <div id="review-banner-kickoff" class="review-banner"></div>
+          <div class="card">
+            <div class="card-head">
+              <div>
+                <h1>Progres Proyek &amp; Tautan Kerja</h1>
+                <div class="card-sub">Pantau status Fase 0 sampai Fase 7 serta buka tautan pratinjau desain, server uji, maupun situs produksi.</div>
+              </div>
+              <span class="badge badge-ok" id="portal-kickoff-status-badge">Portal Aktif</span>
+            </div>
+            <h2 class="font-display" style="font-size:15px; margin:0 0 10px;">Tautan Lingkungan Proyek</h2>
+            <div id="kickoff-env-links" class="grid-2" style="margin-bottom:18px;"></div>
+            <h2 class="font-display" style="font-size:15px; margin:0 0 10px;">Linimasa Tahapan (Fase 0 sampai Fase 7)</h2>
+            <div id="kickoff-milestones-list"></div>
+          </div>
+        </section>
+
+        <!-- Halaman 2: Proposal & Kesepakatan Kerja (SOW) -->
+        <section id="page-proposal" class="portal-page hidden" role="tabpanel" aria-label="Proposal dan SOW">
+          <div id="review-banner-proposal" class="review-banner"></div>
+          <div class="card">
+            <div class="print-doc-header">
+              <img class="brand-logo brand-logo-print" src="assets/img/logo-192.png" alt="" width="56" height="56">
+              <div>
+                <div class="font-display" style="font-size:18px; font-weight:700;" id="prop-sheet-agency" data-agency-name="1"></div>
+                <div class="hint">Dokumen Proposal &amp; Kesepakatan Kerja (SOW)</div>
+              </div>
+            </div>
+            <div class="card-head">
+              <div>
+                <h1>Proposal &amp; Kesepakatan Kerja (SOW)</h1>
+                <div class="card-sub">Ringkasan ruang lingkup pekerjaan, nilai investasi, estimasi waktu, dan tanda tangan persetujuan resmi.</div>
+              </div>
+              <span id="status-badge-proposal" class="badge badge-neutral">Belum Dikirim</span>
+            </div>
+
+            <div class="commercial-banner">
+              <div class="commercial-sow-label">Nomor SOW: <strong id="prop-sow-number">SOW/AH/2026/001</strong></div>
+              <div class="commercial-meta-grid">
+                <div><span>Studio / Pengembang</span><strong id="prop-meta-dev">-</strong></div>
+                <div><span>Nilai Paket Proyek</span><strong id="prop-meta-price" class="tabular-nums">-</strong></div>
+                <div><span>Skema Termin</span><strong id="prop-meta-dp">-</strong></div>
+                <div><span>Estimasi Pengerjaan</span><strong id="prop-meta-timeline">-</strong></div>
+              </div>
+            </div>
+
+            <div class="scope-grid">
+              <div class="card-subtle" style="margin-bottom:0;">
+                <h2 class="font-display" style="font-size:15px; margin:0;">Ruang Lingkup Termasuk (In-Scope)</h2>
+                <ul id="prop-scope-in-list" class="scope-list"></ul>
+              </div>
+              <div class="card-subtle" style="margin-bottom:0;">
+                <h2 class="font-display" style="font-size:15px; margin:0;">Di Luar Ruang Lingkup (Out-of-Scope)</h2>
+                <ul id="prop-scope-out-list" class="scope-list"></ul>
+              </div>
+            </div>
+
+            <div class="alert alert-info">
+              <strong>Ketentuan Pembayaran &amp; Perubahan Ruang Lingkup:</strong>
+              <div id="prop-payment-terms-text" style="margin-top:4px;">Pembayaran dilakukan sesuai termin resmi pada halaman Tagihan &amp; Invoice. Permintaan penambahan fitur besar di luar ruang lingkup akan dicatat melalui Form Permintaan Perubahan (Change Request) dan disepakati terpisah.</div>
+            </div>
+
+            <div class="grid-2" style="margin-bottom:14px;">
+              <div class="field"><label for="prop-company">Nama Brand / Perusahaan *</label><input type="text" id="prop-company" placeholder="Nama brand atau perusahaan"></div>
+              <div class="field"><label for="prop-pic-name">Nama Penanggung Jawab (Penandatangan) *</label><input type="text" id="prop-pic-name" placeholder="Nama lengkap PIC"></div>
+              <div class="field"><label for="prop-pic-role">Jabatan *</label><input type="text" id="prop-pic-role" placeholder="Founder / Direktur / PIC"></div>
+              <div class="field"><label for="prop-email">Email Resmi *</label><input type="email" id="prop-email" placeholder="email@perusahaan.com"></div>
+              <div class="field"><label for="prop-wa">Nomor WhatsApp Aktif *</label><input type="tel" id="prop-wa" placeholder="6281234567890"></div>
+              <div class="field"><label for="prop-address">Alamat Perusahaan / Penagihan</label><input type="text" id="prop-address" placeholder="Alamat lengkap usaha"></div>
+              <div class="field col-span-2"><label for="prop-notes">Catatan Kesepakatan Tambahan (Opsional)</label><textarea id="prop-notes" placeholder="Catatan khusus dari diskusi jika ada..."></textarea></div>
+            </div>
+
+            <label class="check-label" for="prop-agree-check" style="margin-bottom:14px;">
+              <input type="checkbox" id="prop-agree-check">
+              <span>Saya menyetujui ruang lingkup pekerjaan, estimasi waktu, dan nilai investasi pada Proposal &amp; SOW ini sebagai dasar dimulainya proyek.</span>
+            </label>
+
+            <div>
+              <div class="repeat-head"><span class="field-label">Tanda Tangan Digital Klien *</span><button type="button" class="btn btn-sm no-print" data-clear-sig="proposal">Bersihkan Tanda Tangan</button></div>
+              <div class="sig-mode-row actions-row no-print" role="group" aria-label="Metode tanda tangan Proposal">
+                <button type="button" class="btn btn-sm active" data-sig-mode="draw" data-sig-key="proposal">Gambar di Kanvas</button>
+                <button type="button" class="btn btn-sm" data-sig-mode="type" data-sig-key="proposal">Ketik Nama (Keyboard)</button>
+              </div>
+              <div class="sig-saved-chip hidden" id="sig-saved-chip-proposal">
+                <span class="badge badge-ok" id="sig-saved-label-proposal">Tanda tangan tersimpan</span>
+                <button type="button" class="btn btn-sm no-print" data-sig-resign="proposal">Tanda Tangan Ulang</button>
+              </div>
+              <div class="sig-wrap" data-sig-draw-wrap="proposal"><canvas id="sig-proposal" class="sig-canvas" aria-label="Area tanda tangan Proposal"></canvas></div>
+              <div class="sig-type-wrap hidden" data-sig-type-wrap="proposal">
+                <div class="field" style="margin-bottom:10px;"><label for="sig-type-name-proposal">Ketik Nama Lengkap Penandatangan</label><input type="text" id="sig-type-name-proposal" data-sig-type-input="proposal" placeholder="Nama lengkap resmi"></div>
+                <label class="check-label" for="sig-type-agree-proposal"><input type="checkbox" id="sig-type-agree-proposal" data-sig-type-agree="proposal"><span>Saya menyatakan nama di atas berlaku sebagai tanda tangan digital resmi saya.</span></label>
+              </div>
+            </div>
+
+            <div id="proposal-form-error" class="alert alert-err hidden" role="alert" style="margin-top:14px; margin-bottom:0;"></div>
+
+            <div class="submit-bar">
+              <div class="hint" id="meta-proposal">Belum disimpan ke server.</div>
+              <div class="actions-row">
+                <button type="button" class="btn btn-sm" data-clear-local-draft="proposal">Hapus Draf Lokal</button>
+                <button type="button" class="btn btn-sm" data-export-txt="proposal">Unduh .txt</button>
+                <button type="button" class="btn btn-sm" id="btn-print-proposal" data-print-page="proposal">Cetak / PDF</button>
+                <button type="button" class="btn" data-save-draft="proposal">Simpan Draf</button>
+                <button type="button" class="btn btn-primary" data-submit-final="proposal">Setujui &amp; Kirim Final</button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Halaman 3: Evaluasi Deliverable & Permintaan Perubahan -->
+        <section id="page-revisi" class="portal-page hidden" role="tabpanel" aria-label="Change Request">
+          <div id="review-banner-revisi" class="review-banner"></div>
+          <div class="card">
+            <div class="card-head">
+              <div>
+                <h1>Evaluasi Deliverable &amp; Permintaan Perubahan (CR)</h1>
+                <div class="card-sub">Tinjau deliverable proyek saat ini serta ajukan permintaan tambah, kurangi, atau revisi secara terstruktur.</div>
+              </div>
+              <span id="status-badge-revisi" class="badge badge-neutral">Belum Dikirim</span>
+            </div>
+
+            <div class="grid-2" style="margin-bottom:16px;">
+              <div class="field"><label for="rev-client-name">Nama Pengisi (Klien) *</label><input type="text" id="rev-client-name"></div>
+              <div class="field"><label for="rev-client-email">Email Klien (Salinan)</label><input type="email" id="rev-client-email"></div>
+            </div>
+
+            <h2 class="font-display" style="font-size:15px; margin:0 0 8px;">Evaluasi Deliverable Proyek</h2>
+            <div class="table-wrap" style="margin-bottom:18px;">
+              <table class="reflow-table">
+                <thead><tr><th>Kode</th><th>Deliverable</th><th style="width:170px;">Keputusan</th><th>Catatan</th></tr></thead>
+                <tbody id="rev-baseline-tbody"></tbody>
+              </table>
+            </div>
+
+            <div class="repeat-head"><h2 class="font-display" style="font-size:15px; margin:0;">+ Tambah Fitur / Lingkup Baru</h2><button type="button" class="btn btn-sm" id="btn-add-cr-add">+ Tambah Baris</button></div>
+            <div id="rev-add-list" style="margin-bottom:16px;"></div>
+
+            <div class="repeat-head"><h2 class="font-display" style="font-size:15px; margin:0;">- Kurangi / Batalkan Deliverable</h2><button type="button" class="btn btn-sm" id="btn-add-cr-remove">+ Tambah Baris</button></div>
+            <div id="rev-remove-list" style="margin-bottom:16px;"></div>
+
+            <div class="repeat-head"><h2 class="font-display" style="font-size:15px; margin:0;">~ Revisi Desain / Alur Kerja</h2><button type="button" class="btn btn-sm" id="btn-add-cr-revise">+ Tambah Baris</button></div>
+            <div id="rev-revise-list" style="margin-bottom:16px;"></div>
+
+            <div>
+              <div class="repeat-head"><span class="field-label">Tanda Tangan Persetujuan Perubahan *</span><button type="button" class="btn btn-sm no-print" data-clear-sig="revisi">Bersihkan Tanda Tangan</button></div>
+              <div class="sig-mode-row actions-row no-print" role="group" aria-label="Metode tanda tangan Change Request">
+                <button type="button" class="btn btn-sm active" data-sig-mode="draw" data-sig-key="revisi">Gambar di Kanvas</button>
+                <button type="button" class="btn btn-sm" data-sig-mode="type" data-sig-key="revisi">Ketik Nama (Keyboard)</button>
+              </div>
+              <div class="sig-saved-chip hidden" id="sig-saved-chip-revisi">
+                <span class="badge badge-ok" id="sig-saved-label-revisi">Tanda tangan tersimpan</span>
+                <button type="button" class="btn btn-sm no-print" data-sig-resign="revisi">Tanda Tangan Ulang</button>
+              </div>
+              <div class="sig-wrap" data-sig-draw-wrap="revisi"><canvas id="sig-revisi" class="sig-canvas" aria-label="Area tanda tangan Change Request"></canvas></div>
+              <div class="sig-type-wrap hidden" data-sig-type-wrap="revisi">
+                <div class="field" style="margin-bottom:10px;"><label for="sig-type-name-revisi">Ketik Nama Lengkap Penandatangan</label><input type="text" id="sig-type-name-revisi" data-sig-type-input="revisi" placeholder="Nama lengkap resmi"></div>
+                <label class="check-label" for="sig-type-agree-revisi"><input type="checkbox" id="sig-type-agree-revisi" data-sig-type-agree="revisi"><span>Saya menyatakan nama di atas berlaku sebagai tanda tangan digital resmi saya.</span></label>
+              </div>
+            </div>
+
+            <div id="revisi-form-error" class="alert alert-err hidden" role="alert" style="margin-top:14px; margin-bottom:0;"></div>
+
+            <div class="submit-bar">
+              <div class="hint" id="meta-revisi">Belum disimpan ke server.</div>
+              <div class="actions-row">
+                <button type="button" class="btn btn-sm" data-clear-local-draft="revisi">Hapus Draf Lokal</button>
+                <button type="button" class="btn btn-sm" data-export-txt="revisi">Unduh .txt</button>
+                <button type="button" class="btn" data-save-draft="revisi">Simpan Draf</button>
+                <button type="button" class="btn btn-primary" data-submit-final="revisi">Kirim Permintaan Perubahan</button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Halaman 4: Form isian data & materi onboarding -->
+        <section id="page-data" class="portal-page hidden" role="tabpanel" aria-label="Form Isian Data">
+          <div id="review-banner-data" class="review-banner"></div>
+          <div class="card">
+            <div class="card-head">
+              <div>
+                <h1>Form Isian Data &amp; Materi Onboarding</h1>
+                <div class="card-sub">Blok isian berikut disesuaikan dengan blueprint jenis proyek Anda. Draf tersimpan otomatis selama sesi tab ini.</div>
+              </div>
+              <span id="status-badge-data" class="badge badge-neutral">Belum Dikirim</span>
+            </div>
+
+            <div style="margin-bottom:16px;">
+              <div style="display:flex; justify-content:space-between; font-size:12.5px;"><strong>Progres Pengisian Materi</strong><span id="data-progress-label" class="tabular-nums">0%</span></div>
+              <div class="progress-track"><div id="data-progress-fill" class="progress-fill" style="width:0%;"></div></div>
+            </div>
+
+            <form id="client-intake-form" onsubmit="return false;" novalidate>
+              <div class="card-subtle" data-modular-block="brand_identity">
+                <h2 class="font-display" style="font-size:15px; margin:0 0 10px;">Identitas Brand &amp; Kontak Resmi</h2>
+                <div class="grid-2">
+                  <div class="field"><label for="f-brand">Nama Brand / Perusahaan</label><input type="text" id="f-brand" name="BRAND_NAME" placeholder="Nama brand tampil di header &amp; footer"></div>
+                  <div class="field"><label for="f-tagline">Tagline / Slogan Singkat</label><input type="text" id="f-tagline" name="TAGLINE" placeholder="Tagline usaha Anda"></div>
+                  <div class="field"><label for="f-colors">Warna Utama Brand (Hex / Nama Warna)</label><input type="text" id="f-colors" name="BRAND_COLORS" placeholder="Contoh: #C24E32 Terracotta, #FAF6F0 Krem, #2A211C Gelap"></div>
+                  <div class="field"><label for="f-wa">Nomor WhatsApp Resmi Klien</label><input type="tel" id="f-wa" name="WA_NUMBER" placeholder="6281234567890"></div>
+                  <div class="field"><label for="f-email-cs">Email Resmi Layanan / Kontak</label><input type="email" id="f-email-cs" name="EMAIL_CS" placeholder="cs@perusahaan.com"></div>
+                  <div class="field"><label for="f-addr">Alamat Kantor / Studio</label><input type="text" id="f-addr" name="ADDRESS" placeholder="Alamat lengkap beserta jam operasional"></div>
+                </div>
+              </div>
+
+              <div class="card-subtle" data-modular-block="domain_hosting">
+                <h2 class="font-display" style="font-size:15px; margin:0 0 10px;">Domain, Hosting &amp; Akses Teknis</h2>
+                <div class="grid-2">
+                  <div class="field"><label for="f-domain">Nama Domain Utama (.com / .id)</label><input type="text" id="f-domain" name="DOMAIN_TARGET" placeholder="https://namabrand.com"></div>
+                  <div class="field"><label for="f-hosting">Penyedia Domain / Hosting (Niagahoster, Cloudflare, dll.)</label><input type="text" id="f-hosting" name="HOSTING_PROVIDER" placeholder="Nama provider atau Belum ada"></div>
+                  <div class="field col-span-2">
+                    <label for="f-hosting-note">Catatan Pengelola Domain / Tim Teknis</label>
+                    <textarea id="f-hosting-note" name="HOSTING_LOGIN_NOTE" placeholder="Tuliskan status domain atau kontak tim teknis Anda. Jangan menuliskan kata sandi rahasia di kolom ini; bagikan akses sensitif hanya lewat pengelola kata sandi atau kanal privat."></textarea>
+                    <div class="hint">Demi keamanan, jangan tulis password akun domain/hosting dalam teks terbuka di form ini.</div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="card-subtle" data-modular-block="sitemap_pages">
+                <div class="repeat-head"><h2 class="font-display" style="font-size:15px; margin:0;">Struktur Halaman &amp; Navigasi (Sitemap)</h2><button type="button" class="btn btn-sm" id="btn-add-sitemap-row">+ Tambah Halaman</button></div>
+                <div id="data-sitemap-list"></div>
+              </div>
+
+              <div class="card-subtle" data-modular-block="copy_services">
+                <div class="repeat-head"><h2 class="font-display" style="font-size:15px; margin:0;">Daftar Layanan / Produk / Keunggulan Utama</h2><button type="button" class="btn btn-sm" id="btn-add-service-row">+ Tambah Layanan</button></div>
+                <div id="data-services-list"></div>
+              </div>
+
+              <div class="card-subtle" data-modular-block="seo_tracking">
+                <h2 class="font-display" style="font-size:15px; margin:0 0 10px;">SEO, Metadata &amp; Analitik (Opsional)</h2>
+                <div class="grid-2">
+                  <div class="field"><label for="f-seo-title">Judul SEO Google (SEO Title)</label><input type="text" id="f-seo-title" name="SEO_TITLE" placeholder="Nama Brand - Jasa / Solusi Utama Anda"></div>
+                  <div class="field"><label for="f-ga4">ID Google Analytics 4 (GA4)</label><input type="text" id="f-ga4" name="GA4_ID" placeholder="G-XXXXXXXXXX"></div>
+                  <div class="field"><label for="f-pixel">ID Meta / TikTok Pixel</label><input type="text" id="f-pixel" name="META_PIXEL_ID" placeholder="Opsional jika beriklan"></div>
+                  <div class="field col-span-2"><label for="f-seo-desc">Deskripsi Singkat Website di Google</label><textarea id="f-seo-desc" name="SEO_DESC" placeholder="Deskripsi maksimal 160 karakter tentang usaha Anda..."></textarea></div>
+                </div>
+              </div>
+
+              <div class="card-subtle" data-modular-block="visual_assets">
+                <h2 class="font-display" style="font-size:15px; margin:0 0 6px;">Unggah Aset Visual &amp; Dokumen ke Folder Proyek Google Drive</h2>
+                <p class="hint" style="margin:0 0 10px;">Unggah logo HD, foto perusahaan/produk, atau company profile PDF secara privat. Format: PNG, JPG, WEBP, PDF.</p>
+                <div class="grid-3" style="margin-bottom:10px;">
+                  <div class="field">
+                    <label for="asset-upload-category">Kategori Aset</label>
+                    <select id="asset-upload-category">
+                      <option value="logo">Logo Brand</option>
+                      <option value="photo">Foto Tim / Produk / Proyek</option>
+                      <option value="document">Company Profile / Katalog PDF</option>
+                      <option value="general">Materi Lainnya</option>
+                    </select>
+                  </div>
+                  <div class="field"><label for="asset-upload-file">Pilih File</label><input type="file" id="asset-upload-file" accept=".png,.jpg,.jpeg,.webp,.pdf"></div>
+                  <div class="field" style="justify-content:flex-end;"><button type="button" class="btn btn-dark" id="btn-upload-client-asset">Unggah ke Drive Proyek</button></div>
+                </div>
+                <div id="client-uploaded-assets-list" class="asset-grid"></div>
+              </div>
+            </form>
+
+            <div id="data-form-error" class="alert alert-err hidden" role="alert" style="margin-top:14px; margin-bottom:0;"></div>
+
+            <div class="submit-bar">
+              <div class="hint" id="meta-data">Belum disimpan ke server.</div>
+              <div class="actions-row">
+                <button type="button" class="btn btn-sm" data-clear-local-draft="data">Hapus Draf Lokal</button>
+                <button type="button" class="btn btn-sm" data-export-txt="data">Unduh .txt</button>
+                <button type="button" class="btn" data-save-draft="data">Simpan Draf</button>
+                <button type="button" class="btn btn-primary" data-submit-final="data">Kirim Data Onboarding</button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Halaman 5: Tagihan & Invoice Resmi -->
+        <section id="page-invoice" class="portal-page hidden" role="tabpanel" aria-label="Tagihan dan Invoice">
+          <div id="review-banner-invoice" class="review-banner"></div>
+          <div class="card invoice-list-panel">
+            <div class="card-head">
+              <div>
+                <h1>Tagihan &amp; Invoice Resmi Proyek</h1>
+                <div class="card-sub">Daftar termin pembayaran aktif, rincian rekening tujuan transfer, cetak PDF, dan unggah bukti transfer.</div>
+              </div>
+            </div>
+            <div id="client-invoice-list-wrap"></div>
+          </div>
+
+          <div id="client-invoice-detail-wrap" class="hidden">
+            <div class="card">
+              <div class="actions-row no-print" style="justify-content:space-between; margin-bottom:14px;">
+                <strong>Lembar Tagihan Resmi</strong>
+                <button type="button" class="btn btn-sm" id="btn-print-invoice">Cetak / Simpan PDF</button>
+              </div>
+              <div class="invoice-sheet">
+                <div style="display:flex; flex-wrap:wrap; justify-content:space-between; gap:14px; border-bottom:1px solid var(--line); padding-bottom:14px; margin-bottom:16px;">
+                  <div style="display:flex; align-items:center; gap:12px;">
+                    <img class="brand-logo brand-logo-print" src="assets/img/logo-192.png" alt="" width="56" height="56">
+                    <div>
+                      <div class="font-display" style="font-size:20px; font-weight:700;" id="inv-sheet-agency" data-agency-name="1"></div>
+                      <div class="hint" id="inv-sheet-dev-contact"></div>
+                    </div>
+                  </div>
+                  <div style="text-align:right;">
+                    <div class="font-display" style="font-size:18px; font-weight:700;">INVOICE</div>
+                    <div><code id="inv-sheet-no" class="tabular-nums">-</code></div>
+                    <div style="margin-top:6px;"><span id="inv-sheet-status-badge" class="badge badge-warn">Menunggu Pembayaran</span></div>
+                  </div>
+                </div>
+                <div class="grid-2" style="margin-bottom:16px;">
+                  <div><div class="hint"><strong>Ditagihkan Kepada</strong></div><div><strong id="inv-sheet-client-name">-</strong></div><div class="hint" id="inv-sheet-client-email"></div><div class="hint" id="inv-sheet-project-id"></div></div>
+                  <div><div class="hint"><strong>Rincian Tagihan</strong></div><div><strong id="inv-sheet-title">-</strong></div><div class="hint tabular-nums">Terbit: <span id="inv-sheet-issue">-</span> | Jatuh Tempo: <strong id="inv-sheet-due">-</strong></div></div>
+                </div>
+                <div class="table-wrap" style="margin-bottom:16px;">
+                  <table class="reflow-table">
+                    <thead><tr><th>Deskripsi Item</th><th>Qty</th><th>Harga Satuan</th><th>Subtotal</th></tr></thead>
+                    <tbody id="inv-sheet-items-tbody"></tbody>
+                  </table>
+                </div>
+                <div class="grid-2" style="align-items:start;">
+                  <div class="card-subtle" style="margin-bottom:0;">
+                    <div class="hint" style="text-transform:uppercase; font-weight:700; letter-spacing:0.04em; margin-bottom:6px;">Tujuan Transfer Pembayaran</div>
+                    <div id="inv-sheet-payment-info" style="font-size:13.5px;"></div>
+                    <button type="button" class="btn btn-sm no-print hidden" id="btn-copy-inv-account" style="margin-top:10px;">Salin No. Rekening</button>
+                  </div>
+                  <div style="text-align:right; font-size:13.5px;" class="tabular-nums">
+                    <div>Subtotal: <strong id="inv-sheet-subtotal">Rp 0</strong></div>
+                    <div>Diskon: <strong id="inv-sheet-discount">Rp 0</strong></div>
+                    <div>Pajak (<span id="inv-sheet-tax-pct">0</span>%): <strong id="inv-sheet-tax-amt">Rp 0</strong></div>
+                    <div style="font-size:18px; font-weight:700; margin-top:8px; padding-top:8px; border-top:1px solid var(--line);">Total: <span id="inv-sheet-grand-total">Rp 0</span></div>
+                  </div>
+                </div>
+                <div id="inv-sheet-admin-note-box" class="alert alert-info hidden" style="margin-top:14px; margin-bottom:0;"></div>
+              </div>
+            </div>
+
+            <div id="client-invoice-pay-panel" class="card invoice-pay-panel no-print">
+              <div class="card-head">
+                <div><h2>Konfirmasi &amp; Unggah Bukti Pembayaran</h2><div class="card-sub">Pilih berkas bukti transfer, tambahkan catatan singkat, lalu klik satu tombol kirim di bawah.</div></div>
+              </div>
+              <div class="grid-2" style="margin-bottom:12px;">
+                <div class="field"><label for="inv-proof-file">Pilih File Bukti Transfer (Gambar / PDF)</label><input type="file" id="inv-proof-file" accept=".png,.jpg,.jpeg,.webp,.pdf"></div>
+                <div class="field"><label for="inv-client-note">Catatan Pembayaran (Bank pengirim / Atas nama / Tanggal)</label><input type="text" id="inv-client-note" placeholder="Catatan nama bank pengirim, pemilik rekening, dan tanggal transfer"></div>
+                <div class="field col-span-2">
+                  <div id="inv-proof-status-chip" class="hint"></div>
+                  <details id="inv-manual-url-details" class="details-inline">
+                    <summary>Atau tempel tautan bukti bayar secara manual (HTTPS)</summary>
+                    <div class="field" style="margin-top:8px;">
+                      <label for="inv-proof-url">Tautan Bukti Transfer</label>
+                      <input type="url" id="inv-proof-url" placeholder="https://...">
+                    </div>
+                  </details>
+                </div>
+              </div>
+              <div id="invoice-form-error" class="alert alert-err hidden" role="alert"></div>
+              <div class="actions-row" style="justify-content:flex-end;">
+                <button type="button" class="btn btn-primary" id="btn-submit-invoice-payment">Unggah &amp; Kirim Konfirmasi Pembayaran</button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Halaman 6: QA & User Acceptance Test -->
+        <section id="page-uat" class="portal-page hidden" role="tabpanel" aria-label="QA dan UAT">
+          <div id="review-banner-uat" class="review-banner"></div>
+          <div class="card">
+            <div class="card-head">
+              <div><h1>Uji Kelayakan &amp; Persetujuan (QA / UAT)</h1><div class="card-sub">Verifikasi tampilan dan skenario fungsi pada versi staging sebelum rilis ke produksi.</div></div>
+              <span id="status-badge-uat" class="badge badge-neutral">Belum Dikirim</span>
+            </div>
+            <div class="grid-2" style="margin-bottom:14px;">
+              <div class="field"><label for="uat-tester-name">Nama Penguji (Perwakilan Klien) *</label><input type="text" id="uat-tester-name"></div>
+              <div class="field"><label for="uat-tester-email">Email Penguji</label><input type="email" id="uat-tester-email"></div>
+            </div>
+            <h2 class="font-display" style="font-size:15px; margin:0 0 8px;">1. Verifikasi Desain &amp; Tampilan</h2>
+            <div class="table-wrap" style="margin-bottom:16px;"><table class="reflow-table"><thead><tr><th>Aspek</th><th style="width:160px;">Status</th><th>Catatan</th></tr></thead><tbody id="uat-design-tbody"></tbody></table></div>
+            <h2 class="font-display" style="font-size:15px; margin:0 0 8px;">2. Verifikasi Skenario Fungsional</h2>
+            <div class="table-wrap" style="margin-bottom:16px;"><table class="reflow-table"><thead><tr><th>Kode</th><th>Skenario</th><th style="width:140px;">Hasil</th><th>Catatan</th></tr></thead><tbody id="uat-cases-tbody"></tbody></table></div>
+            <div>
+              <div class="repeat-head"><span class="field-label">Tanda Tangan Persetujuan UAT *</span><button type="button" class="btn btn-sm no-print" data-clear-sig="uat">Bersihkan Tanda Tangan</button></div>
+              <div class="sig-mode-row actions-row no-print" role="group" aria-label="Metode tanda tangan UAT">
+                <button type="button" class="btn btn-sm active" data-sig-mode="draw" data-sig-key="uat">Gambar di Kanvas</button>
+                <button type="button" class="btn btn-sm" data-sig-mode="type" data-sig-key="uat">Ketik Nama (Keyboard)</button>
+              </div>
+              <div class="sig-saved-chip hidden" id="sig-saved-chip-uat">
+                <span class="badge badge-ok" id="sig-saved-label-uat">Tanda tangan tersimpan</span>
+                <button type="button" class="btn btn-sm no-print" data-sig-resign="uat">Tanda Tangan Ulang</button>
+              </div>
+              <div class="sig-wrap" data-sig-draw-wrap="uat"><canvas id="sig-uat" class="sig-canvas" aria-label="Area tanda tangan UAT"></canvas></div>
+              <div class="sig-type-wrap hidden" data-sig-type-wrap="uat">
+                <div class="field" style="margin-bottom:10px;"><label for="sig-type-name-uat">Ketik Nama Lengkap Penandatangan</label><input type="text" id="sig-type-name-uat" data-sig-type-input="uat" placeholder="Nama lengkap resmi"></div>
+                <label class="check-label" for="sig-type-agree-uat"><input type="checkbox" id="sig-type-agree-uat" data-sig-type-agree="uat"><span>Saya menyatakan nama di atas berlaku sebagai tanda tangan digital resmi saya.</span></label>
+              </div>
+            </div>
+            <div id="uat-form-error" class="alert alert-err hidden" role="alert" style="margin-top:14px; margin-bottom:0;"></div>
+            <div class="submit-bar">
+              <div class="hint" id="meta-uat">Belum disimpan ke server.</div>
+              <div class="actions-row">
+                <button type="button" class="btn btn-sm" data-clear-local-draft="uat">Hapus Draf Lokal</button>
+                <button type="button" class="btn btn-sm" data-export-txt="uat">Unduh .txt</button>
+                <button type="button" class="btn" data-save-draft="uat">Simpan Draf</button>
+                <button type="button" class="btn btn-primary" data-submit-final="uat">Kirim Hasil UAT</button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Halaman 7: Checklist Kesiapan Peluncuran -->
+        <section id="page-golive" class="portal-page hidden" role="tabpanel" aria-label="Checklist Go-Live">
+          <div id="review-banner-golive" class="review-banner"></div>
+          <div class="card">
+            <div class="card-head">
+              <div><h1>Checklist Kesiapan Peluncuran (Go-Live)</h1><div class="card-sub">Pastikan seluruh poin kesiapan produksi sudah diperiksa sebelum publikasi resmi.</div></div>
+              <span id="status-badge-golive" class="badge badge-neutral">Belum Dikirim</span>
+            </div>
+            <div class="grid-2" style="margin-bottom:14px;">
+              <div class="field"><label for="gl-pic-name">Nama PIC Go-Live *</label><input type="text" id="gl-pic-name"></div>
+              <div class="field"><label for="gl-pic-email">Email PIC</label><input type="email" id="gl-pic-email"></div>
+              <div class="field col-span-2"><label for="gl-store-url">URL Produksi Final (Live)</label><input type="url" id="gl-store-url" placeholder="https://namadomain.com"></div>
+            </div>
+            <div id="golive-checklist-wrap" class="check-stack" style="margin-bottom:14px;"></div>
+            <div class="field"><label for="gl-notes">Catatan Tambahan Go-Live</label><textarea id="gl-notes"></textarea></div>
+            <div id="golive-form-error" class="alert alert-err hidden" role="alert" style="margin-top:14px; margin-bottom:0;"></div>
+            <div class="submit-bar">
+              <div class="hint" id="meta-golive">Belum disimpan ke server.</div>
+              <div class="actions-row">
+                <button type="button" class="btn btn-sm" data-clear-local-draft="golive">Hapus Draf Lokal</button>
+                <button type="button" class="btn" data-save-draft="golive">Simpan Draf</button>
+                <button type="button" class="btn btn-primary" data-submit-final="golive">Konfirmasi Siap Go-Live</button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Halaman 8: Berita Acara Serah Terima (BAST) -->
+        <section id="page-bast" class="portal-page hidden" role="tabpanel" aria-label="BAST dan SLA">
+          <div id="review-banner-bast" class="review-banner"></div>
+          <div class="card">
+            <div class="print-doc-header">
+              <img class="brand-logo brand-logo-print" src="assets/img/logo-192.png" alt="" width="56" height="56">
+              <div>
+                <div class="font-display" style="font-size:18px; font-weight:700;" id="bast-sheet-agency" data-agency-name="1"></div>
+                <div class="hint">Berita Acara Serah Terima (BAST) &amp; Garansi SLA</div>
+              </div>
+            </div>
+            <div class="card-head">
+              <div><h1>Berita Acara Serah Terima (BAST) &amp; Garansi SLA</h1><div class="card-sub">Konfirmasi serah terima kode sumber, akses penuh, dan aktivasi masa garansi pemeliharaan.</div></div>
+              <span id="status-badge-bast" class="badge badge-neutral">Belum Dikirim</span>
+            </div>
+            <div class="grid-2" style="margin-bottom:14px;">
+              <div class="field"><label for="bast-receiver-name">Nama Penerima Resmi (Klien) *</label><input type="text" id="bast-receiver-name"></div>
+              <div class="field"><label for="bast-receiver-role">Jabatan *</label><input type="text" id="bast-receiver-role"></div>
+              <div class="field"><label for="bast-receiver-email">Email Penerima (Salinan BAST)</label><input type="email" id="bast-receiver-email"></div>
+              <div class="field"><label for="bast-store-url">URL Produksi yang Diterima</label><input type="url" id="bast-store-url" placeholder="https://namadomain.com"></div>
+            </div>
+            <div id="bast-checklist-wrap" class="check-stack" style="margin-bottom:14px;"></div>
+            <div>
+              <div class="repeat-head"><span class="field-label">Tanda Tangan Digital Serah Terima BAST *</span><button type="button" class="btn btn-sm no-print" data-clear-sig="bast">Bersihkan Tanda Tangan</button></div>
+              <div class="sig-mode-row actions-row no-print" role="group" aria-label="Metode tanda tangan BAST">
+                <button type="button" class="btn btn-sm active" data-sig-mode="draw" data-sig-key="bast">Gambar di Kanvas</button>
+                <button type="button" class="btn btn-sm" data-sig-mode="type" data-sig-key="bast">Ketik Nama (Keyboard)</button>
+              </div>
+              <div class="sig-saved-chip hidden" id="sig-saved-chip-bast">
+                <span class="badge badge-ok" id="sig-saved-label-bast">Tanda tangan tersimpan</span>
+                <button type="button" class="btn btn-sm no-print" data-sig-resign="bast">Tanda Tangan Ulang</button>
+              </div>
+              <div class="sig-wrap" data-sig-draw-wrap="bast"><canvas id="sig-bast" class="sig-canvas" aria-label="Area tanda tangan BAST"></canvas></div>
+              <div class="sig-type-wrap hidden" data-sig-type-wrap="bast">
+                <div class="field" style="margin-bottom:10px;"><label for="sig-type-name-bast">Ketik Nama Lengkap Penandatangan</label><input type="text" id="sig-type-name-bast" data-sig-type-input="bast" placeholder="Nama lengkap resmi"></div>
+                <label class="check-label" for="sig-type-agree-bast"><input type="checkbox" id="sig-type-agree-bast" data-sig-type-agree="bast"><span>Saya menyatakan nama di atas berlaku sebagai tanda tangan digital resmi saya.</span></label>
+              </div>
+            </div>
+            <div id="bast-form-error" class="alert alert-err hidden" role="alert" style="margin-top:14px; margin-bottom:0;"></div>
+            <div class="submit-bar">
+              <div class="hint" id="meta-bast">Belum disimpan ke server.</div>
+              <div class="actions-row">
+                <button type="button" class="btn btn-sm" data-clear-local-draft="bast">Hapus Draf Lokal</button>
+                <button type="button" class="btn btn-sm" data-export-txt="bast">Unduh .txt</button>
+                <button type="button" class="btn btn-sm" id="btn-print-bast" data-print-page="bast">Cetak / PDF</button>
+                <button type="button" class="btn" data-save-draft="bast">Simpan Draf</button>
+                <button type="button" class="btn btn-primary" data-submit-final="bast">Tandatangani &amp; Terima Proyek</button>
+              </div>
+            </div>
+          </div>
+        </section>
+      </div>
+    </main>
+
+    <footer class="portal-footer no-print">
+      <span data-agency-name="1"></span>
+      <button type="button" class="btn-link" data-open-dev-login="1">Portal Pengembang</button>
+    </footer>
+  </div>
+
+  <!-- Workspace 2: Workspace pengembang (7 tab) -->
+  <div id="developer-workspace-view" class="hidden">
+    <header class="portal-header">
+      <div class="header-inner">
+        <div class="brand-block">
+          <img class="brand-logo" src="assets/img/logo-192.png" alt="" width="40" height="40">
+          <span class="brand-mark" id="dev-hdr-agency" data-agency-name="1" aria-busy="true"></span>
+          <span class="badge badge-dark">Workspace Pengembang</span>
+          <span class="project-pill" id="dev-hdr-project-pill">PROYEK: -</span>
+        </div>
+        <div class="header-tools">
+          <button type="button" class="btn btn-sm btn-primary" id="btn-dev-preview-client">Pratinjau sebagai Klien</button>
+          <button type="button" class="btn btn-sm" id="btn-dev-refresh">Muat Ulang</button>
+          <button type="button" class="btn btn-sm btn-danger" id="btn-dev-logout">Keluar</button>
+        </div>
+      </div>
+      <nav class="nav-strip" aria-label="Navigasi workspace pengembang">
+        <div class="mobile-nav-select-wrap">
+          <label for="dev-mobile-nav-select" class="sr-only">Pilih Menu Workspace Pengembang</label>
+          <select id="dev-mobile-nav-select" class="mobile-nav-select">
+            <option value="dev-leads">1. Inbox Permintaan &amp; Undangan</option>
+            <option value="dev-projects">2. Proyek, Lingkup &amp; Halaman</option>
+            <option value="dev-milestones">3. Milestone &amp; Tautan Kerja</option>
+            <option value="dev-invoices">4. Tagihan &amp; Invoice</option>
+            <option value="dev-submissions">5. Kiriman &amp; Review</option>
+            <option value="dev-blueprints">6. Template Blueprint</option>
+            <option value="dev-settings">7. Pengaturan Studio &amp; GAS</option>
+          </select>
+        </div>
+        <div class="nav-inner" id="dev-nav-tabs" role="tablist">
+          <button type="button" class="nav-tab active" role="tab" aria-selected="true" data-dev-tab="dev-leads">1. Inbox Permintaan &amp; Undangan</button>
+          <button type="button" class="nav-tab" role="tab" aria-selected="false" data-dev-tab="dev-projects">2. Proyek, Lingkup &amp; Halaman</button>
+          <button type="button" class="nav-tab" role="tab" aria-selected="false" data-dev-tab="dev-milestones">3. Milestone &amp; Tautan</button>
+          <button type="button" class="nav-tab" role="tab" aria-selected="false" data-dev-tab="dev-invoices">4. Tagihan &amp; Invoice</button>
+          <button type="button" class="nav-tab" role="tab" aria-selected="false" data-dev-tab="dev-submissions">5. Kiriman &amp; Review</button>
+          <button type="button" class="nav-tab" role="tab" aria-selected="false" data-dev-tab="dev-blueprints">6. Template Blueprint</button>
+          <button type="button" class="nav-tab" role="tab" aria-selected="false" data-dev-tab="dev-settings">7. Pengaturan &amp; GAS</button>
+        </div>
+      </nav>
+    </header>
+
+    <main class="container">
+      <div id="dev-loading-skeleton" class="skeleton-box hidden" role="status" aria-busy="true" aria-label="Memuat workspace pengembang">
+        <div class="hint" style="margin-bottom:10px;">Memuat data operasional studio...</div>
+        <div class="skel-line" style="width:45%;"></div>
+        <div class="skel-line" style="width:85%;"></div>
+        <div class="skel-line" style="width:70%;"></div>
+      </div>
+
+      <div id="dev-error-banner" class="alert alert-err hidden" role="alert">
+        <strong>Gagal memuat data workspace</strong>
+        <div id="dev-error-msg" style="margin:4px 0 10px;"></div>
+        <button type="button" class="btn btn-sm btn-dark" id="btn-retry-dev-overview">Coba Muat Ulang</button>
+      </div>
+
+      <section id="dev-backend-upgrade-banner" class="alert alert-err hidden" role="alert">
+        <div style="display:flex; flex-wrap:wrap; align-items:flex-start; justify-content:space-between; gap:12px;">
+          <div>
+            <strong>Server GAS Perlu Diperbarui / Deploy Ulang</strong>
+            <div style="font-size:13px; margin-top:4px;">Tempel <code>backend/agency-hub-backend.gs</code> v2.0.0, jalankan <code>setupAgencyHubDatabase()</code>, lalu perbarui versi pada deployment yang sama.</div>
+          </div>
+          <button type="button" class="btn btn-sm btn-dark" id="btn-banner-open-gas-tab">Buka Pengaturan GAS</button>
+        </div>
+      </section>
+
+      <!-- Ringkasan antrean aksi nyata -->
+      <div id="dev-queue-summary" class="queue-summary-bar" aria-label="Ringkasan antrean tindakan">
+        <button type="button" class="queue-tile" data-jump-dev-queue="leads">
+          <div><span class="queue-tile-label">Permintaan Baru (NEW)</span><strong id="dev-q-leads-count" class="tabular-nums">0</strong></div>
+          <span class="badge badge-neutral">Tinjau</span>
+        </button>
+        <button type="button" class="queue-tile" data-jump-dev-queue="invoices">
+          <div><span class="queue-tile-label">Invoice Menunggu Verifikasi</span><strong id="dev-q-invoices-count" class="tabular-nums">0</strong></div>
+          <span class="badge badge-warn">Periksa</span>
+        </button>
+        <button type="button" class="queue-tile" data-jump-dev-queue="submissions">
+          <div><span class="queue-tile-label">Kiriman Menunggu Review</span><strong id="dev-q-submissions-count" class="tabular-nums">0</strong></div>
+          <span class="badge badge-accent">Review</span>
+        </button>
+      </div>
+
+      <!-- Tab 1: Inbox permintaan & undangan -->
+      <section id="dev-panel-leads" class="dev-tab-panel">
+        <div class="card">
+          <div class="card-head">
+            <div><h1>Bagikan Halaman Permintaan Proyek Awal</h1><div class="card-sub">Kirim tautan umum atau buat tautan undangan khusus bertoken acak agar prospek dapat mengisi brief awal secara terarah.</div></div>
+          </div>
+          <div class="actions-row" style="margin-bottom:16px;">
+            <input type="text" id="adm-public-request-url" readonly aria-label="Tautan permintaan proyek umum" style="flex:1; min-width:220px;">
+            <button type="button" class="btn btn-dark" id="btn-copy-public-req-url">Salin Link Umum</button>
+          </div>
+          <div class="card-subtle" style="margin-bottom:14px;">
+            <h2 class="font-display" style="font-size:15px; margin:0 0 10px;">Buat Link Undangan Privat (Pre-Fill Data Prospek)</h2>
+            <div class="grid-3" style="margin-bottom:10px;">
+              <div class="field"><label for="inv-create-name">Nama Calon Klien / Brand</label><input type="text" id="inv-create-name" placeholder="Nama calon klien atau brand"></div>
+              <div class="field"><label for="inv-create-wa">WhatsApp Prospek</label><input type="tel" id="inv-create-wa" placeholder="6281234567890"></div>
+              <div class="field"><label for="inv-create-email">Email Prospek</label><input type="email" id="inv-create-email" placeholder="klien@brand.com"></div>
+              <div class="field"><label for="inv-create-bp">Rekomendasi Blueprint Layanan</label><select id="inv-create-bp"></select></div>
+              <div class="field col-span-2"><label for="inv-create-note">Catatan Sapaan di Banner Formulir</label><input type="text" id="inv-create-note" placeholder="Contoh: Silakan lengkapi brief awal untuk penawaran minggu ini."></div>
+            </div>
+            <button type="button" class="btn btn-primary" id="btn-create-invite">Buat &amp; Salin Link Undangan</button>
+          </div>
+          <div class="table-wrap">
+            <table class="reflow-table">
+              <thead><tr><th>Kode</th><th>Prospek</th><th>Blueprint</th><th>Status</th><th>Aksi</th></tr></thead>
+              <tbody id="adm-invites-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <div><h2>Inbox Permintaan Proyek Masuk</h2><div class="card-sub">Tinjau brief awal dan klik <strong>Konversi ke Proyek</strong> untuk langsung membuat Portal Proyek, PIN acak, dan struktur folder Google Drive.</div></div>
+            <select id="lead-filter-status" aria-label="Filter status permintaan" style="min-height:44px; padding:8px 12px; border:1px solid var(--subtle-border); border-radius:var(--radius-md); width:auto;">
+              <option value="">Semua Status</option>
+              <option value="NEW">Baru Masuk (NEW)</option>
+              <option value="FOLLOW_UP">Tindak Lanjut (FOLLOW_UP)</option>
+              <option value="CONVERTED">Sudah Jadi Proyek (CONVERTED)</option>
+              <option value="ARCHIVED">Diarsipkan (ARCHIVED)</option>
+            </select>
+          </div>
+          <div class="table-wrap">
+            <table class="reflow-table">
+              <thead><tr><th>Tiket</th><th>Prospek</th><th>Layanan &amp; Budget</th><th>Brief</th><th>Status</th><th>Aksi</th></tr></thead>
+              <tbody id="adm-leads-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- Tab 2: Proyek, lingkup modular & aktivasi halaman -->
+      <section id="dev-panel-projects" class="dev-tab-panel hidden">
+        <div class="card">
+          <div class="card-head">
+            <div><h1>Identitas, Akses &amp; PIN Portal Klien</h1><div class="card-sub">Pilih proyek aktif, buat proyek manual, dan kelola PIN serta tautan token privat klien.</div></div>
+          </div>
+          <div class="grid-3" style="margin-bottom:16px;">
+            <div class="field"><label for="adm-project-select">Pilih Proyek Aktif</label><select id="adm-project-select"></select></div>
+            <div class="field"><label for="adm-new-project-id">Buat Proyek Manual (Tanpa Lead)</label><input type="text" id="adm-new-project-id" placeholder="Contoh: PRJ-2026-BRANDX"></div>
+            <div class="field" style="justify-content:flex-end;"><button type="button" class="btn btn-dark" id="btn-create-project">+ Buat Proyek Baru</button></div>
+          </div>
+
+          <div class="grid-3" style="margin-bottom:12px;">
+            <div class="field"><label for="adm-client-name">Nama Klien / Brand</label><input type="text" id="adm-client-name"></div>
+            <div class="field"><label for="adm-client-email">Email Klien (Notifikasi Invoice &amp; Review)</label><input type="email" id="adm-client-email"></div>
+            <div class="field">
+              <label for="adm-client-pin">Atur Ulang PIN Klien (Min. 6 karakter) <span id="adm-client-pin-status" class="badge badge-neutral" style="margin-left:4px;">Status PIN</span></label>
+              <input type="password" id="adm-client-pin" placeholder="Kosong = pertahankan PIN saat ini" autocomplete="new-password">
+            </div>
+            <div class="field"><label for="adm-proj-bp">Blueprint Layanan Dasar</label><select id="adm-proj-bp"></select></div>
+            <div class="field" style="justify-content:flex-end;"><button type="button" class="btn" id="btn-apply-bp-to-project">Muat Ulang Isi dari Blueprint Ini</button></div>
+            <div class="field" style="justify-content:flex-end;"><label class="check-label" for="adm-portal-active"><input type="checkbox" id="adm-portal-active"><span>Portal Klien Aktif</span></label></div>
+          </div>
+
+          <div class="actions-row" style="margin-bottom:12px;">
+            <button type="button" class="btn btn-sm" id="btn-reset-client-pin">Reset &amp; Buat PIN Acak Baru</button>
+            <button type="button" class="btn btn-sm" id="btn-copy-full-portal">Salin Link Portal Privat</button>
+          </div>
+          <div id="adm-generated-pin-box" class="alert alert-ok hidden" role="status">
+            <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px;">
+              <div><strong>PIN Akses Klien (Tampil Satu Kali):</strong> <code id="adm-generated-pin-value" class="tabular-nums"></code></div>
+              <button type="button" class="btn btn-sm" id="btn-copy-generated-pin">Salin PIN</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <div><h2>Nilai Paket &amp; Ketentuan Proposal (SOW)</h2><div class="card-sub">Detail komersial ini tampil langsung pada banner Proposal &amp; SOW di Portal Klien.</div></div>
+          </div>
+          <div class="grid-3">
+            <div class="field"><label for="adm-sow-number">Nomor SOW</label><input type="text" id="adm-sow-number"></div>
+            <div class="field"><label for="adm-package-price">Harga Paket Proyek</label><input type="text" id="adm-package-price" placeholder="6000000 atau Rp 6.000.000"></div>
+            <div class="field"><label for="adm-dp-percent">Skema Termin</label><input type="text" id="adm-dp-percent" placeholder="DP 50% / Pelunasan 50%"></div>
+            <div class="field"><label for="adm-timeline">Estimasi Waktu</label><input type="text" id="adm-timeline"></div>
+            <div class="field"><label for="adm-dev-name">Nama Pengembang / PIC Studio</label><input type="text" id="adm-dev-name"></div>
+            <div class="field"><label for="adm-dev-contact">WA Studio</label><input type="text" id="adm-dev-contact"></div>
+            <div class="field col-span-2"><label for="adm-payment-terms">Ketentuan Pembayaran di Proposal</label><textarea id="adm-payment-terms"></textarea></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <div><h2>Ruang Lingkup &amp; Checklist Modular</h2><div class="card-sub">Satu baris mewakili satu poin pada Proposal, Change Request, Form Data, UAT, Go-Live, dan BAST.</div></div>
+          </div>
+          <div class="grid-2" style="margin-bottom:12px;">
+            <div class="field"><label for="adm-cfg-in-scope">In-Scope Proposal</label><textarea id="adm-cfg-in-scope"></textarea></div>
+            <div class="field"><label for="adm-cfg-out-scope">Out-of-Scope Proposal</label><textarea id="adm-cfg-out-scope"></textarea></div>
+            <div class="field"><label for="adm-cfg-deliverables">Deliverables Baseline (<code>KODE | Nama Modul</code>)</label><textarea id="adm-cfg-deliverables"></textarea></div>
+            <div class="field"><label for="adm-cfg-uat">Kasus Uji UAT (<code>UAT-01 | Skenario</code>)</label><textarea id="adm-cfg-uat"></textarea></div>
+            <div class="field"><label for="adm-cfg-golive">Checklist Go-Live</label><textarea id="adm-cfg-golive"></textarea></div>
+            <div class="field"><label for="adm-cfg-bast">Checklist Serah Terima BAST</label><textarea id="adm-cfg-bast"></textarea></div>
+          </div>
+          <div class="card-subtle" style="margin-bottom:0;">
+            <strong class="field-label" style="display:block; margin-bottom:6px;">Blok Aktif pada Form Isian Data:</strong>
+            <div id="adm-cfg-data-blocks" class="grid-3"></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <div><h2>Kontrol Privasi Halaman Portal Klien</h2><div class="card-sub">Aktifkan hanya halaman yang sesuai tahapan proyek berjalan saat ini.</div></div>
+          </div>
+          <div id="adm-page-toggles" style="margin-bottom:16px;"></div>
+          <div id="project-form-error" class="alert alert-err hidden" role="alert"></div>
+          <div class="submit-bar">
+            <span class="hint">Simpan untuk menerapkan seluruh perubahan identitas, SOW, checklist, dan visibilitas halaman.</span>
+            <button type="button" class="btn btn-primary" id="btn-save-project">Simpan Pengaturan Proyek</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Tab 3: Milestone & tautan kerja -->
+      <section id="dev-panel-milestones" class="dev-tab-panel hidden">
+        <div class="card">
+          <div class="card-head">
+            <div><h1>Milestone &amp; Tautan Kerja (<span id="ms-proj-label">-</span>)</h1><div class="card-sub">Perbarui URL desain/staging/live serta progres Fase 0 sampai Fase 7 yang langsung tampil di halaman klien.</div></div>
+          </div>
+          <div class="grid-2" style="margin-bottom:14px;">
+            <div class="field"><label for="ms-url-design">Link Desain / Figma</label><input type="url" id="ms-url-design" placeholder="https://figma.com/..."></div>
+            <div class="field"><label for="ms-url-staging">Link Staging</label><input type="url" id="ms-url-staging" placeholder="https://staging..."></div>
+            <div class="field"><label for="ms-url-live">Link Produksi (Live)</label><input type="url" id="ms-url-live" placeholder="https://..."></div>
+            <div class="field"><label for="ms-url-admin">Link Panel Admin / CMS</label><input type="url" id="ms-url-admin" placeholder="https://..."></div>
+          </div>
+          <div id="adm-milestones-editor"></div>
+          <div class="actions-row" style="justify-content:flex-end; margin-top:12px;">
+            <button type="button" class="btn btn-primary" id="btn-save-milestones">Simpan Milestone</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Tab 4: Tagihan & Invoice -->
+      <section id="dev-panel-invoices" class="dev-tab-panel hidden">
+        <div class="card">
+          <div class="card-head">
+            <div><h1>Daftar Tagihan &amp; Invoice Proyek</h1><div class="card-sub">Kelola invoice, cetak PDF sinkron (termasuk draf), kirim WhatsApp, dan verifikasi bukti bayar.</div></div>
+            <div class="actions-row">
+              <select id="inv-filter-project" aria-label="Filter proyek invoice" style="min-height:44px; padding:8px 12px; border:1px solid var(--subtle-border); border-radius:var(--radius-md);"><option value="">Semua Proyek</option></select>
+              <button type="button" class="btn btn-dark" id="btn-new-invoice-form">+ Buat Invoice Baru</button>
+            </div>
+          </div>
+          <div class="table-wrap"><table class="reflow-table"><thead><tr><th>No. Invoice</th><th>Proyek &amp; Judul</th><th>Jatuh Tempo</th><th>Total</th><th>Status</th><th>Bukti</th><th>Aksi</th></tr></thead><tbody id="adm-invoices-tbody"></tbody></table></div>
+        </div>
+
+        <div class="card" id="dev-invoice-builder-card">
+          <div class="card-head">
+            <div><h2 id="inv-builder-heading">Buat Invoice Baru</h2><div class="card-sub">Gunakan Preset DP/Pelunasan untuk langsung mengambil harga paket dan skema termin dari proyek terpilih.</div></div>
+            <div class="actions-row">
+              <button type="button" class="btn btn-sm" id="btn-preset-inv-dp">Preset DP (Termin 1)</button>
+              <button type="button" class="btn btn-sm" id="btn-preset-inv-final">Preset Pelunasan (Termin 2)</button>
+              <button type="button" class="btn btn-sm" id="btn-reset-invoice-builder">Reset Form</button>
+            </div>
+          </div>
+          <div class="grid-3" style="margin-bottom:14px;">
+            <div class="field"><label for="inv-b-no">No. Invoice (Kosong = Otomatis)</label><input type="text" id="inv-b-no" placeholder="Otomatis INV-YYYYMM-XXX"></div>
+            <div class="field"><label for="inv-b-project">Kode Proyek *</label><select id="inv-b-project"></select></div>
+            <div class="field">
+              <label for="inv-b-status">Status Invoice</label>
+              <select id="inv-b-status">
+                <option value="DRAFT">DRAFT (Disembunyikan dari Klien)</option>
+                <option value="UNPAID" selected>UNPAID (Ditagihkan ke Klien)</option>
+                <option value="VERIFYING">VERIFYING (Cek Bukti Bayar)</option>
+                <option value="PAID">PAID (Lunas)</option>
+                <option value="OVERDUE">OVERDUE (Lewat Jatuh Tempo)</option>
+                <option value="VOID">VOID (Dibatalkan)</option>
+              </select>
+            </div>
+            <div class="field col-span-2"><label for="inv-b-title">Judul Tagihan *</label><input type="text" id="inv-b-title"></div>
+            <div class="field"><label for="inv-b-issue">Tanggal Terbit</label><input type="date" id="inv-b-issue"></div>
+            <div class="field"><label for="inv-b-due">Jatuh Tempo</label><input type="date" id="inv-b-due"></div>
+            <div class="field"><label for="inv-b-discount">Diskon (IDR)</label><input type="number" id="inv-b-discount" value="0" min="0"></div>
+            <div class="field"><label for="inv-b-tax">Pajak (%)</label><input type="number" id="inv-b-tax" value="0" min="0" step="0.1"></div>
+          </div>
+          <div class="repeat-head"><span class="field-label">Rincian Item Tagihan</span><button type="button" class="btn btn-sm" id="btn-inv-add-item">+ Tambah Item</button></div>
+          <div id="inv-b-items-list" style="margin-bottom:12px;"></div>
+          <div class="card-subtle" style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:12px;">
+            <div class="tabular-nums">Subtotal: <strong id="inv-b-calc-sub">Rp 0</strong> | Grand Total: <strong id="inv-b-calc-grand" style="font-size:16px;">Rp 0</strong></div>
+            <label class="check-label" for="inv-b-notify-client"><input type="checkbox" id="inv-b-notify-client"><span>Kirim email pemberitahuan ke klien</span></label>
+          </div>
+          <div class="grid-3" style="margin-bottom:14px;">
+            <div class="field"><label for="inv-b-bank">Nama Bank</label><input type="text" id="inv-b-bank"></div>
+            <div class="field"><label for="inv-b-acc">Nomor Rekening</label><input type="text" id="inv-b-acc"></div>
+            <div class="field"><label for="inv-b-holder">Atas Nama</label><input type="text" id="inv-b-holder"></div>
+            <div class="field"><label for="inv-b-qris">URL Gambar QRIS</label><input type="url" id="inv-b-qris"></div>
+            <div class="field"><label for="inv-b-pay-note">Instruksi Berita Transfer</label><input type="text" id="inv-b-pay-note"></div>
+            <div class="field"><label for="inv-b-admin-note">Catatan Tagihan di Bawah Invoice</label><input type="text" id="inv-b-admin-note"></div>
+          </div>
+          <div id="invoice-builder-error" class="alert alert-err hidden" role="alert"></div>
+          <div class="actions-row" style="justify-content:flex-end;">
+            <button type="button" class="btn btn-primary" id="btn-save-invoice">Simpan Invoice</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Tab 5: Kiriman dokumen & review -->
+      <section id="dev-panel-submissions" class="dev-tab-panel hidden">
+        <div class="card">
+          <div class="card-head">
+            <div><h1>Kiriman Dokumen &amp; Review Loop</h1><div class="card-sub">Periksa isian klien, tanda tangan digital, serta kirim keputusan disetujui atau perlu revisi.</div></div>
+            <div class="actions-row">
+              <a id="adm-open-sheet-link" href="#" target="_blank" rel="noopener noreferrer" class="btn btn-sm hidden">Buka Google Sheets</a>
+              <button type="button" class="btn btn-sm" id="btn-refresh-submissions">Muat Ulang</button>
+            </div>
+          </div>
+          <div class="grid-3" style="margin-bottom:14px;">
+            <div class="field"><label for="sub-filter-project">Filter Proyek</label><select id="sub-filter-project"><option value="">Semua Proyek</option></select></div>
+            <div class="field"><label for="sub-filter-page">Filter Dokumen</label><select id="sub-filter-page"><option value="">Semua Dokumen</option></select></div>
+            <div class="field"><label for="sub-filter-mode">Filter Mode</label><select id="sub-filter-mode"><option value="">Semua Mode</option><option value="SUBMIT">SUBMIT</option><option value="DRAFT">DRAFT</option></select></div>
+          </div>
+          <div class="table-wrap"><table class="reflow-table"><thead><tr><th>ID</th><th>Proyek &amp; Halaman</th><th>Review</th><th>Klien &amp; Ringkasan</th><th>Waktu</th><th>Aksi</th></tr></thead><tbody id="adm-submissions-tbody"></tbody></table></div>
+        </div>
+      </section>
+
+      <!-- Tab 6: Template blueprint layanan -->
+      <section id="dev-panel-blueprints" class="dev-tab-panel hidden">
+        <div class="card">
+          <div class="card-head">
+            <div><h1>Template Blueprint Jenis Layanan</h1><div class="card-sub">Atur paket layanan reusable sebagai fondasi otomatis saat Lead dikonversi menjadi proyek.</div></div>
+            <div class="actions-row">
+              <button type="button" class="btn btn-sm btn-danger" id="btn-bp-delete">Hapus Blueprint Kustom</button>
+              <button type="button" class="btn btn-sm btn-dark" id="btn-bp-new">+ Buat Blueprint Baru</button>
+            </div>
+          </div>
+          <div class="grid-3" style="margin-bottom:14px;">
+            <div class="field"><label for="bp-edit-select">Pilih Blueprint Tersimpan</label><select id="bp-edit-select"></select></div>
+            <div class="field"><label for="bp-id">Kode Blueprint (ID) *</label><input type="text" id="bp-id" placeholder="Mis. ECOMMERCE_PRO"></div>
+            <div class="field"><label for="bp-name">Nama Layanan *</label><input type="text" id="bp-name" placeholder="Website Toko Online Profesional"></div>
+            <div class="field"><label for="bp-category">Kategori</label><input type="text" id="bp-category" placeholder="E-Commerce / Web App"></div>
+            <div class="field"><label for="bp-price">Harga Bawaan</label><input type="text" id="bp-price"></div>
+            <div class="field"><label for="bp-dp">Skema Termin Bawaan</label><input type="text" id="bp-dp"></div>
+            <div class="field col-span-2"><label for="bp-timeline">Estimasi Waktu Bawaan</label><input type="text" id="bp-timeline"></div>
+          </div>
+          <div class="grid-2" style="margin-bottom:12px;">
+            <div class="field"><label for="bp-in-scope">Default In-Scope (1 baris = 1 poin)</label><textarea id="bp-in-scope"></textarea></div>
+            <div class="field"><label for="bp-out-scope">Default Out-of-Scope</label><textarea id="bp-out-scope"></textarea></div>
+            <div class="field"><label for="bp-deliverables">Default Deliverables (<code>KODE | Nama</code>)</label><textarea id="bp-deliverables"></textarea></div>
+            <div class="field"><label for="bp-uat">Default Kasus Uji UAT (<code>UAT-01 | Skenario</code>)</label><textarea id="bp-uat"></textarea></div>
+            <div class="field"><label for="bp-golive">Default Checklist Go-Live</label><textarea id="bp-golive"></textarea></div>
+            <div class="field"><label for="bp-bast">Default Checklist BAST</label><textarea id="bp-bast"></textarea></div>
+          </div>
+          <div class="card-subtle" style="margin-bottom:14px;">
+            <strong class="field-label" style="display:block; margin-bottom:6px;">Blok Form Data Aktif untuk Blueprint Ini:</strong>
+            <div id="bp-data-blocks" class="grid-3"></div>
+          </div>
+          <div class="actions-row" style="justify-content:flex-end;">
+            <button type="button" class="btn btn-primary" id="btn-save-blueprint">Simpan Blueprint</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Tab 7: Pengaturan studio, notifikasi & koneksi GAS -->
+      <section id="dev-panel-settings" class="dev-tab-panel hidden">
+        <div class="card">
+          <div class="card-head">
+            <div><h1>Pengaturan Studio, Google Drive Root &amp; Notifikasi</h1></div>
+            <a id="adm-open-drive-link" href="https://drive.google.com/drive/folders/1VGmPryh-6vOveD7knxisdwwh2QeiIiaY" target="_blank" rel="noopener noreferrer" class="btn btn-sm">Buka Folder Google Drive</a>
+          </div>
+          <div class="grid-3" style="margin-bottom:16px;">
+            <div class="field"><label for="adm-agency-name">Nama Studio / Agensi (Maks. 60 karakter)</label><input type="text" id="adm-agency-name" maxlength="60"></div>
+            <div class="field"><label for="adm-agency-tagline">Tagline Studio</label><input type="text" id="adm-agency-tagline"></div>
+            <div class="field"><label for="adm-agency-wa">Nomor WhatsApp Studio</label><input type="tel" id="adm-agency-wa"></div>
+            <div class="field col-span-2"><label for="adm-root-drive-id">ID Folder Root Google Drive</label><input type="text" id="adm-root-drive-id"></div>
+            <div class="field"><label for="adm-max-mb">Maksimum Upload (MB, 1-15)</label><input type="number" id="adm-max-mb" min="1" max="15"></div>
+            <div class="field">
+              <label for="adm-public-req-passcode">Kode Akses Formulir Request Umum <span id="adm-passcode-status" class="hint"></span></label>
+              <input type="password" id="adm-public-req-passcode" placeholder="Kosong = pertahankan kode saat ini" autocomplete="new-password">
+              <label class="check-label" for="adm-clear-passcode"><input type="checkbox" id="adm-clear-passcode"><span>Hapus Kode Akses Publik (terbuka tanpa kode)</span></label>
+            </div>
+            <div class="field" style="justify-content:flex-start;"><label class="check-label" for="adm-public-req-enabled"><input type="checkbox" id="adm-public-req-enabled"><span>Aktifkan Link Request Umum</span></label></div>
+          </div>
+
+          <h2 class="font-display" style="font-size:15px; margin:0 0 10px;">Rekening Default Studio (Invoice Builder)</h2>
+          <div class="grid-3" style="margin-bottom:16px;">
+            <div class="field"><label for="adm-bank-name">Nama Bank</label><input type="text" id="adm-bank-name"></div>
+            <div class="field"><label for="adm-bank-acc">Nomor Rekening</label><input type="text" id="adm-bank-acc"></div>
+            <div class="field"><label for="adm-bank-holder">Atas Nama</label><input type="text" id="adm-bank-holder"></div>
+            <div class="field"><label for="adm-bank-qris">URL QRIS</label><input type="url" id="adm-bank-qris"></div>
+            <div class="field col-span-2"><label for="adm-bank-notes">Catatan Transfer Default</label><input type="text" id="adm-bank-notes"></div>
+          </div>
+
+          <h2 class="font-display" style="font-size:15px; margin:0 0 10px;">Notifikasi Email &amp; Telegram</h2>
+          <div class="grid-2" style="margin-bottom:16px;">
+            <div class="card-subtle" style="margin-bottom:0;">
+              <div class="field" style="margin-bottom:8px;"><label for="adm-admin-email">Email Admin (Kosong = Owner Spreadsheet)</label><input type="email" id="adm-admin-email"><div class="hint" id="adm-resolved-email-hint"></div></div>
+              <label class="check-label" for="adm-email-enabled"><input type="checkbox" id="adm-email-enabled"><span>Aktifkan Notifikasi Email</span></label>
+              <label class="check-label" for="adm-email-client-copy"><input type="checkbox" id="adm-email-client-copy"><span>Kirim Salinan Tiket &amp; Konfirmasi ke Klien</span></label>
+              <label class="check-label" for="adm-email-on-draft"><input type="checkbox" id="adm-email-on-draft"><span>Kirim Email Saat Simpan Draf</span></label>
+              <button type="button" class="btn btn-sm" id="btn-test-email" style="margin-top:8px;">Kirim Email Uji</button>
+            </div>
+            <div class="card-subtle" style="margin-bottom:0;">
+              <div class="field" style="margin-bottom:8px;">
+                <label for="adm-tg-token">Bot Token Telegram <span id="adm-tg-token-status" class="hint"></span></label>
+                <input type="password" id="adm-tg-token" placeholder="Kosong = pertahankan token saat ini" autocomplete="new-password">
+                <label class="check-label" for="adm-clear-tg-token"><input type="checkbox" id="adm-clear-tg-token"><span>Hapus Bot Token</span></label>
+              </div>
+              <div class="field" style="margin-bottom:8px;"><label for="adm-tg-chatid">Chat ID Telegram</label><input type="text" id="adm-tg-chatid"></div>
+              <label class="check-label" for="adm-tg-enabled"><input type="checkbox" id="adm-tg-enabled"><span>Aktifkan Telegram Bot</span></label>
+              <label class="check-label" for="adm-tg-on-draft"><input type="checkbox" id="adm-tg-on-draft"><span>Kirim Telegram Saat Simpan Draf</span></label>
+              <button type="button" class="btn btn-sm" id="btn-test-tg" style="margin-top:8px;">Kirim Telegram Uji</button>
+            </div>
+          </div>
+          <div class="actions-row" style="justify-content:flex-end; margin-bottom:20px;">
+            <button type="button" class="btn btn-primary" id="btn-save-settings">Simpan Pengaturan</button>
+          </div>
+
+          <div class="card-subtle" style="margin-bottom:16px;">
+            <h2 class="font-display" style="font-size:15px; margin:0 0 10px;">Ganti Password Pengembang</h2>
+            <div class="grid-3" style="margin-bottom:10px;">
+              <div class="field"><label for="adm-pwd-current">Password Saat Ini</label><input type="password" id="adm-pwd-current" autocomplete="current-password"></div>
+              <div class="field"><label for="adm-pwd-new">Password Baru (Min. 10 karakter)</label><input type="password" id="adm-pwd-new" autocomplete="new-password"></div>
+              <div class="field"><label for="adm-pwd-confirm">Konfirmasi Password Baru</label><input type="password" id="adm-pwd-confirm" autocomplete="new-password"></div>
+            </div>
+            <div class="actions-row" style="justify-content:flex-end;">
+              <button type="button" class="btn btn-dark" id="btn-change-admin-password">Perbarui Password Admin</button>
+            </div>
+          </div>
+
+          <div class="card-subtle" style="margin-bottom:0;">
+            <h2 class="font-display" style="font-size:15px; margin:0 0 8px;">Koneksi Web App Google Apps Script (/exec)</h2>
+            <div class="actions-row">
+              <input type="url" id="adm-gas-url" placeholder="https://script.google.com/macros/s/.../exec" style="flex:1; min-width:220px;">
+              <button type="button" class="btn btn-dark" id="btn-save-gas-url">Simpan &amp; Uji Ping</button>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Modal dialog -->
+  <div id="dev-login-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="dev-login-title">
+    <div class="modal-panel narrow">
+      <div class="card-head">
+        <div>
+          <h2 id="dev-login-title">Masuk Workspace Pengembang</h2>
+          <div class="card-sub" id="dev-login-subtitle">Kelola Inbox Permintaan, Undangan, Proyek, Blueprint, dan Tagihan Invoice.</div>
+        </div>
+        <button type="button" class="btn btn-sm" id="btn-close-dev-login">Tutup</button>
+      </div>
+
+      <div id="dev-setup-panel" class="hidden">
+        <div class="alert alert-info">Buat password admin pertama kali (minimal 10 karakter) sebelum membuka Workspace Pengembang.</div>
+        <form id="form-dev-setup" onsubmit="return false;">
+          <div class="field" style="margin-bottom:10px;"><label for="setup-agency-name">Nama Studio / Agensi (Opsional, maks. 60 karakter)</label><input type="text" id="setup-agency-name" maxlength="60" placeholder="Contoh: Studio Kreatif Nusantara"></div>
+          <div class="field" style="margin-bottom:10px;"><label for="setup-password">Password Baru (Min. 10 karakter)</label><input type="password" id="setup-password" placeholder="Minimal 10 karakter" autocomplete="new-password"></div>
+          <div class="field" style="margin-bottom:12px;"><label for="setup-password-confirm">Konfirmasi Password Baru</label><input type="password" id="setup-password-confirm" placeholder="Ulangi password baru" autocomplete="new-password"></div>
+          <div id="admin-setup-err" class="alert alert-err hidden" role="alert"></div>
+          <button type="submit" class="btn btn-primary" id="btn-admin-setup" style="width:100%;">Simpan Password &amp; Masuk</button>
+        </form>
+      </div>
+
+      <div id="dev-signin-panel">
+        <form id="form-dev-login" onsubmit="return false;">
+          <div class="field" style="margin-bottom:12px;"><label for="admin-pin-input">Password Pengembang</label><input type="password" id="admin-pin-input" placeholder="Masukkan password pengembang" autocomplete="current-password"></div>
+          <details id="dev-login-api-details" class="details-inline" style="margin-bottom:12px;">
+            <summary>Pengaturan Lanjutan: URL GAS Web App</summary>
+            <div class="field" style="margin-top:8px;"><label for="admin-api-url-login">URL GAS Web App (/exec, kosong = Mode Simulasi Lokal)</label><input type="url" id="admin-api-url-login" placeholder="https://script.google.com/macros/s/.../exec"></div>
+          </details>
+          <div id="admin-login-err" class="alert alert-err hidden" role="alert"></div>
+          <button type="submit" class="btn btn-primary" id="btn-admin-login" style="width:100%;">Buka Workspace Pengembang</button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <div id="client-lookup-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="client-lookup-title">
+    <div class="modal-panel narrow">
+      <div class="card-head">
+        <div><h2 id="client-lookup-title">Buka Portal Proyek Klien</h2><div class="card-sub">Tempel tautan portal proyek lengkap atau token akses yang dibagikan studio.</div></div>
+        <button type="button" class="btn btn-sm" id="btn-close-client-lookup">Tutup</button>
+      </div>
+      <form id="form-client-lookup" onsubmit="return false;">
+        <div class="field" style="margin-bottom:12px;"><label for="lookup-project-code">Tautan Portal atau Token Akses</label><input type="text" id="lookup-project-code" placeholder="Tempel URL (?p=...) atau token akses proyek"></div>
+        <div id="lookup-project-err" class="alert alert-err hidden" role="alert"></div>
+        <button type="submit" class="btn btn-primary" style="width:100%;">Masuk ke Portal Proyek</button>
+      </form>
+    </div>
+  </div>
+
+  <div id="lead-detail-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="lead-detail-title">
+    <div class="modal-panel">
+      <div class="card-head">
+        <div><h2 id="lead-detail-title">Detail Brief Permintaan Proyek</h2><div class="card-sub" id="lead-detail-meta"></div></div>
+        <button type="button" class="btn btn-sm" id="btn-close-lead-detail">Tutup</button>
+      </div>
+      <div id="lead-detail-body" style="margin-bottom:14px;"></div>
+      <div class="actions-row" style="justify-content:space-between;">
+        <select id="lead-status-select" aria-label="Status permintaan lead" style="min-height:44px; padding:8px 12px; border:1px solid var(--subtle-border); border-radius:var(--radius-md); width:auto;">
+          <option value="NEW">NEW</option>
+          <option value="FOLLOW_UP">FOLLOW_UP</option>
+          <option value="CONVERTED">CONVERTED</option>
+          <option value="ARCHIVED">ARCHIVED</option>
+        </select>
+        <button type="button" class="btn btn-primary" id="btn-update-lead-status">Perbarui Status Lead</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="convert-lead-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="convert-lead-title">
+    <div class="modal-panel narrow">
+      <div class="card-head">
+        <div><h2 id="convert-lead-title">Konversi Permintaan Menjadi Proyek</h2><div class="card-sub" id="conv-lead-summary"></div></div>
+        <button type="button" class="btn btn-sm" id="btn-close-convert-lead">Tutup</button>
+      </div>
+      <div class="field" style="margin-bottom:10px;"><label for="conv-lead-bp">Pilih Template Blueprint Proyek</label><select id="conv-lead-bp"></select></div>
+      <div class="field" style="margin-bottom:10px;"><label for="conv-lead-price">Nilai Penawaran Awal Paket</label><input type="text" id="conv-lead-price" placeholder="Rp 6.000.000"></div>
+      <div class="field" style="margin-bottom:14px;"><label for="conv-lead-custom-pid">Kode Proyek Kustom (Kosong = Otomatis PRJ-YYYYMM-XXX)</label><input type="text" id="conv-lead-custom-pid" placeholder="Kosong = otomatis"></div>
+      <button type="button" class="btn btn-primary" id="btn-confirm-convert-lead" style="width:100%;">Konversi &amp; Buat Workspace + Folder Drive</button>
+    </div>
+  </div>
+
+  <div id="submission-detail-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="sub-detail-title">
+    <div class="modal-panel">
+      <div class="card-head">
+        <div><h2 id="sub-detail-title">Inspeksi Kiriman &amp; Review</h2><div class="card-sub" id="sub-detail-meta"></div></div>
+        <button type="button" class="btn btn-sm" id="btn-close-sub-detail">Tutup (ESC)</button>
+      </div>
+      <div id="sub-detail-body"></div>
+      <div id="sub-detail-assets" style="margin-top:12px;"></div>
+      <div class="card-subtle" style="margin-top:14px; margin-bottom:0;">
+        <div class="grid-2" style="margin-bottom:10px;">
+          <div class="field"><label for="rev-modal-status">Keputusan Review</label><select id="rev-modal-status"><option value="PENDING_REVIEW">Menunggu Review (PENDING_REVIEW)</option><option value="APPROVED">Disetujui (APPROVED)</option><option value="REVISION_NEEDED">Perlu Revisi (REVISION_NEEDED)</option></select></div>
+          <div class="field" style="justify-content:flex-end;"><label class="check-label" for="rev-modal-notify"><input type="checkbox" id="rev-modal-notify" checked><span>Kirim email notifikasi hasil review ke klien</span></label></div>
+          <div class="field col-span-2"><label for="rev-modal-note">Catatan Pengembang</label><textarea id="rev-modal-note"></textarea></div>
+        </div>
+        <div class="actions-row" style="justify-content:flex-end;"><button type="button" class="btn btn-primary" id="btn-save-page-review">Simpan Status Review</button></div>
+      </div>
+    </div>
+  </div>
+
+  <div id="confirm-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="confirm-modal-title">
+    <div class="modal-panel narrow">
+      <div class="card-head">
+        <div><h2 id="confirm-modal-title">Konfirmasi Tindakan</h2></div>
+        <button type="button" class="btn btn-sm" id="btn-close-confirm-modal">Tutup</button>
+      </div>
+      <p id="confirm-modal-desc" class="card-sub" style="margin:0 0 16px; color:var(--ink);"></p>
+      <div class="actions-row" style="justify-content:flex-end;">
+        <button type="button" class="btn" id="btn-confirm-cancel">Batal</button>
+        <button type="button" class="btn btn-danger" id="btn-confirm-ok">Lanjutkan</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="manual-copy-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="manual-copy-title">
+    <div class="modal-panel narrow">
+      <div class="card-head">
+        <div><h2 id="manual-copy-title">Salin Teks Secara Manual</h2></div>
+        <button type="button" class="btn btn-sm" id="btn-close-manual-copy">Tutup</button>
+      </div>
+      <div class="field" style="margin-bottom:12px;">
+        <label for="manual-copy-input" id="manual-copy-label">Teks untuk disalin</label>
+        <input type="text" id="manual-copy-input" readonly>
+      </div>
+      <div class="actions-row" style="justify-content:flex-end;">
+        <button type="button" class="btn btn-primary" id="btn-select-manual-copy">Pilih Semua Teks</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Template ilustrasi SVG garis (ink #2A211C + aksen terracotta #C24E32) -->
+  <template id="tpl-illus-empty">
+    <svg class="illus" width="112" height="88" viewBox="0 0 112 88" fill="none" aria-hidden="true">
+      <rect x="18" y="22" width="76" height="50" rx="8" stroke="#2A211C" stroke-width="1.5"/>
+      <path d="M18 32H44L50 24H94" stroke="#2A211C" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+      <rect x="32" y="14" width="48" height="16" rx="4" fill="#FAF6F0" stroke="#C24E32" stroke-width="1.5"/>
+      <line x1="40" y1="22" x2="72" y2="22" stroke="#C24E32" stroke-width="1.5" stroke-linecap="round"/>
+      <line x1="34" y1="48" x2="78" y2="48" stroke="#2A211C" stroke-width="1.5" stroke-linecap="round"/>
+      <line x1="34" y1="58" x2="62" y2="58" stroke="#2A211C" stroke-width="1.5" stroke-linecap="round"/>
+    </svg>
+  </template>
+
+  <template id="tpl-illus-success">
+    <svg class="illus" width="112" height="88" viewBox="0 0 112 88" fill="none" aria-hidden="true">
+      <rect x="20" y="18" width="72" height="52" rx="10" stroke="#2A211C" stroke-width="1.5"/>
+      <path d="M22 24L56 47L90 24" stroke="#2A211C" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+      <circle cx="82" cy="60" r="14" fill="#FBECE7" stroke="#C24E32" stroke-width="1.5"/>
+      <path d="M76 60L80 64L89 55" stroke="#C24E32" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+    </svg>
+  </template>
+
+  <template id="tpl-illus-error">
+    <svg class="illus" width="112" height="88" viewBox="0 0 112 88" fill="none" aria-hidden="true">
+      <rect x="22" y="16" width="68" height="56" rx="10" stroke="#2A211C" stroke-width="1.5"/>
+      <circle cx="56" cy="40" r="14" fill="#FBECE7" stroke="#C24E32" stroke-width="1.5"/>
+      <line x1="56" y1="33" x2="56" y2="42" stroke="#C24E32" stroke-width="1.5" stroke-linecap="round"/>
+      <circle cx="56" cy="47" r="1.2" fill="#C24E32"/>
+      <line x1="36" y1="62" x2="76" y2="62" stroke="#2A211C" stroke-width="1.5" stroke-linecap="round"/>
+    </svg>
+  </template>
+
+  <div id="dev-print-invoice-host" aria-hidden="true"></div>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script src="assets/js/config.js"></script>
+  <script src="assets/js/ui-utils.js"></script>
+  <script src="assets/js/api.js"></script>
+  <script src="assets/js/intake.js"></script>
+  <script src="assets/js/client-portal.js"></script>
+  <script src="assets/js/dev-workspace.js"></script>
+  <script src="assets/js/app.js"></script>
+</body>
+</html>

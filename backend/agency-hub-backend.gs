@@ -1,0 +1,4216 @@
+/**
+ * Agency Hub Portal Backend (Google Apps Script v2.0.0)
+ * Serverless Google Sheets + Google Drive hub for Stage 0 Intake, Invites,
+ * Lead-to-Project Conversion, Blueprints, Client Portal, Invoices, and Reviews.
+ */
+
+const BACKEND_VERSION = '2.0.0';
+const DEFAULT_AGENCY_NAME = 'Agency Hub Studio';
+const DEFAULT_ROOT_DRIVE_FOLDER_ID = '1VGmPryh-6vOveD7knxisdwwh2QeiIiaY';
+
+const HASH_ITERATIONS = 2000;
+const ADMIN_SESSION_TTL_SEC = 1800;
+const ADMIN_SESSION_MAX_MS = 14400 * 1000;
+const CLIENT_SESSION_TTL_SEC = 7200;
+const INTAKE_SESSION_TTL_SEC = 7200;
+const LOCKOUT_MAX_FAILS = 5;
+const LOCKOUT_WINDOW_MS = 15 * 60 * 1000;
+const LOCKOUT_TTL_SEC = 900;
+const MAX_CELL_CHARS = 48000;
+const MAX_POST_RAW_CHARS = 22 * 1024 * 1024;
+const SIGNATURE_INLINE_LIMIT = 40000;
+
+const PORTAL_SHEETS = {
+  SETTINGS: 'Settings',
+  BLUEPRINTS: 'Blueprints',
+  INVITES: 'RequestInvites',
+  LEADS: 'Leads',
+  PROJECTS: 'Projects',
+  SUBMISSIONS: 'Submissions',
+  LATEST_STATE: 'LatestState',
+  CLIENT_ASSETS: 'ClientAssets',
+  INVOICES: 'Invoices'
+};
+
+const COL_AH_SETTINGS = {
+  KEY: 0,
+  VALUE: 1,
+  DESCRIPTION: 2
+};
+
+const COL_AH_BLUEPRINTS = {
+  BLUEPRINT_ID: 0,
+  NAME: 1,
+  CATEGORY: 2,
+  DEFAULT_PRICE: 3,
+  DEFAULT_DP_PERCENT: 4,
+  DEFAULT_TIMELINE: 5,
+  SCOPE_JSON: 6,
+  DATA_BLOCKS_JSON: 7,
+  CHECKLISTS_JSON: 8,
+  UPDATED_AT: 9
+};
+
+const COL_AH_INVITES = {
+  INVITE_CODE: 0,
+  PROSPECT_NAME: 1,
+  PROSPECT_EMAIL: 2,
+  PROSPECT_WA: 3,
+  PRESET_BLUEPRINT_ID: 4,
+  CUSTOM_NOTE: 5,
+  STATUS: 6,
+  CREATED_AT: 7,
+  USED_AT: 8,
+  INVITE_TOKEN: 9
+};
+
+const COL_AH_LEADS = {
+  REQUEST_ID: 0,
+  INVITE_CODE: 1,
+  CLIENT_NAME: 2,
+  COMPANY_NAME: 3,
+  CLIENT_EMAIL: 4,
+  CLIENT_WA: 5,
+  PROJECT_TYPE: 6,
+  BLUEPRINT_ID: 7,
+  BUDGET_RANGE: 8,
+  TARGET_DEADLINE: 9,
+  BRIEF_SUMMARY: 10,
+  PAYLOAD_JSON: 11,
+  ATTACHMENTS_JSON: 12,
+  DRIVE_FOLDER_ID: 13,
+  STATUS: 14,
+  CONVERTED_PROJECT_ID: 15,
+  CREATED_AT: 16
+};
+
+const COL_AH_PROJECTS = {
+  PROJECT_ID: 0,
+  SOURCE_REQUEST_ID: 1,
+  BLUEPRINT_ID: 2,
+  CLIENT_NAME: 3,
+  CLIENT_EMAIL: 4,
+  ACCESS_PIN: 5,
+  IS_PORTAL_ACTIVE: 6,
+  ACTIVE_PAGES_JSON: 7,
+  COMMERCIAL_JSON: 8,
+  PROJECT_CONFIG_JSON: 9,
+  MILESTONES_JSON: 10,
+  REVIEW_STATUS_JSON: 11,
+  DRIVE_FOLDER_ID: 12,
+  UPDATED_AT: 13,
+  ACCESS_TOKEN: 14,
+  ACCESS_PIN_SALT: 15,
+  ACCESS_PIN_HASH: 16
+};
+
+const COL_AH_SUBMISSIONS = {
+  SUBMISSION_ID: 0,
+  PROJECT_ID: 1,
+  PAGE_KEY: 2,
+  MODE: 3,
+  CLIENT_NAME: 4,
+  CLIENT_EMAIL: 5,
+  SUMMARY_TEXT: 6,
+  PAYLOAD_JSON: 7,
+  SIGNATURE_NAME: 8,
+  SUBMITTED_AT: 9,
+  EMAIL_STATUS: 10,
+  TELEGRAM_STATUS: 11,
+  REVIEW_STATUS: 12,
+  REVIEW_NOTE: 13,
+  REVIEWED_AT: 14
+};
+
+const COL_AH_LATEST = {
+  STATE_KEY: 0,
+  PROJECT_ID: 1,
+  PAGE_KEY: 2,
+  MODE: 3,
+  PAYLOAD_JSON: 4,
+  UPDATED_AT: 5,
+  REVIEW_STATUS: 6,
+  REVIEW_NOTE: 7,
+  REVIEWED_AT: 8
+};
+
+const COL_AH_ASSETS = {
+  ASSET_ID: 0,
+  PROJECT_ID: 1,
+  CATEGORY: 2,
+  FILE_NAME: 3,
+  MIME_TYPE: 4,
+  FILE_URL: 5,
+  DRIVE_FILE_ID: 6,
+  UPLOADED_BY: 7,
+  UPLOADED_AT: 8
+};
+
+const COL_AH_INVOICES = {
+  INVOICE_NO: 0,
+  PROJECT_ID: 1,
+  TITLE: 2,
+  ISSUE_DATE: 3,
+  DUE_DATE: 4,
+  ITEMS_JSON: 5,
+  SUBTOTAL: 6,
+  DISCOUNT: 7,
+  TAX_PCT: 8,
+  GRAND_TOTAL: 9,
+  PAYMENT_INFO_JSON: 10,
+  STATUS: 11,
+  PAYMENT_PROOF_URL: 12,
+  CLIENT_NOTE: 13,
+  ADMIN_NOTE: 14,
+  PAID_AT: 15,
+  CREATED_AT: 16,
+  UPDATED_AT: 17
+};
+
+const HEADERS_SETTINGS = ['key', 'value', 'description'];
+
+const HEADERS_BLUEPRINTS = [
+  'blueprint_id', 'name', 'category', 'default_price', 'default_dp_percent',
+  'default_timeline', 'scope_json', 'data_blocks_json', 'checklists_json', 'updated_at'
+];
+
+const HEADERS_INVITES = [
+  'invite_code', 'prospect_name', 'prospect_email', 'prospect_wa',
+  'preset_blueprint_id', 'custom_note', 'status', 'created_at', 'used_at', 'invite_token'
+];
+
+const HEADERS_LEADS = [
+  'request_id', 'invite_code', 'client_name', 'company_name', 'client_email',
+  'client_wa', 'project_type', 'blueprint_id', 'budget_range', 'target_deadline',
+  'brief_summary', 'payload_json', 'attachments_json', 'drive_folder_id',
+  'status', 'converted_project_id', 'created_at'
+];
+
+const HEADERS_PROJECTS = [
+  'project_id', 'source_request_id', 'blueprint_id', 'client_name', 'client_email',
+  'access_pin', 'is_portal_active', 'active_pages_json', 'commercial_json',
+  'project_config_json', 'milestones_json', 'review_status_json', 'drive_folder_id', 'updated_at',
+  'access_token', 'access_pin_salt', 'access_pin_hash'
+];
+
+const HEADERS_SUBMISSIONS = [
+  'submission_id', 'project_id', 'page_key', 'mode', 'client_name',
+  'client_email', 'summary_text', 'payload_json', 'signature_name',
+  'submitted_at', 'email_status', 'telegram_status',
+  'review_status', 'review_note', 'reviewed_at'
+];
+
+const HEADERS_LATEST = [
+  'state_key', 'project_id', 'page_key', 'mode', 'payload_json',
+  'updated_at', 'review_status', 'review_note', 'reviewed_at'
+];
+
+const HEADERS_ASSETS = [
+  'asset_id', 'project_id', 'category', 'file_name', 'mime_type',
+  'file_url', 'drive_file_id', 'uploaded_by', 'uploaded_at'
+];
+
+const HEADERS_INVOICES = [
+  'invoice_no', 'project_id', 'title', 'issue_date', 'due_date',
+  'items_json', 'subtotal', 'discount', 'tax_pct', 'grand_total',
+  'payment_info_json', 'status', 'payment_proof_url', 'client_note',
+  'admin_note', 'paid_at', 'created_at', 'updated_at'
+];
+
+const VALID_PAGES = ['kickoff', 'proposal', 'revisi', 'data', 'invoice', 'uat', 'golive', 'bast'];
+const SIGN_OFF_PAGES = ['proposal', 'uat', 'golive', 'bast'];
+const PROTECTED_BLUEPRINTS = ['COMPANY_PROFILE', 'LANDING_PAGE', 'CUSTOM_BLANK'];
+const VALID_INVOICE_STATUSES = ['DRAFT', 'UNPAID', 'VERIFYING', 'PAID', 'OVERDUE', 'VOID'];
+const VALID_LEAD_STATUSES = ['NEW', 'FOLLOW_UP', 'CONVERTED', 'ARCHIVED'];
+const VALID_REVIEW_STATUSES = ['PENDING_REVIEW', 'APPROVED', 'REVISION_NEEDED'];
+const VALID_ASSET_CATEGORIES = ['general', 'logo', 'photo', 'document', 'brand_guideline', 'content', 'payment_proof', 'deliverable'];
+
+const PAGE_LABELS = {
+  kickoff: '0. Progres & Panduan',
+  proposal: '1. Proposal & SOW',
+  revisi: '2. Change Request / Revisi',
+  data: '3. Form Isian Data',
+  invoice: '4. Tagihan & Invoice',
+  uat: '5. QA / UAT Sign-Off',
+  golive: '6. Checklist Go-Live',
+  bast: '7. BAST & SLA'
+};
+
+const PROP_KEYS = {
+  ADMIN_PASS_SALT: 'ADMIN_PASS_SALT',
+  ADMIN_PASS_HASH: 'ADMIN_PASS_HASH',
+  ADMIN_PASS_ITERS: 'ADMIN_PASS_ITERS',
+  ADMIN_SETUP_DONE: 'ADMIN_SETUP_DONE',
+  TELEGRAM_BOT_TOKEN: 'TELEGRAM_BOT_TOKEN',
+  PASSCODE_SALT: 'PUBLIC_REQUEST_PASSCODE_SALT',
+  PASSCODE_HASH: 'PUBLIC_REQUEST_PASSCODE_HASH',
+  PASSCODE_ITERS: 'PUBLIC_REQUEST_PASSCODE_ITERS'
+};
+
+const MASK_PROP_MARKER = '[DISIMPAN_DI_SCRIPT_PROPERTIES]';
+
+function onOpen() {
+  try {
+    SpreadsheetApp.getUi()
+      .createMenu('Agency Hub Portal')
+      .addItem('Inisialisasi Database & Drive', 'setupAgencyHubDatabase')
+      .addItem('Reset Lockout Login Admin', 'resetAdminLoginLockout')
+      .addItem('Reset Password Admin', 'resetAdminPassword')
+      .addToUi();
+  } catch (e) {
+    // Non-UI trigger context
+  }
+}
+
+function resetAdminLoginLockout() {
+  CacheService.getScriptCache().remove('lock_admin');
+  return { ok: true, message: 'Lockout login admin telah direset.' };
+}
+
+function resetAdminPassword() {
+  const props = PropertiesService.getScriptProperties();
+  props.deleteProperty(PROP_KEYS.ADMIN_PASS_SALT);
+  props.deleteProperty(PROP_KEYS.ADMIN_PASS_HASH);
+  props.deleteProperty(PROP_KEYS.ADMIN_PASS_ITERS);
+  props.deleteProperty(PROP_KEYS.ADMIN_SETUP_DONE);
+  return { ok: true, message: 'Password admin dihapus. Buka portal untuk mengatur password baru.' };
+}
+
+function nowWib_() {
+  return Utilities.formatDate(new Date(), 'Asia/Jakarta', 'yyyy-MM-dd HH:mm:ss');
+}
+
+function yearWib_() {
+  return Utilities.formatDate(new Date(), 'Asia/Jakarta', 'yyyy');
+}
+
+function jsonOut_(obj) {
+  return ContentService
+    .createTextOutput(JSON.stringify(obj))
+    .setMimeType(ContentService.MimeType.JSON);
+}
+
+function errOut_(code, message, extra) {
+  return Object.assign({
+    ok: false,
+    backend_version: BACKEND_VERSION,
+    error_code: code || 'VALIDATION',
+    error: String(message || 'Permintaan tidak valid.')
+  }, extra || {});
+}
+
+function withScriptLock_(fn) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    return fn();
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function escapeHtml_(str) {
+  return String(str === undefined || str === null ? '' : str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function formatIdr_(amount) {
+  const num = Math.round(Number(amount) || 0);
+  const str = String(Math.abs(num)).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+  return (num < 0 ? '-Rp ' : 'Rp ') + str;
+}
+
+function parseJsonSafe_(raw, fallback) {
+  try {
+    if (raw === undefined || raw === null || raw === '') return fallback;
+    if (typeof raw === 'object') return raw;
+    return JSON.parse(raw);
+  } catch (e) {
+    return fallback;
+  }
+}
+
+function asString_(val) {
+  if (val === undefined || val === null) return '';
+  if (val instanceof Date) {
+    return Utilities.formatDate(val, 'Asia/Jakarta', 'yyyy-MM-dd HH:mm:ss');
+  }
+  return String(val);
+}
+
+function asIsoDate_(val) {
+  if (val === undefined || val === null || val === '') return '';
+  if (val instanceof Date) {
+    return Utilities.formatDate(val, 'Asia/Jakarta', 'yyyy-MM-dd');
+  }
+  return String(val).trim();
+}
+
+function asBool_(val, fallback) {
+  if (typeof val === 'boolean') return val;
+  if (typeof val === 'number') return val !== 0;
+  const s = String(val === undefined || val === null ? '' : val).trim().toUpperCase();
+  if (!s) return Boolean(fallback);
+  if (s === 'TRUE' || s === 'BENAR' || s === '1' || s === 'YES' || s === 'YA') return true;
+  if (s === 'FALSE' || s === 'SALAH' || s === '0' || s === 'NO' || s === 'TIDAK') return false;
+  return Boolean(fallback);
+}
+
+function asNumber_(val, fallback) {
+  if (typeof val === 'number') return isNaN(val) ? (fallback || 0) : val;
+  if (val === undefined || val === null || val === '') return fallback || 0;
+  const direct = Number(val);
+  if (!isNaN(direct)) return direct;
+  const cleaned = String(val).replace(/[^0-9.,-]/g, '').replace(/\.(?=\d{3}(?:\D|$))/g, '').replace(',', '.');
+  const parsed = Number(cleaned);
+  return isNaN(parsed) ? (fallback || 0) : parsed;
+}
+
+function sanitizeSingleLine_(str, maxLen) {
+  const clean = String(str === undefined || str === null ? '' : str)
+    .replace(/[\r\n\x00-\x1F\x7F]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return maxLen ? clean.slice(0, maxLen) : clean;
+}
+
+function sanitizeAgencyName_(raw) {
+  const clean = sanitizeSingleLine_(raw, 60);
+  return clean || DEFAULT_AGENCY_NAME;
+}
+
+function sanitizeSheetCell_(val) {
+  if (typeof val !== 'string') return val;
+  if (/^[\s\u00A0]*[=+\-@\t\r]/.test(val) || /^[\t\r]/.test(val)) {
+    return "'" + val;
+  }
+  return val;
+}
+
+function sanitizeHttpUrl_(url, allowDataImage) {
+  const raw = String(url === undefined || url === null ? '' : url).trim();
+  if (!raw) return '';
+  if (allowDataImage && /^data:image\/(png|jpeg|jpg|webp);base64,[A-Za-z0-9+/=]+$/i.test(raw)) {
+    return raw;
+  }
+  if (/^https?:\/\/[^\s"'<>]+$/i.test(raw)) {
+    return raw;
+  }
+  return '';
+}
+
+function isValidEmail_(email) {
+  const s = String(email || '').trim();
+  return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(s);
+}
+
+function sanitizeFileName_(rawName, mimeType) {
+  const extMap = {
+    'image/png': 'png',
+    'image/jpeg': 'jpg',
+    'image/webp': 'webp',
+    'application/pdf': 'pdf'
+  };
+  const expectedExt = extMap[mimeType] || 'bin';
+  let base = String(rawName || 'file').replace(/^.*[\\/]/, '').replace(/[\\/:*?"<>|\x00-\x1F]/g, '_').replace(/\.+/g, '.').trim();
+  base = base.replace(/\.[a-z0-9]+$/i, '').replace(/^[._]+/, '').slice(0, 64) || 'lampiran';
+  return base + '.' + expectedExt;
+}
+
+function assertCellSizeLimit_(str, fieldLabel) {
+  if (String(str || '').length > MAX_CELL_CHARS) {
+    return 'Data ' + fieldLabel + ' terlalu panjang (melebihi batas ' + MAX_CELL_CHARS + ' karakter per sel).';
+  }
+  return '';
+}
+
+function sha256Hex_(input) {
+  const digest = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, String(input), Utilities.Charset.UTF_8);
+  let out = '';
+  for (let i = 0; i < digest.length; i++) {
+    const b = (digest[i] & 0xFF).toString(16);
+    out += b.length === 1 ? ('0' + b) : b;
+  }
+  return out;
+}
+
+function generateRandomHex_(byteLen) {
+  let raw = '';
+  const targetChars = (byteLen || 16) * 2;
+  let round = 0;
+  while (raw.length < targetChars) {
+    const seed = Utilities.getUuid() + ':' + Date.now() + ':' + Math.random() + ':' + (round++);
+    raw += sha256Hex_(seed);
+  }
+  return raw.slice(0, targetChars);
+}
+
+function generatePinCode_(len) {
+  const size = len || 6;
+  const hex = generateRandomHex_(size);
+  let pin = '';
+  for (let i = 0; i < size; i++) {
+    const n = parseInt(hex.slice(i * 2, i * 2 + 2), 16) % 10;
+    pin += String(n);
+  }
+  return pin;
+}
+
+function hashSecretIterative_(secret, saltHex, iterations) {
+  const iters = Math.max(100, Number(iterations) || HASH_ITERATIONS);
+  let h = sha256Hex_(saltHex + ':' + String(secret));
+  for (let i = 0; i < iters; i++) {
+    h = sha256Hex_(h + ':' + saltHex + ':' + String(secret));
+  }
+  return h;
+}
+
+function constantTimeEqual_(a, b) {
+  const sa = String(a === undefined || a === null ? '' : a);
+  const sb = String(b === undefined || b === null ? '' : b);
+  let diff = sa.length ^ sb.length;
+  const maxLen = Math.max(sa.length, sb.length);
+  for (let i = 0; i < maxLen; i++) {
+    const ca = i < sa.length ? sa.charCodeAt(i) : 0;
+    const cb = i < sb.length ? sb.charCodeAt(i) : 0;
+    diff |= (ca ^ cb);
+  }
+  return diff === 0;
+}
+
+function verifyMagicBytes_(bytes, mimeType) {
+  if (!bytes || bytes.length < 4) return false;
+  const b0 = bytes[0] & 0xFF;
+  const b1 = bytes[1] & 0xFF;
+  const b2 = bytes[2] & 0xFF;
+  const b3 = bytes[3] & 0xFF;
+  if (mimeType === 'image/png') {
+    return b0 === 0x89 && b1 === 0x50 && b2 === 0x4E && b3 === 0x47;
+  }
+  if (mimeType === 'image/jpeg') {
+    return b0 === 0xFF && b1 === 0xD8 && b2 === 0xFF;
+  }
+  if (mimeType === 'application/pdf') {
+    return b0 === 0x25 && b1 === 0x50 && b2 === 0x44 && b3 === 0x46;
+  }
+  if (mimeType === 'image/webp') {
+    if (bytes.length < 12) return false;
+    return b0 === 0x52 && b1 === 0x49 && b2 === 0x46 && b3 === 0x46 &&
+      (bytes[8] & 0xFF) === 0x57 && (bytes[9] & 0xFF) === 0x45 &&
+      (bytes[10] & 0xFF) === 0x42 && (bytes[11] & 0xFF) === 0x50;
+  }
+  return false;
+}
+
+function getClampedMaxUploadMb_(settings) {
+  const n = asNumber_(settings && settings.MAX_UPLOAD_MB, 5);
+  return Math.max(1, Math.min(15, n || 5));
+}
+
+function normalizeProjectId_(rawId) {
+  const clean = String(rawId || '').trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
+  return clean;
+}
+
+function normalizeBlueprintId_(rawId) {
+  const clean = String(rawId || '').trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
+  return clean;
+}
+
+function sanitizeFolderLabel_(raw) {
+  const clean = String(raw || '').trim().replace(/[\\/:*?"<>|#]+/g, ' ').replace(/\s+/g, '_').slice(0, 48);
+  return clean || 'Client';
+}
+
+function checkLockout_(lockKey) {
+  const cache = CacheService.getScriptCache();
+  const rec = parseJsonSafe_(cache.get(lockKey), null);
+  const now = Date.now();
+  if (rec && rec.locked_until_ms && now < rec.locked_until_ms) {
+    return {
+      locked: true,
+      retry_after_sec: Math.max(1, Math.ceil((rec.locked_until_ms - now) / 1000))
+    };
+  }
+  return { locked: false, retry_after_sec: 0 };
+}
+
+function recordAuthFailure_(lockKey) {
+  const cache = CacheService.getScriptCache();
+  const now = Date.now();
+  let rec = parseJsonSafe_(cache.get(lockKey), null);
+  if (!rec || !rec.first_fail_ms || (now - rec.first_fail_ms) > LOCKOUT_WINDOW_MS) {
+    rec = { count: 0, first_fail_ms: now, locked_until_ms: 0 };
+  }
+  rec.count = (rec.count || 0) + 1;
+  if (rec.count >= LOCKOUT_MAX_FAILS) {
+    rec.locked_until_ms = now + LOCKOUT_WINDOW_MS;
+  }
+  cache.put(lockKey, JSON.stringify(rec), LOCKOUT_TTL_SEC);
+  return {
+    locked: Boolean(rec.locked_until_ms && now < rec.locked_until_ms),
+    remaining_attempts: Math.max(0, LOCKOUT_MAX_FAILS - rec.count),
+    retry_after_sec: rec.locked_until_ms ? Math.ceil((rec.locked_until_ms - now) / 1000) : 0
+  };
+}
+
+function clearAuthFailures_(lockKey) {
+  CacheService.getScriptCache().remove(lockKey);
+}
+
+function verifyAdminToken_(adminToken) {
+  const token = String(adminToken || '').trim();
+  if (!token) return false;
+  const cache = CacheService.getScriptCache();
+  const key = 'admin_sess_' + sha256Hex_(token);
+  const rec = parseJsonSafe_(cache.get(key), null);
+  const now = Date.now();
+  if (!rec || !rec.max_expires_ms || now >= rec.max_expires_ms) {
+    if (rec) cache.remove(key);
+    return false;
+  }
+  const remSec = Math.max(1, Math.min(ADMIN_SESSION_TTL_SEC, Math.floor((rec.max_expires_ms - now) / 1000)));
+  cache.put(key, JSON.stringify(rec), remSec);
+  return true;
+}
+
+function issueAdminSession_() {
+  const token = generateRandomHex_(32);
+  const now = Date.now();
+  const key = 'admin_sess_' + sha256Hex_(token);
+  const rec = { created_at_ms: now, max_expires_ms: now + ADMIN_SESSION_MAX_MS };
+  CacheService.getScriptCache().put(key, JSON.stringify(rec), ADMIN_SESSION_TTL_SEC);
+  return token;
+}
+
+function verifyClientToken_(clientToken) {
+  const token = String(clientToken || '').trim();
+  if (!token) return null;
+  const cache = CacheService.getScriptCache();
+  const key = 'cli_sess_' + sha256Hex_(token);
+  const rec = parseJsonSafe_(cache.get(key), null);
+  if (!rec || !rec.project_id || !rec.access_token) return null;
+  cache.put(key, JSON.stringify(rec), CLIENT_SESSION_TTL_SEC);
+  return rec;
+}
+
+function verifyIntakeToken_(intakeToken) {
+  const token = String(intakeToken || '').trim();
+  if (!token) return false;
+  const cache = CacheService.getScriptCache();
+  const key = 'int_sess_' + sha256Hex_(token);
+  const rec = parseJsonSafe_(cache.get(key), null);
+  return Boolean(rec && rec.created_at_ms);
+}
+
+/**
+ * Non-destructive sheet schema assurer: inserts missing columns only on the right.
+ */
+function ensureSheet_(ss, name, headers) {
+  let sheet = ss.getSheetByName(name);
+  if (!sheet) {
+    sheet = ss.insertSheet(name);
+  }
+  if (sheet.getLastRow() === 0 && headers && headers.length) {
+    sheet.appendRow(headers);
+    sheet.getRange(1, 1, 1, headers.length).setFontWeight('bold');
+    sheet.setFrozenRows(1);
+    return sheet;
+  }
+  if (sheet.getLastRow() > 0 && headers && headers.length) {
+    const lastCol = sheet.getLastColumn();
+    const row1 = lastCol > 0 ? sheet.getRange(1, 1, 1, lastCol).getValues()[0] : [];
+    let rightmostHeaderIdx = 0;
+    const existingSet = {};
+    for (let i = 0; i < row1.length; i++) {
+      const k = String(row1[i] === undefined || row1[i] === null ? '' : row1[i]).trim();
+      if (k) {
+        existingSet[k.toLowerCase()] = true;
+        rightmostHeaderIdx = i + 1;
+      }
+    }
+    if (rightmostHeaderIdx === 0) {
+      sheet.insertRowBefore(1);
+      sheet.getRange(1, 1, 1, headers.length).setValues([headers]).setFontWeight('bold');
+      sheet.setFrozenRows(1);
+      return sheet;
+    }
+    const missing = headers.filter(function (h) {
+      return !existingSet[String(h || '').trim().toLowerCase()];
+    });
+    if (missing.length > 0) {
+      sheet.getRange(1, rightmostHeaderIdx + 1, 1, missing.length)
+        .setValues([missing])
+        .setFontWeight('bold');
+    }
+  }
+  return sheet;
+}
+
+function getHeaderColMap_(sheet, expectedHeaders) {
+  const lastCol = sheet.getLastColumn();
+  const map = {};
+  if (lastCol > 0 && sheet.getLastRow() > 0) {
+    const row1 = sheet.getRange(1, 1, 1, lastCol).getValues()[0];
+    for (let i = 0; i < row1.length; i++) {
+      const k = String(row1[i] === undefined || row1[i] === null ? '' : row1[i]).trim().toLowerCase();
+      if (k && map[k] === undefined) map[k] = i;
+    }
+  }
+  if (expectedHeaders) {
+    for (let j = 0; j < expectedHeaders.length; j++) {
+      const h = String(expectedHeaders[j]).trim().toLowerCase();
+      if (map[h] === undefined) map[h] = j;
+    }
+  }
+  return map;
+}
+
+function colIdx_(colMap, headerName, fallbackIdx) {
+  if (colMap && colMap[headerName] !== undefined) return colMap[headerName];
+  return fallbackIdx;
+}
+
+function defaultDeveloperBank_() {
+  return {
+    bank: 'BCA',
+    account_no: '',
+    holder_name: '',
+    qris_url: '',
+    notes: 'Cantumkan nomor invoice pada berita transfer.'
+  };
+}
+
+function defaultMilestones_() {
+  return {
+    urls: {
+      staging: '',
+      live: '',
+      design: '',
+      admin: ''
+    },
+    phases: [
+      { phase: 'Fase 0', title: 'Discovery Brief & Kualifikasi', status: 'DONE', termin_badge: '', target_date: '', notes: 'Permintaan proyek diterima dan disepakati ruang lingkupnya.' },
+      { phase: 'Fase 1', title: 'Persetujuan Proposal & Pembayaran DP', status: 'IN_PROGRESS', termin_badge: 'DP 50%', target_date: '', notes: 'Tanda tangan Proposal/SOW dan pelunasan termin DP.' },
+      { phase: 'Fase 2', title: 'Pengumpulan Data & Aset Konten', status: 'PENDING', termin_badge: '', target_date: '', notes: 'Pengisian Form Data modular dan unggah materi visual.' },
+      { phase: 'Fase 3', title: 'Desain UI & Pengembangan Sistem', status: 'PENDING', termin_badge: '', target_date: '', notes: 'Eksekusi desain responsif, struktur halaman, dan fitur utama.' },
+      { phase: 'Fase 4', title: 'Review Klien & Change Request', status: 'PENDING', termin_badge: '', target_date: '', notes: 'Peninjauan hasil staging dan penyesuaian sesuai ruang lingkup.' },
+      { phase: 'Fase 5', title: 'QA / UAT Sign-Off', status: 'PENDING', termin_badge: '', target_date: '', notes: 'Pengujian skenario fungsional dan tampilan bersama klien.' },
+      { phase: 'Fase 6', title: 'Pelunasan & Cutover Go-Live', status: 'PENDING', termin_badge: 'Pelunasan', target_date: '', notes: 'Pelunasan akhir, konfigurasi domain produksi, dan publikasi.' },
+      { phase: 'Fase 7', title: 'BAST Serah Terima & Masa Garansi SLA', status: 'PENDING', termin_badge: '', target_date: '', notes: 'Penandatanganan BAST dan aktivasi dukungan garansi.' }
+    ]
+  };
+}
+
+function normalizeActivePages_(rawJson) {
+  const parsed = parseJsonSafe_(rawJson, null);
+  const defaults = {
+    kickoff: true,
+    proposal: true,
+    revisi: false,
+    data: true,
+    invoice: true,
+    uat: false,
+    golive: false,
+    bast: false
+  };
+  if (!parsed || typeof parsed !== 'object') return defaults;
+  const out = {};
+  VALID_PAGES.forEach(function (k) {
+    if (Object.prototype.hasOwnProperty.call(parsed, k)) {
+      out[k] = asBool_(parsed[k], defaults[k]);
+    } else {
+      out[k] = Boolean(defaults[k]);
+    }
+  });
+  return out;
+}
+
+function getDefaultBlueprintsSeed_() {
+  const now = nowWib_();
+  return [
+    {
+      blueprint_id: 'COMPANY_PROFILE',
+      name: 'Website Company Profile Profesional',
+      category: 'Company Profile',
+      default_price: 'Rp 6.000.000',
+      default_dp_percent: 'DP 50% / Pelunasan 50%',
+      default_timeline: '10 - 14 Hari Kerja setelah materi konten lengkap',
+      scope: {
+        in_scope: [
+          'Desain antarmuka kustom responsif untuk Desktop, Tablet, dan Mobile',
+          'Halaman Beranda, Tentang Kami, Layanan/Produk, Portofolio/Klien, Artikel/FAQ, dan Kontak',
+          'Integrasi formulir kontak, tautan WhatsApp langsung, dan peta lokasi Google Maps',
+          'Optimasi kecepatan muat, struktur heading SEO on-page, dan metadata OpenGraph',
+          'Pelatihan singkat pengelolaan konten & serah terima akses penuh ke klien'
+        ],
+        out_scope: [
+          'Pembuatan logo perusahaan dari nol atau sesi pemotretan studio fisik',
+          'Biaya langganan tahunan nama domain (.com/.id) dan hosting kecuali disepakati terpisah',
+          'Penulisan artikel blog berkala setelah situs dipublikasikan ke produksi'
+        ],
+        deliverables: [
+          { code: 'CP-01', name: 'Halaman Beranda & Hero Value Proposition' },
+          { code: 'CP-02', name: 'Halaman Profil Perusahaan, Visi-Misi & Tim' },
+          { code: 'CP-03', name: 'Katalog Layanan / Produk Unggulan Perusahaan' },
+          { code: 'CP-04', name: 'Galeri Portofolio / Proyek & Testimoni Klien' },
+          { code: 'CP-05', name: 'Halaman Kontak, Formulir Lead & Integrasi WhatsApp' },
+          { code: 'CP-06', name: 'Konfigurasi SEO Dasar, Sitemap & Analitik' }
+        ]
+      },
+      data_blocks: ['brand_identity', 'domain_hosting', 'sitemap_pages', 'copy_services', 'visual_assets', 'seo_tracking'],
+      checklists: {
+        uat_design: [
+          { id: 'DES-01', label: 'Palet warna, logo, dan tipografi sesuai panduan identitas brand' },
+          { id: 'DES-02', label: 'Tampilan Beranda, Tentang Kami, dan Layanan rapi di layar ponsel (375px)' },
+          { id: 'DES-03', label: 'Keterbacaan teks, tombol CTA, dan navigasi menu utama konsisten' }
+        ],
+        uat_cases: [
+          { id: 'UAT-01', label: 'Seluruh tautan navigasi header, footer, dan tombol CTA mengarah tepat' },
+          { id: 'UAT-02', label: 'Tombol WhatsApp & formulir kontak mengirim pesan dengan format benar' },
+          { id: 'UAT-03', label: 'Halaman portofolio, testimoni, dan FAQ tampil utuh tanpa gambar pecah' },
+          { id: 'UAT-04', label: 'Peta lokasi, jam operasional, dan detail kontak perusahaan akurat' },
+          { id: 'UAT-05', label: 'Metadata judul, deskripsi SEO, favicon, dan pratinjau link WhatsApp aktif' }
+        ],
+        golive: [
+          'Domain utama terhubung ke server/hosting produksi dengan sertifikat SSL (HTTPS) aktif',
+          'Seluruh alamat email formulir dan nomor WhatsApp tujuan mengarah ke tim resmi klien',
+          'Akun admin CMS / repositori kode / kredensial hosting sudah diserahkan ke pemilik brand',
+          'Pengecekan kecepatan halaman dan tautan rusak di perangkat seluler selesai'
+        ],
+        bast: [
+          'Kode sumber / website Company Profile versi produksi yang telah disepakati',
+          'Akses penuh dashboard pengelolaan, domain, atau repositori deploy',
+          'Kumpulan aset visual final & dokumen panduan singkat pengelolaan konten',
+          'Aktivasi masa garansi perbaikan bug selama 30 hari kalender'
+        ]
+      },
+      updated_at: now
+    },
+    {
+      blueprint_id: 'LANDING_PAGE',
+      name: 'Landing Page Kampanye & Konversi',
+      category: 'Landing Page',
+      default_price: 'Rp 3.500.000',
+      default_dp_percent: 'DP 50% / Pelunasan 50%',
+      default_timeline: '5 - 7 Hari Kerja setelah materi penawaran lengkap',
+      scope: {
+        in_scope: [
+          'Struktur copywriting & layout konversi 1 halaman terfokus (Hero, Masalah, Solusi, Bukti Sosial, Paket/Harga, FAQ, CTA)',
+          'Desain responsif berkecepatan tinggi siap traffic iklan Meta / Google / TikTok Ads',
+          'Integrasi tombol konversi WhatsApp dengan pesan terisi otomatis & formulir prospek',
+          'Pemasangan Meta Pixel, TikTok Pixel, atau Google Analytics 4'
+        ],
+        out_scope: [
+          'Pengelolaan budget iklan harian dan pembuatan materi video iklan berbayar',
+          'Penambahan halaman katalog produk multi-kategori dan sistem keranjang belanja'
+        ],
+        deliverables: [
+          { code: 'LP-01', name: 'Hero Banner, Headline Konversi & Tombol CTA Utama' },
+          { code: 'LP-02', name: 'Blok Keunggulan Produk/Jasa & Alur Kerja' },
+          { code: 'LP-03', name: 'Blok Testimoni, Studi Kasus & FAQ Penutup Keberatan' },
+          { code: 'LP-04', name: 'Tabel Paket Penawaran & Integrasi Checkout/WhatsApp' },
+          { code: 'LP-05', name: 'Pemasangan Pixel Tracking Iklan & Optimasi Kecepatan' }
+        ]
+      },
+      data_blocks: ['brand_identity', 'domain_hosting', 'copy_services', 'visual_assets', 'seo_tracking'],
+      checklists: {
+        uat_design: [
+          { id: 'DES-01', label: 'Hierarki visual headline, penawaran utama, dan CTA langsung terlihat di layar pertama' },
+          { id: 'DES-02', label: 'Tampilan mobile (375px) nyaman dibaca tanpa gulir horizontal' }
+        ],
+        uat_cases: [
+          { id: 'UAT-01', label: 'Semua tombol CTA mengarah ke formulir atau WhatsApp dengan teks pesan sesuai promo' },
+          { id: 'UAT-02', label: 'Event tracking Pixel/GA4 tercatat saat tombol konversi diklik' },
+          { id: 'UAT-03', label: 'Seksi testimoni, tabel paket harga, dan akordeon FAQ berfungsi normal' }
+        ],
+        golive: [
+          'Domain atau subdomain kampanye aktif dengan HTTPS',
+          'Uji klik CTA dari perangkat HP menuju WhatsApp admin berhasil',
+          'ID Pixel iklan / Google Analytics terverifikasi aktif'
+        ],
+        bast: [
+          'Landing Page produksi siap traffic iklan',
+          'Akses pengelolaan halaman dan data analitik terverifikasi',
+          'Garansi perbaikan teknis bug 14 - 30 hari kalender'
+        ]
+      },
+      updated_at: now
+    },
+    {
+      blueprint_id: 'CUSTOM_BLANK',
+      name: 'Proyek Kustom / Web App / Konsultasi',
+      category: 'Custom',
+      default_price: 'Sesuai Penawaran SOW',
+      default_dp_percent: 'DP 50% / Termin Bertahap',
+      default_timeline: 'Menyesuaikan Kompleksitas Ruang Lingkup',
+      scope: {
+        in_scope: [
+          'Analisis alur bisnis, perancangan antarmuka, dan arsitektur aplikasi sesuai dokumen brief',
+          'Pengembangan modul inti pada lingkungan staging untuk ditinjau berkala oleh klien',
+          'Pengujian fungsi end-to-end sebelum rilis produksi serta dokumentasi serah terima'
+        ],
+        out_scope: [
+          'Penambahan modul besar baru di luar kesepakatan Proposal tanpa dokumen Change Request',
+          'Biaya layanan pihak ketiga berbayar (cloud server, API berbayar, domain) kecuali dicantumkan'
+        ],
+        deliverables: [
+          { code: 'MOD-01', name: 'Fondasi Sistem, Autentikasi & Pengaturan Dasar' },
+          { code: 'MOD-02', name: 'Modul Alur Kerja Utama Bisnis' },
+          { code: 'MOD-03', name: 'Laporan / Dashboard & Integrasi Eksternal' }
+        ]
+      },
+      data_blocks: ['brand_identity', 'domain_hosting', 'sitemap_pages', 'copy_services', 'visual_assets', 'seo_tracking'],
+      checklists: {
+        uat_design: [
+          { id: 'DES-01', label: 'Desain antarmuka konsisten di desktop dan perangkat mobile' }
+        ],
+        uat_cases: [
+          { id: 'UAT-01', label: 'Seluruh alur fitur utama sesuai kesepakatan brief berjalan normal' },
+          { id: 'UAT-02', label: 'Validasi input, hak akses peran pengguna, dan penyimpanan data akurat' }
+        ],
+        golive: [
+          'Lingkungan produksi aktif dengan SSL HTTPS dan backup database berjalan',
+          'Seluruh kredensial default sudah diubah dan diserahkan ke penanggung jawab klien'
+        ],
+        bast: [
+          'Aplikasi versi produksi terpasang dan dapat diakses tim klien',
+          'Kode sumber, dokumentasi teknis, dan panduan operasional diterima klien',
+          'Aktivasi masa garansi SLA sesuai kesepakatan SOW'
+        ]
+      },
+      updated_at: now
+    }
+  ];
+}
+
+function buildProjectConfigFromBlueprint_(bp) {
+  const scope = (bp && bp.scope && typeof bp.scope === 'object') ? bp.scope : {};
+  const checklists = (bp && bp.checklists && typeof bp.checklists === 'object') ? bp.checklists : {};
+  const blocks = (bp && Array.isArray(bp.data_blocks)) ? bp.data_blocks.slice() : ['brand_identity', 'visual_assets'];
+  return {
+    in_scope: Array.isArray(scope.in_scope) ? scope.in_scope.slice() : [],
+    out_scope: Array.isArray(scope.out_scope) ? scope.out_scope.slice() : [],
+    deliverables: Array.isArray(scope.deliverables) ? scope.deliverables.map(function (d) { return Object.assign({}, d); }) : [],
+    data_blocks: blocks,
+    checklists: {
+      uat_design: Array.isArray(checklists.uat_design) ? checklists.uat_design.map(function (x) { return Object.assign({}, x); }) : [],
+      uat_cases: Array.isArray(checklists.uat_cases) ? checklists.uat_cases.map(function (x) { return Object.assign({}, x); }) : [],
+      golive: Array.isArray(checklists.golive) ? checklists.golive.slice() : [],
+      bast: Array.isArray(checklists.bast) ? checklists.bast.slice() : []
+    }
+  };
+}
+
+function normalizeProjectConfig_(rawJson, fallbackBlueprint) {
+  const fallback = buildProjectConfigFromBlueprint_(fallbackBlueprint || getDefaultBlueprintsSeed_()[0]);
+  const parsed = parseJsonSafe_(rawJson, null);
+  if (!parsed || typeof parsed !== 'object') return fallback;
+  const chk = parsed.checklists || {};
+  return {
+    in_scope: Array.isArray(parsed.in_scope) ? parsed.in_scope : fallback.in_scope,
+    out_scope: Array.isArray(parsed.out_scope) ? parsed.out_scope : fallback.out_scope,
+    deliverables: Array.isArray(parsed.deliverables) ? parsed.deliverables : fallback.deliverables,
+    data_blocks: Array.isArray(parsed.data_blocks) ? parsed.data_blocks : fallback.data_blocks,
+    checklists: {
+      uat_design: Array.isArray(chk.uat_design) ? chk.uat_design : fallback.checklists.uat_design,
+      uat_cases: Array.isArray(chk.uat_cases) ? chk.uat_cases : fallback.checklists.uat_cases,
+      golive: Array.isArray(chk.golive) ? chk.golive : fallback.checklists.golive,
+      bast: Array.isArray(chk.bast) ? chk.bast : fallback.checklists.bast
+    }
+  };
+}
+
+/**
+ * Idempotent, non-destructive database initialization and schema/security migration.
+ */
+function setupAgencyHubDatabase() {
+  return withScriptLock_(function () {
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const props = PropertiesService.getScriptProperties();
+
+    const settingsSheet = ensureSheet_(ss, PORTAL_SHEETS.SETTINGS, HEADERS_SETTINGS);
+    const bpSheet = ensureSheet_(ss, PORTAL_SHEETS.BLUEPRINTS, HEADERS_BLUEPRINTS);
+    const invSheet = ensureSheet_(ss, PORTAL_SHEETS.INVITES, HEADERS_INVITES);
+    ensureSheet_(ss, PORTAL_SHEETS.LEADS, HEADERS_LEADS);
+    const projSheet = ensureSheet_(ss, PORTAL_SHEETS.PROJECTS, HEADERS_PROJECTS);
+    ensureSheet_(ss, PORTAL_SHEETS.SUBMISSIONS, HEADERS_SUBMISSIONS);
+    ensureSheet_(ss, PORTAL_SHEETS.LATEST_STATE, HEADERS_LATEST);
+    ensureSheet_(ss, PORTAL_SHEETS.CLIENT_ASSETS, HEADERS_ASSETS);
+    ensureSheet_(ss, PORTAL_SHEETS.INVOICES, HEADERS_INVOICES);
+
+    const defaultSettings = [
+      ['AGENCY_NAME', DEFAULT_AGENCY_NAME, 'Nama agensi pada header portal, invoice & email'],
+      ['AGENCY_TAGLINE', 'Client Request & Project Delivery Portal', 'Subjudul agensi pada halaman permintaan awal'],
+      ['AGENCY_WHATSAPP', '6281234567890', 'Nomor WhatsApp resmi pengembang untuk tombol konfirmasi prospek/klien'],
+      ['ROOT_DRIVE_FOLDER_ID', DEFAULT_ROOT_DRIVE_FOLDER_ID, 'ID Folder Root Google Drive tempat seluruh folder permintaan dan proyek disimpan'],
+      ['PUBLIC_REQUEST_ENABLED', 'TRUE', 'Aktifkan link umum (?mode=request) untuk menerima permintaan proyek baru'],
+      ['PUBLIC_REQUEST_PASSCODE', MASK_PROP_MARKER, 'Hash passcode disimpan di ScriptProperties'],
+      ['EMAIL_ENABLED', 'TRUE', 'Aktifkan notifikasi email otomatis saat permintaan/dokumen masuk'],
+      ['ADMIN_EMAIL', '', 'Email pengembang penerima notifikasi (kosong = otomatis pakai email pemilik Spreadsheet)'],
+      ['EMAIL_CLIENT_COPY', 'TRUE', 'Kirim salinan tiket/konfirmasi ke email prospek dan klien'],
+      ['EMAIL_ON_DRAFT', 'FALSE', 'Kirim email notifikasi juga saat klien klik Simpan Draf'],
+      ['TELEGRAM_ENABLED', 'FALSE', 'Aktifkan notifikasi Telegram Bot'],
+      ['TELEGRAM_BOT_TOKEN', MASK_PROP_MARKER, 'Token Bot Telegram disimpan di ScriptProperties'],
+      ['TELEGRAM_CHAT_ID', '', 'Chat ID Telegram penerima notifikasi'],
+      ['TELEGRAM_ON_DRAFT', 'FALSE', 'Kirim notifikasi Telegram juga saat Simpan Draf'],
+      ['MAX_UPLOAD_MB', '5', 'Batas ukuran maksimum file unggahan (MB)'],
+      ['DEVELOPER_BANK_JSON', JSON.stringify(defaultDeveloperBank_()), 'Rekening bank tujuan & QRIS default untuk Invoice Builder']
+    ];
+
+    const sCol = getHeaderColMap_(settingsSheet, HEADERS_SETTINGS);
+    const existingSettings = settingsSheet.getDataRange().getValues();
+    const existingKeys = {};
+    for (let i = 1; i < existingSettings.length; i++) {
+      const key = asString_(existingSettings[i][colIdx_(sCol, 'key', COL_AH_SETTINGS.KEY)]).trim();
+      if (!key) continue;
+      existingKeys[key] = true;
+      const valIdx = colIdx_(sCol, 'value', COL_AH_SETTINGS.VALUE);
+      const val = asString_(existingSettings[i][valIdx]).trim();
+
+      if (key === 'ADMIN_PIN' && val && val !== '[PINDAHKAN_KE_SCRIPT_PROPERTIES]') {
+        settingsSheet.getRange(i + 1, valIdx + 1).setValue('[PINDAHKAN_KE_SCRIPT_PROPERTIES]');
+      } else if (key === 'TELEGRAM_BOT_TOKEN' && val && val !== MASK_PROP_MARKER) {
+        if (!props.getProperty(PROP_KEYS.TELEGRAM_BOT_TOKEN)) {
+          props.setProperty(PROP_KEYS.TELEGRAM_BOT_TOKEN, val);
+        }
+        settingsSheet.getRange(i + 1, valIdx + 1).setValue(MASK_PROP_MARKER);
+      } else if (key === 'PUBLIC_REQUEST_PASSCODE' && val && val !== MASK_PROP_MARKER) {
+        if (!props.getProperty(PROP_KEYS.PASSCODE_HASH)) {
+          const pSalt = generateRandomHex_(16);
+          const pHash = hashSecretIterative_(val, pSalt, HASH_ITERATIONS);
+          props.setProperty(PROP_KEYS.PASSCODE_SALT, pSalt);
+          props.setProperty(PROP_KEYS.PASSCODE_HASH, pHash);
+          props.setProperty(PROP_KEYS.PASSCODE_ITERS, String(HASH_ITERATIONS));
+        }
+        settingsSheet.getRange(i + 1, valIdx + 1).setValue(MASK_PROP_MARKER);
+      }
+    }
+    defaultSettings.forEach(function (row) {
+      if (!existingKeys[row[0]]) {
+        settingsSheet.appendRow(row);
+      }
+    });
+
+    const bpCol = getHeaderColMap_(bpSheet, HEADERS_BLUEPRINTS);
+    const existingBps = bpSheet.getDataRange().getValues();
+    const bpMap = {};
+    for (let i = 1; i < existingBps.length; i++) {
+      const bpId = asString_(existingBps[i][colIdx_(bpCol, 'blueprint_id', COL_AH_BLUEPRINTS.BLUEPRINT_ID)]).trim();
+      if (bpId) bpMap[normalizeBlueprintId_(bpId)] = true;
+    }
+    getDefaultBlueprintsSeed_().forEach(function (bp) {
+      if (!bpMap[bp.blueprint_id]) {
+        bpSheet.appendRow([
+          bp.blueprint_id,
+          bp.name,
+          bp.category,
+          bp.default_price,
+          bp.default_dp_percent,
+          bp.default_timeline,
+          JSON.stringify(bp.scope),
+          JSON.stringify(bp.data_blocks),
+          JSON.stringify(bp.checklists),
+          bp.updated_at
+        ]);
+      }
+    });
+
+    // Migrate RequestInvites rows without invite_token
+    const invCol = getHeaderColMap_(invSheet, HEADERS_INVITES);
+    const invRows = invSheet.getDataRange().getValues();
+    const invTokenCol = colIdx_(invCol, 'invite_token', COL_AH_INVITES.INVITE_TOKEN) + 1;
+    for (let i = 1; i < invRows.length; i++) {
+      const code = asString_(invRows[i][colIdx_(invCol, 'invite_code', COL_AH_INVITES.INVITE_CODE)]).trim();
+      const tok = asString_(invRows[i][invTokenCol - 1]).trim();
+      if (code && !tok) {
+        invSheet.getRange(i + 1, invTokenCol).setValue(generateRandomHex_(16));
+      }
+    }
+
+    // Migrate Projects rows: ensure access_token and hashed PIN (never leave plaintext PIN)
+    const projCol = getHeaderColMap_(projSheet, HEADERS_PROJECTS);
+    const projRows = projSheet.getDataRange().getValues();
+    const pTokenCol = colIdx_(projCol, 'access_token', COL_AH_PROJECTS.ACCESS_TOKEN) + 1;
+    const pPinCol = colIdx_(projCol, 'access_pin', COL_AH_PROJECTS.ACCESS_PIN) + 1;
+    const pSaltCol = colIdx_(projCol, 'access_pin_salt', COL_AH_PROJECTS.ACCESS_PIN_SALT) + 1;
+    const pHashCol = colIdx_(projCol, 'access_pin_hash', COL_AH_PROJECTS.ACCESS_PIN_HASH) + 1;
+    for (let i = 1; i < projRows.length; i++) {
+      const pid = asString_(projRows[i][colIdx_(projCol, 'project_id', COL_AH_PROJECTS.PROJECT_ID)]).trim();
+      if (!pid) continue;
+      const existingTok = asString_(projRows[i][pTokenCol - 1]).trim();
+      if (!existingTok) {
+        projSheet.getRange(i + 1, pTokenCol).setValue(generateRandomHex_(16));
+      }
+      const oldPin = asString_(projRows[i][pPinCol - 1]).trim();
+      const existingHash = asString_(projRows[i][pHashCol - 1]).trim();
+      if (!existingHash) {
+        const pinToHash = oldPin.length >= 6 ? oldPin : generatePinCode_(6);
+        const salt = generateRandomHex_(16);
+        const hash = hashSecretIterative_(pinToHash, salt, HASH_ITERATIONS);
+        projSheet.getRange(i + 1, pSaltCol).setValue(salt);
+        projSheet.getRange(i + 1, pHashCol).setValue(hash);
+      }
+      if (oldPin) {
+        projSheet.getRange(i + 1, pPinCol).setValue('');
+      }
+    }
+
+    // Flush writes before reading ROOT_DRIVE_FOLDER_ID for Drive tree setup
+    SpreadsheetApp.flush();
+
+    const settingsMap = getSettingsMap_();
+    let driveStatus = 'OK';
+    try {
+      const rootFolder = getRootDriveFolder_(settingsMap);
+      getOrCreateFolderByName_(rootFolder, '01_Incoming_Requests');
+      getOrCreateFolderByName_(rootFolder, '02_Active_Projects');
+    } catch (err) {
+      driveStatus = 'DRIVE_PENDING: ' + err.message;
+    }
+
+    SpreadsheetApp.flush();
+    return {
+      ok: true,
+      backend_version: BACKEND_VERSION,
+      drive_status: driveStatus,
+      message: 'Database Agency Hub Portal berhasil diinisialisasi & dimigrasi secara aman.'
+    };
+  });
+}
+
+function getSettingsMap_() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sheet = ss.getSheetByName(PORTAL_SHEETS.SETTINGS);
+  const map = {};
+  if (!sheet || sheet.getLastRow() === 0) return map;
+  const col = getHeaderColMap_(sheet, HEADERS_SETTINGS);
+  const rows = sheet.getDataRange().getValues();
+  const kIdx = colIdx_(col, 'key', COL_AH_SETTINGS.KEY);
+  const vIdx = colIdx_(col, 'value', COL_AH_SETTINGS.VALUE);
+  for (let i = 1; i < rows.length; i++) {
+    const k = asString_(rows[i][kIdx]).trim();
+    if (k) map[k] = asString_(rows[i][vIdx]);
+  }
+  return map;
+}
+
+function getAllBlueprints_() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sheet = ss.getSheetByName(PORTAL_SHEETS.BLUEPRINTS);
+  const defaults = getDefaultBlueprintsSeed_();
+  if (!sheet || sheet.getLastRow() === 0) return defaults;
+  const col = getHeaderColMap_(sheet, HEADERS_BLUEPRINTS);
+  const rows = sheet.getDataRange().getValues();
+  const list = [];
+  for (let i = 1; i < rows.length; i++) {
+    const r = rows[i];
+    const id = asString_(r[colIdx_(col, 'blueprint_id', COL_AH_BLUEPRINTS.BLUEPRINT_ID)]).trim();
+    if (!id) continue;
+    list.push({
+      rowIndex: i + 1,
+      blueprint_id: normalizeBlueprintId_(id),
+      name: asString_(r[colIdx_(col, 'name', COL_AH_BLUEPRINTS.NAME)]) || id,
+      category: asString_(r[colIdx_(col, 'category', COL_AH_BLUEPRINTS.CATEGORY)]) || 'Custom',
+      default_price: asString_(r[colIdx_(col, 'default_price', COL_AH_BLUEPRINTS.DEFAULT_PRICE)]) || 'Rp 5.000.000',
+      default_dp_percent: asString_(r[colIdx_(col, 'default_dp_percent', COL_AH_BLUEPRINTS.DEFAULT_DP_PERCENT)]) || 'DP 50% / Pelunasan 50%',
+      default_timeline: asString_(r[colIdx_(col, 'default_timeline', COL_AH_BLUEPRINTS.DEFAULT_TIMELINE)]) || '7 - 14 Hari Kerja',
+      scope: parseJsonSafe_(r[colIdx_(col, 'scope_json', COL_AH_BLUEPRINTS.SCOPE_JSON)], { in_scope: [], out_scope: [], deliverables: [] }),
+      data_blocks: parseJsonSafe_(r[colIdx_(col, 'data_blocks_json', COL_AH_BLUEPRINTS.DATA_BLOCKS_JSON)], ['brand_identity', 'visual_assets']),
+      checklists: parseJsonSafe_(r[colIdx_(col, 'checklists_json', COL_AH_BLUEPRINTS.CHECKLISTS_JSON)], { uat_design: [], uat_cases: [], golive: [], bast: [] }),
+      updated_at: asString_(r[colIdx_(col, 'updated_at', COL_AH_BLUEPRINTS.UPDATED_AT)])
+    });
+  }
+  return list.length ? list : defaults;
+}
+
+function findBlueprintById_(bpId) {
+  const target = normalizeBlueprintId_(bpId || 'COMPANY_PROFILE');
+  const all = getAllBlueprints_();
+  for (let i = 0; i < all.length; i++) {
+    if (all[i].blueprint_id === target) return all[i];
+  }
+  return all[0] || getDefaultBlueprintsSeed_()[0];
+}
+
+function getAllInvites_() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sheet = ss.getSheetByName(PORTAL_SHEETS.INVITES);
+  if (!sheet || sheet.getLastRow() === 0) return [];
+  const col = getHeaderColMap_(sheet, HEADERS_INVITES);
+  const rows = sheet.getDataRange().getValues();
+  const list = [];
+  for (let i = rows.length - 1; i >= 1; i--) {
+    const r = rows[i];
+    const code = asString_(r[colIdx_(col, 'invite_code', COL_AH_INVITES.INVITE_CODE)]).trim().toUpperCase();
+    if (!code) continue;
+    list.push({
+      rowIndex: i + 1,
+      invite_code: code,
+      prospect_name: asString_(r[colIdx_(col, 'prospect_name', COL_AH_INVITES.PROSPECT_NAME)]),
+      prospect_email: asString_(r[colIdx_(col, 'prospect_email', COL_AH_INVITES.PROSPECT_EMAIL)]),
+      prospect_wa: asString_(r[colIdx_(col, 'prospect_wa', COL_AH_INVITES.PROSPECT_WA)]),
+      preset_blueprint_id: asString_(r[colIdx_(col, 'preset_blueprint_id', COL_AH_INVITES.PRESET_BLUEPRINT_ID)]) || 'COMPANY_PROFILE',
+      custom_note: asString_(r[colIdx_(col, 'custom_note', COL_AH_INVITES.CUSTOM_NOTE)]),
+      status: (asString_(r[colIdx_(col, 'status', COL_AH_INVITES.STATUS)]) || 'OPEN').trim().toUpperCase(),
+      created_at: asString_(r[colIdx_(col, 'created_at', COL_AH_INVITES.CREATED_AT)]),
+      used_at: asString_(r[colIdx_(col, 'used_at', COL_AH_INVITES.USED_AT)]),
+      invite_token: asString_(r[colIdx_(col, 'invite_token', COL_AH_INVITES.INVITE_TOKEN)]).trim()
+    });
+  }
+  return list;
+}
+
+function findInviteByToken_(inviteToken) {
+  const target = String(inviteToken || '').trim();
+  if (!target) return null;
+  const list = getAllInvites_();
+  for (let i = 0; i < list.length; i++) {
+    if (list[i].invite_token && constantTimeEqual_(list[i].invite_token, target)) {
+      return list[i];
+    }
+  }
+  return null;
+}
+
+function getAllLeads_() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sheet = ss.getSheetByName(PORTAL_SHEETS.LEADS);
+  if (!sheet || sheet.getLastRow() === 0) return [];
+  const col = getHeaderColMap_(sheet, HEADERS_LEADS);
+  const rows = sheet.getDataRange().getValues();
+  const list = [];
+  for (let i = rows.length - 1; i >= 1; i--) {
+    const r = rows[i];
+    const reqId = asString_(r[colIdx_(col, 'request_id', COL_AH_LEADS.REQUEST_ID)]).trim().toUpperCase();
+    if (!reqId) continue;
+    list.push({
+      rowIndex: i + 1,
+      request_id: reqId,
+      invite_code: asString_(r[colIdx_(col, 'invite_code', COL_AH_LEADS.INVITE_CODE)]).trim(),
+      client_name: asString_(r[colIdx_(col, 'client_name', COL_AH_LEADS.CLIENT_NAME)]),
+      company_name: asString_(r[colIdx_(col, 'company_name', COL_AH_LEADS.COMPANY_NAME)]),
+      client_email: asString_(r[colIdx_(col, 'client_email', COL_AH_LEADS.CLIENT_EMAIL)]),
+      client_wa: asString_(r[colIdx_(col, 'client_wa', COL_AH_LEADS.CLIENT_WA)]),
+      project_type: asString_(r[colIdx_(col, 'project_type', COL_AH_LEADS.PROJECT_TYPE)]),
+      blueprint_id: asString_(r[colIdx_(col, 'blueprint_id', COL_AH_LEADS.BLUEPRINT_ID)]) || 'COMPANY_PROFILE',
+      budget_range: asString_(r[colIdx_(col, 'budget_range', COL_AH_LEADS.BUDGET_RANGE)]),
+      target_deadline: asString_(r[colIdx_(col, 'target_deadline', COL_AH_LEADS.TARGET_DEADLINE)]),
+      brief_summary: asString_(r[colIdx_(col, 'brief_summary', COL_AH_LEADS.BRIEF_SUMMARY)]),
+      payload: parseJsonSafe_(r[colIdx_(col, 'payload_json', COL_AH_LEADS.PAYLOAD_JSON)], {}),
+      attachments: parseJsonSafe_(r[colIdx_(col, 'attachments_json', COL_AH_LEADS.ATTACHMENTS_JSON)], []),
+      drive_folder_id: asString_(r[colIdx_(col, 'drive_folder_id', COL_AH_LEADS.DRIVE_FOLDER_ID)]).trim(),
+      status: (asString_(r[colIdx_(col, 'status', COL_AH_LEADS.STATUS)]) || 'NEW').trim().toUpperCase(),
+      converted_project_id: asString_(r[colIdx_(col, 'converted_project_id', COL_AH_LEADS.CONVERTED_PROJECT_ID)]).trim(),
+      created_at: asString_(r[colIdx_(col, 'created_at', COL_AH_LEADS.CREATED_AT)])
+    });
+  }
+  return list;
+}
+
+function findLeadRow_(requestId) {
+  const target = String(requestId || '').trim().toUpperCase();
+  if (!target) return null;
+  const leads = getAllLeads_();
+  for (let i = 0; i < leads.length; i++) {
+    if (leads[i].request_id === target) return leads[i];
+  }
+  return null;
+}
+
+function mapProjectRow_(r, rowIndex, col, bp) {
+  const pid = normalizeProjectId_(asString_(r[colIdx_(col, 'project_id', COL_AH_PROJECTS.PROJECT_ID)]));
+  const bpId = asString_(r[colIdx_(col, 'blueprint_id', COL_AH_PROJECTS.BLUEPRINT_ID)]).trim() || 'COMPANY_PROFILE';
+  const rawMs = asString_(r[colIdx_(col, 'milestones_json', COL_AH_PROJECTS.MILESTONES_JSON)]).trim();
+  return {
+    rowIndex: rowIndex,
+    project_id: pid,
+    source_request_id: asString_(r[colIdx_(col, 'source_request_id', COL_AH_PROJECTS.SOURCE_REQUEST_ID)]).trim(),
+    blueprint_id: bpId,
+    client_name: asString_(r[colIdx_(col, 'client_name', COL_AH_PROJECTS.CLIENT_NAME)]),
+    client_email: asString_(r[colIdx_(col, 'client_email', COL_AH_PROJECTS.CLIENT_EMAIL)]),
+    is_portal_active: asBool_(r[colIdx_(col, 'is_portal_active', COL_AH_PROJECTS.IS_PORTAL_ACTIVE)], true),
+    active_pages: normalizeActivePages_(r[colIdx_(col, 'active_pages_json', COL_AH_PROJECTS.ACTIVE_PAGES_JSON)]),
+    commercial: parseJsonSafe_(r[colIdx_(col, 'commercial_json', COL_AH_PROJECTS.COMMERCIAL_JSON)], {}),
+    project_config: normalizeProjectConfig_(r[colIdx_(col, 'project_config_json', COL_AH_PROJECTS.PROJECT_CONFIG_JSON)], bp),
+    milestones: rawMs ? parseJsonSafe_(rawMs, defaultMilestones_()) : defaultMilestones_(),
+    review_status: parseJsonSafe_(r[colIdx_(col, 'review_status_json', COL_AH_PROJECTS.REVIEW_STATUS_JSON)], {}),
+    drive_folder_id: asString_(r[colIdx_(col, 'drive_folder_id', COL_AH_PROJECTS.DRIVE_FOLDER_ID)]).trim(),
+    updated_at: asString_(r[colIdx_(col, 'updated_at', COL_AH_PROJECTS.UPDATED_AT)]),
+    access_token: asString_(r[colIdx_(col, 'access_token', COL_AH_PROJECTS.ACCESS_TOKEN)]).trim(),
+    access_pin_salt: asString_(r[colIdx_(col, 'access_pin_salt', COL_AH_PROJECTS.ACCESS_PIN_SALT)]).trim(),
+    access_pin_hash: asString_(r[colIdx_(col, 'access_pin_hash', COL_AH_PROJECTS.ACCESS_PIN_HASH)]).trim()
+  };
+}
+
+function findProjectRow_(projectId) {
+  const target = normalizeProjectId_(projectId);
+  if (!target) return null;
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sheet = ss.getSheetByName(PORTAL_SHEETS.PROJECTS);
+  if (!sheet || sheet.getLastRow() === 0) return null;
+  const col = getHeaderColMap_(sheet, HEADERS_PROJECTS);
+  const rows = sheet.getDataRange().getValues();
+  const pidIdx = colIdx_(col, 'project_id', COL_AH_PROJECTS.PROJECT_ID);
+  const bpIdx = colIdx_(col, 'blueprint_id', COL_AH_PROJECTS.BLUEPRINT_ID);
+  for (let i = 1; i < rows.length; i++) {
+    const r = rows[i];
+    if (normalizeProjectId_(asString_(r[pidIdx])) === target) {
+      const bp = findBlueprintById_(asString_(r[bpIdx]).trim() || 'COMPANY_PROFILE');
+      return mapProjectRow_(r, i + 1, col, bp);
+    }
+  }
+  return null;
+}
+
+function findProjectByAccessToken_(accessToken) {
+  const target = String(accessToken || '').trim();
+  if (!target) return null;
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sheet = ss.getSheetByName(PORTAL_SHEETS.PROJECTS);
+  if (!sheet || sheet.getLastRow() === 0) return null;
+  const col = getHeaderColMap_(sheet, HEADERS_PROJECTS);
+  const rows = sheet.getDataRange().getValues();
+  const tokIdx = colIdx_(col, 'access_token', COL_AH_PROJECTS.ACCESS_TOKEN);
+  const bpIdx = colIdx_(col, 'blueprint_id', COL_AH_PROJECTS.BLUEPRINT_ID);
+  for (let i = 1; i < rows.length; i++) {
+    const r = rows[i];
+    const rowTok = asString_(r[tokIdx]).trim();
+    if (rowTok && constantTimeEqual_(rowTok, target)) {
+      const bp = findBlueprintById_(asString_(r[bpIdx]).trim() || 'COMPANY_PROFILE');
+      return mapProjectRow_(r, i + 1, col, bp);
+    }
+  }
+  return null;
+}
+
+function nextMonthlySeqId_(sheet, colIndex, prefixBase) {
+  const ym = Utilities.formatDate(new Date(), 'Asia/Jakarta', 'yyyyMM');
+  const prefix = prefixBase + '-' + ym + '-';
+  const rows = sheet.getLastRow() > 0 ? sheet.getDataRange().getValues() : [];
+  let maxSeq = 0;
+  for (let i = 1; i < rows.length; i++) {
+    const id = asString_(rows[i][colIndex]).trim().toUpperCase();
+    if (id.indexOf(prefix) === 0) {
+      const n = parseInt(id.slice(prefix.length), 10);
+      if (!isNaN(n) && n > maxSeq) maxSeq = n;
+    }
+  }
+  // Persist monotonic counter in ScriptProperties so deleted IDs are never reused
+  const props = PropertiesService.getScriptProperties();
+  const propKey = 'SEQ_COUNTER_' + prefixBase + '_' + ym;
+  const storedMax = parseInt(props.getProperty(propKey) || '0', 10) || 0;
+  const nextNum = Math.max(maxSeq, storedMax) + 1;
+  props.setProperty(propKey, String(nextNum));
+  return prefix + String(nextNum).padStart(3, '0');
+}
+
+function getRootDriveFolder_(settings) {
+  const folderId = String((settings && settings.ROOT_DRIVE_FOLDER_ID) || DEFAULT_ROOT_DRIVE_FOLDER_ID).trim() || DEFAULT_ROOT_DRIVE_FOLDER_ID;
+  try {
+    return DriveApp.getFolderById(folderId);
+  } catch (err) {
+    return getOrCreateFolderByName_(DriveApp, 'Agency Hub Portal');
+  }
+}
+
+function getOrCreateFolderByName_(parent, name) {
+  const it = parent.getFoldersByName(name);
+  if (it.hasNext()) return it.next();
+  return parent.createFolder(name);
+}
+
+function getOrCreateRequestDriveFolder_(settings, label) {
+  const root = getRootDriveFolder_(settings);
+  const incomingRoot = getOrCreateFolderByName_(root, '01_Incoming_Requests');
+  const subName = sanitizeFolderLabel_(label || ('REQ_' + Utilities.formatDate(new Date(), 'Asia/Jakarta', 'yyyyMMdd')));
+  return getOrCreateFolderByName_(incomingRoot, subName);
+}
+
+function getOrCreateProjectDriveTree_(settings, project) {
+  const root = getRootDriveFolder_(settings);
+  const activeRoot = getOrCreateFolderByName_(root, '02_Active_Projects');
+  let projectFolder = null;
+
+  if (project && project.drive_folder_id) {
+    try {
+      projectFolder = DriveApp.getFolderById(project.drive_folder_id);
+    } catch (e) {
+      projectFolder = null;
+    }
+  }
+  if (!projectFolder) {
+    const label = sanitizeFolderLabel_((project ? project.project_id : 'PRJ') + '_' + ((project && project.client_name) || 'Client'));
+    projectFolder = getOrCreateFolderByName_(activeRoot, label);
+    if (project && project.rowIndex) {
+      const ss = SpreadsheetApp.getActiveSpreadsheet();
+      const projSheet = ss.getSheetByName(PORTAL_SHEETS.PROJECTS);
+      if (projSheet) {
+        const col = getHeaderColMap_(projSheet, HEADERS_PROJECTS);
+        projSheet.getRange(project.rowIndex, colIdx_(col, 'drive_folder_id', COL_AH_PROJECTS.DRIVE_FOLDER_ID) + 1).setValue(projectFolder.getId());
+        SpreadsheetApp.flush();
+      }
+      project.drive_folder_id = projectFolder.getId();
+    }
+  }
+
+  return {
+    root: projectFolder,
+    brief: getOrCreateFolderByName_(projectFolder, '01_Brief_&_Proposal'),
+    assets: getOrCreateFolderByName_(projectFolder, '02_Client_Assets'),
+    invoices: getOrCreateFolderByName_(projectFolder, '03_Invoices_&_Payments'),
+    signatures: getOrCreateFolderByName_(projectFolder, '04_Signatures'),
+    deliverables: getOrCreateFolderByName_(projectFolder, '05_Deliverables_BAST')
+  };
+}
+
+function saveBase64FileToDrive_(folder, base64Raw, mimeType, fileName, decodedBytesOpt) {
+  let cleanBase64 = String(base64Raw || '').trim();
+  const dataUrlMatch = cleanBase64.match(/^data:([^;]+);base64,(.*)$/i);
+  if (dataUrlMatch) {
+    if (!mimeType) mimeType = dataUrlMatch[1];
+    cleanBase64 = dataUrlMatch[2];
+  }
+  const bytes = decodedBytesOpt || Utilities.base64Decode(cleanBase64);
+  const blob = Utilities.newBlob(bytes, mimeType || 'application/octet-stream', fileName);
+  const file = folder.createFile(blob);
+  try {
+    file.setSharing(DriveApp.Access.PRIVATE, DriveApp.Permission.NONE);
+  } catch (e) {
+    // Keep default owner-only permission if Drive API restricts explicit setSharing
+  }
+  const fileId = file.getId();
+  return {
+    fileId: fileId,
+    fileUrl: file.getUrl(),
+    viewUrl: file.getUrl()
+  };
+}
+
+function resolveAdminEmail_(settings) {
+  const custom = String(settings.ADMIN_EMAIL || '').trim();
+  if (custom && isValidEmail_(custom)) return custom;
+  try {
+    return String(Session.getEffectiveUser().getEmail() || '').trim();
+  } catch (e) {
+    return '';
+  }
+}
+
+function sendTelegramText_(settings, text) {
+  if (!asBool_(settings.TELEGRAM_ENABLED, false)) return 'DISABLED';
+  const token = String(PropertiesService.getScriptProperties().getProperty(PROP_KEYS.TELEGRAM_BOT_TOKEN) || '').trim();
+  const chatId = sanitizeSingleLine_(settings.TELEGRAM_CHAT_ID || '', 64);
+  if (!token || !chatId) return 'MISSING_CREDENTIALS';
+  try {
+    const resp = UrlFetchApp.fetch('https://api.telegram.org/bot' + token + '/sendMessage', {
+      method: 'post',
+      contentType: 'application/json',
+      payload: JSON.stringify({
+        chat_id: chatId,
+        text: String(text || '').replace(/[\x00-\x09\x0B-\x1F\x7F]/g, ' ').slice(0, 4000)
+      }),
+      muteHttpExceptions: true
+    });
+    return resp.getResponseCode() === 200 ? 'SENT' : ('HTTP_' + resp.getResponseCode());
+  } catch (err) {
+    return 'ERROR: ' + err.message;
+  }
+}
+
+function sendLeadEmails_(settings, lead) {
+  if (!asBool_(settings.EMAIL_ENABLED, true)) return 'DISABLED';
+  const recipient = resolveAdminEmail_(settings);
+  if (!recipient || !isValidEmail_(recipient)) return 'NO_ADMIN_EMAIL';
+
+  const agency = sanitizeAgencyName_(settings.AGENCY_NAME);
+  const ssUrl = SpreadsheetApp.getActiveSpreadsheet().getUrl();
+  const safeAtts = (lead.attachments || []).filter(function (a) { return a && (a.file_name || a.view_url || a.file_url); });
+  const attHtml = safeAtts.length
+    ? '<ul>' + safeAtts.map(function (a) {
+        const safeUrl = sanitizeHttpUrl_(a.view_url || a.file_url, false);
+        const name = escapeHtml_(a.file_name || 'Lampiran');
+        return safeUrl ? ('<li><a href="' + escapeHtml_(safeUrl) + '">' + name + '</a></li>') : ('<li>' + name + '</li>');
+      }).join('') + '</ul>'
+    : '<p style="color:#525252;">Tidak ada lampiran file.</p>';
+
+  const whoLabel = sanitizeSingleLine_(lead.company_name || lead.client_name, 80);
+  const adminSubject = '[' + agency + '] Permintaan Proyek Baru ' + sanitizeSingleLine_(lead.request_id, 32) + ' - ' + whoLabel;
+  const adminHtml =
+    '<div style="font-family:Arial,sans-serif;max-width:640px;margin:0 auto;border:1px solid #e5e5e5;border-radius:8px;overflow:hidden;">' +
+      '<div style="background:#2A211C;color:#ffffff;padding:18px 22px;">' +
+        '<div style="font-size:11px;letter-spacing:1.2px;text-transform:uppercase;color:#EFE7DC;">' + escapeHtml_(agency) + ' : Permintaan Proyek</div>' +
+        '<h2 style="margin:6px 0 0;font-size:18px;">Permintaan Proyek Baru (' + escapeHtml_(lead.request_id) + ')</h2>' +
+      '</div>' +
+      '<div style="padding:20px 22px;background:#ffffff;color:#2A211C;font-size:14px;line-height:1.6;">' +
+        '<table style="width:100%;border-collapse:collapse;margin-bottom:14px;">' +
+          '<tr><td style="padding:5px 0;color:#66584E;width:150px;">Nama / Brand</td><td><strong>' + escapeHtml_(lead.client_name + (lead.company_name ? ' / ' + lead.company_name : '')) + '</strong></td></tr>' +
+          '<tr><td style="padding:5px 0;color:#66584E;">Kontak</td><td>WA: ' + escapeHtml_(lead.client_wa) + ' | Email: ' + escapeHtml_(lead.client_email) + '</td></tr>' +
+          '<tr><td style="padding:5px 0;color:#66584E;">Jenis Layanan</td><td><strong>' + escapeHtml_(lead.project_type) + '</strong> (<code>' + escapeHtml_(lead.blueprint_id) + '</code>)</td></tr>' +
+          '<tr><td style="padding:5px 0;color:#66584E;">Estimasi Budget</td><td>' + escapeHtml_(lead.budget_range || '-') + '</td></tr>' +
+          '<tr><td style="padding:5px 0;color:#66584E;">Target Selesai</td><td>' + escapeHtml_(lead.target_deadline || '-') + '</td></tr>' +
+        '</table>' +
+        '<div style="background:#FAF6F0;border:1px solid #DFD4C8;border-radius:6px;padding:12px;white-space:pre-wrap;font-size:13px;">' + escapeHtml_(lead.brief_summary) + '</div>' +
+        '<div style="margin-top:12px;"><strong>Lampiran Drive:</strong>' + attHtml + '</div>' +
+        '<div style="margin-top:16px;"><a href="' + escapeHtml_(ssUrl) + '" style="display:inline-block;background:#C24E32;color:#ffffff;text-decoration:none;padding:10px 16px;border-radius:8px;font-weight:bold;font-size:13px;">Buka Spreadsheet &amp; Konversi Proyek</a></div>' +
+      '</div>' +
+    '</div>';
+
+  try {
+    MailApp.sendEmail({
+      to: recipient,
+      subject: adminSubject,
+      body: 'Permintaan proyek baru ' + lead.request_id + ' dari ' + sanitizeSingleLine_(lead.client_name, 80) + ' (' + sanitizeSingleLine_(lead.project_type, 60) + ')\n\n' + lead.brief_summary + '\n\nSpreadsheet: ' + ssUrl,
+      htmlBody: adminHtml
+    });
+
+    const sendCopy = asBool_(settings.EMAIL_CLIENT_COPY, true);
+    if (sendCopy && isValidEmail_(lead.client_email)) {
+      MailApp.sendEmail({
+        to: lead.client_email.trim(),
+        subject: '[' + agency + '] Tiket Permintaan Proyek Diterima (' + sanitizeSingleLine_(lead.request_id, 32) + ')',
+        body: 'Halo ' + sanitizeSingleLine_(lead.client_name, 80) + ',\n\nTerima kasih telah mengirimkan permintaan proyek awal.\nNomor Tiket: ' + lead.request_id + '\nJenis Layanan: ' + sanitizeSingleLine_(lead.project_type, 60) + '\n\nTim ' + agency + ' akan meninjau brief Anda dan menghubungi Anda untuk langkah proposal serta estimasi resmi.\n\nSalam,\n' + agency
+      });
+    }
+    return 'SENT';
+  } catch (err) {
+    return 'ERROR: ' + err.message;
+  }
+}
+
+function sendSubmissionEmails_(settings, info) {
+  if (!asBool_(settings.EMAIL_ENABLED, true)) return 'DISABLED';
+  if (info.mode === 'DRAFT' && !asBool_(settings.EMAIL_ON_DRAFT, false)) return 'SKIPPED_DRAFT';
+  const recipient = resolveAdminEmail_(settings);
+  if (!recipient || !isValidEmail_(recipient)) return 'NO_ADMIN_EMAIL';
+
+  const agency = sanitizeAgencyName_(settings.AGENCY_NAME);
+  const ssUrl = SpreadsheetApp.getActiveSpreadsheet().getUrl();
+  const pageTitle = sanitizeSingleLine_(PAGE_LABELS[info.pageKey] || info.pageKey, 60);
+  const badgeText = info.mode === 'SUBMIT' ? 'SUBMIT FINAL' : 'SIMPAN DRAF';
+  const subject = '[' + agency + '] ' + badgeText + ': ' + pageTitle + ' (' + sanitizeSingleLine_(info.projectId, 32) + ')';
+
+  try {
+    MailApp.sendEmail({
+      to: recipient,
+      subject: subject,
+      body: 'Kiriman Portal ' + info.submissionId + '\nProyek: ' + info.projectId + '\nHalaman: ' + pageTitle + '\nKlien: ' + sanitizeSingleLine_(info.clientName || '-', 80) + '\n\n' + info.summaryText + '\n\nSpreadsheet: ' + ssUrl
+    });
+
+    const sendCopy = asBool_(settings.EMAIL_CLIENT_COPY, true);
+    if (sendCopy && info.mode === 'SUBMIT' && isValidEmail_(info.clientEmail)) {
+      MailApp.sendEmail({
+        to: info.clientEmail.trim(),
+        subject: '[' + agency + '] Konfirmasi Pengiriman ' + pageTitle + ' (' + sanitizeSingleLine_(info.projectId, 32) + ')',
+        body: 'Halo ' + sanitizeSingleLine_(info.clientName || 'Klien', 80) + ',\n\nDokumen "' + pageTitle + '" untuk proyek ' + info.projectId + ' telah diterima.\nID Referensi: ' + info.submissionId + '\nWaktu: ' + info.timestamp + ' WIB\n\nTerima kasih,\n' + agency
+      });
+    }
+    return 'SENT';
+  } catch (err) {
+    return 'ERROR: ' + err.message;
+  }
+}
+
+function sendInvoiceReceiptToClient_(settings, project, inv) {
+  if (!project || !isValidEmail_(project.client_email)) return 'NO_CLIENT_EMAIL';
+  const agency = sanitizeAgencyName_(settings.AGENCY_NAME);
+  const statusMap = {
+    PAID: 'LUNAS (PAID)',
+    UNPAID: 'MENUNGGU PEMBAYARAN',
+    VERIFYING: 'MENUNGGU VERIFIKASI',
+    OVERDUE: 'LEWAT JATUH TEMPO',
+    VOID: 'DIBATALKAN'
+  };
+  const statusLabel = statusMap[inv.status] || inv.status;
+  const bank = inv.payment_info || {};
+  const formattedTotal = formatIdr_(inv.grand_total);
+  const isPayable = inv.status === 'UNPAID' || inv.status === 'OVERDUE';
+  const safeQrisUrl = sanitizeHttpUrl_(bank.qris_url, false);
+
+  const plainBody =
+    'Halo ' + sanitizeSingleLine_(project.client_name || 'Klien', 80) + ',\n\n' +
+    'Pembaruan tagihan proyek ' + project.project_id + ':\n' +
+    'No. Invoice : ' + inv.invoice_no + '\n' +
+    'Judul       : ' + sanitizeSingleLine_(inv.title, 120) + '\n' +
+    'Total       : ' + formattedTotal + '\n' +
+    'Status      : ' + statusLabel + '\n' +
+    (inv.due_date ? 'Jatuh Tempo : ' + inv.due_date + '\n' : '') +
+    (isPayable && bank.bank ? 'Tujuan Bayar: ' + sanitizeSingleLine_(bank.bank, 40) + ' / ' + sanitizeSingleLine_(bank.account_no || '-', 40) + ' a.n. ' + sanitizeSingleLine_(bank.holder_name || '-', 60) + '\n' : '') +
+    (inv.paid_at ? 'Tanggal Lunas: ' + inv.paid_at + ' WIB\n' : '') +
+    (inv.admin_note ? 'Catatan     : ' + inv.admin_note + '\n' : '') +
+    '\nTerima kasih,\n' + agency;
+
+  const htmlBody =
+    '<div style="font-family:Arial,sans-serif;max-width:640px;margin:0 auto;border:1px solid #DFD4C8;border-radius:8px;overflow:hidden;">' +
+      '<div style="background:#2A211C;color:#ffffff;padding:18px 22px;">' +
+        '<div style="font-size:11px;letter-spacing:1.2px;text-transform:uppercase;color:#EFE7DC;">' + escapeHtml_(agency) + ' : Tagihan Proyek</div>' +
+        '<h2 style="margin:6px 0 0;font-size:18px;">Invoice ' + escapeHtml_(inv.invoice_no) + ' : ' + escapeHtml_(statusLabel) + '</h2>' +
+      '</div>' +
+      '<div style="padding:20px 22px;background:#ffffff;color:#2A211C;font-size:14px;line-height:1.6;">' +
+        '<table style="width:100%;border-collapse:collapse;margin-bottom:14px;">' +
+          '<tr><td style="padding:5px 0;color:#66584E;width:150px;">No. Invoice</td><td><strong>' + escapeHtml_(inv.invoice_no) + '</strong></td></tr>' +
+          '<tr><td style="padding:5px 0;color:#66584E;">Judul</td><td>' + escapeHtml_(inv.title) + '</td></tr>' +
+          '<tr><td style="padding:5px 0;color:#66584E;">Total Tagihan</td><td><strong>' + escapeHtml_(formattedTotal) + '</strong></td></tr>' +
+          '<tr><td style="padding:5px 0;color:#66584E;">Status</td><td><strong>' + escapeHtml_(statusLabel) + '</strong></td></tr>' +
+          (inv.due_date ? '<tr><td style="padding:5px 0;color:#66584E;">Jatuh Tempo</td><td>' + escapeHtml_(inv.due_date) + '</td></tr>' : '') +
+          (inv.paid_at ? '<tr><td style="padding:5px 0;color:#66584E;">Tanggal Lunas</td><td>' + escapeHtml_(inv.paid_at) + ' WIB</td></tr>' : '') +
+          (inv.admin_note ? '<tr><td style="padding:5px 0;color:#66584E;">Catatan</td><td>' + escapeHtml_(inv.admin_note) + '</td></tr>' : '') +
+        '</table>' +
+        (isPayable && bank.bank
+          ? '<div style="background:#FAF6F0;border:1px solid #948577;border-radius:6px;padding:12px 14px;font-size:13px;">' +
+              '<strong>Informasi Transfer Pembayaran:</strong><br>' +
+              'Bank: ' + escapeHtml_(bank.bank) + '<br>' +
+              'No. Rekening: <strong>' + escapeHtml_(bank.account_no || '-') + '</strong><br>' +
+              'Atas Nama: ' + escapeHtml_(bank.holder_name || '-') +
+              (safeQrisUrl ? '<br>QRIS: <a href="' + escapeHtml_(safeQrisUrl) + '">' + escapeHtml_(safeQrisUrl) + '</a>' : '') +
+            '</div>'
+          : '') +
+      '</div>' +
+    '</div>';
+
+  try {
+    MailApp.sendEmail({
+      to: project.client_email.trim(),
+      subject: '[' + agency + '] Invoice ' + sanitizeSingleLine_(inv.invoice_no, 32) + ' (' + formattedTotal + ') : ' + statusLabel,
+      body: plainBody,
+      htmlBody: htmlBody
+    });
+    return 'SENT';
+  } catch (err) {
+    return 'ERROR: ' + err.message;
+  }
+}
+
+/* Auth Admin Endpoints */
+
+function handleGetAuthStatus_() {
+  const props = PropertiesService.getScriptProperties();
+  const settings = getSettingsMap_();
+  return {
+    ok: true,
+    backend_version: BACKEND_VERSION,
+    admin_configured: Boolean(props.getProperty(PROP_KEYS.ADMIN_PASS_HASH)),
+    agency_name: sanitizeAgencyName_(settings.AGENCY_NAME),
+    agency_tagline: sanitizeSingleLine_(settings.AGENCY_TAGLINE || 'Client Request & Project Delivery Portal', 120)
+  };
+}
+
+function handleAdminSetupPassword_(body) {
+  return withScriptLock_(function () {
+    const props = PropertiesService.getScriptProperties();
+    if (props.getProperty(PROP_KEYS.ADMIN_PASS_HASH)) {
+      return errOut_('CONFLICT', 'Password pengembang sudah dikonfigurasi. Gunakan halaman login.');
+    }
+    const password = String(body.password || '');
+    if (password.length < 10) {
+      return errOut_('VALIDATION', 'Password minimal 10 karakter.');
+    }
+    if (/^(\d)\1+$/.test(password) || /^(password|qwerty|1234567890)/i.test(password)) {
+      return errOut_('VALIDATION', 'Gunakan password yang lebih kuat dan tidak mudah ditebak.');
+    }
+
+    const salt = generateRandomHex_(16);
+    const hash = hashSecretIterative_(password, salt, HASH_ITERATIONS);
+    props.setProperty(PROP_KEYS.ADMIN_PASS_SALT, salt);
+    props.setProperty(PROP_KEYS.ADMIN_PASS_HASH, hash);
+    props.setProperty(PROP_KEYS.ADMIN_PASS_ITERS, String(HASH_ITERATIONS));
+    props.setProperty(PROP_KEYS.ADMIN_SETUP_DONE, 'TRUE');
+
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const settingsSheet = ensureSheet_(ss, PORTAL_SHEETS.SETTINGS, HEADERS_SETTINGS);
+    let agencyName = sanitizeAgencyName_(getSettingsMap_().AGENCY_NAME);
+    if (body.agencyName !== undefined && String(body.agencyName).trim()) {
+      agencyName = sanitizeAgencyName_(body.agencyName);
+      setSettingValuesBatch_(settingsSheet, { AGENCY_NAME: agencyName });
+      SpreadsheetApp.flush();
+    }
+
+    const adminToken = issueAdminSession_();
+    return {
+      ok: true,
+      backend_version: BACKEND_VERSION,
+      adminToken: adminToken,
+      expires_in: ADMIN_SESSION_TTL_SEC,
+      agency_name: agencyName
+    };
+  });
+}
+
+function handleAdminLogin_(body) {
+  return withScriptLock_(function () {
+    const props = PropertiesService.getScriptProperties();
+    const expectedHash = props.getProperty(PROP_KEYS.ADMIN_PASS_HASH);
+    const salt = props.getProperty(PROP_KEYS.ADMIN_PASS_SALT);
+    const iters = Number(props.getProperty(PROP_KEYS.ADMIN_PASS_ITERS)) || HASH_ITERATIONS;
+
+    if (!expectedHash || !salt) {
+      return errOut_('VALIDATION', 'Password pengembang belum diatur.', { admin_configured: false });
+    }
+
+    const lockState = checkLockout_('lock_admin');
+    if (lockState.locked) {
+      return errOut_('LOCKED', 'Terlalu banyak percobaan gagal. Coba lagi dalam ' + Math.ceil(lockState.retry_after_sec / 60) + ' menit.', {
+        locked: true,
+        retry_after_sec: lockState.retry_after_sec
+      });
+    }
+
+    const password = String(body.password || '');
+    const actualHash = hashSecretIterative_(password, salt, iters);
+    if (!constantTimeEqual_(actualHash, expectedHash)) {
+      const fail = recordAuthFailure_('lock_admin');
+      if (fail.locked) {
+        return errOut_('LOCKED', 'Terlalu banyak percobaan gagal. Akses dikunci selama 15 menit.', {
+          locked: true,
+          retry_after_sec: fail.retry_after_sec
+        });
+      }
+      return errOut_('VALIDATION', 'Password pengembang tidak sesuai. Sisa percobaan: ' + fail.remaining_attempts + '.', {
+        remaining_attempts: fail.remaining_attempts
+      });
+    }
+
+    clearAuthFailures_('lock_admin');
+    const adminToken = issueAdminSession_();
+    return {
+      ok: true,
+      backend_version: BACKEND_VERSION,
+      adminToken: adminToken,
+      expires_in: ADMIN_SESSION_TTL_SEC
+    };
+  });
+}
+
+function handleAdminLogout_(body) {
+  const token = String(body.adminToken || '').trim();
+  if (token) {
+    CacheService.getScriptCache().remove('admin_sess_' + sha256Hex_(token));
+  }
+  return { ok: true, backend_version: BACKEND_VERSION };
+}
+
+function handleAdminChangePassword_(body) {
+  if (!verifyAdminToken_(body.adminToken)) {
+    return errOut_('AUTH_EXPIRED', 'Sesi pengembang telah berakhir. Silakan masuk ulang.', { authExpired: true });
+  }
+  return withScriptLock_(function () {
+    const props = PropertiesService.getScriptProperties();
+    const expectedHash = props.getProperty(PROP_KEYS.ADMIN_PASS_HASH);
+    const salt = props.getProperty(PROP_KEYS.ADMIN_PASS_SALT);
+    const iters = Number(props.getProperty(PROP_KEYS.ADMIN_PASS_ITERS)) || HASH_ITERATIONS;
+    if (!expectedHash || !salt) {
+      return errOut_('VALIDATION', 'Password pengembang belum dikonfigurasi.');
+    }
+
+    const current = String(body.currentPassword || '');
+    const next = String(body.newPassword || '');
+    if (!constantTimeEqual_(hashSecretIterative_(current, salt, iters), expectedHash)) {
+      return errOut_('VALIDATION', 'Password saat ini tidak sesuai.');
+    }
+    if (next.length < 10) {
+      return errOut_('VALIDATION', 'Password baru minimal 10 karakter.');
+    }
+    if (/^(\d)\1+$/.test(next) || /^(password|qwerty|1234567890)/i.test(next)) {
+      return errOut_('VALIDATION', 'Gunakan password baru yang lebih kuat.');
+    }
+
+    const newSalt = generateRandomHex_(16);
+    const newHash = hashSecretIterative_(next, newSalt, HASH_ITERATIONS);
+    props.setProperty(PROP_KEYS.ADMIN_PASS_SALT, newSalt);
+    props.setProperty(PROP_KEYS.ADMIN_PASS_HASH, newHash);
+    props.setProperty(PROP_KEYS.ADMIN_PASS_ITERS, String(HASH_ITERATIONS));
+
+    CacheService.getScriptCache().remove('admin_sess_' + sha256Hex_(String(body.adminToken || '').trim()));
+    const freshToken = issueAdminSession_();
+    return {
+      ok: true,
+      backend_version: BACKEND_VERSION,
+      adminToken: freshToken,
+      expires_in: ADMIN_SESSION_TTL_SEC
+    };
+  });
+}
+
+/* Stage 0 Intake Endpoints */
+
+function isPasscodeActive_() {
+  return Boolean(PropertiesService.getScriptProperties().getProperty(PROP_KEYS.PASSCODE_HASH));
+}
+
+function handleVerifyRequestPasscode_(body) {
+  return withScriptLock_(function () {
+    const props = PropertiesService.getScriptProperties();
+    const expectedHash = props.getProperty(PROP_KEYS.PASSCODE_HASH);
+    const salt = props.getProperty(PROP_KEYS.PASSCODE_SALT);
+    const iters = Number(props.getProperty(PROP_KEYS.PASSCODE_ITERS)) || HASH_ITERATIONS;
+    if (!expectedHash || !salt) {
+      const tok = generateRandomHex_(24);
+      CacheService.getScriptCache().put('int_sess_' + sha256Hex_(tok), JSON.stringify({ created_at_ms: Date.now() }), INTAKE_SESSION_TTL_SEC);
+      return { ok: true, backend_version: BACKEND_VERSION, intakeToken: tok, expires_in: INTAKE_SESSION_TTL_SEC };
+    }
+
+    const lockState = checkLockout_('lock_passcode');
+    if (lockState.locked) {
+      return errOut_('LOCKED', 'Terlalu banyak percobaan kode akses. Coba lagi dalam ' + Math.ceil(lockState.retry_after_sec / 60) + ' menit.', {
+        locked: true,
+        retry_after_sec: lockState.retry_after_sec
+      });
+    }
+
+    const provided = String(body.passcode || '').trim();
+    const actualHash = hashSecretIterative_(provided, salt, iters);
+    if (!constantTimeEqual_(actualHash, expectedHash)) {
+      const fail = recordAuthFailure_('lock_passcode');
+      if (fail.locked) {
+        return errOut_('LOCKED', 'Terlalu banyak percobaan salah. Akses dikunci selama 15 menit.', {
+          locked: true,
+          retry_after_sec: fail.retry_after_sec
+        });
+      }
+      return errOut_('VALIDATION', 'Kode akses formulir tidak sesuai. Sisa percobaan: ' + fail.remaining_attempts + '.', {
+        remaining_attempts: fail.remaining_attempts
+      });
+    }
+
+    clearAuthFailures_('lock_passcode');
+    const intakeToken = generateRandomHex_(24);
+    CacheService.getScriptCache().put('int_sess_' + sha256Hex_(intakeToken), JSON.stringify({ created_at_ms: Date.now() }), INTAKE_SESSION_TTL_SEC);
+    return {
+      ok: true,
+      backend_version: BACKEND_VERSION,
+      intakeToken: intakeToken,
+      expires_in: INTAKE_SESSION_TTL_SEC
+    };
+  });
+}
+
+function handleGetRequestConfig_(body) {
+  const settings = getSettingsMap_();
+  const enabled = asBool_(settings.PUBLIC_REQUEST_ENABLED, true);
+  const passcodeRequired = isPasscodeActive_();
+  const inviteToken = String((body && (body.inviteToken || body.invite)) || '').trim();
+  const intakeToken = String((body && body.intakeToken) || '').trim();
+  const agencyName = sanitizeAgencyName_(settings.AGENCY_NAME);
+  const agencyTagline = sanitizeSingleLine_(settings.AGENCY_TAGLINE || 'Client Request & Project Delivery Portal', 120);
+  const maxUploadMb = getClampedMaxUploadMb_(settings);
+
+  if (inviteToken) {
+    const invite = findInviteByToken_(inviteToken);
+    if (!invite || invite.status === 'EXPIRED') {
+      return errOut_('INVITE_INVALID', 'Link undangan permintaan proyek tidak ditemukan atau sudah kedaluwarsa.', { inviteInvalid: true });
+    }
+    if (invite.status !== 'OPEN') {
+      return errOut_('INVITE_INVALID', 'Link undangan ini sudah pernah digunakan.', { inviteInvalid: true, inviteUsed: true });
+    }
+    const blueprints = getAllBlueprints_().map(function (bp) {
+      return {
+        blueprint_id: bp.blueprint_id,
+        name: bp.name,
+        category: bp.category,
+        default_price: bp.default_price,
+        default_timeline: bp.default_timeline
+      };
+    });
+    return {
+      ok: true,
+      backend_version: BACKEND_VERSION,
+      agency_name: agencyName,
+      agency_tagline: agencyTagline,
+      agency_whatsapp: sanitizeSingleLine_(settings.AGENCY_WHATSAPP || '', 32),
+      public_request_enabled: enabled,
+      requires_passcode: false,
+      passcode_verified: true,
+      max_upload_mb: maxUploadMb,
+      blueprints: blueprints,
+      invite: {
+        invite_code: invite.invite_code,
+        invite_token: invite.invite_token,
+        prospect_name: invite.prospect_name,
+        prospect_email: invite.prospect_email,
+        prospect_wa: invite.prospect_wa,
+        preset_blueprint_id: invite.preset_blueprint_id,
+        custom_note: invite.custom_note,
+        status: invite.status
+      }
+    };
+  }
+
+  if (!enabled) {
+    return {
+      ok: true,
+      backend_version: BACKEND_VERSION,
+      agency_name: agencyName,
+      agency_tagline: agencyTagline,
+      agency_whatsapp: '',
+      public_request_enabled: false,
+      requires_passcode: false,
+      passcode_verified: false,
+      max_upload_mb: maxUploadMb,
+      blueprints: [],
+      invite: null
+    };
+  }
+
+  const passcodeValid = !passcodeRequired || verifyIntakeToken_(intakeToken);
+  if (!passcodeValid) {
+    return {
+      ok: true,
+      backend_version: BACKEND_VERSION,
+      agency_name: agencyName,
+      agency_tagline: agencyTagline,
+      agency_whatsapp: '',
+      public_request_enabled: true,
+      requires_passcode: true,
+      passcode_verified: false,
+      authExpired: Boolean(intakeToken),
+      max_upload_mb: maxUploadMb,
+      blueprints: [],
+      invite: null
+    };
+  }
+
+  const blueprints = getAllBlueprints_().map(function (bp) {
+    return {
+      blueprint_id: bp.blueprint_id,
+      name: bp.name,
+      category: bp.category,
+      default_price: bp.default_price,
+      default_timeline: bp.default_timeline
+    };
+  });
+  return {
+    ok: true,
+    backend_version: BACKEND_VERSION,
+    agency_name: agencyName,
+    agency_tagline: agencyTagline,
+    agency_whatsapp: sanitizeSingleLine_(settings.AGENCY_WHATSAPP || '', 32),
+    public_request_enabled: true,
+    requires_passcode: passcodeRequired,
+    passcode_verified: true,
+    max_upload_mb: maxUploadMb,
+    blueprints: blueprints,
+    invite: null
+  };
+}
+
+function handleUploadRequestAttachment_(body) {
+  const settings = getSettingsMap_();
+  const inviteToken = String(body.inviteToken || body.invite_token || '').trim();
+  const intakeToken = String(body.intakeToken || '').trim();
+  const enabled = asBool_(settings.PUBLIC_REQUEST_ENABLED, true);
+  const passcodeRequired = isPasscodeActive_();
+
+  let invite = null;
+  if (inviteToken) {
+    invite = findInviteByToken_(inviteToken);
+    if (!invite || invite.status !== 'OPEN') {
+      return errOut_('INVITE_INVALID', 'Kode undangan tidak valid, sudah digunakan, atau kedaluwarsa.', { inviteInvalid: true });
+    }
+  } else {
+    if (!enabled) {
+      return errOut_('VALIDATION', 'Formulir permintaan proyek umum sedang dinonaktifkan.');
+    }
+    if (passcodeRequired && !verifyIntakeToken_(intakeToken)) {
+      return errOut_('AUTH_EXPIRED', 'Sesi kode akses telah berakhir. Verifikasi kode akses ulang.', { authExpired: true, requiresPasscode: true });
+    }
+  }
+
+  let mimeType = String(body.mimeType || body.mime_type || '').trim().toLowerCase();
+  const rawBase64 = String(body.base64Data || body.base64_data || '').trim();
+  const dataPrefix = rawBase64.match(/^data:([^;]+);base64,/i);
+  if (dataPrefix && !mimeType) mimeType = dataPrefix[1].toLowerCase();
+  if (mimeType === 'image/jpg') mimeType = 'image/jpeg';
+
+  const allowedMimes = ['image/png', 'image/jpeg', 'image/webp', 'application/pdf'];
+  if (allowedMimes.indexOf(mimeType) === -1) {
+    return errOut_('VALIDATION', 'Format file tidak didukung. Gunakan PNG, JPG, WEBP, atau PDF.');
+  }
+
+  if (!rawBase64) return errOut_('VALIDATION', 'Data file kosong.');
+  const cleanBase64 = rawBase64.replace(/^data:[^;]+;base64,/i, '').replace(/\s+/g, '');
+  if (!cleanBase64 || !/^[A-Za-z0-9+/=]+$/.test(cleanBase64)) {
+    return errOut_('VALIDATION', 'Format Base64 lampiran tidak valid.');
+  }
+
+  const maxMb = getClampedMaxUploadMb_(settings);
+  const maxBytes = maxMb * 1024 * 1024;
+  if (Math.ceil(cleanBase64.length * 3 / 4) > maxBytes + 4) {
+    return errOut_('VALIDATION', 'Ukuran file melebihi batas ' + maxMb + ' MB.');
+  }
+
+  let decodedBytes;
+  try {
+    decodedBytes = Utilities.base64Decode(cleanBase64);
+  } catch (e) {
+    return errOut_('VALIDATION', 'Gagal membaca data file Base64.');
+  }
+  if (decodedBytes.length > maxBytes) {
+    return errOut_('VALIDATION', 'Ukuran file melebihi batas ' + maxMb + ' MB.');
+  }
+  if (!verifyMagicBytes_(decodedBytes, mimeType)) {
+    return errOut_('VALIDATION', 'Isi file tidak cocok dengan format ' + mimeType + '.');
+  }
+
+  const folderLabel = invite
+    ? ('INV_' + invite.invite_code)
+    : ('PUB_' + sanitizeFolderLabel_(body.clientName || 'Lead') + '_' + Utilities.formatDate(new Date(), 'Asia/Jakarta', 'yyyyMMdd'));
+  const fileName = sanitizeFileName_(body.fileName || 'referensi', mimeType);
+
+  let folder;
+  let saved;
+  try {
+    folder = getOrCreateRequestDriveFolder_(settings, folderLabel);
+    saved = saveBase64FileToDrive_(folder, cleanBase64, mimeType, fileName, decodedBytes);
+  } catch (err) {
+    return errOut_('INTERNAL', 'Gagal menyimpan lampiran ke Drive. Silakan coba lagi.');
+  }
+
+  const uploadedAt = nowWib_();
+  CacheService.getScriptCache().put('req_att_' + saved.fileId, JSON.stringify({
+    file_name: fileName,
+    mime_type: mimeType,
+    drive_file_id: saved.fileId,
+    drive_folder_id: folder.getId(),
+    file_url: saved.fileUrl,
+    view_url: saved.viewUrl,
+    uploaded_at: uploadedAt
+  }), INTAKE_SESSION_TTL_SEC);
+
+  return {
+    ok: true,
+    backend_version: BACKEND_VERSION,
+    file_name: fileName,
+    mime_type: mimeType,
+    drive_file_id: saved.fileId,
+    uploaded_at: uploadedAt
+  };
+}
+
+function checkStage0Throttle_(email) {
+  const cache = CacheService.getScriptCache();
+  const now = Date.now();
+  const gRec = parseJsonSafe_(cache.get('throttle_req_global'), null);
+  if (gRec && (now - gRec.window_start_ms) < 10 * 60 * 1000 && gRec.count >= 10) {
+    return 'Sistem sedang menerima banyak permintaan. Silakan coba kembali beberapa menit lagi.';
+  }
+  if (email) {
+    const eKey = 'throttle_req_email_' + sha256Hex_(email.toLowerCase()).slice(0, 24);
+    const eRec = parseJsonSafe_(cache.get(eKey), null);
+    if (eRec && (now - eRec.window_start_ms) < 60 * 60 * 1000 && eRec.count >= 3) {
+      return 'Terlalu banyak permintaan dari email ini dalam satu jam terakhir.';
+    }
+  }
+  return '';
+}
+
+function recordStage0Throttle_(email) {
+  const cache = CacheService.getScriptCache();
+  const now = Date.now();
+  let gRec = parseJsonSafe_(cache.get('throttle_req_global'), null);
+  if (!gRec || (now - gRec.window_start_ms) >= 10 * 60 * 1000) {
+    gRec = { count: 0, window_start_ms: now };
+  }
+  gRec.count += 1;
+  cache.put('throttle_req_global', JSON.stringify(gRec), 600);
+
+  if (email) {
+    const eKey = 'throttle_req_email_' + sha256Hex_(email.toLowerCase()).slice(0, 24);
+    let eRec = parseJsonSafe_(cache.get(eKey), null);
+    if (!eRec || (now - eRec.window_start_ms) >= 60 * 60 * 1000) {
+      eRec = { count: 0, window_start_ms: now };
+    }
+    eRec.count += 1;
+    cache.put(eKey, JSON.stringify(eRec), 3600);
+  }
+}
+
+function handleSubmitProjectRequest_(body) {
+  const settings = getSettingsMap_();
+  const inviteToken = String(body.inviteToken || body.invite_token || '').trim();
+  const intakeToken = String(body.intakeToken || '').trim();
+  const enabled = asBool_(settings.PUBLIC_REQUEST_ENABLED, true);
+  const passcodeRequired = isPasscodeActive_();
+
+  const clientName = sanitizeSingleLine_(body.clientName || body.client_name || '', 120);
+  const clientWa = sanitizeSingleLine_(body.clientWa || body.client_wa || '', 40);
+  const clientEmail = sanitizeSingleLine_(body.clientEmail || body.client_email || '', 120);
+  if (!clientName || !clientWa) {
+    return errOut_('VALIDATION', 'Nama PIC dan nomor WhatsApp aktif wajib diisi.');
+  }
+  if (clientEmail && !isValidEmail_(clientEmail)) {
+    return errOut_('VALIDATION', 'Format alamat email tidak valid.');
+  }
+
+  const throttleErr = checkStage0Throttle_(clientEmail);
+  if (throttleErr) {
+    return errOut_('RATE_LIMITED', throttleErr);
+  }
+
+  const companyName = sanitizeSingleLine_(body.companyName || body.company_name || '', 120);
+  const blueprintId = normalizeBlueprintId_(body.blueprintId || body.blueprint_id || '') || 'COMPANY_PROFILE';
+  const bp = findBlueprintById_(blueprintId);
+  const projectType = sanitizeSingleLine_(body.projectType || body.project_type || (bp && bp.category) || 'Website', 80);
+  const budgetRange = sanitizeSingleLine_(body.budgetRange || body.budget_range || '', 80);
+  const targetDeadline = sanitizeSingleLine_(body.targetDeadline || body.target_deadline || '', 80);
+  const briefSummary = String(body.briefSummary || body.brief_summary || '').trim().slice(0, 12000);
+  const payloadJson = JSON.stringify(body.payload || {});
+  const sizeErr = assertCellSizeLimit_(payloadJson, 'detail brief');
+  if (sizeErr) return errOut_('VALIDATION', sizeErr);
+
+  // Verify attachments against cached upload tokens (never trust arbitrary driveFolderId or javascript: URLs)
+  const cache = CacheService.getScriptCache();
+  const rawAtts = Array.isArray(body.attachments) ? body.attachments.slice(0, 10) : [];
+  const verifiedAtts = [];
+  let cachedFolderId = '';
+  for (let i = 0; i < rawAtts.length; i++) {
+    const a = rawAtts[i] || {};
+    const fid = sanitizeSingleLine_(a.drive_file_id || '', 128);
+    if (fid) {
+      const meta = parseJsonSafe_(cache.get('req_att_' + fid), null);
+      if (meta) {
+        if (!cachedFolderId && meta.drive_folder_id) cachedFolderId = meta.drive_folder_id;
+        verifiedAtts.push({
+          file_name: meta.file_name,
+          mime_type: meta.mime_type,
+          drive_file_id: meta.drive_file_id,
+          file_url: meta.file_url,
+          view_url: meta.view_url,
+          uploaded_at: meta.uploaded_at
+        });
+        continue;
+      }
+    }
+    const safeUrl = sanitizeHttpUrl_(a.view_url || a.file_url, false);
+    if (safeUrl) {
+      verifiedAtts.push({
+        file_name: sanitizeSingleLine_(a.file_name || 'Lampiran', 80),
+        mime_type: sanitizeSingleLine_(a.mime_type || 'application/octet-stream', 60),
+        drive_file_id: fid,
+        file_url: safeUrl,
+        view_url: safeUrl,
+        uploaded_at: sanitizeSingleLine_(a.uploaded_at || nowWib_(), 32)
+      });
+    }
+  }
+  const attsJson = JSON.stringify(verifiedAtts);
+  const attSizeErr = assertCellSizeLimit_(attsJson, 'daftar lampiran');
+  if (attSizeErr) return errOut_('VALIDATION', attSizeErr);
+
+  const lockOutcome = withScriptLock_(function () {
+    let invite = null;
+    if (inviteToken) {
+      invite = findInviteByToken_(inviteToken);
+      if (!invite || invite.status === 'EXPIRED') {
+        return errOut_('INVITE_INVALID', 'Kode undangan tidak valid atau sudah kedaluwarsa.', { inviteInvalid: true });
+      }
+      if (invite.status !== 'OPEN') {
+        return errOut_('INVITE_INVALID', 'Link undangan ini sudah pernah digunakan.', { inviteInvalid: true, inviteUsed: true });
+      }
+    } else {
+      if (!enabled) return errOut_('VALIDATION', 'Formulir permintaan proyek umum sedang dinonaktifkan.');
+      if (passcodeRequired && !verifyIntakeToken_(intakeToken)) {
+        return errOut_('AUTH_EXPIRED', 'Sesi kode akses tidak valid atau berakhir.', { authExpired: true, requiresPasscode: true });
+      }
+    }
+
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const leadSheet = ensureSheet_(ss, PORTAL_SHEETS.LEADS, HEADERS_LEADS);
+    const requestId = nextMonthlySeqId_(leadSheet, COL_AH_LEADS.REQUEST_ID, 'REQ');
+    const now = nowWib_();
+    const usedBpId = normalizeBlueprintId_(body.blueprintId || body.blueprint_id || (invite && invite.preset_blueprint_id) || 'COMPANY_PROFILE') || 'COMPANY_PROFILE';
+
+    leadSheet.appendRow([
+      requestId,
+      invite ? invite.invite_code : '',
+      sanitizeSheetCell_(clientName),
+      sanitizeSheetCell_(companyName),
+      sanitizeSheetCell_(clientEmail),
+      sanitizeSheetCell_(clientWa),
+      sanitizeSheetCell_(projectType),
+      usedBpId,
+      sanitizeSheetCell_(budgetRange),
+      sanitizeSheetCell_(targetDeadline),
+      sanitizeSheetCell_(briefSummary),
+      payloadJson,
+      attsJson,
+      cachedFolderId,
+      'NEW',
+      '',
+      now
+    ]);
+    const leadRowNum = leadSheet.getLastRow();
+
+    if (invite && invite.rowIndex) {
+      const invSheet = ensureSheet_(ss, PORTAL_SHEETS.INVITES, HEADERS_INVITES);
+      const invCol = getHeaderColMap_(invSheet, HEADERS_INVITES);
+      invSheet.getRange(invite.rowIndex, colIdx_(invCol, 'status', COL_AH_INVITES.STATUS) + 1).setValue('USED');
+      invSheet.getRange(invite.rowIndex, colIdx_(invCol, 'used_at', COL_AH_INVITES.USED_AT) + 1).setValue(now);
+    }
+
+    SpreadsheetApp.flush();
+    return {
+      ok: true,
+      request_id: requestId,
+      lead_row_num: leadRowNum,
+      blueprint_id: usedBpId,
+      created_at: now
+    };
+  });
+
+  if (!lockOutcome.ok) return lockOutcome;
+
+  // Create Drive folder if none was created during upload, outside ScriptLock
+  if (!cachedFolderId) {
+    try {
+      const reqFolder = getOrCreateRequestDriveFolder_(settings, lockOutcome.request_id + '_' + (companyName || clientName));
+      const createdId = reqFolder.getId();
+      if (createdId) {
+        withScriptLock_(function () {
+          const ss = SpreadsheetApp.getActiveSpreadsheet();
+          const leadSheet = ss.getSheetByName(PORTAL_SHEETS.LEADS);
+          if (leadSheet) {
+            const lCol = getHeaderColMap_(leadSheet, HEADERS_LEADS);
+            leadSheet.getRange(lockOutcome.lead_row_num, colIdx_(lCol, 'drive_folder_id', COL_AH_LEADS.DRIVE_FOLDER_ID) + 1).setValue(createdId);
+            SpreadsheetApp.flush();
+          }
+        });
+      }
+    } catch (e) {
+      // Keep empty drive_folder_id if Drive unavailable
+    }
+  }
+
+  recordStage0Throttle_(clientEmail);
+
+  const leadObj = {
+    request_id: lockOutcome.request_id,
+    client_name: clientName,
+    company_name: companyName,
+    client_email: clientEmail,
+    client_wa: clientWa,
+    project_type: projectType,
+    blueprint_id: lockOutcome.blueprint_id,
+    budget_range: budgetRange,
+    target_deadline: targetDeadline,
+    brief_summary: briefSummary,
+    attachments: verifiedAtts
+  };
+
+  const emailStatus = sendLeadEmails_(settings, leadObj);
+  const tgStatus = sendTelegramText_(
+    settings,
+    'PERMINTAAN PROYEK BARU ' + lockOutcome.request_id + '\nKlien: ' + clientName + (companyName ? ' (' + companyName + ')' : '') + '\nLayanan: ' + projectType + '\nBudget: ' + (budgetRange || '-') + '\nWA: ' + clientWa
+  );
+
+  return {
+    ok: true,
+    backend_version: BACKEND_VERSION,
+    request_id: lockOutcome.request_id,
+    created_at: lockOutcome.created_at,
+    email_status: emailStatus,
+    telegram_status: tgStatus,
+    agency_name: sanitizeAgencyName_(settings.AGENCY_NAME),
+    agency_whatsapp: sanitizeSingleLine_(settings.AGENCY_WHATSAPP || '', 32)
+  };
+}
+
+/* Client Portal Endpoints */
+
+function getLatestStatesForProject_(projectId, activePages, forClientPortal) {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sheet = ss.getSheetByName(PORTAL_SHEETS.LATEST_STATE);
+  const states = {};
+  if (!sheet || sheet.getLastRow() === 0) return states;
+  const col = getHeaderColMap_(sheet, HEADERS_LATEST);
+  const rows = sheet.getDataRange().getValues();
+  const target = normalizeProjectId_(projectId);
+  for (let i = 1; i < rows.length; i++) {
+    const r = rows[i];
+    if (normalizeProjectId_(asString_(r[colIdx_(col, 'project_id', COL_AH_LATEST.PROJECT_ID)])) === target) {
+      const pageKey = asString_(r[colIdx_(col, 'page_key', COL_AH_LATEST.PAGE_KEY)]).trim();
+      if (activePages && activePages[pageKey] === true) {
+        const payload = parseJsonSafe_(r[colIdx_(col, 'payload_json', COL_AH_LATEST.PAYLOAD_JSON)], {});
+        if (forClientPortal && payload && typeof payload === 'object') {
+          if (payload.signatureStoredInDrive || (typeof payload.signatureDataUrl === 'string' && payload.signatureDataUrl.indexOf('http') === 0)) {
+            payload.signatureStoredInDrive = true;
+            payload.signatureUpdatedAt = payload.signatureUpdatedAt || asString_(r[colIdx_(col, 'updated_at', COL_AH_LATEST.UPDATED_AT)]);
+            delete payload.signatureDataUrl;
+            delete payload.signatureDriveFileId;
+          }
+        }
+        states[pageKey] = {
+          mode: asString_(r[colIdx_(col, 'mode', COL_AH_LATEST.MODE)]) || 'DRAFT',
+          payload: payload,
+          updated_at: asString_(r[colIdx_(col, 'updated_at', COL_AH_LATEST.UPDATED_AT)]),
+          review_status: asString_(r[colIdx_(col, 'review_status', COL_AH_LATEST.REVIEW_STATUS)]) || 'PENDING_REVIEW',
+          review_note: asString_(r[colIdx_(col, 'review_note', COL_AH_LATEST.REVIEW_NOTE)]),
+          reviewed_at: asString_(r[colIdx_(col, 'reviewed_at', COL_AH_LATEST.REVIEWED_AT)])
+        };
+      }
+    }
+  }
+  return states;
+}
+
+function getAssetsForProject_(projectId, forClientPortal) {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sheet = ss.getSheetByName(PORTAL_SHEETS.CLIENT_ASSETS);
+  if (!sheet || sheet.getLastRow() === 0) return [];
+  const col = getHeaderColMap_(sheet, HEADERS_ASSETS);
+  const rows = sheet.getDataRange().getValues();
+  const target = normalizeProjectId_(projectId);
+  const list = [];
+  for (let i = rows.length - 1; i >= 1; i--) {
+    const r = rows[i];
+    const assetId = asString_(r[colIdx_(col, 'asset_id', COL_AH_ASSETS.ASSET_ID)]).trim();
+    if (!assetId) continue;
+    const pid = normalizeProjectId_(asString_(r[colIdx_(col, 'project_id', COL_AH_ASSETS.PROJECT_ID)]));
+    if (projectId !== '*' && pid !== target) continue;
+    const driveFileId = asString_(r[colIdx_(col, 'drive_file_id', COL_AH_ASSETS.DRIVE_FILE_ID)]).trim();
+    const item = {
+      asset_id: assetId,
+      project_id: pid,
+      category: asString_(r[colIdx_(col, 'category', COL_AH_ASSETS.CATEGORY)]),
+      file_name: asString_(r[colIdx_(col, 'file_name', COL_AH_ASSETS.FILE_NAME)]),
+      mime_type: asString_(r[colIdx_(col, 'mime_type', COL_AH_ASSETS.MIME_TYPE)]),
+      uploaded_by: asString_(r[colIdx_(col, 'uploaded_by', COL_AH_ASSETS.UPLOADED_BY)]),
+      uploaded_at: asString_(r[colIdx_(col, 'uploaded_at', COL_AH_ASSETS.UPLOADED_AT)])
+    };
+    if (!forClientPortal) {
+      item.file_url = asString_(r[colIdx_(col, 'file_url', COL_AH_ASSETS.FILE_URL)]);
+      item.view_url = driveFileId ? ('https://drive.google.com/file/d/' + driveFileId + '/view') : item.file_url;
+      item.drive_file_id = driveFileId;
+    }
+    list.push(item);
+  }
+  return list;
+}
+
+function mapInvoiceRow_(r, col) {
+  const idx = col || {};
+  const proofRaw = asString_(r[colIdx_(idx, 'payment_proof_url', COL_AH_INVOICES.PAYMENT_PROOF_URL)]);
+  return {
+    invoice_no: asString_(r[colIdx_(idx, 'invoice_no', COL_AH_INVOICES.INVOICE_NO)]).trim().toUpperCase(),
+    project_id: normalizeProjectId_(asString_(r[colIdx_(idx, 'project_id', COL_AH_INVOICES.PROJECT_ID)])),
+    title: asString_(r[colIdx_(idx, 'title', COL_AH_INVOICES.TITLE)]),
+    issue_date: asIsoDate_(r[colIdx_(idx, 'issue_date', COL_AH_INVOICES.ISSUE_DATE)]),
+    due_date: asIsoDate_(r[colIdx_(idx, 'due_date', COL_AH_INVOICES.DUE_DATE)]),
+    items: parseJsonSafe_(r[colIdx_(idx, 'items_json', COL_AH_INVOICES.ITEMS_JSON)], []),
+    subtotal: asNumber_(r[colIdx_(idx, 'subtotal', COL_AH_INVOICES.SUBTOTAL)], 0),
+    discount: asNumber_(r[colIdx_(idx, 'discount', COL_AH_INVOICES.DISCOUNT)], 0),
+    tax_pct: asNumber_(r[colIdx_(idx, 'tax_pct', COL_AH_INVOICES.TAX_PCT)], 0),
+    grand_total: asNumber_(r[colIdx_(idx, 'grand_total', COL_AH_INVOICES.GRAND_TOTAL)], 0),
+    payment_info: parseJsonSafe_(r[colIdx_(idx, 'payment_info_json', COL_AH_INVOICES.PAYMENT_INFO_JSON)], {}),
+    status: (asString_(r[colIdx_(idx, 'status', COL_AH_INVOICES.STATUS)]) || 'UNPAID').trim().toUpperCase(),
+    payment_proof_url: proofRaw,
+    has_payment_proof: Boolean(proofRaw),
+    client_note: asString_(r[colIdx_(idx, 'client_note', COL_AH_INVOICES.CLIENT_NOTE)]),
+    admin_note: asString_(r[colIdx_(idx, 'admin_note', COL_AH_INVOICES.ADMIN_NOTE)]),
+    paid_at: asString_(r[colIdx_(idx, 'paid_at', COL_AH_INVOICES.PAID_AT)]),
+    created_at: asString_(r[colIdx_(idx, 'created_at', COL_AH_INVOICES.CREATED_AT)]),
+    updated_at: asString_(r[colIdx_(idx, 'updated_at', COL_AH_INVOICES.UPDATED_AT)])
+  };
+}
+
+function getInvoicesForProject_(projectId, includeDrafts, forClientPortal) {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sheet = ss.getSheetByName(PORTAL_SHEETS.INVOICES);
+  if (!sheet || sheet.getLastRow() === 0) return [];
+  const col = getHeaderColMap_(sheet, HEADERS_INVOICES);
+  const rows = sheet.getDataRange().getValues();
+  const target = normalizeProjectId_(projectId);
+  const list = [];
+  for (let i = rows.length - 1; i >= 1; i--) {
+    const r = rows[i];
+    if (!asString_(r[colIdx_(col, 'invoice_no', COL_AH_INVOICES.INVOICE_NO)]).trim()) continue;
+    if (projectId !== '*' && normalizeProjectId_(asString_(r[colIdx_(col, 'project_id', COL_AH_INVOICES.PROJECT_ID)])) !== target) continue;
+    const mapped = mapInvoiceRow_(r, col);
+    if (!includeDrafts && mapped.status === 'DRAFT') continue;
+    if (forClientPortal) {
+      mapped.payment_proof_url = '';
+    }
+    list.push(mapped);
+  }
+  return list;
+}
+
+function handleGetPortalMeta_(body) {
+  const settings = getSettingsMap_();
+  const agencyName = sanitizeAgencyName_(settings.AGENCY_NAME);
+  const agencyTagline = sanitizeSingleLine_(settings.AGENCY_TAGLINE || 'Client Request & Project Delivery Portal', 120);
+  const accessToken = String(body.accessToken || '').trim();
+  const project = findProjectByAccessToken_(accessToken);
+
+  if (!project) {
+    return errOut_('NOT_FOUND', 'Link portal proyek tidak ditemukan atau sudah tidak berlaku.', { notFound: true, agency_name: agencyName });
+  }
+  if (!project.is_portal_active) {
+    return errOut_('PORTAL_DISABLED', 'Portal proyek ini sedang dinonaktifkan oleh pengembang.', { portalDisabled: true, agency_name: agencyName });
+  }
+  return {
+    ok: true,
+    backend_version: BACKEND_VERSION,
+    requiresClientPin: true,
+    project_id: project.project_id,
+    agency_name: agencyName,
+    agency_tagline: agencyTagline
+  };
+}
+
+function handleVerifyClientPin_(body) {
+  return withScriptLock_(function () {
+    const settings = getSettingsMap_();
+    const agencyName = sanitizeAgencyName_(settings.AGENCY_NAME);
+    const accessToken = String(body.accessToken || '').trim();
+    const project = findProjectByAccessToken_(accessToken);
+
+    if (!project) {
+      return errOut_('NOT_FOUND', 'Link portal proyek tidak ditemukan atau sudah tidak berlaku.', { notFound: true, agency_name: agencyName });
+    }
+    if (!project.is_portal_active) {
+      return errOut_('PORTAL_DISABLED', 'Portal proyek ini sedang dinonaktifkan oleh pengembang.', { portalDisabled: true, agency_name: agencyName });
+    }
+
+    const lockKey = 'lock_prj_' + sha256Hex_(accessToken).slice(0, 24);
+    const lockState = checkLockout_(lockKey);
+    if (lockState.locked) {
+      return errOut_('LOCKED', 'Terlalu banyak percobaan PIN salah. Coba lagi dalam ' + Math.ceil(lockState.retry_after_sec / 60) + ' menit.', {
+        locked: true,
+        retry_after_sec: lockState.retry_after_sec
+      });
+    }
+
+    const providedPin = String(body.clientPin || body.pin || '').trim();
+    if (!project.access_pin_hash || !project.access_pin_salt) {
+      return errOut_('VALIDATION', 'PIN proyek belum disetel. Hubungi studio pengembang untuk reset PIN.');
+    }
+    const actualHash = hashSecretIterative_(providedPin, project.access_pin_salt, HASH_ITERATIONS);
+    if (!constantTimeEqual_(actualHash, project.access_pin_hash)) {
+      const fail = recordAuthFailure_(lockKey);
+      if (fail.locked) {
+        return errOut_('LOCKED', 'Terlalu banyak percobaan salah. Portal dikunci 15 menit.', {
+          locked: true,
+          retry_after_sec: fail.retry_after_sec
+        });
+      }
+      return errOut_('VALIDATION', 'PIN akses klien tidak sesuai. Sisa percobaan: ' + fail.remaining_attempts + '.', {
+        pinInvalid: true,
+        remaining_attempts: fail.remaining_attempts
+      });
+    }
+
+    clearAuthFailures_(lockKey);
+    const clientToken = generateRandomHex_(32);
+    CacheService.getScriptCache().put('cli_sess_' + sha256Hex_(clientToken), JSON.stringify({
+      project_id: project.project_id,
+      access_token: project.access_token
+    }), CLIENT_SESSION_TTL_SEC);
+
+    return {
+      ok: true,
+      backend_version: BACKEND_VERSION,
+      clientToken: clientToken,
+      expires_in: CLIENT_SESSION_TTL_SEC,
+      project_id: project.project_id
+    };
+  });
+}
+
+function buildPortalPayload_(settings, project, requestedPage, isPreview) {
+  const agencyName = sanitizeAgencyName_(settings.AGENCY_NAME);
+  const agencyTagline = sanitizeSingleLine_(settings.AGENCY_TAGLINE || 'Client Request & Project Delivery Portal', 120);
+  const reqPage = String(requestedPage || '').trim().toLowerCase();
+  const pageLocked = Boolean(
+    !isPreview &&
+    reqPage &&
+    VALID_PAGES.indexOf(reqPage) !== -1 &&
+    project.active_pages[reqPage] !== true
+  );
+  const forClient = !isPreview;
+  const latestStates = getLatestStatesForProject_(project.project_id, isPreview ? null : project.active_pages, forClient);
+  // In preview mode, include all active pages or all pages so admin can inspect
+  const previewStates = isPreview ? getLatestStatesForProject_(project.project_id, {
+    kickoff: true, proposal: true, revisi: true, data: true, invoice: true, uat: true, golive: true, bast: true
+  }, true) : latestStates;
+
+  const assets = getAssetsForProject_(project.project_id, forClient);
+  const invoices = (isPreview || project.active_pages.invoice === true)
+    ? getInvoicesForProject_(project.project_id, false, forClient)
+    : [];
+
+  return {
+    ok: true,
+    backend_version: BACKEND_VERSION,
+    preview: Boolean(isPreview),
+    requiresClientPin: false,
+    pinInvalid: false,
+    notFound: false,
+    portalDisabled: false,
+    page_locked: pageLocked,
+    requested_page: reqPage,
+    agency_name: agencyName,
+    agency_tagline: agencyTagline,
+    agency_whatsapp: sanitizeSingleLine_(settings.AGENCY_WHATSAPP || '', 32),
+    project_id: project.project_id,
+    source_request_id: project.source_request_id,
+    blueprint_id: project.blueprint_id,
+    client_name: project.client_name,
+    client_email: project.client_email,
+    has_access_pin: Boolean(project.access_pin_hash),
+    is_portal_active: project.is_portal_active,
+    active_pages: project.active_pages,
+    commercial: project.commercial,
+    project_config: project.project_config,
+    milestones: project.milestones,
+    review_status: project.review_status,
+    latest_states: isPreview ? previewStates : latestStates,
+    assets: assets,
+    invoices: invoices,
+    developer_bank: parseJsonSafe_(settings.DEVELOPER_BANK_JSON, defaultDeveloperBank_()),
+    max_upload_mb: getClampedMaxUploadMb_(settings)
+  };
+}
+
+function handleGetPortalState_(body) {
+  const sess = verifyClientToken_(body.clientToken);
+  if (!sess) {
+    return errOut_('AUTH_EXPIRED', 'Sesi portal klien telah berakhir. Masukkan PIN proyek ulang.', { authExpired: true });
+  }
+  const settings = getSettingsMap_();
+  const project = findProjectByAccessToken_(sess.access_token);
+  if (!project) {
+    return errOut_('NOT_FOUND', 'Proyek tidak ditemukan.', { notFound: true });
+  }
+  if (!project.is_portal_active) {
+    return errOut_('PORTAL_DISABLED', 'Portal proyek ini sedang dinonaktifkan oleh pengembang.', { portalDisabled: true });
+  }
+  return buildPortalPayload_(settings, project, body.page || '', false);
+}
+
+function upsertLatestState_(projectId, pageKey, mode, payloadJson, timestamp, reviewStatus, reviewNote, reviewedAt) {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sheet = ensureSheet_(ss, PORTAL_SHEETS.LATEST_STATE, HEADERS_LATEST);
+  const col = getHeaderColMap_(sheet, HEADERS_LATEST);
+  const stateKey = projectId + '__' + pageKey;
+  const rows = sheet.getDataRange().getValues();
+  const keyIdx = colIdx_(col, 'state_key', COL_AH_LATEST.STATE_KEY);
+  const modeCol = colIdx_(col, 'mode', COL_AH_LATEST.MODE) + 1;
+  for (let i = 1; i < rows.length; i++) {
+    if (asString_(rows[i][keyIdx]).trim() === stateKey) {
+      sheet.getRange(i + 1, modeCol, 1, 6).setValues([[
+        mode,
+        payloadJson,
+        timestamp,
+        reviewStatus || 'PENDING_REVIEW',
+        sanitizeSheetCell_(reviewNote || ''),
+        reviewedAt || ''
+      ]]);
+      return;
+    }
+  }
+  sheet.appendRow([
+    stateKey,
+    projectId,
+    pageKey,
+    mode,
+    payloadJson,
+    timestamp,
+    reviewStatus || 'PENDING_REVIEW',
+    sanitizeSheetCell_(reviewNote || ''),
+    reviewedAt || ''
+  ]);
+}
+
+function handleSaveSubmission_(body) {
+  const sess = verifyClientToken_(body.clientToken);
+  if (!sess) {
+    return errOut_('AUTH_EXPIRED', 'Sesi portal klien telah berakhir. Masukkan PIN proyek ulang.', { authExpired: true });
+  }
+
+  const pageKey = String(body.pageKey || body.page_key || '').trim().toLowerCase();
+  const mode = String(body.mode || 'SUBMIT').toUpperCase() === 'DRAFT' ? 'DRAFT' : 'SUBMIT';
+  if (VALID_PAGES.indexOf(pageKey) === -1) {
+    return errOut_('VALIDATION', 'Halaman tidak valid.');
+  }
+
+  const settings = getSettingsMap_();
+  const preProject = findProjectByAccessToken_(sess.access_token);
+  if (!preProject || !preProject.is_portal_active) {
+    return errOut_('PORTAL_DISABLED', 'Portal proyek tidak ditemukan atau sedang dinonaktifkan.');
+  }
+  if (preProject.active_pages[pageKey] !== true) {
+    return errOut_('VALIDATION', 'Halaman ini sedang dinonaktifkan oleh pengembang.');
+  }
+  const existingRev = (preProject.review_status && preProject.review_status[pageKey]) || {};
+  if (SIGN_OFF_PAGES.indexOf(pageKey) !== -1 && String(existingRev.status || '').toUpperCase() === 'APPROVED') {
+    return errOut_('VALIDATION', 'Dokumen ini sudah berstatus Disetujui dan terkunci. Hubungi pengembang bila perlu dibuka kembali.');
+  }
+
+  const payloadObj = Object.assign({}, body.payload || {});
+  delete payloadObj.signatureDriveFileId;
+
+  const hasNewSig = payloadObj.signatureDataUrl !== undefined && payloadObj.signatureDataUrl !== null && String(payloadObj.signatureDataUrl).trim() !== '';
+  let sigStoredInDrive = false;
+  let pendingSigInfo = null;
+
+  if (hasNewSig) {
+    const rawSig = String(payloadObj.signatureDataUrl).trim().replace(/\s+/g, '');
+    const safeSig = sanitizeHttpUrl_(rawSig, true);
+    const sigMatch = safeSig.match(/^data:(image\/(?:png|jpeg|jpg|webp));base64,([A-Za-z0-9+/=]+)$/i);
+    if (!sigMatch) {
+      return errOut_('VALIDATION', 'Format gambar tanda tangan tidak valid. Gunakan PNG, JPEG, atau WEBP.');
+    }
+    const sigMime = sigMatch[1].toLowerCase() === 'image/jpg' ? 'image/jpeg' : sigMatch[1].toLowerCase();
+    const sigB64 = sigMatch[2];
+    let sigBytes;
+    try {
+      sigBytes = Utilities.base64Decode(sigB64);
+    } catch (e) {
+      return errOut_('VALIDATION', 'Gagal membaca data tanda tangan.');
+    }
+    if (!verifyMagicBytes_(sigBytes, sigMime)) {
+      return errOut_('VALIDATION', 'Data biner tanda tangan tidak valid.');
+    }
+    payloadObj.signatureDataUrl = 'data:' + sigMime + ';base64,' + sigB64;
+    delete payloadObj.signatureStoredInDrive;
+    delete payloadObj.signatureUpdatedAt;
+
+    if (JSON.stringify(payloadObj).length > SIGNATURE_INLINE_LIMIT) {
+      pendingSigInfo = { mime: sigMime, b64: sigB64, bytes: sigBytes };
+    }
+  } else {
+    delete payloadObj.signatureDataUrl;
+    if (payloadObj.signatureStoredInDrive === true) {
+      const serverStates = getLatestStatesForProject_(preProject.project_id, preProject.active_pages, false);
+      const prevPayload = serverStates[pageKey] && serverStates[pageKey].payload;
+      if (prevPayload && prevPayload.signatureStoredInDrive === true && prevPayload.signatureDriveFileId) {
+        payloadObj.signatureDriveFileId = prevPayload.signatureDriveFileId;
+        payloadObj.signatureUpdatedAt = prevPayload.signatureUpdatedAt || '';
+        sigStoredInDrive = true;
+      } else {
+        delete payloadObj.signatureStoredInDrive;
+        delete payloadObj.signatureUpdatedAt;
+      }
+    } else {
+      delete payloadObj.signatureStoredInDrive;
+      delete payloadObj.signatureUpdatedAt;
+    }
+  }
+
+  let payloadJson = JSON.stringify(payloadObj);
+
+  // Allocate sequential ID under micro-lock, do Drive I/O outside lock if needed, then write atomically
+  let preSubId = '';
+  const idOutcome = withScriptLock_(function () {
+    const p = findProjectByAccessToken_(sess.access_token);
+    if (!p || !p.is_portal_active) return errOut_('PORTAL_DISABLED', 'Portal proyek tidak aktif.');
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const subSheet = ensureSheet_(ss, PORTAL_SHEETS.SUBMISSIONS, HEADERS_SUBMISSIONS);
+    preSubId = nextMonthlySeqId_(subSheet, COL_AH_SUBMISSIONS.SUBMISSION_ID, 'SUB');
+    return { ok: true, project: p };
+  });
+  if (!idOutcome.ok) return idOutcome;
+
+  const timestamp = nowWib_();
+  if (pendingSigInfo) {
+    const sigExt = pendingSigInfo.mime === 'image/jpeg' ? 'jpg' : (pendingSigInfo.mime === 'image/webp' ? 'webp' : 'png');
+    const tree = getOrCreateProjectDriveTree_(settings, idOutcome.project);
+    const savedSig = saveBase64FileToDrive_(tree.signatures, pendingSigInfo.b64, pendingSigInfo.mime, preSubId + '-' + pageKey + '-signature.' + sigExt, pendingSigInfo.bytes);
+    delete payloadObj.signatureDataUrl;
+    payloadObj.signatureStoredInDrive = true;
+    payloadObj.signatureDriveFileId = savedSig.fileId;
+    payloadObj.signatureUpdatedAt = timestamp;
+    payloadJson = JSON.stringify(payloadObj);
+    sigStoredInDrive = true;
+  }
+
+  const cellErr = assertCellSizeLimit_(payloadJson, 'formulir');
+  if (cellErr) return errOut_('VALIDATION', cellErr);
+
+  const clientName = sanitizeSingleLine_(body.clientName || preProject.client_name || '', 120);
+  const clientEmail = sanitizeSingleLine_(body.clientEmail || preProject.client_email || '', 120);
+  const summaryText = String(body.summaryText || '').trim().slice(0, 8000);
+  const signatureName = sanitizeSingleLine_(body.signatureName || '', 120);
+
+  const writeRes = withScriptLock_(function () {
+    const project = findProjectByAccessToken_(sess.access_token);
+    if (!project || !project.is_portal_active) return errOut_('PORTAL_DISABLED', 'Portal proyek tidak ditemukan atau sedang dinonaktifkan.');
+    if (project.active_pages[pageKey] !== true) return errOut_('VALIDATION', 'Halaman ini sedang dinonaktifkan oleh pengembang.');
+
+    const curRev = (project.review_status && project.review_status[pageKey]) || {};
+    if (SIGN_OFF_PAGES.indexOf(pageKey) !== -1 && String(curRev.status || '').toUpperCase() === 'APPROVED') {
+      return errOut_('VALIDATION', 'Dokumen ini sudah disetujui dan terkunci.');
+    }
+
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const subSheet = ensureSheet_(ss, PORTAL_SHEETS.SUBMISSIONS, HEADERS_SUBMISSIONS);
+    const keepCurStatus = curRev.status === 'REVISION_NEEDED' || curRev.status === 'APPROVED';
+    const revStatus = mode === 'SUBMIT'
+      ? 'PENDING_REVIEW'
+      : (keepCurStatus ? curRev.status : 'DRAFT');
+    const revNote = mode === 'SUBMIT' ? '' : (keepCurStatus ? (curRev.note || '') : '');
+    const revAt = mode === 'SUBMIT' ? '' : (keepCurStatus ? (curRev.reviewed_at || '') : '');
+
+    subSheet.appendRow([
+      preSubId,
+      project.project_id,
+      pageKey,
+      mode,
+      sanitizeSheetCell_(clientName),
+      sanitizeSheetCell_(clientEmail),
+      sanitizeSheetCell_(summaryText),
+      payloadJson,
+      sanitizeSheetCell_(signatureName),
+      timestamp,
+      'PENDING',
+      'PENDING',
+      revStatus,
+      sanitizeSheetCell_(revNote),
+      revAt
+    ]);
+    const subRowNum = subSheet.getLastRow();
+
+    upsertLatestState_(project.project_id, pageKey, mode, payloadJson, timestamp, revStatus, revNote, revAt);
+
+    const projSheet = ss.getSheetByName(PORTAL_SHEETS.PROJECTS);
+    if (projSheet) {
+      const pCol = getHeaderColMap_(projSheet, HEADERS_PROJECTS);
+      if (mode === 'SUBMIT') {
+        const revObj = Object.assign({}, project.review_status || {});
+        revObj[pageKey] = { status: 'PENDING_REVIEW', note: '', reviewed_at: '' };
+        projSheet.getRange(project.rowIndex, colIdx_(pCol, 'review_status_json', COL_AH_PROJECTS.REVIEW_STATUS_JSON) + 1).setValue(JSON.stringify(revObj));
+      }
+      projSheet.getRange(project.rowIndex, colIdx_(pCol, 'updated_at', COL_AH_PROJECTS.UPDATED_AT) + 1).setValue(timestamp);
+    }
+
+    SpreadsheetApp.flush();
+    return { ok: true, subRowNum: subRowNum, reviewStatus: revStatus, projectId: project.project_id };
+  });
+
+  if (!writeRes.ok) return writeRes;
+
+  const info = {
+    submissionId: preSubId,
+    projectId: writeRes.projectId,
+    pageKey: pageKey,
+    mode: mode,
+    clientName: clientName,
+    clientEmail: clientEmail,
+    summaryText: summaryText,
+    timestamp: timestamp
+  };
+
+  const emailStatus = sendSubmissionEmails_(settings, info);
+  const tgStatus = (mode === 'SUBMIT' || asBool_(settings.TELEGRAM_ON_DRAFT, false))
+    ? sendTelegramText_(settings, 'KIRIMAN ' + mode + ' [' + writeRes.projectId + ']\nHalaman: ' + (PAGE_LABELS[pageKey] || pageKey) + '\nKlien: ' + clientName)
+    : 'SKIPPED_DRAFT';
+
+  withScriptLock_(function () {
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const subSheet = ss.getSheetByName(PORTAL_SHEETS.SUBMISSIONS);
+    if (subSheet && writeRes.subRowNum <= subSheet.getLastRow()) {
+      const sCol = getHeaderColMap_(subSheet, HEADERS_SUBMISSIONS);
+      subSheet.getRange(writeRes.subRowNum, colIdx_(sCol, 'email_status', COL_AH_SUBMISSIONS.EMAIL_STATUS) + 1, 1, 2).setValues([[emailStatus, tgStatus]]);
+      SpreadsheetApp.flush();
+    }
+  });
+
+  return {
+    ok: true,
+    backend_version: BACKEND_VERSION,
+    submission_id: preSubId,
+    submitted_at: timestamp,
+    review_status: writeRes.reviewStatus,
+    signature_stored_in_drive: sigStoredInDrive,
+    email_status: emailStatus,
+    telegram_status: tgStatus
+  };
+}
+
+function handleUploadClientAsset_(body) {
+  const isAdmin = body.adminToken ? verifyAdminToken_(body.adminToken) : false;
+  let project = null;
+  if (isAdmin) {
+    const pid = normalizeProjectId_(body.projectId || body.project_id);
+    project = findProjectRow_(pid);
+  } else {
+    const sess = verifyClientToken_(body.clientToken);
+    if (!sess) {
+      return errOut_('AUTH_EXPIRED', 'Sesi portal klien telah berakhir. Masukkan PIN proyek ulang.', { authExpired: true });
+    }
+    project = findProjectByAccessToken_(sess.access_token);
+  }
+
+  if (!project || (!isAdmin && !project.is_portal_active)) {
+    return errOut_('PORTAL_DISABLED', 'Proyek tidak ditemukan atau portal dinonaktifkan.');
+  }
+
+  const category = String(body.category || 'general').trim().toLowerCase() || 'general';
+  if (VALID_ASSET_CATEGORIES.indexOf(category) === -1) {
+    return errOut_('VALIDATION', 'Kategori aset tidak valid.');
+  }
+  if (!isAdmin && category === 'deliverable') {
+    return errOut_('VALIDATION', 'Kategori deliverable hanya dapat diunggah oleh pengembang.');
+  }
+
+  let mimeType = String(body.mimeType || body.mime_type || '').trim().toLowerCase();
+  const rawBase64 = String(body.base64Data || body.base64_data || '').trim();
+  const dataPrefix = rawBase64.match(/^data:([^;]+);base64,/i);
+  if (dataPrefix && !mimeType) mimeType = dataPrefix[1].toLowerCase();
+  if (mimeType === 'image/jpg') mimeType = 'image/jpeg';
+
+  const allowedMimes = ['image/png', 'image/jpeg', 'image/webp', 'application/pdf'];
+  if (allowedMimes.indexOf(mimeType) === -1) {
+    return errOut_('VALIDATION', 'Format file tidak didukung. Gunakan PNG, JPG, WEBP, atau PDF.');
+  }
+  if (!rawBase64) return errOut_('VALIDATION', 'Data file kosong.');
+  const cleanBase64 = rawBase64.replace(/^data:[^;]+;base64,/i, '').replace(/\s+/g, '');
+  if (!cleanBase64 || !/^[A-Za-z0-9+/=]+$/.test(cleanBase64)) {
+    return errOut_('VALIDATION', 'Format Base64 aset tidak valid.');
+  }
+
+  const settings = getSettingsMap_();
+  const maxMb = getClampedMaxUploadMb_(settings);
+  const maxBytes = maxMb * 1024 * 1024;
+  if (Math.ceil(cleanBase64.length * 3 / 4) > maxBytes + 4) {
+    return errOut_('VALIDATION', 'Ukuran file melebihi batas ' + maxMb + ' MB.');
+  }
+
+  let decodedBytes;
+  try {
+    decodedBytes = Utilities.base64Decode(cleanBase64);
+  } catch (e) {
+    return errOut_('VALIDATION', 'Gagal membaca data file Base64.');
+  }
+  if (decodedBytes.length > maxBytes) {
+    return errOut_('VALIDATION', 'Ukuran file melebihi batas ' + maxMb + ' MB.');
+  }
+  if (!verifyMagicBytes_(decodedBytes, mimeType)) {
+    return errOut_('VALIDATION', 'Isi file tidak cocok dengan format ' + mimeType + '.');
+  }
+
+  // Allocate asset ID under micro-lock before uploading to Drive
+  const assetId = withScriptLock_(function () {
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const assetSheet = ensureSheet_(ss, PORTAL_SHEETS.CLIENT_ASSETS, HEADERS_ASSETS);
+    return nextMonthlySeqId_(assetSheet, COL_AH_ASSETS.ASSET_ID, 'AST');
+  });
+
+  const uploadedAt = nowWib_();
+  const fileName = sanitizeFileName_(body.fileName || body.file_name || assetId, mimeType);
+  const uploadedBy = sanitizeSingleLine_(body.uploadedBy || body.uploaded_by || (isAdmin ? 'Pengembang' : (project.client_name || 'Klien')), 80);
+
+  let saved;
+  try {
+    const tree = getOrCreateProjectDriveTree_(settings, project);
+    const destFolder = category === 'payment_proof' ? tree.invoices : (category === 'deliverable' ? tree.deliverables : tree.assets);
+    saved = saveBase64FileToDrive_(destFolder, cleanBase64, mimeType, assetId + '-' + fileName, decodedBytes);
+  } catch (err) {
+    return errOut_('INTERNAL', 'Gagal menyimpan file ke Drive.');
+  }
+
+  withScriptLock_(function () {
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const assetSheet = ensureSheet_(ss, PORTAL_SHEETS.CLIENT_ASSETS, HEADERS_ASSETS);
+    assetSheet.appendRow([
+      assetId,
+      project.project_id,
+      category,
+      sanitizeSheetCell_(fileName),
+      mimeType,
+      saved.fileUrl,
+      saved.fileId,
+      sanitizeSheetCell_(uploadedBy),
+      uploadedAt
+    ]);
+    SpreadsheetApp.flush();
+  });
+
+  const out = {
+    ok: true,
+    backend_version: BACKEND_VERSION,
+    asset_id: assetId,
+    category: category,
+    file_name: fileName,
+    mime_type: mimeType,
+    uploaded_by: uploadedBy,
+    uploaded_at: uploadedAt
+  };
+  if (isAdmin) {
+    out.file_url = saved.fileUrl;
+    out.view_url = saved.viewUrl;
+    out.drive_file_id = saved.fileId;
+  }
+  return out;
+}
+
+function handleSubmitInvoicePayment_(body) {
+  const sess = verifyClientToken_(body.clientToken);
+  if (!sess) {
+    return errOut_('AUTH_EXPIRED', 'Sesi portal klien telah berakhir. Masukkan PIN proyek ulang.', { authExpired: true });
+  }
+
+  const invoiceNo = String(body.invoiceNo || body.invoice_no || '').trim().toUpperCase();
+  const paymentProofAssetId = String(body.paymentProofAssetId || body.payment_proof_asset_id || '').trim().toUpperCase();
+  const rawProofUrl = String(body.paymentProofUrl || body.payment_proof_url || '').trim();
+  const clientNote = sanitizeSingleLine_(body.clientNote || body.client_note || '', 500);
+
+  if (!invoiceNo) return errOut_('VALIDATION', 'Nomor invoice wajib diisi.');
+
+  const settings = getSettingsMap_();
+  let resolvedProofUrl = '';
+  if (paymentProofAssetId) {
+    const assets = getAssetsForProject_(sess.project_id, false);
+    for (let i = 0; i < assets.length; i++) {
+      if (assets[i].asset_id.toUpperCase() === paymentProofAssetId && assets[i].category === 'payment_proof') {
+        resolvedProofUrl = assets[i].view_url || assets[i].file_url;
+        break;
+      }
+    }
+    if (!resolvedProofUrl) {
+      return errOut_('VALIDATION', 'Aset bukti pembayaran tidak ditemukan pada proyek ini.');
+    }
+  } else if (rawProofUrl) {
+    resolvedProofUrl = sanitizeHttpUrl_(rawProofUrl, false);
+    if (!resolvedProofUrl) {
+      return errOut_('VALIDATION', 'URL bukti pembayaran harus menggunakan tautan http:// atau https:// yang valid.');
+    }
+  } else {
+    return errOut_('VALIDATION', 'Bukti pembayaran wajib dilampirkan.');
+  }
+
+  const writeRes = withScriptLock_(function () {
+    const project = findProjectByAccessToken_(sess.access_token);
+    if (!project || !project.is_portal_active) {
+      return errOut_('PORTAL_DISABLED', 'Portal proyek tidak ditemukan atau sedang dinonaktifkan.');
+    }
+    if (project.active_pages.invoice !== true) {
+      return errOut_('VALIDATION', 'Halaman invoice sedang dinonaktifkan oleh pengembang.');
+    }
+
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const invSheet = ensureSheet_(ss, PORTAL_SHEETS.INVOICES, HEADERS_INVOICES);
+    const col = getHeaderColMap_(invSheet, HEADERS_INVOICES);
+    const rows = invSheet.getDataRange().getValues();
+    let targetRow = -1;
+    let currentInv = null;
+
+    for (let i = 1; i < rows.length; i++) {
+      const mapped = mapInvoiceRow_(rows[i], col);
+      if (mapped.invoice_no === invoiceNo && mapped.project_id === project.project_id) {
+        targetRow = i + 1;
+        currentInv = mapped;
+        break;
+      }
+    }
+
+    if (targetRow === -1 || !currentInv) {
+      return errOut_('NOT_FOUND', 'Invoice tidak ditemukan pada proyek ini.');
+    }
+    if (['UNPAID', 'OVERDUE', 'VERIFYING'].indexOf(currentInv.status) === -1) {
+      return errOut_('VALIDATION', 'Konfirmasi pembayaran tidak dapat dikirim untuk invoice berstatus ' + currentInv.status + '.');
+    }
+
+    const now = nowWib_();
+    invSheet.getRange(targetRow, colIdx_(col, 'status', COL_AH_INVOICES.STATUS) + 1).setValue('VERIFYING');
+    invSheet.getRange(targetRow, colIdx_(col, 'payment_proof_url', COL_AH_INVOICES.PAYMENT_PROOF_URL) + 1).setValue(resolvedProofUrl);
+    invSheet.getRange(targetRow, colIdx_(col, 'client_note', COL_AH_INVOICES.CLIENT_NOTE) + 1).setValue(sanitizeSheetCell_(clientNote));
+    invSheet.getRange(targetRow, colIdx_(col, 'updated_at', COL_AH_INVOICES.UPDATED_AT) + 1).setValue(now);
+    SpreadsheetApp.flush();
+
+    return {
+      ok: true,
+      project_id: project.project_id,
+      invTitle: currentInv.title,
+      grandTotal: currentInv.grand_total,
+      updated_at: now
+    };
+  });
+
+  if (!writeRes.ok) return writeRes;
+
+  const adminEmail = resolveAdminEmail_(settings);
+  let emailStatus = 'DISABLED';
+  if (asBool_(settings.EMAIL_ENABLED, true) && adminEmail && isValidEmail_(adminEmail)) {
+    try {
+      MailApp.sendEmail({
+        to: adminEmail,
+        subject: '[' + sanitizeAgencyName_(settings.AGENCY_NAME) + '] Bukti Bayar ' + invoiceNo + ' (' + formatIdr_(writeRes.grandTotal) + ')',
+        body: 'Klien mengirim bukti pembayaran untuk invoice ' + invoiceNo + ' (' + sanitizeSingleLine_(writeRes.invTitle, 120) + ')\nNominal: ' + formatIdr_(writeRes.grandTotal) + '\nBukti: ' + resolvedProofUrl + '\nCatatan: ' + (clientNote || '-')
+      });
+      emailStatus = 'SENT';
+    } catch (e) {
+      emailStatus = 'ERROR: ' + e.message;
+    }
+  }
+
+  const tgStatus = sendTelegramText_(
+    settings,
+    'KONFIRMASI BAYAR ' + invoiceNo + ' (' + formatIdr_(writeRes.grandTotal) + ')\nProyek: ' + writeRes.project_id + '\nBukti: ' + resolvedProofUrl
+  );
+
+  return {
+    ok: true,
+    backend_version: BACKEND_VERSION,
+    invoice_no: invoiceNo,
+    status: 'VERIFYING',
+    updated_at: writeRes.updated_at,
+    has_payment_proof: true,
+    email_status: emailStatus,
+    telegram_status: tgStatus
+  };
+}
+
+/* Admin Endpoints */
+
+function handleAdminOverview_(body) {
+  if (!verifyAdminToken_(body.adminToken)) {
+    return errOut_('AUTH_EXPIRED', 'Sesi pengembang telah berakhir. Silakan masuk ulang.', { authExpired: true });
+  }
+
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const props = PropertiesService.getScriptProperties();
+  const settings = getSettingsMap_();
+  const blueprints = getAllBlueprints_();
+  const invites = getAllInvites_();
+  const leads = getAllLeads_();
+
+  const projectsSheet = ss.getSheetByName(PORTAL_SHEETS.PROJECTS);
+  const projects = [];
+  if (projectsSheet && projectsSheet.getLastRow() > 0) {
+    const pCol = getHeaderColMap_(projectsSheet, HEADERS_PROJECTS);
+    const projRows = projectsSheet.getDataRange().getValues();
+    for (let i = 1; i < projRows.length; i++) {
+      const r = projRows[i];
+      const pidRaw = asString_(r[colIdx_(pCol, 'project_id', COL_AH_PROJECTS.PROJECT_ID)]).trim();
+      if (!pidRaw) continue;
+      const bpId = asString_(r[colIdx_(pCol, 'blueprint_id', COL_AH_PROJECTS.BLUEPRINT_ID)]).trim() || 'COMPANY_PROFILE';
+      let bp = blueprints[0] || getDefaultBlueprintsSeed_()[0];
+      for (let b = 0; b < blueprints.length; b++) {
+        if (blueprints[b].blueprint_id === normalizeBlueprintId_(bpId)) {
+          bp = blueprints[b];
+          break;
+        }
+      }
+      const mapped = mapProjectRow_(r, i + 1, pCol, bp);
+      projects.push({
+        project_id: mapped.project_id,
+        source_request_id: mapped.source_request_id,
+        blueprint_id: mapped.blueprint_id,
+        client_name: mapped.client_name,
+        client_email: mapped.client_email,
+        access_token: mapped.access_token,
+        has_access_pin: Boolean(mapped.access_pin_hash),
+        is_portal_active: mapped.is_portal_active,
+        active_pages: mapped.active_pages,
+        commercial: mapped.commercial,
+        project_config: mapped.project_config,
+        milestones: mapped.milestones,
+        review_status: mapped.review_status,
+        drive_folder_id: mapped.drive_folder_id,
+        updated_at: mapped.updated_at
+      });
+    }
+  }
+
+  // Read only last 100 submission rows without fetching massive historical PAYLOAD_JSON
+  const submissions = [];
+  const subSheet = ss.getSheetByName(PORTAL_SHEETS.SUBMISSIONS);
+  if (subSheet && subSheet.getLastRow() > 1) {
+    const sCol = getHeaderColMap_(subSheet, HEADERS_SUBMISSIONS);
+    const lastRow = subSheet.getLastRow();
+    const startRow = Math.max(2, lastRow - 99);
+    const numRows = lastRow - startRow + 1;
+    const subRows = subSheet.getRange(startRow, 1, numRows, subSheet.getLastColumn()).getValues();
+    for (let i = subRows.length - 1; i >= 0; i--) {
+      const r = subRows[i];
+      const subId = asString_(r[colIdx_(sCol, 'submission_id', COL_AH_SUBMISSIONS.SUBMISSION_ID)]).trim();
+      if (!subId) continue;
+      submissions.push({
+        submission_id: subId,
+        project_id: normalizeProjectId_(asString_(r[colIdx_(sCol, 'project_id', COL_AH_SUBMISSIONS.PROJECT_ID)])),
+        page_key: asString_(r[colIdx_(sCol, 'page_key', COL_AH_SUBMISSIONS.PAGE_KEY)]),
+        mode: asString_(r[colIdx_(sCol, 'mode', COL_AH_SUBMISSIONS.MODE)]),
+        client_name: asString_(r[colIdx_(sCol, 'client_name', COL_AH_SUBMISSIONS.CLIENT_NAME)]),
+        client_email: asString_(r[colIdx_(sCol, 'client_email', COL_AH_SUBMISSIONS.CLIENT_EMAIL)]),
+        summary_text: asString_(r[colIdx_(sCol, 'summary_text', COL_AH_SUBMISSIONS.SUMMARY_TEXT)]),
+        signature_name: asString_(r[colIdx_(sCol, 'signature_name', COL_AH_SUBMISSIONS.SIGNATURE_NAME)]),
+        submitted_at: asString_(r[colIdx_(sCol, 'submitted_at', COL_AH_SUBMISSIONS.SUBMITTED_AT)]),
+        email_status: asString_(r[colIdx_(sCol, 'email_status', COL_AH_SUBMISSIONS.EMAIL_STATUS)]),
+        telegram_status: asString_(r[colIdx_(sCol, 'telegram_status', COL_AH_SUBMISSIONS.TELEGRAM_STATUS)]),
+        review_status: asString_(r[colIdx_(sCol, 'review_status', COL_AH_SUBMISSIONS.REVIEW_STATUS)]) || 'PENDING_REVIEW',
+        review_note: asString_(r[colIdx_(sCol, 'review_note', COL_AH_SUBMISSIONS.REVIEW_NOTE)]),
+        reviewed_at: asString_(r[colIdx_(sCol, 'reviewed_at', COL_AH_SUBMISSIONS.REVIEWED_AT)])
+      });
+    }
+  }
+
+  const rootDriveId = String(settings.ROOT_DRIVE_FOLDER_ID || DEFAULT_ROOT_DRIVE_FOLDER_ID).trim() || DEFAULT_ROOT_DRIVE_FOLDER_ID;
+  const developerBankJson = settings.DEVELOPER_BANK_JSON || JSON.stringify(defaultDeveloperBank_());
+
+  return {
+    ok: true,
+    backend_version: BACKEND_VERSION,
+    spreadsheet_url: ss.getUrl(),
+    root_drive_url: 'https://drive.google.com/drive/folders/' + rootDriveId,
+    resolved_admin_email: resolveAdminEmail_(settings),
+    settings: {
+      AGENCY_NAME: sanitizeAgencyName_(settings.AGENCY_NAME),
+      AGENCY_TAGLINE: sanitizeSingleLine_(settings.AGENCY_TAGLINE || 'Client Request & Project Delivery Portal', 120),
+      AGENCY_WHATSAPP: sanitizeSingleLine_(settings.AGENCY_WHATSAPP || '', 32),
+      ROOT_DRIVE_FOLDER_ID: rootDriveId,
+      PUBLIC_REQUEST_ENABLED: asBool_(settings.PUBLIC_REQUEST_ENABLED, true),
+      has_public_passcode: Boolean(props.getProperty(PROP_KEYS.PASSCODE_HASH)),
+      EMAIL_ENABLED: asBool_(settings.EMAIL_ENABLED, true),
+      ADMIN_EMAIL: settings.ADMIN_EMAIL || '',
+      EMAIL_CLIENT_COPY: asBool_(settings.EMAIL_CLIENT_COPY, true),
+      EMAIL_ON_DRAFT: asBool_(settings.EMAIL_ON_DRAFT, false),
+      TELEGRAM_ENABLED: asBool_(settings.TELEGRAM_ENABLED, false),
+      has_telegram_token: Boolean(props.getProperty(PROP_KEYS.TELEGRAM_BOT_TOKEN)),
+      TELEGRAM_CHAT_ID: settings.TELEGRAM_CHAT_ID || '',
+      TELEGRAM_ON_DRAFT: asBool_(settings.TELEGRAM_ON_DRAFT, false),
+      MAX_UPLOAD_MB: getClampedMaxUploadMb_(settings),
+      DEVELOPER_BANK_JSON: developerBankJson,
+      developer_bank: parseJsonSafe_(developerBankJson, defaultDeveloperBank_())
+    },
+    blueprints: blueprints,
+    invites: invites,
+    leads: leads,
+    projects: projects,
+    submissions: submissions,
+    invoices: getInvoicesForProject_('*', true, false),
+    assets: getAssetsForProject_('*', false)
+  };
+}
+
+function handleAdminPreviewPortal_(body) {
+  if (!verifyAdminToken_(body.adminToken)) {
+    return errOut_('AUTH_EXPIRED', 'Sesi pengembang telah berakhir. Silakan masuk ulang.', { authExpired: true });
+  }
+  const projectId = normalizeProjectId_(body.projectId || body.project_id);
+  if (!projectId) return errOut_('VALIDATION', 'Kode proyek wajib diisi.');
+  const project = findProjectRow_(projectId);
+  if (!project) return errOut_('NOT_FOUND', 'Proyek tidak ditemukan.', { notFound: true });
+  const settings = getSettingsMap_();
+  return buildPortalPayload_(settings, project, body.page || '', true);
+}
+
+function handleAdminResetClientPin_(body) {
+  if (!verifyAdminToken_(body.adminToken)) {
+    return errOut_('AUTH_EXPIRED', 'Sesi pengembang telah berakhir. Silakan masuk ulang.', { authExpired: true });
+  }
+  const projectId = normalizeProjectId_(body.projectId || body.project_id);
+  if (!projectId) return errOut_('VALIDATION', 'Kode proyek wajib diisi.');
+
+  const customPin = body.newPin !== undefined ? String(body.newPin || '').trim() : '';
+  if (customPin && customPin.length < 6) {
+    return errOut_('VALIDATION', 'PIN klien minimal 6 karakter.');
+  }
+
+  return withScriptLock_(function () {
+    const project = findProjectRow_(projectId);
+    if (!project) return errOut_('NOT_FOUND', 'Proyek tidak ditemukan.');
+
+    const rawPin = customPin || generatePinCode_(6);
+    const salt = generateRandomHex_(16);
+    const hash = hashSecretIterative_(rawPin, salt, HASH_ITERATIONS);
+    const now = nowWib_();
+
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const projSheet = ensureSheet_(ss, PORTAL_SHEETS.PROJECTS, HEADERS_PROJECTS);
+    const col = getHeaderColMap_(projSheet, HEADERS_PROJECTS);
+    projSheet.getRange(project.rowIndex, colIdx_(col, 'access_pin', COL_AH_PROJECTS.ACCESS_PIN) + 1).setValue('');
+    projSheet.getRange(project.rowIndex, colIdx_(col, 'access_pin_salt', COL_AH_PROJECTS.ACCESS_PIN_SALT) + 1).setValue(salt);
+    projSheet.getRange(project.rowIndex, colIdx_(col, 'access_pin_hash', COL_AH_PROJECTS.ACCESS_PIN_HASH) + 1).setValue(hash);
+    projSheet.getRange(project.rowIndex, colIdx_(col, 'updated_at', COL_AH_PROJECTS.UPDATED_AT) + 1).setValue(now);
+    SpreadsheetApp.flush();
+
+    if (project.access_token) {
+      clearAuthFailures_('lock_prj_' + sha256Hex_(project.access_token).slice(0, 24));
+    }
+
+    return {
+      ok: true,
+      backend_version: BACKEND_VERSION,
+      project_id: project.project_id,
+      generated_client_pin: rawPin,
+      has_access_pin: true
+    };
+  });
+}
+
+function handleAdminCreateInvite_(body) {
+  if (!verifyAdminToken_(body.adminToken)) {
+    return errOut_('AUTH_EXPIRED', 'Sesi pengembang telah berakhir. Silakan masuk ulang.', { authExpired: true });
+  }
+  return withScriptLock_(function () {
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const sheet = ensureSheet_(ss, PORTAL_SHEETS.INVITES, HEADERS_INVITES);
+    const code = nextMonthlySeqId_(sheet, COL_AH_INVITES.INVITE_CODE, 'INVREQ');
+    const inviteToken = generateRandomHex_(16);
+    const now = nowWib_();
+    const inv = body.invite || {};
+    sheet.appendRow([
+      code,
+      sanitizeSheetCell_(sanitizeSingleLine_(inv.prospect_name || '', 120)),
+      sanitizeSheetCell_(sanitizeSingleLine_(inv.prospect_email || '', 120)),
+      sanitizeSheetCell_(sanitizeSingleLine_(inv.prospect_wa || '', 40)),
+      normalizeBlueprintId_(inv.preset_blueprint_id || '') || 'COMPANY_PROFILE',
+      sanitizeSheetCell_(String(inv.custom_note || '').trim().slice(0, 1000)),
+      'OPEN',
+      now,
+      '',
+      inviteToken
+    ]);
+    SpreadsheetApp.flush();
+    return {
+      ok: true,
+      backend_version: BACKEND_VERSION,
+      invite_code: code,
+      invite_token: inviteToken,
+      created_at: now
+    };
+  });
+}
+
+function handleAdminUpdateLeadStatus_(body) {
+  if (!verifyAdminToken_(body.adminToken)) {
+    return errOut_('AUTH_EXPIRED', 'Sesi pengembang telah berakhir. Silakan masuk ulang.', { authExpired: true });
+  }
+  const requestId = String(body.requestId || '').trim().toUpperCase();
+  const status = String(body.status || '').trim().toUpperCase();
+  if (!requestId) return errOut_('VALIDATION', 'ID permintaan wajib diisi.');
+  if (VALID_LEAD_STATUSES.indexOf(status) === -1) {
+    return errOut_('VALIDATION', 'Status lead tidak valid.');
+  }
+
+  return withScriptLock_(function () {
+    const lead = findLeadRow_(requestId);
+    if (!lead) return errOut_('NOT_FOUND', 'Permintaan tidak ditemukan.');
+    if (lead.converted_project_id && status !== 'CONVERTED') {
+      return errOut_('VALIDATION', 'Lead sudah dikonversi ke proyek ' + lead.converted_project_id + '.');
+    }
+    if (status === 'CONVERTED' && !lead.converted_project_id) {
+      return errOut_('VALIDATION', 'Gunakan tombol Konversi ke Proyek untuk mengubah status ke CONVERTED.');
+    }
+
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const sheet = ensureSheet_(ss, PORTAL_SHEETS.LEADS, HEADERS_LEADS);
+    const col = getHeaderColMap_(sheet, HEADERS_LEADS);
+    sheet.getRange(lead.rowIndex, colIdx_(col, 'status', COL_AH_LEADS.STATUS) + 1).setValue(status);
+    SpreadsheetApp.flush();
+    return { ok: true, backend_version: BACKEND_VERSION, request_id: requestId, status: status };
+  });
+}
+
+function handleAdminConvertLeadToProject_(body) {
+  if (!verifyAdminToken_(body.adminToken)) {
+    return errOut_('AUTH_EXPIRED', 'Sesi pengembang telah berakhir. Silakan masuk ulang.', { authExpired: true });
+  }
+
+  const requestId = String(body.requestId || '').trim().toUpperCase();
+  if (!requestId) return errOut_('VALIDATION', 'ID permintaan wajib diisi.');
+
+  const opts = body.options || {};
+  const customPin = opts.access_pin !== undefined ? String(opts.access_pin || '').trim() : '';
+  if (customPin && customPin.length < 6) {
+    return errOut_('VALIDATION', 'PIN klien minimal 6 karakter.');
+  }
+
+  const settings = getSettingsMap_();
+
+  const preLock = withScriptLock_(function () {
+    const lead = findLeadRow_(requestId);
+    if (!lead) return errOut_('NOT_FOUND', 'Permintaan tidak ditemukan.');
+    if (lead.converted_project_id) {
+      const existingProj = findProjectRow_(lead.converted_project_id);
+      return {
+        ok: true,
+        already_converted: true,
+        project_id: lead.converted_project_id,
+        access_token: existingProj ? existingProj.access_token : '',
+        active_pages: existingProj ? existingProj.active_pages : normalizeActivePages_(null)
+      };
+    }
+
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const projSheet = ensureSheet_(ss, PORTAL_SHEETS.PROJECTS, HEADERS_PROJECTS);
+    const leadSheet = ensureSheet_(ss, PORTAL_SHEETS.LEADS, HEADERS_LEADS);
+
+    let projectId = '';
+    if (opts.project_id && String(opts.project_id).trim()) {
+      projectId = normalizeProjectId_(opts.project_id);
+      if (!projectId) return errOut_('VALIDATION', 'Format kode proyek tidak valid.');
+      if (findProjectRow_(projectId)) {
+        return errOut_('CONFLICT', 'Kode proyek ' + projectId + ' sudah digunakan. Gunakan kode lain.');
+      }
+    } else {
+      projectId = nextMonthlySeqId_(projSheet, COL_AH_PROJECTS.PROJECT_ID, 'PRJ');
+    }
+
+    const bpId = normalizeBlueprintId_(opts.blueprint_id || lead.blueprint_id || '') || 'COMPANY_PROFILE';
+    const bp = findBlueprintById_(bpId);
+    const now = nowWib_();
+    const activePages = normalizeActivePages_(opts.active_pages || {
+      kickoff: true, proposal: true, revisi: false, data: true, invoice: true, uat: false, golive: false, bast: false
+    });
+    const commercial = {
+      sow_number: 'SOW/' + projectId + '/' + yearWib_(),
+      developer_name: sanitizeAgencyName_(settings.AGENCY_NAME),
+      developer_contact: sanitizeSingleLine_(settings.AGENCY_WHATSAPP || '', 32),
+      package_price: sanitizeSingleLine_(opts.package_price || bp.default_price || 'Rp 5.000.000', 80),
+      dp_percent: sanitizeSingleLine_(opts.dp_percent || bp.default_dp_percent || 'DP 50% / Pelunasan 50%', 80),
+      timeline_note: sanitizeSingleLine_(opts.timeline_note || lead.target_deadline || bp.default_timeline || '7 - 14 Hari Kerja', 120),
+      payment_terms: String(opts.payment_terms || '').trim().slice(0, 1000),
+      brief_notes: lead.brief_summary || ''
+    };
+    const projectConfig = buildProjectConfigFromBlueprint_(bp);
+    const milestones = defaultMilestones_();
+    const displayName = lead.company_name || lead.client_name || projectId;
+
+    const rawPin = customPin || generatePinCode_(6);
+    const pinSalt = generateRandomHex_(16);
+    const pinHash = hashSecretIterative_(rawPin, pinSalt, HASH_ITERATIONS);
+    const accessToken = generateRandomHex_(16);
+
+    const commercialJson = JSON.stringify(commercial);
+    const configJson = JSON.stringify(projectConfig);
+    const msJson = JSON.stringify(milestones);
+    const sizeErr = assertCellSizeLimit_(commercialJson, 'komersial') ||
+      assertCellSizeLimit_(configJson, 'konfigurasi proyek') ||
+      assertCellSizeLimit_(msJson, 'milestone');
+    if (sizeErr) return errOut_('VALIDATION', sizeErr);
+
+    projSheet.appendRow([
+      projectId,
+      lead.request_id,
+      bpId,
+      sanitizeSheetCell_(displayName),
+      sanitizeSheetCell_(lead.client_email || ''),
+      '',
+      'TRUE',
+      JSON.stringify(activePages),
+      commercialJson,
+      configJson,
+      msJson,
+      JSON.stringify({}),
+      '',
+      now,
+      accessToken,
+      pinSalt,
+      pinHash
+    ]);
+    const projRowNum = projSheet.getLastRow();
+
+    const lCol = getHeaderColMap_(leadSheet, HEADERS_LEADS);
+    leadSheet.getRange(lead.rowIndex, colIdx_(lCol, 'status', COL_AH_LEADS.STATUS) + 1, 1, 2).setValues([['CONVERTED', projectId]]);
+    SpreadsheetApp.flush();
+
+    return {
+      ok: true,
+      already_converted: false,
+      project_id: projectId,
+      proj_row_num: projRowNum,
+      access_token: accessToken,
+      generated_client_pin: rawPin,
+      active_pages: activePages,
+      displayName: displayName,
+      attachments: lead.attachments || []
+    };
+  });
+
+  if (!preLock.ok) return preLock;
+  if (preLock.already_converted) {
+    return {
+      ok: true,
+      backend_version: BACKEND_VERSION,
+      project_id: preLock.project_id,
+      access_token: preLock.access_token,
+      has_access_pin: true,
+      active_pages: preLock.active_pages,
+      already_converted: true
+    };
+  }
+
+  let folderId = '';
+  let driveWarning = '';
+  try {
+    const tree = getOrCreateProjectDriveTree_(settings, { project_id: preLock.project_id, client_name: preLock.displayName });
+    folderId = tree.root.getId();
+    (preLock.attachments || []).forEach(function (att) {
+      if (att && att.drive_file_id) {
+        try {
+          DriveApp.getFileById(att.drive_file_id).moveTo(tree.brief);
+        } catch (e) {
+          // Keep existing file URL if move isn't permitted
+        }
+      }
+    });
+    if (folderId) {
+      withScriptLock_(function () {
+        const ss = SpreadsheetApp.getActiveSpreadsheet();
+        const projSheet = ss.getSheetByName(PORTAL_SHEETS.PROJECTS);
+        if (projSheet) {
+          const pCol = getHeaderColMap_(projSheet, HEADERS_PROJECTS);
+          projSheet.getRange(preLock.proj_row_num, colIdx_(pCol, 'drive_folder_id', COL_AH_PROJECTS.DRIVE_FOLDER_ID) + 1).setValue(folderId);
+          SpreadsheetApp.flush();
+        }
+      });
+    }
+  } catch (err) {
+    driveWarning = 'Folder Drive proyek gagal dibuat otomatis (' + err.message + ').';
+  }
+
+  const res = {
+    ok: true,
+    backend_version: BACKEND_VERSION,
+    project_id: preLock.project_id,
+    access_token: preLock.access_token,
+    generated_client_pin: preLock.generated_client_pin,
+    has_access_pin: true,
+    drive_folder_id: folderId,
+    active_pages: preLock.active_pages
+  };
+  if (driveWarning) res.drive_warning = driveWarning;
+  return res;
+}
+
+function handleAdminSaveProject_(body) {
+  if (!verifyAdminToken_(body.adminToken)) {
+    return errOut_('AUTH_EXPIRED', 'Sesi pengembang telah berakhir. Silakan masuk ulang.', { authExpired: true });
+  }
+  const p = body.project || {};
+  const rawPid = String(p.project_id || '').trim();
+  if (!rawPid) return errOut_('VALIDATION', 'Kode proyek wajib diisi.');
+  const projectId = normalizeProjectId_(rawPid);
+  if (!projectId) return errOut_('VALIDATION', 'Format kode proyek tidak valid.');
+
+  const providedPin = p.access_pin !== undefined ? String(p.access_pin || '').trim() : '';
+  if (providedPin && providedPin.length < 6) {
+    return errOut_('VALIDATION', 'PIN akses klien minimal 6 karakter.');
+  }
+
+  const lockRes = withScriptLock_(function () {
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const sheet = ensureSheet_(ss, PORTAL_SHEETS.PROJECTS, HEADERS_PROJECTS);
+    const col = getHeaderColMap_(sheet, HEADERS_PROJECTS);
+    const existing = findProjectRow_(projectId);
+    const now = nowWib_();
+    const bpId = normalizeBlueprintId_(p.blueprint_id || (existing && existing.blueprint_id) || '') || 'COMPANY_PROFILE';
+    const bp = findBlueprintById_(bpId);
+
+    const activePages = normalizeActivePages_(p.active_pages || (existing ? existing.active_pages : null));
+    const commercial = p.commercial !== undefined ? p.commercial : (existing ? existing.commercial : {});
+    const projectConfig = p.project_config !== undefined
+      ? normalizeProjectConfig_(p.project_config, bp)
+      : (existing ? existing.project_config : buildProjectConfigFromBlueprint_(bp));
+    const milestones = p.milestones !== undefined ? p.milestones : (existing ? existing.milestones : defaultMilestones_());
+    const reviewStatus = existing ? existing.review_status : {};
+    const driveFolderId = existing ? existing.drive_folder_id : '';
+    const sourceRequestId = p.source_request_id !== undefined ? String(p.source_request_id) : (existing ? existing.source_request_id : '');
+    const isActive = p.is_portal_active !== undefined
+      ? asBool_(p.is_portal_active, true)
+      : (existing ? existing.is_portal_active : true);
+
+    const commercialJson = JSON.stringify(commercial);
+    const configJson = JSON.stringify(projectConfig);
+    const msJson = JSON.stringify(milestones);
+    const sizeErr = assertCellSizeLimit_(commercialJson, 'komersial') ||
+      assertCellSizeLimit_(configJson, 'konfigurasi proyek') ||
+      assertCellSizeLimit_(msJson, 'milestone');
+    if (sizeErr) return errOut_('VALIDATION', sizeErr);
+
+    let accessToken = existing && existing.access_token ? existing.access_token : generateRandomHex_(16);
+    let pinSalt = existing ? existing.access_pin_salt : '';
+    let pinHash = existing ? existing.access_pin_hash : '';
+    let generatedPin = '';
+
+    if (providedPin) {
+      pinSalt = generateRandomHex_(16);
+      pinHash = hashSecretIterative_(providedPin, pinSalt, HASH_ITERATIONS);
+      if (accessToken) clearAuthFailures_('lock_prj_' + sha256Hex_(accessToken).slice(0, 24));
+    } else if (!pinHash) {
+      generatedPin = generatePinCode_(6);
+      pinSalt = generateRandomHex_(16);
+      pinHash = hashSecretIterative_(generatedPin, pinSalt, HASH_ITERATIONS);
+    }
+
+    const clientNameVal = sanitizeSheetCell_(String(p.client_name !== undefined ? p.client_name : (existing ? existing.client_name : projectId)).trim() || projectId);
+    const clientEmailVal = sanitizeSheetCell_(String(p.client_email !== undefined ? p.client_email : (existing ? existing.client_email : '')).trim());
+
+    if (existing) {
+      const rowData = [
+        projectId,
+        sourceRequestId,
+        bpId,
+        clientNameVal,
+        clientEmailVal,
+        '',
+        isActive ? 'TRUE' : 'FALSE',
+        JSON.stringify(activePages),
+        commercialJson,
+        configJson,
+        msJson,
+        JSON.stringify(reviewStatus),
+        driveFolderId,
+        now,
+        accessToken,
+        pinSalt,
+        pinHash
+      ];
+      sheet.getRange(existing.rowIndex, 1, 1, rowData.length).setValues([rowData]);
+      SpreadsheetApp.flush();
+      return {
+        ok: true,
+        isNew: false,
+        project_id: projectId,
+        access_token: accessToken,
+        generated_client_pin: generatedPin,
+        active_pages: activePages,
+        updated_at: now
+      };
+    }
+
+    sheet.appendRow([
+      projectId,
+      sourceRequestId,
+      bpId,
+      clientNameVal,
+      clientEmailVal,
+      '',
+      isActive ? 'TRUE' : 'FALSE',
+      JSON.stringify(activePages),
+      commercialJson,
+      configJson,
+      msJson,
+      JSON.stringify({}),
+      '',
+      now,
+      accessToken,
+      pinSalt,
+      pinHash
+    ]);
+    const newRowNum = sheet.getLastRow();
+    SpreadsheetApp.flush();
+    return {
+      ok: true,
+      isNew: true,
+      newRowNum: newRowNum,
+      clientName: clientNameVal,
+      project_id: projectId,
+      access_token: accessToken,
+      generated_client_pin: generatedPin,
+      active_pages: activePages,
+      updated_at: now
+    };
+  });
+
+  if (!lockRes.ok) return lockRes;
+
+  let driveWarning = '';
+  if (lockRes.isNew) {
+    try {
+      const settings = getSettingsMap_();
+      const tree = getOrCreateProjectDriveTree_(settings, { project_id: projectId, client_name: lockRes.clientName || projectId });
+      const createdId = tree.root.getId();
+      if (createdId) {
+        withScriptLock_(function () {
+          const ss = SpreadsheetApp.getActiveSpreadsheet();
+          const sheet = ss.getSheetByName(PORTAL_SHEETS.PROJECTS);
+          if (sheet) {
+            const col = getHeaderColMap_(sheet, HEADERS_PROJECTS);
+            sheet.getRange(lockRes.newRowNum, colIdx_(col, 'drive_folder_id', COL_AH_PROJECTS.DRIVE_FOLDER_ID) + 1).setValue(createdId);
+            SpreadsheetApp.flush();
+          }
+        });
+      }
+    } catch (e) {
+      driveWarning = 'Folder Drive proyek gagal dibuat otomatis (' + e.message + ').';
+    }
+  }
+
+  const out = {
+    ok: true,
+    backend_version: BACKEND_VERSION,
+    project_id: lockRes.project_id,
+    access_token: lockRes.access_token,
+    has_access_pin: true,
+    active_pages: lockRes.active_pages,
+    updated_at: lockRes.updated_at
+  };
+  if (lockRes.generated_client_pin) out.generated_client_pin = lockRes.generated_client_pin;
+  if (driveWarning) out.drive_warning = driveWarning;
+  return out;
+}
+
+function handleAdminSaveMilestones_(body) {
+  if (!verifyAdminToken_(body.adminToken)) {
+    return errOut_('AUTH_EXPIRED', 'Sesi pengembang telah berakhir. Silakan masuk ulang.', { authExpired: true });
+  }
+  const pid = normalizeProjectId_(body.projectId || body.project_id);
+  if (!pid) return errOut_('VALIDATION', 'Kode proyek wajib diisi.');
+
+  const msInput = body.milestones || {};
+  const urls = msInput.urls || {};
+  const sanitizedUrls = {
+    staging: sanitizeHttpUrl_(urls.staging, false),
+    live: sanitizeHttpUrl_(urls.live, false),
+    design: sanitizeHttpUrl_(urls.design, false),
+    admin: sanitizeHttpUrl_(urls.admin, false)
+  };
+  const milestonesObj = {
+    urls: sanitizedUrls,
+    phases: Array.isArray(msInput.phases) ? msInput.phases : []
+  };
+  const msJson = JSON.stringify(milestonesObj);
+  const sizeErr = assertCellSizeLimit_(msJson, 'milestone');
+  if (sizeErr) return errOut_('VALIDATION', sizeErr);
+
+  return withScriptLock_(function () {
+    const project = findProjectRow_(pid);
+    if (!project) return errOut_('NOT_FOUND', 'Proyek tidak ditemukan.');
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const sheet = ensureSheet_(ss, PORTAL_SHEETS.PROJECTS, HEADERS_PROJECTS);
+    const col = getHeaderColMap_(sheet, HEADERS_PROJECTS);
+    const now = nowWib_();
+    sheet.getRange(project.rowIndex, colIdx_(col, 'milestones_json', COL_AH_PROJECTS.MILESTONES_JSON) + 1).setValue(msJson);
+    sheet.getRange(project.rowIndex, colIdx_(col, 'updated_at', COL_AH_PROJECTS.UPDATED_AT) + 1).setValue(now);
+    SpreadsheetApp.flush();
+    return { ok: true, backend_version: BACKEND_VERSION, project_id: project.project_id, updated_at: now };
+  });
+}
+
+function handleAdminSaveBlueprint_(body) {
+  if (!verifyAdminToken_(body.adminToken)) {
+    return errOut_('AUTH_EXPIRED', 'Sesi pengembang telah berakhir. Silakan masuk ulang.', { authExpired: true });
+  }
+  const bp = body.blueprint || {};
+  const rawBpId = String(bp.blueprint_id || '').trim();
+  if (!rawBpId) return errOut_('VALIDATION', 'ID Blueprint wajib diisi.');
+  const bpId = normalizeBlueprintId_(rawBpId);
+  if (!bpId) return errOut_('VALIDATION', 'Format ID Blueprint tidak valid.');
+
+  const scopeJson = JSON.stringify(bp.scope || { in_scope: [], out_scope: [], deliverables: [] });
+  const blocksJson = JSON.stringify(Array.isArray(bp.data_blocks) ? bp.data_blocks : ['brand_identity', 'visual_assets']);
+  const checksJson = JSON.stringify(bp.checklists || { uat_design: [], uat_cases: [], golive: [], bast: [] });
+  const sizeErr = assertCellSizeLimit_(scopeJson, 'ruang lingkup') || assertCellSizeLimit_(checksJson, 'checklist');
+  if (sizeErr) return errOut_('VALIDATION', sizeErr);
+
+  return withScriptLock_(function () {
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const sheet = ensureSheet_(ss, PORTAL_SHEETS.BLUEPRINTS, HEADERS_BLUEPRINTS);
+    const col = getHeaderColMap_(sheet, HEADERS_BLUEPRINTS);
+    const rows = sheet.getDataRange().getValues();
+    const now = nowWib_();
+    const idIdx = colIdx_(col, 'blueprint_id', COL_AH_BLUEPRINTS.BLUEPRINT_ID);
+    let targetRow = -1;
+    for (let i = 1; i < rows.length; i++) {
+      if (normalizeBlueprintId_(asString_(rows[i][idIdx])) === bpId) {
+        targetRow = i + 1;
+        break;
+      }
+    }
+    const vals = [
+      bpId,
+      sanitizeSheetCell_(sanitizeSingleLine_(bp.name || bpId, 120)),
+      sanitizeSheetCell_(sanitizeSingleLine_(bp.category || 'Custom', 80)),
+      sanitizeSheetCell_(sanitizeSingleLine_(bp.default_price || 'Rp 5.000.000', 80)),
+      sanitizeSheetCell_(sanitizeSingleLine_(bp.default_dp_percent || 'DP 50% / Pelunasan 50%', 80)),
+      sanitizeSheetCell_(sanitizeSingleLine_(bp.default_timeline || '7 - 14 Hari Kerja', 120)),
+      scopeJson,
+      blocksJson,
+      checksJson,
+      now
+    ];
+    if (targetRow !== -1) {
+      sheet.getRange(targetRow, 1, 1, vals.length).setValues([vals]);
+    } else {
+      sheet.appendRow(vals);
+    }
+    SpreadsheetApp.flush();
+    return { ok: true, backend_version: BACKEND_VERSION, blueprint_id: bpId, updated_at: now };
+  });
+}
+
+function handleAdminDeleteBlueprint_(body) {
+  if (!verifyAdminToken_(body.adminToken)) {
+    return errOut_('AUTH_EXPIRED', 'Sesi pengembang telah berakhir. Silakan masuk ulang.', { authExpired: true });
+  }
+  const rawBpId = String(body.blueprintId || '').trim();
+  if (!rawBpId) return errOut_('VALIDATION', 'ID Blueprint wajib diisi.');
+  const bpId = normalizeBlueprintId_(rawBpId);
+  if (PROTECTED_BLUEPRINTS.indexOf(bpId) !== -1) {
+    return errOut_('VALIDATION', 'Blueprint bawaan (' + bpId + ') dilindungi dan tidak dapat dihapus.');
+  }
+
+  return withScriptLock_(function () {
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const projSheet = ss.getSheetByName(PORTAL_SHEETS.PROJECTS);
+    if (projSheet && projSheet.getLastRow() > 1) {
+      const pCol = getHeaderColMap_(projSheet, HEADERS_PROJECTS);
+      const projRows = projSheet.getDataRange().getValues();
+      const bpColIdx = colIdx_(pCol, 'blueprint_id', COL_AH_PROJECTS.BLUEPRINT_ID);
+      let usedCount = 0;
+      for (let p = 1; p < projRows.length; p++) {
+        if (normalizeBlueprintId_(asString_(projRows[p][bpColIdx])) === bpId) {
+          usedCount += 1;
+        }
+      }
+      if (usedCount > 0) {
+        return errOut_('VALIDATION', 'Blueprint tidak dapat dihapus karena masih digunakan oleh ' + usedCount + ' proyek.');
+      }
+    }
+
+    const sheet = ensureSheet_(ss, PORTAL_SHEETS.BLUEPRINTS, HEADERS_BLUEPRINTS);
+    const col = getHeaderColMap_(sheet, HEADERS_BLUEPRINTS);
+    const rows = sheet.getDataRange().getValues();
+    const idIdx = colIdx_(col, 'blueprint_id', COL_AH_BLUEPRINTS.BLUEPRINT_ID);
+    for (let i = rows.length - 1; i >= 1; i--) {
+      if (normalizeBlueprintId_(asString_(rows[i][idIdx])) === bpId) {
+        sheet.deleteRow(i + 1);
+        SpreadsheetApp.flush();
+        return { ok: true, backend_version: BACKEND_VERSION, deleted: bpId };
+      }
+    }
+    return errOut_('NOT_FOUND', 'Blueprint tidak ditemukan.');
+  });
+}
+
+function handleAdminSaveInvoice_(body) {
+  if (!verifyAdminToken_(body.adminToken)) {
+    return errOut_('AUTH_EXPIRED', 'Sesi pengembang telah berakhir. Silakan masuk ulang.', { authExpired: true });
+  }
+  const inv = body.invoice || {};
+  const projectId = normalizeProjectId_(inv.project_id);
+  if (!projectId) return errOut_('VALIDATION', 'Kode proyek invoice wajib diisi.');
+
+  const status = String(inv.status || 'UNPAID').trim().toUpperCase();
+  if (VALID_INVOICE_STATUSES.indexOf(status) === -1) {
+    return errOut_('VALIDATION', 'Status invoice tidak valid.');
+  }
+
+  const items = Array.isArray(inv.items) ? inv.items.map(function (it) {
+    return {
+      description: sanitizeSingleLine_(it.description || '', 200),
+      qty: Math.max(0, asNumber_(it.qty, 0)),
+      unit_price: Math.max(0, asNumber_(it.unit_price, 0))
+    };
+  }).filter(function (it) { return Boolean(it.description); }) : [];
+
+  if (!items.length) {
+    return errOut_('VALIDATION', 'Invoice wajib memiliki minimal 1 item dengan deskripsi.');
+  }
+
+  const subtotal = Math.round(items.reduce(function (s, it) { return s + (it.qty * it.unit_price); }, 0));
+  const discount = Math.min(subtotal, Math.max(0, Math.round(asNumber_(inv.discount, 0))));
+  const taxPct = Math.max(0, Math.min(100, asNumber_(inv.tax_pct, 0)));
+  const grandTotal = Math.round(Math.max(0, subtotal - discount) * (1 + taxPct / 100));
+  const itemsJson = JSON.stringify(items);
+  const sizeErr = assertCellSizeLimit_(itemsJson, 'daftar item invoice');
+  if (sizeErr) return errOut_('VALIDATION', sizeErr);
+
+  const settings = getSettingsMap_();
+  const invoiceNoInput = String(inv.invoice_no || '').trim().toUpperCase();
+
+  const writeRes = withScriptLock_(function () {
+    const project = findProjectRow_(projectId);
+    if (!project) return errOut_('NOT_FOUND', 'Proyek ' + projectId + ' tidak ditemukan.');
+
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const sheet = ensureSheet_(ss, PORTAL_SHEETS.INVOICES, HEADERS_INVOICES);
+    const col = getHeaderColMap_(sheet, HEADERS_INVOICES);
+    const rows = sheet.getDataRange().getValues();
+    const now = nowWib_();
+
+    let targetRow = -1;
+    let existingInv = null;
+    if (invoiceNoInput) {
+      for (let i = 1; i < rows.length; i++) {
+        const mapped = mapInvoiceRow_(rows[i], col);
+        if (mapped.invoice_no === invoiceNoInput) {
+          targetRow = i + 1;
+          existingInv = mapped;
+          break;
+        }
+      }
+      if (!existingInv) {
+        return errOut_('NOT_FOUND', 'Invoice ' + invoiceNoInput + ' tidak ditemukan untuk diperbarui.');
+      }
+      if (existingInv.project_id !== project.project_id) {
+        return errOut_('VALIDATION', 'Invoice ' + invoiceNoInput + ' milik proyek ' + existingInv.project_id + ' dan tidak dapat dipindahkan.');
+      }
+    }
+
+    const invoiceNo = invoiceNoInput || nextMonthlySeqId_(sheet, COL_AH_INVOICES.INVOICE_NO, 'INV');
+    const paidAt = status === 'PAID'
+      ? (inv.paid_at || (existingInv && existingInv.paid_at) || now)
+      : '';
+
+    const rawPaymentInfo = Object.assign(
+      parseJsonSafe_(settings.DEVELOPER_BANK_JSON, defaultDeveloperBank_()),
+      inv.payment_info || {}
+    );
+    rawPaymentInfo.qris_url = sanitizeHttpUrl_(rawPaymentInfo.qris_url, false);
+    const paymentInfoJson = JSON.stringify(rawPaymentInfo);
+
+    const proofUrl = inv.payment_proof_url !== undefined
+      ? (sanitizeHttpUrl_(inv.payment_proof_url, false) || (existingInv ? existingInv.payment_proof_url : ''))
+      : (existingInv ? existingInv.payment_proof_url : '');
+
+    const rowValues = [
+      invoiceNo,
+      project.project_id,
+      sanitizeSheetCell_(sanitizeSingleLine_(inv.title || ('Tagihan ' + project.project_id), 160)),
+      sanitizeSingleLine_(inv.issue_date || (existingInv && existingInv.issue_date) || now.slice(0, 10), 20),
+      sanitizeSingleLine_(inv.due_date || '', 20),
+      itemsJson,
+      subtotal,
+      discount,
+      taxPct,
+      grandTotal,
+      paymentInfoJson,
+      status,
+      proofUrl,
+      sanitizeSheetCell_(String(inv.client_note !== undefined ? inv.client_note : (existingInv ? existingInv.client_note : '')).trim()),
+      sanitizeSheetCell_(String(inv.admin_note !== undefined ? inv.admin_note : (existingInv ? existingInv.admin_note : '')).trim()),
+      paidAt,
+      existingInv ? existingInv.created_at : now,
+      now
+    ];
+
+    if (targetRow !== -1) {
+      sheet.getRange(targetRow, 1, 1, rowValues.length).setValues([rowValues]);
+    } else {
+      sheet.appendRow(rowValues);
+    }
+    SpreadsheetApp.flush();
+
+    return {
+      ok: true,
+      project: project,
+      invoiceNo: invoiceNo,
+      mappedInv: mapInvoiceRow_(rowValues)
+    };
+  });
+
+  if (!writeRes.ok) return writeRes;
+
+  let emailStatus = 'SKIPPED';
+  if (body.notifyClient && status !== 'DRAFT' && asBool_(settings.EMAIL_ENABLED, true)) {
+    emailStatus = sendInvoiceReceiptToClient_(settings, writeRes.project, writeRes.mappedInv);
+  }
+
+  return {
+    ok: true,
+    backend_version: BACKEND_VERSION,
+    invoice_no: writeRes.invoiceNo,
+    grand_total: grandTotal,
+    status: status,
+    email_status: emailStatus
+  };
+}
+
+function handleAdminDeleteInvoice_(body) {
+  if (!verifyAdminToken_(body.adminToken)) {
+    return errOut_('AUTH_EXPIRED', 'Sesi pengembang telah berakhir. Silakan masuk ulang.', { authExpired: true });
+  }
+  const invoiceNo = String(body.invoiceNo || '').trim().toUpperCase();
+  if (!invoiceNo) return errOut_('VALIDATION', 'Nomor invoice wajib diisi.');
+
+  return withScriptLock_(function () {
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const sheet = ensureSheet_(ss, PORTAL_SHEETS.INVOICES, HEADERS_INVOICES);
+    const col = getHeaderColMap_(sheet, HEADERS_INVOICES);
+    const rows = sheet.getDataRange().getValues();
+    const noIdx = colIdx_(col, 'invoice_no', COL_AH_INVOICES.INVOICE_NO);
+    for (let i = rows.length - 1; i >= 1; i--) {
+      if (asString_(rows[i][noIdx]).trim().toUpperCase() === invoiceNo) {
+        sheet.deleteRow(i + 1);
+        SpreadsheetApp.flush();
+        return { ok: true, backend_version: BACKEND_VERSION, deleted: invoiceNo };
+      }
+    }
+    return errOut_('NOT_FOUND', 'Invoice tidak ditemukan.');
+  });
+}
+
+function handleAdminGetSubmissionDetail_(body) {
+  if (!verifyAdminToken_(body.adminToken)) {
+    return errOut_('AUTH_EXPIRED', 'Sesi pengembang telah berakhir. Silakan masuk ulang.', { authExpired: true });
+  }
+  const subId = String(body.submissionId || '').trim().toUpperCase();
+  if (!subId) return errOut_('VALIDATION', 'ID kiriman wajib diisi.');
+
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sheet = ss.getSheetByName(PORTAL_SHEETS.SUBMISSIONS);
+  if (!sheet || sheet.getLastRow() === 0) return errOut_('NOT_FOUND', 'Kiriman tidak ditemukan.');
+  const col = getHeaderColMap_(sheet, HEADERS_SUBMISSIONS);
+  const rows = sheet.getDataRange().getValues();
+  const idIdx = colIdx_(col, 'submission_id', COL_AH_SUBMISSIONS.SUBMISSION_ID);
+
+  for (let i = 1; i < rows.length; i++) {
+    const r = rows[i];
+    if (asString_(r[idIdx]).trim().toUpperCase() === subId) {
+      const pid = normalizeProjectId_(asString_(r[colIdx_(col, 'project_id', COL_AH_SUBMISSIONS.PROJECT_ID)]));
+      const rawPayloadJson = asString_(r[colIdx_(col, 'payload_json', COL_AH_SUBMISSIONS.PAYLOAD_JSON)]) || '{}';
+      const parsedPayload = parseJsonSafe_(rawPayloadJson, {});
+      let sigPreviewUrl = '';
+      let sigPreviewDataUrl = '';
+      if (parsedPayload && parsedPayload.signatureDriveFileId) {
+        try {
+          const f = DriveApp.getFileById(parsedPayload.signatureDriveFileId);
+          sigPreviewUrl = f.getUrl();
+          const blob = f.getBlob();
+          const mime = blob.getContentType() || 'image/png';
+          sigPreviewDataUrl = 'data:' + mime + ';base64,' + Utilities.base64Encode(blob.getBytes());
+        } catch (e) {
+          sigPreviewUrl = '';
+          sigPreviewDataUrl = '';
+        }
+      }
+      return {
+        ok: true,
+        backend_version: BACKEND_VERSION,
+        submission: {
+          submission_id: subId,
+          project_id: pid,
+          page_key: asString_(r[colIdx_(col, 'page_key', COL_AH_SUBMISSIONS.PAGE_KEY)]),
+          mode: asString_(r[colIdx_(col, 'mode', COL_AH_SUBMISSIONS.MODE)]),
+          client_name: asString_(r[colIdx_(col, 'client_name', COL_AH_SUBMISSIONS.CLIENT_NAME)]),
+          client_email: asString_(r[colIdx_(col, 'client_email', COL_AH_SUBMISSIONS.CLIENT_EMAIL)]),
+          summary_text: asString_(r[colIdx_(col, 'summary_text', COL_AH_SUBMISSIONS.SUMMARY_TEXT)]),
+          payload_json: rawPayloadJson,
+          signature_name: asString_(r[colIdx_(col, 'signature_name', COL_AH_SUBMISSIONS.SIGNATURE_NAME)]),
+          signature_view_url: sigPreviewUrl,
+          signature_preview_data_url: sigPreviewDataUrl,
+          submitted_at: asString_(r[colIdx_(col, 'submitted_at', COL_AH_SUBMISSIONS.SUBMITTED_AT)]),
+          review_status: asString_(r[colIdx_(col, 'review_status', COL_AH_SUBMISSIONS.REVIEW_STATUS)]) || 'PENDING_REVIEW',
+          review_note: asString_(r[colIdx_(col, 'review_note', COL_AH_SUBMISSIONS.REVIEW_NOTE)]),
+          reviewed_at: asString_(r[colIdx_(col, 'reviewed_at', COL_AH_SUBMISSIONS.REVIEWED_AT)])
+        },
+        assets: getAssetsForProject_(pid, false)
+      };
+    }
+  }
+  return errOut_('NOT_FOUND', 'Kiriman tidak ditemukan.');
+}
+
+function handleAdminSetPageReview_(body) {
+  if (!verifyAdminToken_(body.adminToken)) {
+    return errOut_('AUTH_EXPIRED', 'Sesi pengembang telah berakhir. Silakan masuk ulang.', { authExpired: true });
+  }
+  const projectId = normalizeProjectId_(body.projectId || body.project_id);
+  const pageKey = String(body.pageKey || body.page_key || '').trim().toLowerCase();
+  const submissionId = String(body.submissionId || body.submission_id || '').trim().toUpperCase();
+  const reviewStatus = String(body.reviewStatus || 'APPROVED').trim().toUpperCase();
+  const reviewNote = String(body.reviewNote || '').trim().slice(0, 2000);
+
+  if (!projectId) return errOut_('VALIDATION', 'Kode proyek wajib diisi.');
+  if (VALID_PAGES.indexOf(pageKey) === -1) return errOut_('VALIDATION', 'Halaman review tidak valid.');
+  if (VALID_REVIEW_STATUSES.indexOf(reviewStatus) === -1) {
+    return errOut_('VALIDATION', 'Status review tidak valid.');
+  }
+
+  const settings = getSettingsMap_();
+
+  const writeRes = withScriptLock_(function () {
+    const project = findProjectRow_(projectId);
+    if (!project) return errOut_('NOT_FOUND', 'Proyek tidak ditemukan.');
+
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const now = nowWib_();
+
+    if (submissionId) {
+      const subSheet = ensureSheet_(ss, PORTAL_SHEETS.SUBMISSIONS, HEADERS_SUBMISSIONS);
+      const sCol = getHeaderColMap_(subSheet, HEADERS_SUBMISSIONS);
+      const subRows = subSheet.getDataRange().getValues();
+      const sIdIdx = colIdx_(sCol, 'submission_id', COL_AH_SUBMISSIONS.SUBMISSION_ID);
+      const sPidIdx = colIdx_(sCol, 'project_id', COL_AH_SUBMISSIONS.PROJECT_ID);
+      const sPageIdx = colIdx_(sCol, 'page_key', COL_AH_SUBMISSIONS.PAGE_KEY);
+      let foundSub = false;
+      for (let i = 1; i < subRows.length; i++) {
+        if (asString_(subRows[i][sIdIdx]).trim().toUpperCase() === submissionId) {
+          if (normalizeProjectId_(asString_(subRows[i][sPidIdx])) !== project.project_id ||
+              asString_(subRows[i][sPageIdx]).trim().toLowerCase() !== pageKey) {
+            return errOut_('VALIDATION', 'ID kiriman tidak cocok dengan proyek atau halaman yang direview.');
+          }
+          subSheet.getRange(i + 1, colIdx_(sCol, 'review_status', COL_AH_SUBMISSIONS.REVIEW_STATUS) + 1, 1, 3).setValues([[
+            reviewStatus, sanitizeSheetCell_(reviewNote), now
+          ]]);
+          foundSub = true;
+          break;
+        }
+      }
+      if (!foundSub) {
+        return errOut_('NOT_FOUND', 'ID kiriman tidak ditemukan.');
+      }
+    }
+
+    const latestSheet = ensureSheet_(ss, PORTAL_SHEETS.LATEST_STATE, HEADERS_LATEST);
+    const lCol = getHeaderColMap_(latestSheet, HEADERS_LATEST);
+    const stateKey = project.project_id + '__' + pageKey;
+    const latestRows = latestSheet.getDataRange().getValues();
+    const lKeyIdx = colIdx_(lCol, 'state_key', COL_AH_LATEST.STATE_KEY);
+    let foundLatest = false;
+    for (let i = 1; i < latestRows.length; i++) {
+      if (asString_(latestRows[i][lKeyIdx]).trim() === stateKey) {
+        latestSheet.getRange(i + 1, colIdx_(lCol, 'review_status', COL_AH_LATEST.REVIEW_STATUS) + 1, 1, 3).setValues([[
+          reviewStatus, sanitizeSheetCell_(reviewNote), now
+        ]]);
+        foundLatest = true;
+        break;
+      }
+    }
+    if (!foundLatest) {
+      latestSheet.appendRow([
+        stateKey, project.project_id, pageKey, 'SUBMIT', '{}', now, reviewStatus, sanitizeSheetCell_(reviewNote), now
+      ]);
+    }
+
+    const projSheet = ensureSheet_(ss, PORTAL_SHEETS.PROJECTS, HEADERS_PROJECTS);
+    const pCol = getHeaderColMap_(projSheet, HEADERS_PROJECTS);
+    const revObj = Object.assign({}, project.review_status || {});
+    revObj[pageKey] = { status: reviewStatus, note: reviewNote, reviewed_at: now };
+    projSheet.getRange(project.rowIndex, colIdx_(pCol, 'review_status_json', COL_AH_PROJECTS.REVIEW_STATUS_JSON) + 1).setValue(JSON.stringify(revObj));
+    projSheet.getRange(project.rowIndex, colIdx_(pCol, 'updated_at', COL_AH_PROJECTS.UPDATED_AT) + 1).setValue(now);
+    SpreadsheetApp.flush();
+
+    return { ok: true, project: project, now: now };
+  });
+
+  if (!writeRes.ok) return writeRes;
+
+  let emailStatus = 'SKIPPED';
+  if (body.notifyClient && isValidEmail_(writeRes.project.client_email) && asBool_(settings.EMAIL_ENABLED, true)) {
+    try {
+      MailApp.sendEmail({
+        to: writeRes.project.client_email.trim(),
+        subject: '[' + sanitizeAgencyName_(settings.AGENCY_NAME) + '] Status Review ' + sanitizeSingleLine_(PAGE_LABELS[pageKey] || pageKey, 60) + ': ' + reviewStatus,
+        body: 'Halo ' + sanitizeSingleLine_(writeRes.project.client_name || 'Klien', 80) + ',\n\nHasil review untuk "' + (PAGE_LABELS[pageKey] || pageKey) + '" pada proyek ' + writeRes.project.project_id + ': ' + reviewStatus + '\nCatatan Pengembang:\n' + (reviewNote || 'Disetujui.')
+      });
+      emailStatus = 'SENT';
+    } catch (e) {
+      emailStatus = 'ERROR: ' + e.message;
+    }
+  }
+
+  return {
+    ok: true,
+    backend_version: BACKEND_VERSION,
+    review_status: reviewStatus,
+    reviewed_at: writeRes.now,
+    email_status: emailStatus
+  };
+}
+
+function setSettingValuesBatch_(sheet, updatesMap) {
+  const col = getHeaderColMap_(sheet, HEADERS_SETTINGS);
+  const kIdx = colIdx_(col, 'key', COL_AH_SETTINGS.KEY);
+  const vIdx = colIdx_(col, 'value', COL_AH_SETTINGS.VALUE);
+  const rows = sheet.getDataRange().getValues();
+  const rowIndexByKey = {};
+  for (let i = 1; i < rows.length; i++) {
+    const k = asString_(rows[i][kIdx]).trim();
+    if (k) rowIndexByKey[k] = i + 1;
+  }
+  Object.keys(updatesMap).forEach(function (k) {
+    const val = sanitizeSheetCell_(String(updatesMap[k]));
+    if (rowIndexByKey[k]) {
+      sheet.getRange(rowIndexByKey[k], vIdx + 1).setValue(val);
+    } else {
+      sheet.appendRow([k, val, '']);
+    }
+  });
+}
+
+function handleAdminSaveSettings_(body) {
+  if (!verifyAdminToken_(body.adminToken)) {
+    return errOut_('AUTH_EXPIRED', 'Sesi pengembang telah berakhir. Silakan masuk ulang.', { authExpired: true });
+  }
+  const s = body.settings || {};
+  const updates = {};
+
+  if (s.AGENCY_NAME !== undefined) updates.AGENCY_NAME = sanitizeAgencyName_(s.AGENCY_NAME);
+  if (s.AGENCY_TAGLINE !== undefined) updates.AGENCY_TAGLINE = sanitizeSingleLine_(s.AGENCY_TAGLINE, 120);
+  if (s.AGENCY_WHATSAPP !== undefined) updates.AGENCY_WHATSAPP = sanitizeSingleLine_(s.AGENCY_WHATSAPP, 32);
+  if (s.ROOT_DRIVE_FOLDER_ID !== undefined) updates.ROOT_DRIVE_FOLDER_ID = sanitizeSingleLine_(s.ROOT_DRIVE_FOLDER_ID, 120) || DEFAULT_ROOT_DRIVE_FOLDER_ID;
+  if (s.PUBLIC_REQUEST_ENABLED !== undefined) updates.PUBLIC_REQUEST_ENABLED = asBool_(s.PUBLIC_REQUEST_ENABLED, true) ? 'TRUE' : 'FALSE';
+  if (s.EMAIL_ENABLED !== undefined) updates.EMAIL_ENABLED = asBool_(s.EMAIL_ENABLED, true) ? 'TRUE' : 'FALSE';
+  if (s.ADMIN_EMAIL !== undefined) {
+    const em = String(s.ADMIN_EMAIL || '').trim();
+    if (em && !isValidEmail_(em)) return errOut_('VALIDATION', 'Format email pengembang tidak valid.');
+    updates.ADMIN_EMAIL = em;
+  }
+  if (s.EMAIL_CLIENT_COPY !== undefined) updates.EMAIL_CLIENT_COPY = asBool_(s.EMAIL_CLIENT_COPY, true) ? 'TRUE' : 'FALSE';
+  if (s.EMAIL_ON_DRAFT !== undefined) updates.EMAIL_ON_DRAFT = asBool_(s.EMAIL_ON_DRAFT, false) ? 'TRUE' : 'FALSE';
+  if (s.TELEGRAM_ENABLED !== undefined) updates.TELEGRAM_ENABLED = asBool_(s.TELEGRAM_ENABLED, false) ? 'TRUE' : 'FALSE';
+  if (s.TELEGRAM_CHAT_ID !== undefined) updates.TELEGRAM_CHAT_ID = sanitizeSingleLine_(s.TELEGRAM_CHAT_ID, 64);
+  if (s.TELEGRAM_ON_DRAFT !== undefined) updates.TELEGRAM_ON_DRAFT = asBool_(s.TELEGRAM_ON_DRAFT, false) ? 'TRUE' : 'FALSE';
+  if (s.MAX_UPLOAD_MB !== undefined) updates.MAX_UPLOAD_MB = String(Math.max(1, Math.min(15, asNumber_(s.MAX_UPLOAD_MB, 5))));
+  if (s.DEVELOPER_BANK_JSON !== undefined) {
+    const bankObj = typeof s.DEVELOPER_BANK_JSON === 'string'
+      ? parseJsonSafe_(s.DEVELOPER_BANK_JSON, defaultDeveloperBank_())
+      : (s.DEVELOPER_BANK_JSON || defaultDeveloperBank_());
+    bankObj.qris_url = sanitizeHttpUrl_(bankObj.qris_url, false);
+    updates.DEVELOPER_BANK_JSON = JSON.stringify(bankObj);
+  }
+
+  return withScriptLock_(function () {
+    const props = PropertiesService.getScriptProperties();
+    if (s.CLEAR_TELEGRAM_TOKEN === true) {
+      props.deleteProperty(PROP_KEYS.TELEGRAM_BOT_TOKEN);
+    } else if (s.TELEGRAM_BOT_TOKEN !== undefined && String(s.TELEGRAM_BOT_TOKEN).trim()) {
+      props.setProperty(PROP_KEYS.TELEGRAM_BOT_TOKEN, String(s.TELEGRAM_BOT_TOKEN).trim());
+      updates.TELEGRAM_BOT_TOKEN = MASK_PROP_MARKER;
+    }
+
+    if (s.CLEAR_PUBLIC_PASSCODE === true) {
+      props.deleteProperty(PROP_KEYS.PASSCODE_SALT);
+      props.deleteProperty(PROP_KEYS.PASSCODE_HASH);
+      props.deleteProperty(PROP_KEYS.PASSCODE_ITERS);
+    } else if (s.PUBLIC_REQUEST_PASSCODE !== undefined && String(s.PUBLIC_REQUEST_PASSCODE).trim()) {
+      const pCode = String(s.PUBLIC_REQUEST_PASSCODE).trim();
+      const pSalt = generateRandomHex_(16);
+      const pHash = hashSecretIterative_(pCode, pSalt, HASH_ITERATIONS);
+      props.setProperty(PROP_KEYS.PASSCODE_SALT, pSalt);
+      props.setProperty(PROP_KEYS.PASSCODE_HASH, pHash);
+      props.setProperty(PROP_KEYS.PASSCODE_ITERS, String(HASH_ITERATIONS));
+      updates.PUBLIC_REQUEST_PASSCODE = MASK_PROP_MARKER;
+    }
+
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const sheet = ensureSheet_(ss, PORTAL_SHEETS.SETTINGS, HEADERS_SETTINGS);
+    if (Object.keys(updates).length > 0) {
+      setSettingValuesBatch_(sheet, updates);
+      SpreadsheetApp.flush();
+    }
+    const finalSettings = getSettingsMap_();
+    return {
+      ok: true,
+      backend_version: BACKEND_VERSION,
+      saved_at: nowWib_(),
+      agency_name: sanitizeAgencyName_(finalSettings.AGENCY_NAME)
+    };
+  });
+}
+
+function handleAdminTestNotification_(body) {
+  if (!verifyAdminToken_(body.adminToken)) {
+    return errOut_('AUTH_EXPIRED', 'Sesi pengembang telah berakhir. Silakan masuk ulang.', { authExpired: true });
+  }
+  const settings = getSettingsMap_();
+  const channel = String(body.channel || 'email').toLowerCase();
+
+  if (channel === 'telegram') {
+    const status = sendTelegramText_(settings, 'UJI KONEKSI TELEGRAM\n' + sanitizeAgencyName_(settings.AGENCY_NAME) + ' terhubung.');
+    return { ok: status === 'SENT', backend_version: BACKEND_VERSION, channel: 'telegram', status: status };
+  }
+
+  const target = resolveAdminEmail_(settings);
+  if (!target || !isValidEmail_(target)) {
+    return { ok: false, backend_version: BACKEND_VERSION, channel: 'email', status: 'NO_ADMIN_EMAIL' };
+  }
+  try {
+    MailApp.sendEmail({
+      to: target,
+      subject: '[' + sanitizeAgencyName_(settings.AGENCY_NAME) + '] Uji Koneksi Email Portal',
+      body: 'Notifikasi email Agency Hub Portal aktif pada ' + nowWib_() + ' WIB.'
+    });
+    return { ok: true, backend_version: BACKEND_VERSION, channel: 'email', status: 'SENT', target: target };
+  } catch (err) {
+    return { ok: false, backend_version: BACKEND_VERSION, channel: 'email', status: 'ERROR: ' + err.message };
+  }
+}
+
+/* HTTP Entrypoints */
+
+function doGet(e) {
+  const params = (e && e.parameter) ? e.parameter : {};
+  const action = String(params.action || 'ping').trim();
+  try {
+    if (action === 'ping') {
+      return jsonOut_({
+        ok: true,
+        service: 'Agency Hub Portal Backend',
+        backend_version: BACKEND_VERSION,
+        time: nowWib_()
+      });
+    }
+    return jsonOut_(errOut_('VALIDATION', 'Gunakan metode POST untuk endpoint: ' + action));
+  } catch (err) {
+    Logger.log('doGet error: ' + err.message);
+    return jsonOut_(errOut_('INTERNAL', 'Terjadi kesalahan internal server.'));
+  }
+}
+
+function doPost(e) {
+  try {
+    const raw = (e && e.postData && e.postData.contents) ? String(e.postData.contents) : '{}';
+    if (raw.length > MAX_POST_RAW_CHARS) {
+      return jsonOut_(errOut_('VALIDATION', 'Ukuran permintaan melebihi batas maksimum server.'));
+    }
+    let body;
+    try {
+      body = JSON.parse(raw);
+    } catch (parseErr) {
+      return jsonOut_(errOut_('VALIDATION', 'Format JSON permintaan tidak valid.'));
+    }
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      return jsonOut_(errOut_('VALIDATION', 'Payload permintaan harus berupa objek JSON.'));
+    }
+
+    const action = String(body.action || '').trim();
+    if (action === 'ping') {
+      return jsonOut_({
+        ok: true,
+        service: 'Agency Hub Portal Backend',
+        backend_version: BACKEND_VERSION,
+        time: nowWib_()
+      });
+    }
+
+    if (action === 'getAuthStatus') return jsonOut_(handleGetAuthStatus_());
+    if (action === 'adminSetupPassword') return jsonOut_(handleAdminSetupPassword_(body));
+    if (action === 'adminLogin') return jsonOut_(handleAdminLogin_(body));
+    if (action === 'adminLogout') return jsonOut_(handleAdminLogout_(body));
+    if (action === 'adminChangePassword') return jsonOut_(handleAdminChangePassword_(body));
+
+    if (action === 'verifyRequestPasscode') return jsonOut_(handleVerifyRequestPasscode_(body));
+    if (action === 'getRequestConfig') return jsonOut_(handleGetRequestConfig_(body));
+    if (action === 'uploadRequestAttachment') return jsonOut_(handleUploadRequestAttachment_(body));
+    if (action === 'submitProjectRequest') return jsonOut_(handleSubmitProjectRequest_(body));
+
+    if (action === 'getPortalMeta') return jsonOut_(handleGetPortalMeta_(body));
+    if (action === 'verifyClientPin') return jsonOut_(handleVerifyClientPin_(body));
+    if (action === 'getPortalState') return jsonOut_(handleGetPortalState_(body));
+    if (action === 'saveSubmission') return jsonOut_(handleSaveSubmission_(body));
+    if (action === 'uploadClientAsset') return jsonOut_(handleUploadClientAsset_(body));
+    if (action === 'submitInvoicePayment') return jsonOut_(handleSubmitInvoicePayment_(body));
+
+    if (action === 'adminGetOverview') return jsonOut_(handleAdminOverview_(body));
+    if (action === 'adminPreviewPortal') return jsonOut_(handleAdminPreviewPortal_(body));
+    if (action === 'adminResetClientPin') return jsonOut_(handleAdminResetClientPin_(body));
+    if (action === 'adminCreateInvite') return jsonOut_(handleAdminCreateInvite_(body));
+    if (action === 'adminUpdateLeadStatus') return jsonOut_(handleAdminUpdateLeadStatus_(body));
+    if (action === 'adminConvertLeadToProject') return jsonOut_(handleAdminConvertLeadToProject_(body));
+    if (action === 'adminSaveProject') return jsonOut_(handleAdminSaveProject_(body));
+    if (action === 'adminSaveMilestones') return jsonOut_(handleAdminSaveMilestones_(body));
+    if (action === 'adminSaveBlueprint') return jsonOut_(handleAdminSaveBlueprint_(body));
+    if (action === 'adminDeleteBlueprint') return jsonOut_(handleAdminDeleteBlueprint_(body));
+    if (action === 'adminSaveInvoice') return jsonOut_(handleAdminSaveInvoice_(body));
+    if (action === 'adminDeleteInvoice') return jsonOut_(handleAdminDeleteInvoice_(body));
+    if (action === 'adminGetSubmissionDetail') return jsonOut_(handleAdminGetSubmissionDetail_(body));
+    if (action === 'adminSetPageReview') return jsonOut_(handleAdminSetPageReview_(body));
+    if (action === 'adminSaveSettings') return jsonOut_(handleAdminSaveSettings_(body));
+    if (action === 'adminTestNotification') return jsonOut_(handleAdminTestNotification_(body));
+
+    return jsonOut_(errOut_('VALIDATION', 'Aksi POST tidak dikenal: ' + action));
+  } catch (err) {
+    Logger.log('doPost error: ' + (err && err.stack ? err.stack : err.message));
+    return jsonOut_(errOut_('INTERNAL', 'Terjadi kesalahan internal server.'));
+  }
+}

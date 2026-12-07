@@ -1,0 +1,49 @@
+# Agency Hub Portal (v2.0.0 Standalone)
+
+Aplikasi portal agensi mandiri tanpa build step (*zero-cost serverless*) untuk mengawal siklus proyek klien dari **Permintaan Awal (Stage 0 Lead Brief)** hingga **Berita Acara Serah Terima (BAST & SLA)**.
+
+- **Live Frontend (GitHub Pages)**: `https://sisigitadi.github.io/agency/`
+- **Repository**: `https://github.com/sisigitadi/agency`
+
+---
+
+## Struktur Proyek
+
+- `index.html` : Antarmuka 3 workspace (Stage 0 Request Intake, Portal Proyek Klien, Workspace Pengembang 7 Tab)
+- `assets/styles.css` : Sistem desain studio kreatif hangat (palet terracotta, krem kertas, dan tinta gelap; tipografi `Fraunces` + `Plus Jakarta Sans`; WCAG AA; cetak PDF terisolasi; responsif `375px` sampai `1440px`)
+- `assets/img/` : Aset logo studio (`logo-192.png`, `logo-512.png`) untuk header, lembar cetak, favicon, dan PWA manifest
+- `assets/js/` : Modul terpisah (`config.js`, `ui-utils.js`, `api.js`, `intake.js`, `client-portal.js`, `dev-workspace.js`, `app.js`)
+- `backend/agency-hub-backend.gs` : Google Apps Script `v2.0.0` dengan 9 tab Google Sheets, Drive privat, sesi token `CacheService`, dan hash password/PIN
+- `tests/backend.test.js` : Suite pengujian otomatis Node VM (46 kasus uji)
+- `.github/workflows/deploy-pages.yml` : Workflow CI & publikasi statis otomatis ke GitHub Pages
+
+---
+
+## Dokumentasi Terkait
+
+- [DEPLOYMENT.md](DEPLOYMENT.md) : Panduan lengkap deploy GAS, aktivasi GitHub Pages, dan prosedur pemulihan/rollback
+- [SECURITY.md](SECURITY.md) : Arsitektur keamanan, proteksi secret, dan pelaporan kerentanan
+- [DESIGN.md](DESIGN.md) : Token desain visual, kontras WCAG AA, tipografi, dan aturan antislop
+- [prd.md](prd.md) : Spesifikasi sistem 2-Zona dan kontrak endpoint aktif `v2.0.0`
+
+---
+
+## Ringkasan Setup & Deploy
+
+1. **Backend GAS**: Salin [backend/agency-hub-backend.gs](backend/agency-hub-backend.gs) ke Apps Script pada Google Sheet database, jalankan `setupAgencyHubDatabase`, lalu deploy sebagai Web App (`Execute as: Me`, `Who has access: Anyone`).
+2. **Koneksi Frontend**: `DEFAULT_PORTAL_API_URL` pada [assets/js/config.js](assets/js/config.js) sudah mengarah ke endpoint `/exec` produksi (dapat juga diuji lokal secara offline via `?api=mock`).
+3. **Publikasi GitHub Pages**: Push branch `main` ke `https://github.com/sisigitadi/agency` dan aktifkan **Settings > Pages > Source: GitHub Actions**.
+
+---
+
+## Alur Akses, Pengujian Lokal & Keamanan
+
+- **Halaman Permintaan Proyek Umum (Stage 0)**: `?mode=request` atau `/`
+- **Link Undangan Privat Prospek**: `?invite=<invite_token>` (token acak satu kali pakai)
+- **Portal Klien Proyek**: `?p=<access_token>` (token acak dengan PIN klien wajib)
+- **Masuk Workspace Pengembang**: Klik tautan **Portal Pengembang** di footer atau buka `?admin=1`.
+  - Pada kunjungan pertama sebelum password diatur, modal login otomatis menampilkan formulir **Atur Password Pengembang** (minimal 10 karakter) beserta kolom opsional **Nama Studio**.
+  - Jika lupa password atau terkunci setelah 5 kali percobaan gagal (lockout 15 menit), buka Google Sheet database dan gunakan menu **Agency Hub Portal > Reset Lockout Login Admin** atau **Reset Password Admin**.
+- **Pengujian Lokal**:
+  - Suite backend: `node tests/backend.test.js`
+  - Server statis lokal (mode simulasi mock): jalankan `node serve.js` lalu buka `http://127.0.0.1:3457/?api=mock`
