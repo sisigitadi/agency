@@ -9,6 +9,13 @@
 
   const PROTECTED_BLUEPRINTS = ['COMPANY_PROFILE', 'LANDING_PAGE', 'CUSTOM_BLANK'];
   const DRIVE_ID_RE = /^[A-Za-z0-9_-]{8,}$/;
+  const DEV_SYNC_INTERVAL_MS = 15000;
+  const DEV_SYNC_COOLDOWN_MS = 5000;
+
+  let devSyncTimer = null;
+  let devSyncInFlight = false;
+  let lastDevSyncCheckAt = 0;
+  let devSyncListenersBound = false;
 
   function buildUrl(paramsObj) {
     const base = window.location.origin + window.location.pathname;
@@ -100,10 +107,12 @@
   }
 
   function handleAdminAuthExpired(msg) {
+    stopDevAutoSync();
     Api.setAdminToken('');
     Api.HubState.isDeveloperMode = false;
     Api.HubState.isPreviewingClient = false;
     Api.HubState.adminOverview = null;
+    Api.HubState.adminSyncVersion = '';
     document.getElementById('developer-workspace-view').classList.add('hidden');
     document.getElementById('dev-preview-return-bar').classList.add('hidden');
     U.showToast(msg || 'Sesi pengembang telah berakhir. Silakan masuk kembali.');
@@ -118,6 +127,90 @@
     return false;
   }
 
+  function snapshotDevQueues(ov) {
+    const data = ov || {};
+    return {
+      leadIds: new Set((data.leads || []).filter(l => l.status === 'NEW').map(l => l.request_id)),
+      invNos: new Set((data.invoices || []).filter(i => i.status === 'VERIFYING').map(i => i.invoice_no)),
+      subIds: new Set((data.submissions || []).filter(s => s.mode === 'SUBMIT' && s.review_status === 'PENDING_REVIEW').map(s => s.submission_id))
+    };
+  }
+
+  function notifyNewQueueItems(prevSnap, nextOv) {
+    if (!prevSnap || !nextOv) return;
+    const newLeads = (nextOv.leads || []).filter(l => l.status === 'NEW' && !prevSnap.leadIds.has(l.request_id)).length;
+    const newInvs = (nextOv.invoices || []).filter(i => i.status === 'VERIFYING' && !prevSnap.invNos.has(i.invoice_no)).length;
+    const newSubs = (nextOv.submissions || []).filter(s => s.mode === 'SUBMIT' && s.review_status === 'PENDING_REVIEW' && !prevSnap.subIds.has(s.submission_id)).length;
+    const parts = [];
+    if (newLeads > 0) parts.push(newLeads + ' permintaan baru');
+    if (newInvs > 0) parts.push(newInvs + ' bukti bayar menunggu verifikasi');
+    if (newSubs > 0) parts.push(newSubs + ' kiriman dokumen baru');
+    if (parts.length) {
+      U.showToast('Pembaruan masuk: ' + parts.join(', ') + '.');
+    }
+  }
+
+  async function checkDevSyncStatus(opts) {
+    const o = opts || {};
+    if (!Api.HubState.isDeveloperMode || Api.HubState.isPreviewingClient) return;
+    if (document.visibilityState && document.visibilityState !== 'visible') return;
+    const token = Api.getAdminToken();
+    if (!token) return;
+    if (devSyncInFlight) return;
+    const minGap = o.minCooldownMs !== undefined ? o.minCooldownMs : DEV_SYNC_COOLDOWN_MS;
+    if (!o.ignoreCooldown && (Date.now() - lastDevSyncCheckAt) < minGap) return;
+
+    devSyncInFlight = true;
+    lastDevSyncCheckAt = Date.now();
+    try {
+      const res = await Api.apiCall('adminGetSyncStatus', { adminToken: token }, 'POST');
+      if (checkAuthExpiredResponse(res)) return;
+      if (!res || !res.ok || !res.sync_version) return;
+      if (Api.HubState.adminSyncVersion && res.sync_version === Api.HubState.adminSyncVersion) return;
+
+      const prevSnap = snapshotDevQueues(Api.HubState.adminOverview);
+      const updated = await loadAdminOverview({ preserveForms: true, silent: true });
+      if (updated) {
+        notifyNewQueueItems(prevSnap, Api.HubState.adminOverview);
+      }
+    } catch (e) {
+      // Abaikan gangguan jaringan sementara saat sinkronisasi latar belakang
+    } finally {
+      devSyncInFlight = false;
+    }
+  }
+
+  function bindDevSyncListeners() {
+    if (devSyncListenersBound) return;
+    devSyncListenersBound = true;
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') {
+        checkDevSyncStatus({ minCooldownMs: DEV_SYNC_COOLDOWN_MS });
+      }
+    });
+    global.addEventListener('focus', () => {
+      checkDevSyncStatus({ minCooldownMs: DEV_SYNC_COOLDOWN_MS });
+    });
+    global.addEventListener('agencyhub:mock-storage-sync', () => {
+      checkDevSyncStatus({ minCooldownMs: 300 });
+    });
+  }
+
+  function startDevAutoSync() {
+    bindDevSyncListeners();
+    stopDevAutoSync();
+    devSyncTimer = setInterval(() => {
+      checkDevSyncStatus({ ignoreCooldown: true });
+    }, DEV_SYNC_INTERVAL_MS);
+  }
+
+  function stopDevAutoSync() {
+    if (devSyncTimer) {
+      clearInterval(devSyncTimer);
+      devSyncTimer = null;
+    }
+  }
+
   function enterDeveloperWorkspace() {
     Api.HubState.isDeveloperMode = true;
     Api.HubState.isPreviewingClient = false;
@@ -127,9 +220,11 @@
     document.getElementById('dev-preview-return-bar').classList.add('hidden');
     document.getElementById('developer-workspace-view').classList.remove('hidden');
     switchDevTab(Api.HubState.activeDevTab || 'dev-leads');
+    startDevAutoSync();
   }
 
   async function exitDeveloperWorkspace() {
+    stopDevAutoSync();
     const token = Api.getAdminToken();
     if (token) {
       try {
@@ -140,6 +235,7 @@
     Api.HubState.isDeveloperMode = false;
     Api.HubState.isPreviewingClient = false;
     Api.HubState.adminOverview = null;
+    Api.HubState.adminSyncVersion = '';
     Api.HubState.passcode = '';
     document.getElementById('developer-workspace-view').classList.add('hidden');
     document.getElementById('dev-preview-return-bar').classList.add('hidden');
@@ -168,6 +264,7 @@
           U.showToast((res && res.error) ? res.error : 'Gagal memuat pratinjau portal klien.');
           return;
         }
+        stopDevAutoSync();
         Api.HubState.projectId = res.project_id || selPid;
         Api.HubState.requestedPage = '';
         Api.HubState.isPreviewingClient = true;
@@ -189,6 +286,7 @@
     document.getElementById('client-workspace-view').classList.add('hidden');
     document.getElementById('developer-workspace-view').classList.remove('hidden');
     await loadAdminOverview({ preserveForms: true });
+    startDevAutoSync();
   }
 
   function switchDevTab(tabKey) {
@@ -215,21 +313,23 @@
 
   async function loadAdminOverview(opts) {
     const o = opts || {};
+    const silent = Boolean(o.silent);
     const token = Api.getAdminToken();
     if (!token) {
-      handleAdminAuthExpired('Silakan masuk terlebih dahulu.');
+      if (!silent) handleAdminAuthExpired('Silakan masuk terlebih dahulu.');
       return false;
     }
 
-    const showSkeleton = !Api.HubState.adminOverview && Api.HubState.isDeveloperMode;
+    const showSkeleton = !silent && !Api.HubState.adminOverview && Api.HubState.isDeveloperMode;
     if (showSkeleton) setDevLoadingState(true);
 
     try {
       const res = await Api.apiCall('adminGetOverview', { adminToken: token }, 'POST');
-      setDevLoadingState(false);
+      if (!silent) setDevLoadingState(false);
 
       if (checkAuthExpiredResponse(res)) return false;
       if (!res || !res.ok) {
+        if (silent) return false;
         const msg = (res && res.error) ? res.error : 'Gagal memuat data workspace.';
         U.renderFormErrorSummary('admin-login-err', msg);
         if (Api.HubState.isDeveloperMode) {
@@ -242,12 +342,15 @@
       }
 
       Api.HubState.adminOverview = res;
+      if (res.sync_version) Api.HubState.adminSyncVersion = res.sync_version;
+      lastDevSyncCheckAt = Date.now();
       U.clearFormErrorSummary('admin-login-err');
       const errBox = document.getElementById('dev-error-banner');
       if (errBox) errBox.classList.add('hidden');
       renderDeveloperWorkspace(o);
       return true;
     } catch (err) {
+      if (silent) return false;
       setDevLoadingState(false);
       const msg = 'Gagal terhubung ke server GAS: ' + err.message;
       U.renderFormErrorSummary('admin-login-err', msg);

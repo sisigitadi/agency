@@ -1155,5 +1155,93 @@ test('48. Multi-email ADMIN_EMAIL validation, setup adminEmail & Stage 0 email d
   assert.strictEqual(ovAfterSetup.resolved_admin_email, 'owner@sigitadi.id, sales@sigitadi.id');
 });
 
+test('49. Smart Auto-Sync endpoints (adminGetSyncStatus, getPortalSyncStatus), version bumps & token rejection', () => {
+  const badAdminSync = callPost({ action: 'adminGetSyncStatus', adminToken: 'expired-admin-token' });
+  assert.strictEqual(badAdminSync.ok, false);
+  assert.strictEqual(badAdminSync.authExpired, true);
+  assert.strictEqual(badAdminSync.error_code, 'AUTH_EXPIRED');
+
+  const badClientSync = callPost({ action: 'getPortalSyncStatus', clientToken: 'expired-client-token' });
+  assert.strictEqual(badClientSync.ok, false);
+  assert.strictEqual(badClientSync.authExpired, true);
+  assert.strictEqual(badClientSync.error_code, 'AUTH_EXPIRED');
+
+  const ov0 = callPost({ action: 'adminGetOverview', adminToken });
+  assert.strictEqual(ov0.ok, true);
+  assert(ov0.sync_version, 'adminGetOverview must include sync_version');
+  const admSync0 = callPost({ action: 'adminGetSyncStatus', adminToken });
+  assert.strictEqual(admSync0.ok, true);
+  assert.strictEqual(admSync0.sync_version, ov0.sync_version);
+  assert(admSync0.server_time, 'adminGetSyncStatus must include server_time');
+
+  const portal0 = callPost({ action: 'getPortalState', clientToken });
+  assert.strictEqual(portal0.ok, true);
+  assert(portal0.sync_version, 'getPortalState must include sync_version');
+  const cliSync0 = callPost({ action: 'getPortalSyncStatus', clientToken });
+  assert.strictEqual(cliSync0.ok, true);
+  assert.strictEqual(cliSync0.sync_version, portal0.sync_version);
+
+  // Stage 0 lead submission bumps admin sync_version without disturbing unrelated client sync_version
+  const leadRes = callPost({
+    action: 'submitProjectRequest',
+    clientName: 'Prospek Sync',
+    clientEmail: 'sync@example.id',
+    clientWa: '6281222333444',
+    blueprintId: 'COMPANY_PROFILE',
+    briefSummary: 'Tes kenaikan sync_version dari Stage 0.'
+  });
+  assert.strictEqual(leadRes.ok, true);
+  const admSync1 = callPost({ action: 'adminGetSyncStatus', adminToken });
+  assert.notStrictEqual(admSync1.sync_version, admSync0.sync_version);
+  const cliSyncAfterLead = callPost({ action: 'getPortalSyncStatus', clientToken });
+  assert.strictEqual(cliSyncAfterLead.sync_version, cliSync0.sync_version);
+
+  // Client submission bumps both client and admin sync_version
+  const subRes = callPost({
+    action: 'saveSubmission',
+    clientToken,
+    pageKey: 'data',
+    mode: 'DRAFT',
+    clientName: 'Klien Sync',
+    payload: { fields: { BRAND_NAME: 'Brand Sync' } }
+  });
+  assert.strictEqual(subRes.ok, true);
+  assert(subRes.sync_version);
+  const cliSync1 = callPost({ action: 'getPortalSyncStatus', clientToken });
+  assert.notStrictEqual(cliSync1.sync_version, cliSync0.sync_version);
+  assert.strictEqual(cliSync1.sync_version, subRes.sync_version);
+  const admSync2 = callPost({ action: 'adminGetSyncStatus', adminToken });
+  assert.notStrictEqual(admSync2.sync_version, admSync1.sync_version);
+
+  // Admin milestone save bumps both admin and target project client sync_version
+  const msRes = callPost({
+    action: 'adminSaveMilestones',
+    adminToken,
+    projectId: convRes.project_id,
+    milestones: { urls: { staging: 'https://staging.example.id' }, phases: [] }
+  });
+  assert.strictEqual(msRes.ok, true);
+  const cliSync2 = callPost({ action: 'getPortalSyncStatus', clientToken });
+  assert.notStrictEqual(cliSync2.sync_version, cliSync1.sync_version);
+  const admSync3 = callPost({ action: 'adminGetSyncStatus', adminToken });
+  assert.notStrictEqual(admSync3.sync_version, admSync2.sync_version);
+
+  // Admin settings save & direct sheet edit trigger bump global + admin sync_version
+  const setRes = callPost({
+    action: 'adminSaveSettings',
+    adminToken,
+    settings: { AGENCY_TAGLINE: 'Updated Sync Tagline' }
+  });
+  assert.strictEqual(setRes.ok, true);
+  const cliSync3 = callPost({ action: 'getPortalSyncStatus', clientToken });
+  assert.notStrictEqual(cliSync3.sync_version, cliSync2.sync_version);
+
+  ctx.onSheetEditBumpSync_({});
+  const cliSync4 = callPost({ action: 'getPortalSyncStatus', clientToken });
+  assert.notStrictEqual(cliSync4.sync_version, cliSync3.sync_version);
+  const admSync4 = callPost({ action: 'adminGetSyncStatus', adminToken });
+  assert.notStrictEqual(admSync4.sync_version, admSync3.sync_version);
+});
+
 assert(passed >= 40, 'At least 40 backend tests must execute');
 console.log('ALL_' + passed + '_BACKEND_TESTS: PASSED');

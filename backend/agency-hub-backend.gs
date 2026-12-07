@@ -251,12 +251,17 @@ const PROP_KEYS = {
 };
 
 const MASK_PROP_MARKER = '[DISIMPAN_DI_SCRIPT_PROPERTIES]';
+const SYNC_CACHE_TTL_SEC = 21600;
+const SYNC_KEY_ADMIN = 'sync_ver_admin';
+const SYNC_KEY_GLOBAL = 'sync_ver_global';
+const SYNC_KEY_PROJECT_PREFIX = 'sync_ver_prj_';
 
 function onOpen() {
   try {
     SpreadsheetApp.getUi()
       .createMenu('Agency Hub Portal')
       .addItem('Inisialisasi Database & Drive', 'setupAgencyHubDatabase')
+      .addItem('Aktifkan Trigger Auto-Sync Edit Sheet', 'installSheetAutoSyncTrigger')
       .addItem('Reset Lockout Login Admin', 'resetAdminLoginLockout')
       .addItem('Reset Password Admin', 'resetAdminPassword')
       .addItem('Reset Target Spreadsheet ke Sheet Aktif', 'resetTargetSpreadsheet')
@@ -264,6 +269,38 @@ function onOpen() {
   } catch (e) {
     // Non-UI trigger context
   }
+}
+
+function onSheetEditBumpSync_(e) {
+  try {
+    bumpSyncVersion_();
+  } catch (err) {
+    // Ignore trigger sync errors so sheet editing never blocks
+  }
+}
+
+function installSheetAutoSyncTrigger() {
+  const ss = getPortalSpreadsheet_();
+  if (typeof ScriptApp !== 'undefined' && ScriptApp && ScriptApp.getProjectTriggers) {
+    const existing = ScriptApp.getProjectTriggers();
+    existing.forEach(function (tr) {
+      if (tr && tr.getHandlerFunction && tr.getHandlerFunction() === 'onSheetEditBumpSync_') {
+        ScriptApp.deleteTrigger(tr);
+      }
+    });
+    ScriptApp.newTrigger('onSheetEditBumpSync_')
+      .forSpreadsheet(ss)
+      .onEdit()
+      .create();
+  }
+  bumpSyncVersion_();
+  const msg = 'Trigger Auto-Sync Edit Sheet aktif pada spreadsheet ini.';
+  try {
+    SpreadsheetApp.getUi().alert(msg);
+  } catch (e) {
+    // Non-UI context
+  }
+  return { ok: true, message: msg };
 }
 
 function resetTargetSpreadsheet() {
@@ -629,7 +666,7 @@ function clearAuthFailures_(lockKey) {
   CacheService.getScriptCache().remove(lockKey);
 }
 
-function verifyAdminToken_(adminToken) {
+function verifyAdminToken_(adminToken, skipTouch) {
   const token = String(adminToken || '').trim();
   if (!token) return false;
   const cache = CacheService.getScriptCache();
@@ -640,8 +677,10 @@ function verifyAdminToken_(adminToken) {
     if (rec) cache.remove(key);
     return false;
   }
-  const remSec = Math.max(1, Math.min(ADMIN_SESSION_TTL_SEC, Math.floor((rec.max_expires_ms - now) / 1000)));
-  cache.put(key, JSON.stringify(rec), remSec);
+  if (!skipTouch) {
+    const remSec = Math.max(1, Math.min(ADMIN_SESSION_TTL_SEC, Math.floor((rec.max_expires_ms - now) / 1000)));
+    cache.put(key, JSON.stringify(rec), remSec);
+  }
   return true;
 }
 
@@ -654,14 +693,16 @@ function issueAdminSession_() {
   return token;
 }
 
-function verifyClientToken_(clientToken) {
+function verifyClientToken_(clientToken, skipTouch) {
   const token = String(clientToken || '').trim();
   if (!token) return null;
   const cache = CacheService.getScriptCache();
   const key = 'cli_sess_' + sha256Hex_(token);
   const rec = parseJsonSafe_(cache.get(key), null);
   if (!rec || !rec.project_id || !rec.access_token) return null;
-  cache.put(key, JSON.stringify(rec), CLIENT_SESSION_TTL_SEC);
+  if (!skipTouch) {
+    cache.put(key, JSON.stringify(rec), CLIENT_SESSION_TTL_SEC);
+  }
   return rec;
 }
 
@@ -672,6 +713,54 @@ function verifyIntakeToken_(intakeToken) {
   const key = 'int_sess_' + sha256Hex_(token);
   const rec = parseJsonSafe_(cache.get(key), null);
   return Boolean(rec && rec.created_at_ms);
+}
+
+function readOrInitSyncVersion_(cacheKey) {
+  const cache = CacheService.getScriptCache();
+  const existing = String(cache.get(cacheKey) || '').trim();
+  if (existing) return existing;
+  const initial = String(Date.now()) + '-0';
+  cache.put(cacheKey, initial, SYNC_CACHE_TTL_SEC);
+  return initial;
+}
+
+function bumpSyncCacheKey_(cacheKey) {
+  const cache = CacheService.getScriptCache();
+  const cur = String(cache.get(cacheKey) || '').trim();
+  const m = cur.match(/^(\d+)-(\d+)$/);
+  const nextSeq = m ? (Number(m[2]) + 1) : 1;
+  const nextVer = String(Date.now()) + '-' + nextSeq;
+  cache.put(cacheKey, nextVer, SYNC_CACHE_TTL_SEC);
+  return nextVer;
+}
+
+function getSyncVersion_(scopeKey) {
+  const rawScope = String(scopeKey || '').trim();
+  if (!rawScope || rawScope === 'admin' || rawScope === SYNC_KEY_ADMIN) {
+    return readOrInitSyncVersion_(SYNC_KEY_ADMIN);
+  }
+  if (rawScope === 'global' || rawScope === SYNC_KEY_GLOBAL) {
+    return readOrInitSyncVersion_(SYNC_KEY_GLOBAL);
+  }
+  const pid = normalizeProjectId_(rawScope);
+  if (!pid) return readOrInitSyncVersion_(SYNC_KEY_GLOBAL);
+  return readOrInitSyncVersion_(SYNC_KEY_GLOBAL) + ':' + readOrInitSyncVersion_(SYNC_KEY_PROJECT_PREFIX + pid);
+}
+
+function bumpSyncVersion_(projectIdOpt) {
+  bumpSyncCacheKey_(SYNC_KEY_ADMIN);
+  const raw = String(projectIdOpt || '').trim();
+  if (raw === '__ADMIN_ONLY__') {
+    return;
+  }
+  if (raw) {
+    const pid = normalizeProjectId_(raw);
+    if (pid) {
+      bumpSyncCacheKey_(SYNC_KEY_PROJECT_PREFIX + pid);
+      return;
+    }
+  }
+  bumpSyncCacheKey_(SYNC_KEY_GLOBAL);
 }
 
 /**
@@ -2300,6 +2389,8 @@ function handleSubmitProjectRequest_(body) {
     'PERMINTAAN PROYEK BARU ' + lockOutcome.request_id + '\nKlien: ' + clientName + (companyName ? ' (' + companyName + ')' : '') + '\nLayanan: ' + projectType + '\nBudget: ' + (budgetRange || '-') + '\nWA: ' + clientWa
   );
 
+  bumpSyncVersion_('__ADMIN_ONLY__');
+
   return {
     ok: true,
     backend_version: BACKEND_VERSION,
@@ -2539,6 +2630,7 @@ function buildPortalPayload_(settings, project, requestedPage, isPreview) {
   return {
     ok: true,
     backend_version: BACKEND_VERSION,
+    sync_version: getSyncVersion_(project.project_id),
     preview: Boolean(isPreview),
     requiresClientPin: false,
     pinInvalid: false,
@@ -2583,6 +2675,20 @@ function handleGetPortalState_(body) {
     return errOut_('PORTAL_DISABLED', 'Portal proyek ini sedang dinonaktifkan oleh pengembang.', { portalDisabled: true });
   }
   return buildPortalPayload_(settings, project, body.page || '', false);
+}
+
+function handleGetPortalSyncStatus_(body) {
+  const sess = verifyClientToken_(body.clientToken, true);
+  if (!sess) {
+    return errOut_('AUTH_EXPIRED', 'Sesi portal klien telah berakhir. Masukkan PIN proyek ulang.', { authExpired: true });
+  }
+  return {
+    ok: true,
+    backend_version: BACKEND_VERSION,
+    project_id: sess.project_id,
+    sync_version: getSyncVersion_(sess.project_id),
+    server_time: nowWib_()
+  };
 }
 
 function upsertLatestState_(projectId, pageKey, mode, payloadJson, timestamp, reviewStatus, reviewNote, reviewedAt) {
@@ -2813,9 +2919,12 @@ function handleSaveSubmission_(body) {
     }
   });
 
+  bumpSyncVersion_(writeRes.projectId);
+
   return {
     ok: true,
     backend_version: BACKEND_VERSION,
+    sync_version: getSyncVersion_(writeRes.projectId),
     submission_id: preSubId,
     submitted_at: timestamp,
     review_status: writeRes.reviewStatus,
@@ -2924,9 +3033,12 @@ function handleUploadClientAsset_(body) {
     SpreadsheetApp.flush();
   });
 
+  bumpSyncVersion_(project.project_id);
+
   const out = {
     ok: true,
     backend_version: BACKEND_VERSION,
+    sync_version: getSyncVersion_(project.project_id),
     asset_id: assetId,
     category: category,
     file_name: fileName,
@@ -3047,9 +3159,12 @@ function handleSubmitInvoicePayment_(body) {
     'KONFIRMASI BAYAR ' + invoiceNo + ' (' + formatIdr_(writeRes.grandTotal) + ')\nProyek: ' + writeRes.project_id + '\nBukti: ' + resolvedProofUrl
   );
 
+  bumpSyncVersion_(writeRes.project_id);
+
   return {
     ok: true,
     backend_version: BACKEND_VERSION,
+    sync_version: getSyncVersion_(writeRes.project_id),
     invoice_no: invoiceNo,
     status: 'VERIFYING',
     updated_at: writeRes.updated_at,
@@ -3151,6 +3266,7 @@ function handleAdminOverview_(body) {
   return {
     ok: true,
     backend_version: BACKEND_VERSION,
+    sync_version: getSyncVersion_('admin'),
     spreadsheet_url: ssUrl,
     root_drive_url: 'https://drive.google.com/drive/folders/' + rootDriveId,
     resolved_admin_email: resolveAdminEmail_(settings),
@@ -3182,6 +3298,18 @@ function handleAdminOverview_(body) {
     submissions: submissions,
     invoices: getInvoicesForProject_('*', true, false),
     assets: getAssetsForProject_('*', false)
+  };
+}
+
+function handleAdminGetSyncStatus_(body) {
+  if (!verifyAdminToken_(body.adminToken, true)) {
+    return errOut_('AUTH_EXPIRED', 'Sesi pengembang telah berakhir. Silakan masuk ulang.', { authExpired: true });
+  }
+  return {
+    ok: true,
+    backend_version: BACKEND_VERSION,
+    sync_version: getSyncVersion_('admin'),
+    server_time: nowWib_()
   };
 }
 
@@ -3231,6 +3359,8 @@ function handleAdminResetClientPin_(body) {
       clearAuthFailures_('lock_prj_' + sha256Hex_(project.access_token).slice(0, 24));
     }
 
+    bumpSyncVersion_(project.project_id);
+
     return {
       ok: true,
       backend_version: BACKEND_VERSION,
@@ -3265,6 +3395,7 @@ function handleAdminCreateInvite_(body) {
       inviteToken
     ]);
     SpreadsheetApp.flush();
+    bumpSyncVersion_('__ADMIN_ONLY__');
     return {
       ok: true,
       backend_version: BACKEND_VERSION,
@@ -3301,6 +3432,7 @@ function handleAdminUpdateLeadStatus_(body) {
     const col = getHeaderColMap_(sheet, HEADERS_LEADS);
     sheet.getRange(lead.rowIndex, colIdx_(col, 'status', COL_AH_LEADS.STATUS) + 1).setValue(status);
     SpreadsheetApp.flush();
+    bumpSyncVersion_('__ADMIN_ONLY__');
     return { ok: true, backend_version: BACKEND_VERSION, request_id: requestId, status: status };
   });
 }
@@ -3462,6 +3594,8 @@ function handleAdminConvertLeadToProject_(body) {
   } catch (err) {
     driveWarning = 'Folder Drive proyek gagal dibuat otomatis (' + err.message + ').';
   }
+
+  bumpSyncVersion_(preLock.project_id);
 
   const res = {
     ok: true,
@@ -3631,6 +3765,8 @@ function handleAdminSaveProject_(body) {
     }
   }
 
+  bumpSyncVersion_(lockRes.project_id);
+
   const out = {
     ok: true,
     backend_version: BACKEND_VERSION,
@@ -3678,6 +3814,7 @@ function handleAdminSaveMilestones_(body) {
     sheet.getRange(project.rowIndex, colIdx_(col, 'milestones_json', COL_AH_PROJECTS.MILESTONES_JSON) + 1).setValue(msJson);
     sheet.getRange(project.rowIndex, colIdx_(col, 'updated_at', COL_AH_PROJECTS.UPDATED_AT) + 1).setValue(now);
     SpreadsheetApp.flush();
+    bumpSyncVersion_(project.project_id);
     return { ok: true, backend_version: BACKEND_VERSION, project_id: project.project_id, updated_at: now };
   });
 }
@@ -3730,6 +3867,7 @@ function handleAdminSaveBlueprint_(body) {
       sheet.appendRow(vals);
     }
     SpreadsheetApp.flush();
+    bumpSyncVersion_('__ADMIN_ONLY__');
     return { ok: true, backend_version: BACKEND_VERSION, blueprint_id: bpId, updated_at: now };
   });
 }
@@ -3771,6 +3909,7 @@ function handleAdminDeleteBlueprint_(body) {
       if (normalizeBlueprintId_(asString_(rows[i][idIdx])) === bpId) {
         sheet.deleteRow(i + 1);
         SpreadsheetApp.flush();
+        bumpSyncVersion_('__ADMIN_ONLY__');
         return { ok: true, backend_version: BACKEND_VERSION, deleted: bpId };
       }
     }
@@ -3902,6 +4041,8 @@ function handleAdminSaveInvoice_(body) {
     emailStatus = sendInvoiceReceiptToClient_(settings, writeRes.project, writeRes.mappedInv);
   }
 
+  bumpSyncVersion_(writeRes.project.project_id);
+
   return {
     ok: true,
     backend_version: BACKEND_VERSION,
@@ -3925,10 +4066,13 @@ function handleAdminDeleteInvoice_(body) {
     const col = getHeaderColMap_(sheet, HEADERS_INVOICES);
     const rows = sheet.getDataRange().getValues();
     const noIdx = colIdx_(col, 'invoice_no', COL_AH_INVOICES.INVOICE_NO);
+    const pidIdx = colIdx_(col, 'project_id', COL_AH_INVOICES.PROJECT_ID);
     for (let i = rows.length - 1; i >= 1; i--) {
       if (asString_(rows[i][noIdx]).trim().toUpperCase() === invoiceNo) {
+        const deletedProjId = normalizeProjectId_(asString_(rows[i][pidIdx]));
         sheet.deleteRow(i + 1);
         SpreadsheetApp.flush();
+        bumpSyncVersion_(deletedProjId || '__ADMIN_ONLY__');
         return { ok: true, backend_version: BACKEND_VERSION, deleted: invoiceNo };
       }
     }
@@ -4096,6 +4240,8 @@ function handleAdminSetPageReview_(body) {
     }
   }
 
+  bumpSyncVersion_(writeRes.project.project_id);
+
   return {
     ok: true,
     backend_version: BACKEND_VERSION,
@@ -4234,6 +4380,7 @@ function handleAdminSaveSettings_(body) {
       SpreadsheetApp.flush();
     }
     const finalSettings = getSettingsMap_();
+    bumpSyncVersion_();
     return {
       ok: true,
       backend_version: BACKEND_VERSION,
@@ -4333,11 +4480,13 @@ function doPost(e) {
     if (action === 'getPortalMeta') return jsonOut_(handleGetPortalMeta_(body));
     if (action === 'verifyClientPin') return jsonOut_(handleVerifyClientPin_(body));
     if (action === 'getPortalState') return jsonOut_(handleGetPortalState_(body));
+    if (action === 'getPortalSyncStatus') return jsonOut_(handleGetPortalSyncStatus_(body));
     if (action === 'saveSubmission') return jsonOut_(handleSaveSubmission_(body));
     if (action === 'uploadClientAsset') return jsonOut_(handleUploadClientAsset_(body));
     if (action === 'submitInvoicePayment') return jsonOut_(handleSubmitInvoicePayment_(body));
 
     if (action === 'adminGetOverview') return jsonOut_(handleAdminOverview_(body));
+    if (action === 'adminGetSyncStatus') return jsonOut_(handleAdminGetSyncStatus_(body));
     if (action === 'adminPreviewPortal') return jsonOut_(handleAdminPreviewPortal_(body));
     if (action === 'adminResetClientPin') return jsonOut_(handleAdminResetClientPin_(body));
     if (action === 'adminCreateInvite') return jsonOut_(handleAdminCreateInvite_(body));

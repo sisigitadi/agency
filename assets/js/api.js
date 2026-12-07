@@ -42,6 +42,8 @@
     intakeAttachments: [],
     intakeStep: 1,
     adminOverview: null,
+    adminSyncVersion: '',
+    clientSyncVersion: '',
     isDeveloperMode: false,
     isPreviewingClient: false,
     activeDevTab: 'dev-leads',
@@ -224,6 +226,7 @@
       lockouts: {},
       throttles: { global: [], byEmail: {} },
       uploadedTempFiles: {},
+      sync: { admin: '1', global: '1', projects: {} },
       settings: {
         AGENCY_NAME: C.DEFAULT_AGENCY_NAME || 'Agency Hub Studio',
         AGENCY_TAGLINE: C.DEFAULT_AGENCY_TAGLINE || 'Client Request & Project Delivery Portal',
@@ -409,6 +412,9 @@
         lockouts: Object.assign({}, parsed.lockouts || {}),
         throttles: Object.assign({}, fallback.throttles, parsed.throttles || {}),
         uploadedTempFiles: Object.assign({}, parsed.uploadedTempFiles || {}),
+        sync: Object.assign({}, fallback.sync, parsed.sync || {}, {
+          projects: Object.assign({}, (parsed.sync && parsed.sync.projects) || {})
+        }),
         settings: Object.assign({}, fallback.settings, parsed.settings || {}),
         blueprints: Array.isArray(parsed.blueprints) && parsed.blueprints.length ? parsed.blueprints : fallback.blueprints,
         invites: Array.isArray(parsed.invites) ? parsed.invites : fallback.invites,
@@ -426,6 +432,36 @@
 
   function saveMockDb(db) {
     localStorage.setItem(C.LOCAL_MOCK_KEY, JSON.stringify(db));
+  }
+
+  function nextMockVer(cur) {
+    const s = String(cur || '');
+    const m = s.match(/^(\d+)-(\d+)$/);
+    const seq = m ? (Number(m[2]) + 1) : ((parseInt(s, 10) || 0) + 1);
+    return String(Date.now()) + '-' + seq;
+  }
+
+  function getMockSyncVersion(db, scopeKey) {
+    if (!db.sync) db.sync = { admin: '1', global: '1', projects: {} };
+    const raw = String(scopeKey || '').trim();
+    if (!raw || raw === 'admin') return String(db.sync.admin || '1');
+    if (raw === 'global') return String(db.sync.global || '1');
+    const g = String(db.sync.global || '1');
+    const p = String((db.sync.projects && db.sync.projects[raw]) || '1');
+    return g + ':' + p;
+  }
+
+  function bumpMockSyncVersion(db, projectIdOpt) {
+    if (!db.sync) db.sync = { admin: '1', global: '1', projects: {} };
+    db.sync.admin = nextMockVer(db.sync.admin);
+    const raw = String(projectIdOpt || '').trim();
+    if (raw === '__ADMIN_ONLY__') return;
+    if (raw) {
+      if (!db.sync.projects) db.sync.projects = {};
+      db.sync.projects[raw] = nextMockVer(db.sync.projects[raw]);
+      return;
+    }
+    db.sync.global = nextMockVer(db.sync.global);
   }
 
   function mockErr(code, msg, extra) {
@@ -502,7 +538,7 @@
     return token;
   }
 
-  function verifyMockSession(db, bucket, token) {
+  function verifyMockSession(db, bucket, token, skipTouch) {
     if (!token) return null;
     const hash = sha256Hex(String(token).trim());
     const rec = db.sessions[bucket] && db.sessions[bucket][hash];
@@ -512,7 +548,7 @@
       delete db.sessions[bucket][hash];
       return null;
     }
-    if (bucket === 'admin') {
+    if (bucket === 'admin' && !skipTouch) {
       rec.expiresAt = Math.min(rec.absoluteExpiresAt, nowMs + 1800 * 1000);
     }
     return { hash, rec };
@@ -588,6 +624,7 @@
     return {
       ok: true,
       backend_version: C.APP_VERSION,
+      sync_version: getMockSyncVersion(db, proj.project_id),
       preview: Boolean(isPreview),
       page_locked: pageLocked,
       requested_page: reqPg,
@@ -969,6 +1006,7 @@
         inv.status = 'USED';
         inv.used_at = now;
       }
+      bumpMockSyncVersion(db, '__ADMIN_ONLY__');
       saveMockDb(db);
       return {
         ok: true,
@@ -1029,6 +1067,20 @@
       if (!proj) return mockErr('NOT_FOUND', 'Proyek tidak ditemukan.', { notFound: true });
       if (!proj.is_portal_active) return mockErr('PORTAL_DISABLED', 'Portal proyek sedang dinonaktifkan.', { portalDisabled: true });
       return buildMockPortalPayload(db, proj, payload.page, false);
+    }
+
+    if (action === 'getPortalSyncStatus') {
+      const sess = verifyMockSession(db, 'client', payload.clientToken, true);
+      if (!sess) return mockErr('AUTH_EXPIRED', 'Sesi portal klien telah berakhir. Masukkan PIN kembali.', { authExpired: true });
+      const proj = db.projects[sess.rec.project_id];
+      if (!proj) return mockErr('NOT_FOUND', 'Proyek tidak ditemukan.', { notFound: true });
+      return {
+        ok: true,
+        backend_version: C.APP_VERSION,
+        project_id: proj.project_id,
+        sync_version: getMockSyncVersion(db, proj.project_id),
+        server_time: now
+      };
     }
 
     if (action === 'saveSubmission') {
@@ -1107,10 +1159,12 @@
         proj.review_status[pageKey] = { status: 'PENDING_REVIEW', note: '', reviewed_at: '' };
       }
       proj.updated_at = now;
+      bumpMockSyncVersion(db, proj.project_id);
       saveMockDb(db);
       return {
         ok: true,
         backend_version: C.APP_VERSION,
+        sync_version: getMockSyncVersion(db, proj.project_id),
         submission_id: subId,
         submitted_at: now,
         review_status: nextRevStatus,
@@ -1158,10 +1212,12 @@
         uploaded_at: now
       };
       db.assets.unshift(rec);
+      bumpMockSyncVersion(db, proj.project_id);
       saveMockDb(db);
       const out = {
         ok: true,
         backend_version: C.APP_VERSION,
+        sync_version: getMockSyncVersion(db, proj.project_id),
         asset_id: rec.asset_id,
         category: rec.category,
         file_name: rec.file_name,
@@ -1216,16 +1272,31 @@
       inv.payment_proof_name = proofName;
       inv.client_note = String(payload.clientNote || '').trim();
       inv.updated_at = now;
+      bumpMockSyncVersion(db, proj.project_id);
       saveMockDb(db);
       return {
         ok: true,
         backend_version: C.APP_VERSION,
+        sync_version: getMockSyncVersion(db, proj.project_id),
         invoice_no: inv.invoice_no,
         status: 'VERIFYING',
         updated_at: now,
         has_payment_proof: true,
         email_status: 'MOCK_OK',
         telegram_status: 'MOCK_DISABLED'
+      };
+    }
+
+    if (action === 'adminGetSyncStatus') {
+      const syncSess = verifyMockSession(db, 'admin', payload.adminToken, true);
+      if (!syncSess) {
+        return mockErr('AUTH_EXPIRED', 'Sesi pengembang tidak valid atau telah berakhir. Silakan masuk kembali.', { authExpired: true });
+      }
+      return {
+        ok: true,
+        backend_version: C.APP_VERSION,
+        sync_version: getMockSyncVersion(db, 'admin'),
+        server_time: now
       };
     }
 
@@ -1282,6 +1353,7 @@
       return {
         ok: true,
         backend_version: C.APP_VERSION,
+        sync_version: getMockSyncVersion(db, 'admin'),
         spreadsheet_url: ssUrl,
         root_drive_url: 'https://drive.google.com/drive/folders/' + rootDriveId,
         resolved_admin_email: db.settings.ADMIN_EMAIL || 'mode-lokal@example.com',
@@ -1337,6 +1409,7 @@
       proj.has_access_pin = true;
       proj.updated_at = now;
       clearMockLockout(db, 'lock_prj_' + pid);
+      bumpMockSyncVersion(db, pid);
       saveMockDb(db);
       return { ok: true, backend_version: C.APP_VERSION, project_id: pid, generated_client_pin: newPin, has_access_pin: true };
     }
@@ -1357,6 +1430,7 @@
         created_at: now,
         used_at: ''
       });
+      bumpMockSyncVersion(db, '__ADMIN_ONLY__');
       saveMockDb(db);
       return { ok: true, backend_version: C.APP_VERSION, invite_code: code, invite_token: token, created_at: now };
     }
@@ -1369,6 +1443,7 @@
         return mockErr('VALIDATION', 'Status lead tidak valid.');
       }
       lead.status = st;
+      bumpMockSyncVersion(db, '__ADMIN_ONLY__');
       saveMockDb(db);
       return { ok: true, backend_version: C.APP_VERSION, request_id: lead.request_id, status: lead.status };
     }
@@ -1447,6 +1522,7 @@
       };
       lead.status = 'CONVERTED';
       lead.converted_project_id = pid;
+      bumpMockSyncVersion(db, pid);
       saveMockDb(db);
       const resp = {
         ok: true,
@@ -1513,6 +1589,7 @@
       });
       delete savedProj.access_pin;
       db.projects[rawPid] = savedProj;
+      bumpMockSyncVersion(db, rawPid);
       saveMockDb(db);
       const out = {
         ok: true,
@@ -1532,6 +1609,7 @@
       if (!db.projects[pid]) return mockErr('NOT_FOUND', 'Proyek tidak ditemukan.');
       db.projects[pid].milestones = payload.milestones;
       db.projects[pid].updated_at = now;
+      bumpMockSyncVersion(db, pid);
       saveMockDb(db);
       return { ok: true, backend_version: C.APP_VERSION, project_id: pid, updated_at: now };
     }
@@ -1544,6 +1622,7 @@
       const record = Object.assign({}, bp, { blueprint_id: bpId, updated_at: now });
       if (idx !== -1) db.blueprints[idx] = record;
       else db.blueprints.push(record);
+      bumpMockSyncVersion(db, '__ADMIN_ONLY__');
       saveMockDb(db);
       return { ok: true, backend_version: C.APP_VERSION, blueprint_id: bpId, updated_at: now };
     }
@@ -1561,6 +1640,7 @@
       const before = (db.blueprints || []).length;
       db.blueprints = (db.blueprints || []).filter(b => b.blueprint_id !== bpId);
       if (db.blueprints.length === before) return mockErr('NOT_FOUND', 'Blueprint tidak ditemukan.');
+      bumpMockSyncVersion(db, '__ADMIN_ONLY__');
       saveMockDb(db);
       return { ok: true, backend_version: C.APP_VERSION, deleted: bpId };
     }
@@ -1621,15 +1701,18 @@
       };
       if (idx !== -1) db.invoices[idx] = record;
       else db.invoices.unshift(record);
+      bumpMockSyncVersion(db, pid);
       saveMockDb(db);
       return { ok: true, backend_version: C.APP_VERSION, invoice_no: no, grand_total: grand, status, email_status: 'MOCK_OK' };
     }
 
     if (action === 'adminDeleteInvoice') {
       const no = String(payload.invoiceNo || '').trim().toUpperCase();
+      const targetInv = (db.invoices || []).find(x => x.invoice_no === no);
       const before = (db.invoices || []).length;
       db.invoices = (db.invoices || []).filter(x => x.invoice_no !== no);
       if (db.invoices.length === before) return mockErr('NOT_FOUND', 'Invoice tidak ditemukan.');
+      bumpMockSyncVersion(db, (targetInv && targetInv.project_id) || '__ADMIN_ONLY__');
       saveMockDb(db);
       return { ok: true, backend_version: C.APP_VERSION, deleted: no };
     }
@@ -1684,6 +1767,7 @@
           reviewed_at: now
         };
       }
+      bumpMockSyncVersion(db, pid);
       saveMockDb(db);
       return { ok: true, backend_version: C.APP_VERSION, review_status: revStatus, reviewed_at: now, email_status: 'MOCK_OK' };
     }
@@ -1762,6 +1846,7 @@
           ? s.DEVELOPER_BANK_JSON
           : JSON.stringify(s.DEVELOPER_BANK_JSON);
       }
+      bumpMockSyncVersion(db);
       saveMockDb(db);
       return {
         ok: true,
@@ -1834,6 +1919,14 @@
     } finally {
       clearTimeout(timer);
     }
+  }
+
+  if (typeof global.addEventListener === 'function') {
+    global.addEventListener('storage', (e) => {
+      if (e && e.key === C.LOCAL_MOCK_KEY && !getApiUrl()) {
+        global.dispatchEvent(new CustomEvent('agencyhub:mock-storage-sync'));
+      }
+    });
   }
 
   global.AgencyHubApi = {

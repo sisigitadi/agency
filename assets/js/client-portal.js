@@ -9,6 +9,14 @@
 
   const sigModes = { proposal: 'draw', revisi: 'draw', uat: 'draw', bast: 'draw' };
   const savedDriveSig = { proposal: null, revisi: null, uat: null, bast: null };
+  const CLIENT_SYNC_INTERVAL_MS = 20000;
+  const CLIENT_SYNC_COOLDOWN_MS = 5000;
+
+  let clientSyncTimer = null;
+  let clientSyncInFlight = false;
+  let lastClientSyncCheckAt = 0;
+  let clientSyncListenersBound = false;
+  let pendingPortalSyncPayload = null;
 
   function getClientDraftKey(projectId, pageKey) {
     return 'agency_hub_draft_' + (projectId || Api.HubState.projectId) + '_' + pageKey;
@@ -991,7 +999,221 @@
     }
   }
 
+  function showPortalSyncBanner(show) {
+    const banner = document.getElementById('portal-sync-banner');
+    if (banner) banner.classList.toggle('hidden', !show);
+  }
+
+  function isClientActivelyEditing() {
+    const active = document.activeElement;
+    const wrap = document.getElementById('portal-pages-wrap');
+    if (active && wrap && wrap.contains(active)) {
+      const tag = active.tagName;
+      if ((tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') && !active.readOnly && !active.disabled) {
+        return true;
+      }
+    }
+    const pads = Api.HubState.sigPads || {};
+    return Object.keys(pads).some(k => pads[k] && pads[k].drawing);
+  }
+
+  function applyPortalSyncPayload(res, opts) {
+    const o = opts || {};
+    const prevData = Api.HubState.portalData || {};
+    const prevLatest = prevData.latest_states || {};
+    Api.HubState.portalData = res;
+    if (res.sync_version) Api.HubState.clientSyncVersion = res.sync_version;
+    lastClientSyncCheckAt = Date.now();
+    pendingPortalSyncPayload = null;
+    showPortalSyncBanner(false);
+
+    U.applyStudioBranding(res.agency_name, res.agency_tagline);
+    const com = res.commercial || {};
+    document.getElementById('prop-sow-number').textContent = com.sow_number || ('SOW/' + res.project_id);
+    document.getElementById('prop-meta-dev').textContent = com.developer_name || res.agency_name || C.DEFAULT_AGENCY_NAME;
+    document.getElementById('prop-meta-price').textContent = U.formatPriceDisplay(com.package_price);
+    document.getElementById('prop-meta-dp').textContent = com.dp_percent || 'DP 50% / Pelunasan 50%';
+    document.getElementById('prop-meta-timeline').textContent = com.timeline_note || '7 - 14 Hari Kerja';
+    if (com.payment_terms) document.getElementById('prop-payment-terms-text').textContent = com.payment_terms;
+
+    const configChanged = JSON.stringify(prevData.project_config || {}) !== JSON.stringify(res.project_config || {});
+    if (configChanged) {
+      renderDynamicProjectConfig(res);
+    }
+
+    renderClientKickoff(res);
+    renderClientAssetsList();
+    renderClientInvoices(res);
+    renderReviewBanners(res);
+
+    const nextLatest = res.latest_states || {};
+    C.PAGES.forEach(p => {
+      const st = nextLatest[p.key];
+      const prevSt = prevLatest[p.key];
+      const badge = document.getElementById('status-badge-' + p.key);
+      const meta = document.getElementById('meta-' + p.key);
+      let localDraft = null;
+      try {
+        const localRaw = sessionStorage.getItem(getClientDraftKey(Api.HubState.projectId, p.key));
+        if (localRaw) {
+          const parsed = JSON.parse(localRaw);
+          localDraft = (parsed && parsed.payload) ? parsed : { savedTs: 0, payload: parsed };
+        }
+      } catch (e) { }
+
+      if (!st) {
+        if (badge && !localDraft) { badge.textContent = 'Belum Dikirim'; badge.className = 'badge badge-neutral'; }
+        if (configChanged && localDraft && localDraft.payload) {
+          applyPagePayloadByKey(p.key, localDraft.payload);
+        }
+        return;
+      }
+
+      if (badge) {
+        badge.textContent = st.mode === 'SUBMIT' ? U.translateStatusLabel('SUBMIT') : 'Draf Tersimpan';
+        badge.className = 'badge ' + (st.mode === 'SUBMIT' ? 'badge-ok' : 'badge-warn');
+      }
+      const serverTs = parseServerTimestampMs(st.updated_at);
+      const useLocal = Boolean(localDraft && localDraft.payload && localDraft.savedTs > serverTs);
+      const pad = Api.HubState.sigPads && Api.HubState.sigPads[p.key];
+      const hasUnsavedCanvas = Boolean(pad && pad.hasNewStroke && !(savedDriveSig[p.key] && savedDriveSig[p.key].stored));
+      const serverChanged = !prevSt || prevSt.updated_at !== st.updated_at || prevSt.mode !== st.mode;
+
+      if (useLocal) {
+        if (configChanged && localDraft && localDraft.payload) {
+          applyPagePayloadByKey(p.key, localDraft.payload);
+        }
+      } else if (!hasUnsavedCanvas && (serverChanged || configChanged)) {
+        if (meta) meta.textContent = (st.mode === 'SUBMIT' ? 'Terkirim final' : 'Draf tersimpan') + ' pada ' + (st.updated_at || '-');
+        applyPagePayloadByKey(p.key, st.payload || {});
+      }
+    });
+    updateDataProgress();
+    renderPortalNav();
+
+    const curPage = Api.HubState.currentPage;
+    if (curPage && (!res.active_pages || res.active_pages[curPage] !== true)) {
+      switchPortalPage(curPage);
+    } else if (!curPage) {
+      const target = (Api.HubState.requestedPage && res.active_pages && res.active_pages[Api.HubState.requestedPage])
+        ? Api.HubState.requestedPage
+        : (C.PAGES.find(p => res.active_pages && res.active_pages[p.key] === true) || { key: 'kickoff' }).key;
+      switchPortalPage(target);
+    }
+
+    if (o.manual) {
+      U.showToast('Pembaruan portal berhasil dimuat.');
+    }
+  }
+
+  async function checkClientSyncStatus(opts) {
+    const o = opts || {};
+    if (isPreviewMode()) {
+      stopClientAutoSync();
+      return;
+    }
+    const view = document.getElementById('client-workspace-view');
+    const pagesWrap = document.getElementById('portal-pages-wrap');
+    if (!view || view.classList.contains('hidden') || !pagesWrap || pagesWrap.classList.contains('hidden')) return;
+    if (document.visibilityState && document.visibilityState !== 'visible') return;
+    const token = Api.getClientToken(Api.HubState.accessToken);
+    if (!token || !Api.HubState.portalData || Api.HubState.portalData.preview) return;
+    if (clientSyncInFlight) return;
+    const minGap = o.minCooldownMs !== undefined ? o.minCooldownMs : CLIENT_SYNC_COOLDOWN_MS;
+    if (!o.ignoreCooldown && (Date.now() - lastClientSyncCheckAt) < minGap) return;
+
+    clientSyncInFlight = true;
+    lastClientSyncCheckAt = Date.now();
+    try {
+      const statusRes = await Api.apiCall('getPortalSyncStatus', { clientToken: token }, 'POST');
+      if (statusRes && statusRes.authExpired) {
+        stopClientAutoSync();
+        Api.setClientToken(Api.HubState.accessToken, '');
+        U.showToast(statusRes.error || 'Sesi portal berakhir. Masukkan kembali PIN proyek.');
+        await loadPortal();
+        return;
+      }
+      if (!statusRes || !statusRes.ok || !statusRes.sync_version) return;
+      if (Api.HubState.clientSyncVersion && statusRes.sync_version === Api.HubState.clientSyncVersion) return;
+
+      const stateRes = await Api.apiCall('getPortalState', {
+        clientToken: token,
+        page: Api.HubState.currentPage || Api.HubState.requestedPage || ''
+      }, 'POST');
+      if (stateRes && stateRes.authExpired) {
+        stopClientAutoSync();
+        Api.setClientToken(Api.HubState.accessToken, '');
+        U.showToast(stateRes.error || 'Sesi portal berakhir. Masukkan kembali PIN proyek.');
+        await loadPortal();
+        return;
+      }
+      if (!stateRes || !stateRes.ok) {
+        if (stateRes && (stateRes.portalDisabled || stateRes.notFound)) {
+          stopClientAutoSync();
+          showGateLocked(
+            'error',
+            stateRes.notFound ? 'Proyek Tidak Ditemukan' : 'Portal Proyek Dinonaktifkan',
+            stateRes.error || 'Akses portal sedang ditutup.',
+            { hideLookup: false }
+          );
+        }
+        return;
+      }
+
+      if (isClientActivelyEditing()) {
+        pendingPortalSyncPayload = stateRes;
+        if (stateRes.sync_version) Api.HubState.clientSyncVersion = stateRes.sync_version;
+        showPortalSyncBanner(true);
+        return;
+      }
+
+      applyPortalSyncPayload(stateRes, { manual: false });
+    } catch (e) {
+      // Abaikan gangguan jaringan sementara saat sinkronisasi latar belakang
+    } finally {
+      clientSyncInFlight = false;
+    }
+  }
+
+  function bindClientSyncListeners() {
+    if (clientSyncListenersBound) return;
+    clientSyncListenersBound = true;
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') {
+        checkClientSyncStatus({ minCooldownMs: CLIENT_SYNC_COOLDOWN_MS });
+      }
+    });
+    global.addEventListener('focus', () => {
+      checkClientSyncStatus({ minCooldownMs: CLIENT_SYNC_COOLDOWN_MS });
+    });
+    global.addEventListener('agencyhub:mock-storage-sync', () => {
+      checkClientSyncStatus({ minCooldownMs: 300 });
+    });
+  }
+
+  function startClientAutoSync() {
+    if (isPreviewMode()) {
+      stopClientAutoSync();
+      return;
+    }
+    bindClientSyncListeners();
+    stopClientAutoSync();
+    clientSyncTimer = setInterval(() => {
+      checkClientSyncStatus({ ignoreCooldown: true });
+    }, CLIENT_SYNC_INTERVAL_MS);
+  }
+
+  function stopClientAutoSync() {
+    if (clientSyncTimer) {
+      clearInterval(clientSyncTimer);
+      clientSyncTimer = null;
+    }
+  }
+
   function showGateLocked(illusName, title, desc, options) {
+    stopClientAutoSync();
+    showPortalSyncBanner(false);
+    pendingPortalSyncPayload = null;
     const o = options || {};
     document.getElementById('portal-pages-wrap').classList.add('hidden');
     document.getElementById('gate-client-pin').classList.add('hidden');
@@ -1139,6 +1361,8 @@
           }
           renderReviewBanners(Api.HubState.portalData);
           renderPortalNav();
+          if (res.sync_version) Api.HubState.clientSyncVersion = res.sync_version;
+          lastClientSyncCheckAt = Date.now();
           U.setSyncBadge('Tersimpan', Api.HubState.isLiveApi ? 'sync-live' : 'sync-local');
           U.showToast(mode === 'SUBMIT' ? 'Dokumen berhasil dikirim.' : 'Draf berhasil disimpan.');
         } catch (err) {
@@ -1154,6 +1378,10 @@
   function renderPortalPayload(res) {
     Api.HubState.portalData = res;
     Api.HubState.projectId = res.project_id || Api.HubState.projectId;
+    if (res.sync_version) Api.HubState.clientSyncVersion = res.sync_version;
+    lastClientSyncCheckAt = Date.now();
+    pendingPortalSyncPayload = null;
+    showPortalSyncBanner(false);
     document.getElementById('hdr-project-pill').textContent = 'PROYEK: ' + Api.HubState.projectId;
     U.applyStudioBranding(res.agency_name, res.agency_tagline);
     U.setSyncBadge(
@@ -1188,12 +1416,14 @@
     }
 
     if (res.preview || Api.HubState.isPreviewingClient) {
+      stopClientAutoSync();
       document.getElementById('dev-preview-pid').textContent = Api.HubState.projectId;
       document.getElementById('dev-preview-return-bar').classList.remove('hidden');
       applyPreviewReadOnlyState(true);
     } else {
       document.getElementById('dev-preview-return-bar').classList.add('hidden');
       applyPreviewReadOnlyState(false);
+      startClientAutoSync();
     }
   }
 
@@ -1233,6 +1463,9 @@
     document.getElementById('portal-pages-wrap').classList.add('hidden');
     document.getElementById('gate-client-pin').classList.add('hidden');
     document.getElementById('gate-locked').classList.add('hidden');
+    showPortalSyncBanner(false);
+    pendingPortalSyncPayload = null;
+    stopClientAutoSync();
     U.setSyncBadge('Memuat...', 'sync-saving');
 
     // Mode pratinjau pengembang hanya-baca
@@ -1544,6 +1777,13 @@
           if (['proposal', 'revisi', 'data', 'uat', 'golive', 'bast'].includes(pk)) schedulePageDraftAutosave(pk);
         }
       });
+      pagesWrap.addEventListener('pointerup', (e) => {
+        const cvs = e.target && e.target.closest && e.target.closest('canvas[id^="sig-"]');
+        if (cvs) {
+          const pk = cvs.id.replace('sig-', '');
+          if (['proposal', 'revisi', 'uat', 'bast'].includes(pk)) schedulePageDraftAutosave(pk);
+        }
+      });
       pagesWrap.addEventListener('click', (e) => {
         const rmBtn = e.target.closest('[data-rm-dyn]');
         if (rmBtn) {
@@ -1688,6 +1928,8 @@
             }
             if (!Api.HubState.portalData.assets) Api.HubState.portalData.assets = [];
             Api.HubState.portalData.assets.unshift(res);
+            if (res.sync_version) Api.HubState.clientSyncVersion = res.sync_version;
+            lastClientSyncCheckAt = Date.now();
             fileInput.value = '';
             renderClientAssetsList();
             U.showToast('Aset disimpan ke folder proyek Google Drive.');
@@ -1780,6 +2022,8 @@
               if (proofName) targetInv.payment_proof_name = proofName;
               targetInv.client_note = note;
             }
+            if (res.sync_version) Api.HubState.clientSyncVersion = res.sync_version;
+            lastClientSyncCheckAt = Date.now();
             renderClientInvoices(Api.HubState.portalData);
             U.showToast('Konfirmasi pembayaran terkirim. Status menjadi Menunggu Verifikasi.');
           } else if (res && res.authExpired) {
@@ -1798,12 +2042,65 @@
     document.getElementById('btn-print-invoice').addEventListener('click', () => {
       triggerIsolatedPrint('invoice');
     });
+
+    const applySyncBtn = document.getElementById('btn-apply-portal-sync');
+    if (applySyncBtn) {
+      applySyncBtn.addEventListener('click', async function () {
+        if (isPreviewMode()) return;
+        const curPk = Api.HubState.currentPage;
+        if (curPk && ['proposal', 'revisi', 'data', 'uat', 'golive', 'bast'].includes(curPk)) {
+          try {
+            clearTimeout(pageDraftTimer);
+            const collected = collectPagePayload(curPk);
+            if (collected && collected.payload && Api.HubState.projectId) {
+              sessionStorage.setItem(getClientDraftKey(Api.HubState.projectId, curPk), JSON.stringify({
+                savedTs: Date.now(),
+                payload: collected.payload
+              }));
+            }
+          } catch (e) { }
+        }
+        if (pendingPortalSyncPayload) {
+          applyPortalSyncPayload(pendingPortalSyncPayload, { manual: true });
+          return;
+        }
+        await U.withButtonLock(this, 'Memuat...', async () => {
+          try {
+            const token = Api.getClientToken(Api.HubState.accessToken);
+            if (!token) { await loadPortal(); return; }
+            const res = await Api.apiCall('getPortalState', {
+              clientToken: token,
+              page: Api.HubState.currentPage || Api.HubState.requestedPage || ''
+            }, 'POST');
+            if (res && res.authExpired) {
+              stopClientAutoSync();
+              Api.setClientToken(Api.HubState.accessToken, '');
+              await loadPortal();
+              return;
+            }
+            if (res && res.ok) {
+              applyPortalSyncPayload(res, { manual: true });
+            } else {
+              U.showToast((res && res.error) ? res.error : 'Gagal memuat pembaruan.');
+            }
+          } catch (err) {
+            U.showToast('Kendala koneksi: ' + err.message);
+          }
+        });
+      });
+    }
+
+    const dismissSyncBtn = document.getElementById('btn-dismiss-portal-sync');
+    if (dismissSyncBtn) {
+      dismissSyncBtn.addEventListener('click', () => showPortalSyncBanner(false));
+    }
   }
 
   global.AgencyHubClient = {
     loadPortal,
     switchPortalPage,
     bindClientPortalEvents,
-    renderCrAndDataDynamicLists
+    renderCrAndDataDynamicLists,
+    stopClientAutoSync
   };
 })(window);
