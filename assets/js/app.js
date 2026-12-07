@@ -60,7 +60,42 @@
     }
   }
 
+  const PAPER_STORAGE_KEY = 'agency_hub_paper_v1';
+
+  function applyPaperPattern(pattern) {
+    const clean = (pattern === 'dots' || pattern === 'plain') ? pattern : 'ruled';
+    if (document.body) {
+      document.body.classList.remove('paper-ruled', 'paper-dots', 'paper-plain');
+      document.body.classList.add('paper-' + clean);
+    }
+    document.querySelectorAll('[data-set-paper]').forEach(btn => {
+      const active = btn.getAttribute('data-set-paper') === clean;
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+    });
+    try {
+      if (global.localStorage) global.localStorage.setItem(PAPER_STORAGE_KEY, clean);
+    } catch (e) { }
+  }
+
+  function bindPaperPatternSwitcher() {
+    let saved = 'ruled';
+    try {
+      const stored = global.localStorage ? global.localStorage.getItem(PAPER_STORAGE_KEY) : '';
+      if (stored === 'ruled' || stored === 'dots' || stored === 'plain') saved = stored;
+    } catch (e) { }
+    applyPaperPattern(saved);
+
+    document.addEventListener('click', (e) => {
+      const btn = e.target && e.target.closest && e.target.closest('[data-set-paper]');
+      if (!btn) return;
+      const nextPattern = btn.getAttribute('data-set-paper');
+      if (nextPattern) applyPaperPattern(nextPattern);
+    });
+  }
+
   document.addEventListener('DOMContentLoaded', () => {
+    bindPaperPatternSwitcher();
     if (global.AgencyHubI18n && typeof global.AgencyHubI18n.bindLangSwitcher === 'function') {
       global.AgencyHubI18n.bindLangSwitcher();
     }

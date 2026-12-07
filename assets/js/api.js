@@ -322,7 +322,18 @@
             out_scope: companyBp.scope.out_scope.slice(),
             deliverables: companyBp.scope.deliverables.slice(),
             data_blocks: companyBp.data_blocks.slice(),
-            checklists: JSON.parse(JSON.stringify(companyBp.checklists))
+            checklists: JSON.parse(JSON.stringify(companyBp.checklists)),
+            margin_notes: [
+              {
+                id: 'NOTE-SEED01',
+                tag: 'KESEPAKATAN',
+                author: 'Studio',
+                text: 'Palet warna & arah layout utama disepakati mengikuti gaya editorial bersih.',
+                created_at: '2026-12-07 10:15:00'
+              }
+            ],
+            is_archived: false,
+            archived_at: ''
           },
           milestones: JSON.parse(JSON.stringify({
             urls: {
@@ -406,6 +417,12 @@
       const raw = localStorage.getItem(C.LOCAL_MOCK_KEY);
       if (!raw) return fallback;
       const parsed = JSON.parse(raw);
+      const loadedBps = Array.isArray(parsed.blueprints) && parsed.blueprints.length ? parsed.blueprints.slice() : fallback.blueprints.slice();
+      C.DEFAULT_BLUEPRINTS.forEach(defBp => {
+        if (!loadedBps.some(b => b.blueprint_id === defBp.blueprint_id)) {
+          loadedBps.push(JSON.parse(JSON.stringify(defBp)));
+        }
+      });
       return Object.assign({}, fallback, parsed, {
         auth: Object.assign({}, fallback.auth, parsed.auth || {}),
         sessions: Object.assign({}, fallback.sessions, parsed.sessions || {}),
@@ -416,7 +433,7 @@
           projects: Object.assign({}, (parsed.sync && parsed.sync.projects) || {})
         }),
         settings: Object.assign({}, fallback.settings, parsed.settings || {}),
-        blueprints: Array.isArray(parsed.blueprints) && parsed.blueprints.length ? parsed.blueprints : fallback.blueprints,
+        blueprints: loadedBps,
         invites: Array.isArray(parsed.invites) ? parsed.invites : fallback.invites,
         leads: Array.isArray(parsed.leads) ? parsed.leads : fallback.leads,
         projects: Object.assign({}, fallback.projects, parsed.projects || {}),
@@ -638,6 +655,9 @@
       client_email: proj.client_email,
       has_access_pin: true,
       is_portal_active: Boolean(proj.is_portal_active),
+      is_archived: Boolean(proj.project_config && proj.project_config.is_archived),
+      archived_at: (proj.project_config && proj.project_config.archived_at) || '',
+      margin_notes: (proj.project_config && Array.isArray(proj.project_config.margin_notes)) ? proj.project_config.margin_notes : [],
       active_pages: proj.active_pages,
       commercial: proj.commercial,
       project_config: proj.project_config,
@@ -1094,6 +1114,9 @@
         return mockErr('VALIDATION', 'Halaman ini sedang dinonaktifkan oleh pengembang.');
       }
       const curRev = proj.review_status && proj.review_status[pageKey];
+      if (proj.project_config && proj.project_config.is_archived) {
+        return mockErr('VALIDATION', 'Proyek ini sudah berstatus Arsip Selesai (hanya-baca). Hubungi studio untuk membuka kembali.');
+      }
       if (SIGNOFF_LOCK_PAGES.indexOf(pageKey) !== -1 && curRev && curRev.status === 'APPROVED') {
         return mockErr('VALIDATION', 'Dokumen ini sudah disetujui (APPROVED) dan tidak dapat diubah lagi.');
       }
@@ -1342,6 +1365,9 @@
         delete p.access_pin_hash;
         delete p.access_pin_iters;
         p.has_access_pin = true;
+        p.is_archived = Boolean(p.project_config && p.project_config.is_archived);
+        p.archived_at = (p.project_config && p.project_config.archived_at) || '';
+        p.margin_notes = (p.project_config && Array.isArray(p.project_config.margin_notes)) ? p.project_config.margin_notes : [];
         return p;
       });
       const safeSubs = (db.submissions || []).slice(0, 100).map(s => {
@@ -1566,6 +1592,26 @@
       const accessToken = (prev && prev.access_token) ? prev.access_token : randomHex(16);
       const isActive = p.is_portal_active !== undefined ? Boolean(p.is_portal_active) : (prev ? prev.is_portal_active : true);
 
+      const nextCfg = p.project_config || (prev && prev.project_config) || {
+        in_scope: bp.scope.in_scope.slice(),
+        out_scope: bp.scope.out_scope.slice(),
+        deliverables: bp.scope.deliverables.map(x => Object.assign({}, x)),
+        data_blocks: bp.data_blocks.slice(),
+        checklists: JSON.parse(JSON.stringify(bp.checklists)),
+        margin_notes: [],
+        is_archived: false,
+        archived_at: ''
+      };
+      if (prev && prev.project_config) {
+        if (!Array.isArray(nextCfg.margin_notes)) {
+          nextCfg.margin_notes = Array.isArray(prev.project_config.margin_notes) ? prev.project_config.margin_notes.slice() : [];
+        }
+        if (nextCfg.is_archived === undefined) {
+          nextCfg.is_archived = Boolean(prev.project_config.is_archived);
+          nextCfg.archived_at = prev.project_config.archived_at || '';
+        }
+      }
+
       const savedProj = Object.assign({}, prev || {}, p, {
         project_id: rawPid,
         access_token: accessToken,
@@ -1576,13 +1622,7 @@
         access_pin_iters: 200,
         has_access_pin: true,
         active_pages: activePages,
-        project_config: p.project_config || (prev && prev.project_config) || {
-          in_scope: bp.scope.in_scope.slice(),
-          out_scope: bp.scope.out_scope.slice(),
-          deliverables: bp.scope.deliverables.map(x => Object.assign({}, x)),
-          data_blocks: bp.data_blocks.slice(),
-          checklists: JSON.parse(JSON.stringify(bp.checklists))
-        },
+        project_config: nextCfg,
         milestones: p.milestones || (prev && prev.milestones) || { urls: { staging: '', live: '', design: '', admin: '' }, phases: C.DEFAULT_MILESTONES_SEED },
         review_status: (prev && prev.review_status) || {},
         updated_at: now
@@ -1860,6 +1900,70 @@
         agency_name: db.settings.AGENCY_NAME || C.DEFAULT_AGENCY_NAME,
         spreadsheet_url: db.settings.SPREADSHEET_URL || 'https://docs.google.com/spreadsheets/d/1lhNvGJajzoDgKyyUM8AGN9Nsoy60wmiT-lyVogHW3zk/edit?gid=0#gid=0'
       };
+    }
+
+    if (action === 'adminAddProjectNote') {
+      const pid = String(payload.projectId || '').trim().toUpperCase();
+      const proj = db.projects[pid];
+      if (!proj) return mockErr('NOT_FOUND', 'Proyek ' + pid + ' tidak ditemukan.');
+      const text = String(payload.text || '').trim().slice(0, 400);
+      const tag = String(payload.tag || 'CATATAN').trim().toUpperCase().slice(0, 28) || 'CATATAN';
+      const author = String(payload.author || 'Studio').trim().slice(0, 60) || 'Studio';
+      if (!text) return mockErr('VALIDATION', 'Isi catatan lapangan wajib diisi.');
+      if (!proj.project_config) proj.project_config = {};
+      const notes = Array.isArray(proj.project_config.margin_notes) ? proj.project_config.margin_notes.slice() : [];
+      const newNote = { id: 'NOTE-' + randomHex(4).toUpperCase(), tag, author, text, created_at: now };
+      notes.unshift(newNote);
+      if (notes.length > 40) notes.length = 40;
+      proj.project_config.margin_notes = notes;
+      proj.updated_at = now;
+      bumpMockSyncVersion(db, pid);
+      saveMockDb(db);
+      return { ok: true, backend_version: C.APP_VERSION, project_id: pid, margin_notes: notes, note: newNote, sync_version: getMockSyncVersion(db, pid) };
+    }
+
+    if (action === 'adminDeleteProjectNote') {
+      const pid = String(payload.projectId || '').trim().toUpperCase();
+      const noteId = String(payload.noteId || '').trim();
+      const proj = db.projects[pid];
+      if (!proj) return mockErr('NOT_FOUND', 'Proyek ' + pid + ' tidak ditemukan.');
+      if (!proj.project_config) proj.project_config = {};
+      proj.project_config.margin_notes = (Array.isArray(proj.project_config.margin_notes) ? proj.project_config.margin_notes : []).filter(n => n.id !== noteId);
+      proj.updated_at = now;
+      bumpMockSyncVersion(db, pid);
+      saveMockDb(db);
+      return { ok: true, backend_version: C.APP_VERSION, project_id: pid, margin_notes: proj.project_config.margin_notes, sync_version: getMockSyncVersion(db, pid) };
+    }
+
+    if (action === 'adminSetProjectArchived') {
+      const pid = String(payload.projectId || '').trim().toUpperCase();
+      const proj = db.projects[pid];
+      if (!proj) return mockErr('NOT_FOUND', 'Proyek ' + pid + ' tidak ditemukan.');
+      const archived = Boolean(payload.archived);
+      if (!proj.project_config) proj.project_config = {};
+      proj.project_config.is_archived = archived;
+      proj.project_config.archived_at = archived ? now : '';
+      proj.updated_at = now;
+      bumpMockSyncVersion(db, pid);
+      saveMockDb(db);
+      return { ok: true, backend_version: C.APP_VERSION, project_id: pid, is_archived: archived, archived_at: proj.project_config.archived_at, sync_version: getMockSyncVersion(db, pid) };
+    }
+
+    if (action === 'adminCheckOverdueInvoices') {
+      const todayIso = now.slice(0, 10);
+      const updated = [];
+      (db.invoices || []).forEach(inv => {
+        const dueStr = String(inv.due_date || '').trim().slice(0, 10);
+        if (inv.status === 'UNPAID' && /^\d{4}-\d{2}-\d{2}$/.test(dueStr) && dueStr < todayIso) {
+          inv.status = 'OVERDUE';
+          inv.updated_at = now;
+          updated.push({ invoice_no: inv.invoice_no, project_id: inv.project_id, title: inv.title, due_date: dueStr, grand_total: inv.grand_total });
+          bumpMockSyncVersion(db, inv.project_id);
+        }
+      });
+      if (!updated.length) bumpMockSyncVersion(db);
+      saveMockDb(db);
+      return { ok: true, backend_version: C.APP_VERSION, today: todayIso, updated_count: updated.length, overdue_invoices: updated, sync_version: getMockSyncVersion(db, 'admin') };
     }
 
     if (action === 'adminTestNotification') {

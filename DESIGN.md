@@ -10,7 +10,7 @@ Dokumen ini menjadi sumber acuan visual **Agency Hub Portal** yang diselaraskan 
 - **Pemisahan Identitas Antar-Workspace**:
   - **Stage 0 & Portal Klien (`:root`)**: Sampul **Kraft** (`#C49A6C` dengan border ganda `3px double #A67C52`) di header & footer, isi **Kertas Krim** (`#FAF6EC`) bergaris buku tulis biru tipis (`rgba(110, 151, 184, 0.36)` tiap `28px`), tinta `#1B1712`, kotak pinggir garis putus `--kraft-deep` (`1.5px dashed #A67C52`), dan aksen oranye stempel `#9A3412` / `#E4572E`.
   - **Workspace Pengembang (`.dev-theme`)**: Menggunakan **palet hangat Kraft & Paper yang sama** agar konsisten dan nyaman dilihat, dibedakan halus oleh latar **dot-grid coklat arsitek** (`rgba(166, 124, 82, 0.34)` tiap `20px`), pita atas header `4px solid #9A3412`, dan lencana stempel miring `MODE PENGEMBANG`.
-  - **Ornamen & Animasi Pencatatan**: Klip kertas (`.has-paperclip`) pada kartu utama, catatan bertape (`.tape-note`), tepi buku bertumpuk di bawah `.nav-strip`, staples di kiri header desktop, serta animasi transisi `ledgerPageIn` & `stampSettle` (patuh `@media (prefers-reduced-motion: reduce)`).
+  - **Ornamen & Animasi Pencatatan**: Klip kertas (`.has-paperclip`) pada kartu utama, catatan bertape (`.tape-note`), tepi buku bertumpuk di bawah `.nav-strip`, lipatan sudut kertas (`.card-folded`), pemilih pola kertas (`Bergaris` / `Titik` / `Polos` via `.paper-ruled`, `.paper-dots`, `.paper-plain`), stempel lunas miring (`.invoice-paid-stamp`), catatan pinggir proyek (`.margin-note-item`), tombol taktil offset, bilah progres bergaris, staples di kiri header desktop, serta animasi transisi `ledgerPageIn`, `stampSettle`, `modalPanelIn`, dan `toastSlideIn` (patuh `@media (prefers-reduced-motion: reduce)`).
 
 ---
 

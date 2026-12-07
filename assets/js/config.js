@@ -58,6 +58,51 @@ window.AgencyHubConfig = {
     }
   ],
 
+  INVOICE_ITEM_CATALOG: [
+    {
+      label: 'DP Pengembangan (50%)',
+      description: 'Uang Muka (DP) Implementasi Proyek Sesuai SOW',
+      note: 'Pembayaran tahap awal untuk memulai pengerjaan proyek',
+      qty: 1,
+      unit_price: 3000000
+    },
+    {
+      label: 'Katalog E-Commerce AryaStore',
+      description: 'Modul Katalog Filter, Varian Ukuran & Tas Belanja WhatsApp',
+      note: 'Mendukung filter produk, panduan ukuran, tas belanja & checkout concierge',
+      qty: 1,
+      unit_price: 4500000
+    },
+    {
+      label: 'Setup Domain & SSL HTTPS',
+      description: 'Registrasi Domain (.com/.id) & Konfigurasi SSL Produksi',
+      note: 'Termasuk pengaturan DNS, SSL aktif & redirect WWW',
+      qty: 1,
+      unit_price: 350000
+    },
+    {
+      label: 'Fitur Multi-Bahasa ID/EN',
+      description: 'Implementasi Kamus & Pengalih Bahasa Indonesia / Inggris',
+      note: 'Pengalih bahasa instan beserta terjemahan komponen utama',
+      qty: 1,
+      unit_price: 1500000
+    },
+    {
+      label: 'Halaman Tambahan',
+      description: 'Pembuatan Halaman Tambahan Kustom Responsif',
+      note: 'Termasuk penyesuaian tata letak desktop & ponsel',
+      qty: 1,
+      unit_price: 500000
+    },
+    {
+      label: 'Maintenance & SLA',
+      description: 'Layanan Pemeliharaan, Backup & Pembaruan Bulanan',
+      note: 'Pengecekan keamanan, cadangan data & penyesuaian konten minor',
+      qty: 1,
+      unit_price: 750000
+    }
+  ],
+
   DEFAULT_MILESTONES_SEED: [
     { phase: 'Tahap 0', title: 'Pengajuan Kebutuhan & Diskusi Awal', status: 'DONE', termin_badge: '', target_date: '', notes: 'Permintaan proyek diterima dan ruang lingkup awal ditetapkan.' },
     { phase: 'Tahap 1', title: 'Persetujuan Proposal & Uang Muka (DP)', status: 'IN_PROGRESS', termin_badge: 'DP 50%', target_date: '', notes: 'Tanda tangan Proposal/Kesepakatan dan pembayaran tagihan DP.' },
@@ -173,6 +218,197 @@ window.AgencyHubConfig = {
           'Landing Page produksi siap traffic iklan',
           'Akses pengelolaan halaman dan data analitik terverifikasi',
           'Garansi perbaikan teknis bug 14 - 30 hari kalender'
+        ]
+      }
+    },
+    {
+      blueprint_id: 'ECOMMERCE_ARYASTORE',
+      name: 'Website E-Commerce & Katalog Minimalis (Template AryaStore)',
+      category: 'E-Commerce',
+      default_price: 'Rp 12.500.000',
+      default_dp_percent: 'DP 50% / Pelunasan 50%',
+      default_timeline: '14 - 21 Hari Kerja setelah materi produk & foto lengkap',
+      scope: {
+        in_scope: [
+          'Desain storefront galeri minimalis modern terinspirasi AryaStore (https://sisigitadi.github.io/AryaStore/) responsif di semua layar',
+          'Katalog produk terkurasi dengan filter kategori/varian, bagian Baru Dilihat & Rekomendasi (You Might Also Like)',
+          'Halaman/modal Panduan Ukuran Atelier (XS - 5XL), halaman showoff kolaborasi/event & paket bundel penawaran',
+          'Tas Belanja interaktif + Checkout ke WhatsApp / Customer Service beserta pembuatan kode tiket pesanan & QR Code pelacakan',
+          'Dukungan dwibahasa (Indonesia & Inggris), informasi wilayah/mata uang & halaman Kebijakan Toko',
+          'Panel Admin pengelola katalog produk, stok/varian & ekspor laporan pesanan Excel (.xlsx)'
+        ],
+        out_scope: [
+          'Sesi pemotretan studio fisik seluruh SKU produk serta penulisan deskripsi puluhan SKU dari nol',
+          'Biaya langganan tahunan nama domain (.com/.id), server cloud, atau biaya transaksi payment gateway pihak ketiga',
+          'Integrasi ongkos kirim live ekspedisi berbayar atau ERP gudang terpisah kecuali disepakati di Proposal'
+        ],
+        deliverables: [
+          { code: 'EC-01', name: 'Storefront Beranda, Penawaran Terkurasi & Kolaborasi' },
+          { code: 'EC-02', name: 'Katalog Produk dengan Filter, Detail Varian & Panduan Ukuran' },
+          { code: 'EC-03', name: 'Tas Belanja (Cart), Baru Dilihat & Rekomendasi Produk' },
+          { code: 'EC-04', name: 'Checkout WhatsApp Concierge, Tiket QR & Lacak Status Pesanan' },
+          { code: 'EC-05', name: 'Sistem Multi-Bahasa ID/EN, Wilayah & Halaman Kebijakan' },
+          { code: 'EC-06', name: 'Dashboard Pengelola Katalog & Ekspor Excel (.xlsx)' }
+        ]
+      },
+      data_blocks: ['brand_identity', 'domain_hosting', 'sitemap_pages', 'copy_services', 'visual_assets', 'seo_tracking'],
+      checklists: {
+        uat_design: [
+          { id: 'DES-01', label: 'Tipografi minimalis, kartu katalog galeri, dan identitas brand tampil tajam di desktop & HP' },
+          { id: 'DES-02', label: 'Panel filter katalog, panduan ukuran (XS-5XL), dan laci tas belanja rapi di layar ponsel (375px)' },
+          { id: 'DES-03', label: 'Bahasa Indonesia & Inggris (?lang=id / ?lang=en) terbaca konsisten di seluruh tombol dan label' }
+        ],
+        uat_cases: [
+          { id: 'UAT-01', label: 'Filter kategori/varian produk menampilkan daftar SKU secara akurat dan cepat' },
+          { id: 'UAT-02', label: 'Tambah/ubah/hapus item di Tas Belanja menghitung subtotal dengan tepat' },
+          { id: 'UAT-03', label: 'Checkout mengarahkan pesan ringkasan ke WhatsApp Customer Service resmi brand' },
+          { id: 'UAT-04', label: 'Fitur Lacak Status Pesanan & QR Code tiket pesanan tampil dan dapat dipindai' },
+          { id: 'UAT-05', label: 'Panel Admin katalog & ekspor Excel (.xlsx) berfungsi tanpa kendala' }
+        ],
+        golive: [
+          'Domain toko online aktif dengan sertifikat SSL HTTPS',
+          'Nomor WhatsApp Concierge / CS dan email concierge resmi sudah terhubung',
+          'Daftar produk awal, foto katalog berkualitas tinggi, dan kebijakan toko terunggah lengkap',
+          'Pengujian alur belanja sampai halaman pelacakan pesanan di HP selesai 100%'
+        ],
+        bast: [
+          'Website Toko Online E-Commerce AryaStore versi produksi beserta akses repositori / admin',
+          'Panduan pembaruan produk katalog, harga varian, dan ekspor laporan pesanan Excel',
+          'Aset visual final dan konfigurasi multi-bahasa ID/EN diterima penuh',
+          'Aktivasi masa garansi perbaikan bug teknis selama 30 hari kalender'
+        ]
+      }
+    },
+    {
+      blueprint_id: 'SAAS_PORTAL_APP',
+      name: 'Aplikasi Web Operasional / Portal Layanan & SaaS',
+      category: 'Web App',
+      default_price: 'Rp 18.000.000',
+      default_dp_percent: 'DP 40% / Termin 30% / Pelunasan 30%',
+      default_timeline: '21 - 30 Hari Kerja',
+      scope: {
+        in_scope: [
+          'Sistem autentikasi pengguna (Admin & Klien/Anggota) beserta kontrol hak akses peran',
+          'Dasbor metrik utama, tabel filter interaktif, dan formulir input tervalidasi',
+          'Ekspor laporan CSV / cetak PDF terstruktur serta penyimpanan file aman',
+          'Notifikasi otomatis WhatsApp/Email/Telegram untuk pembaruan status transaksi'
+        ],
+        out_scope: [
+          'Aplikasi mobile native Android/iOS terpisah di Play Store / App Store',
+          'Biaya langganan cloud server / database pihak ketiga berbayar jangka panjang'
+        ],
+        deliverables: [
+          { code: 'APP-01', name: 'Autentikasi, Peran Pengguna & Keamanan Sesi' },
+          { code: 'APP-02', name: 'Dasbor Operasional & Manajemen Data Inti' },
+          { code: 'APP-03', name: 'Alur Persetujuan, Notifikasi & Ekspor Laporan' },
+          { code: 'APP-04', name: 'Uji Keamanan, Dokumentasi Admin & Deploy Produksi' }
+        ]
+      },
+      data_blocks: ['brand_identity', 'domain_hosting', 'sitemap_pages', 'visual_assets'],
+      checklists: {
+        uat_design: [
+          { id: 'DES-01', label: 'Navigasi dasbor, tabel responsif, dan formulir kerja mudah dipahami pengguna awam' },
+          { id: 'DES-02', label: 'Kondisi kosong, status proses, dan pesan error tampil jelas tanpa merusak tata letak' }
+        ],
+        uat_cases: [
+          { id: 'UAT-01', label: 'Login, ubah password, dan batas hak akses antar peran berjalan aman' },
+          { id: 'UAT-02', label: 'Alur tambah, ubah, filter, dan hapus data inti tersimpan konsisten' },
+          { id: 'UAT-03', label: 'Cetak laporan / ekspor dokumen dan notifikasi status terkirim dengan benar' }
+        ],
+        golive: [
+          'Koneksi HTTPS, variabel kredensial produksi, dan pencadangan basis data aktif',
+          'Password akun administrator bawaan diganti sebelum peluncuran'
+        ],
+        bast: [
+          'Aplikasi web versi produksi terpasang lengkap dengan hak akses administrator penuh',
+          'Panduan operasional harian tim dan dokumentasi alur sistem',
+          'Aktivasi masa garansi pemeliharaan SLA 30 hari kalender'
+        ]
+      }
+    },
+    {
+      blueprint_id: 'BOOKING_CLINIC_JASA',
+      name: 'Website Usaha Jasa & Reservasi Jadwal / Konsultasi',
+      category: 'Booking & Jasa',
+      default_price: 'Rp 8.500.000',
+      default_dp_percent: 'DP 50% / Pelunasan 50%',
+      default_timeline: '10 - 14 Hari Kerja',
+      scope: {
+        in_scope: [
+          'Profil usaha jasa / klinik / bengkel / konsultan lengkap dengan daftar layanan dan kisaran tarif',
+          'Formulir reservasi / booking jadwal kunjungan dengan pilihan layanan, tanggal, dan konfirmasi otomatis ke WhatsApp',
+          'Halaman profil tim spesialis/dokter, galeri hasil kerja, testimoni pelanggan, FAQ, dan peta lokasi cabang'
+        ],
+        out_scope: [
+          'Sistem rekam medis terenkripsi standar rumah sakit atau integrasi mesin kasir fisik',
+          'Pembuatan konten foto dan video testimoni pasien/klien dari nol'
+        ],
+        deliverables: [
+          { code: 'BK-01', name: 'Beranda, Daftar Paket Jasa & Keunggulan Layanan' },
+          { code: 'BK-02', name: 'Modul Booking Jadwal & Konfirmasi WhatsApp Otomatis' },
+          { code: 'BK-03', name: 'Profil Tim, Testimoni, FAQ & Peta Lokasi' }
+        ]
+      },
+      data_blocks: ['brand_identity', 'domain_hosting', 'copy_services', 'visual_assets', 'seo_tracking'],
+      checklists: {
+        uat_design: [
+          { id: 'DES-01', label: 'Tombol Booking Jadwal menonjol di layar awal desktop maupun ponsel' },
+          { id: 'DES-02', label: 'Kartu paket layanan & jam buka mudah dibaca calon pelanggan' }
+        ],
+        uat_cases: [
+          { id: 'UAT-01', label: 'Formulir reservasi jadwal mengirim rincian tanggal, jam, dan layanan ke WhatsApp admin' },
+          { id: 'UAT-02', label: 'Peta lokasi dan tombol rute Google Maps mengarah tepat' }
+        ],
+        golive: [
+          'Domain dan SSL aktif serta nomor WhatsApp reservasi diverifikasi tim front-desk',
+          'Jam operasional, harga jasa, dan profil tim sudah diperiksa final'
+        ],
+        bast: [
+          'Website reservasi jasa aktif beserta panduan ubah daftar layanan & jadwal',
+          'Aktivasi masa garansi bug teknis 30 hari kalender'
+        ]
+      }
+    },
+    {
+      blueprint_id: 'PORTFOLIO_CREATIVE',
+      name: 'Portofolio Studio Kreatif, Arsitek & Agensi',
+      category: 'Portofolio',
+      default_price: 'Rp 5.500.000',
+      default_dp_percent: 'DP 50% / Pelunasan 50%',
+      default_timeline: '7 - 12 Hari Kerja',
+      scope: {
+        in_scope: [
+          'Tata letak editorial menonjolkan galeri karya terpilih, studi kasus, dan kategori disiplin kreatif',
+          'Halaman detail studi kasus (tantangan, solusi, hasil visual resolusi tajam yang terkompresi cepat)',
+          'Tombol unduh company deck PDF serta formulir permintaan proyek awal untuk calon klien'
+        ],
+        out_scope: [
+          'Pembuatan animasi 3D WebGL berat atau pemotretan dokumentasi karya di lapangan',
+          'Biaya domain dan penyimpanan media berbayar'
+        ],
+        deliverables: [
+          { code: 'PF-01', name: 'Beranda Editorial & Showcase Karya Unggulan' },
+          { code: 'PF-02', name: 'Filter Kategori Karya & Halaman Detail Studi Kasus' },
+          { code: 'PF-03', name: 'Halaman Tentang Studio, Klien & Formulir Brief' }
+        ]
+      },
+      data_blocks: ['brand_identity', 'domain_hosting', 'sitemap_pages', 'visual_assets', 'seo_tracking'],
+      checklists: {
+        uat_design: [
+          { id: 'DES-01', label: 'Komposisi gambar karya tajam namun ringan dan seimbang dengan teks editorial' },
+          { id: 'DES-02', label: 'Galeri portofolio nyaman digeser di tablet & ponsel' }
+        ],
+        uat_cases: [
+          { id: 'UAT-01', label: 'Filter kategori studi kasus dan tautan pratinjau berjalan lancar' },
+          { id: 'UAT-02', label: 'Formulir permintaan proyek masuk ke email/WhatsApp studio tanpa error' }
+        ],
+        golive: [
+          'Seluruh foto portofolio resolusi tinggi sudah dioptimasi & domain HTTPS aktif',
+          'Tautan unduhan Company Profile PDF dan media sosial resmi terhubung'
+        ],
+        bast: [
+          'Website portofolio studio aktif beserta panduan menambah studi kasus baru',
+          'Aktivasi masa garansi teknis 30 hari kalender'
         ]
       }
     },

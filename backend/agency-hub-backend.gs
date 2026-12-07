@@ -998,6 +998,201 @@ function getDefaultBlueprintsSeed_() {
       updated_at: now
     },
     {
+      blueprint_id: 'ECOMMERCE_ARYASTORE',
+      name: 'Website E-Commerce & Katalog Minimalis (Template AryaStore)',
+      category: 'E-Commerce',
+      default_price: 'Rp 12.500.000',
+      default_dp_percent: 'DP 50% / Pelunasan 50%',
+      default_timeline: '14 - 21 Hari Kerja setelah materi produk & foto lengkap',
+      scope: {
+        in_scope: [
+          'Desain storefront galeri minimalis modern terinspirasi AryaStore (https://sisigitadi.github.io/AryaStore/) responsif di semua layar',
+          'Katalog produk terkurasi dengan filter kategori/varian, bagian Baru Dilihat & Rekomendasi (You Might Also Like)',
+          'Halaman/modal Panduan Ukuran Atelier (XS - 5XL), halaman showoff kolaborasi/event & paket bundel penawaran',
+          'Tas Belanja interaktif + Checkout ke WhatsApp / Customer Service beserta pembuatan kode tiket pesanan & QR Code pelacakan',
+          'Dukungan dwibahasa (Indonesia & Inggris), informasi wilayah/mata uang & halaman Kebijakan Toko',
+          'Panel Admin pengelola katalog produk, stok/varian & ekspor laporan pesanan Excel (.xlsx)'
+        ],
+        out_scope: [
+          'Sesi pemotretan studio fisik seluruh SKU produk serta penulisan deskripsi puluhan SKU dari nol',
+          'Biaya langganan tahunan nama domain (.com/.id), server cloud, atau biaya transaksi payment gateway pihak ketiga',
+          'Integrasi ongkos kirim live ekspedisi berbayar atau ERP gudang terpisah kecuali disepakati di Proposal'
+        ],
+        deliverables: [
+          { code: 'EC-01', name: 'Storefront Beranda, Penawaran Terkurasi & Kolaborasi' },
+          { code: 'EC-02', name: 'Katalog Produk dengan Filter, Detail Varian & Panduan Ukuran' },
+          { code: 'EC-03', name: 'Tas Belanja (Cart), Baru Dilihat & Rekomendasi Produk' },
+          { code: 'EC-04', name: 'Checkout WhatsApp Concierge, Tiket QR & Lacak Status Pesanan' },
+          { code: 'EC-05', name: 'Sistem Multi-Bahasa ID/EN, Wilayah & Halaman Kebijakan' },
+          { code: 'EC-06', name: 'Dashboard Pengelola Katalog & Ekspor Excel (.xlsx)' }
+        ]
+      },
+      data_blocks: ['brand_identity', 'domain_hosting', 'sitemap_pages', 'copy_services', 'visual_assets', 'seo_tracking'],
+      checklists: {
+        uat_design: [
+          { id: 'DES-01', label: 'Tipografi minimalis, kartu katalog galeri, dan identitas brand tampil tajam di desktop & HP' },
+          { id: 'DES-02', label: 'Panel filter katalog, panduan ukuran (XS-5XL), dan laci tas belanja rapi di layar ponsel (375px)' },
+          { id: 'DES-03', label: 'Bahasa Indonesia & Inggris (?lang=id / ?lang=en) terbaca konsisten di seluruh tombol dan label' }
+        ],
+        uat_cases: [
+          { id: 'UAT-01', label: 'Filter kategori/varian produk menampilkan daftar SKU secara akurat dan cepat' },
+          { id: 'UAT-02', label: 'Tambah/ubah/hapus item di Tas Belanja menghitung subtotal dengan tepat' },
+          { id: 'UAT-03', label: 'Checkout mengarahkan pesan ringkasan ke WhatsApp Customer Service resmi brand' },
+          { id: 'UAT-04', label: 'Fitur Lacak Status Pesanan & QR Code tiket pesanan tampil dan dapat dipindai' },
+          { id: 'UAT-05', label: 'Panel Admin katalog & ekspor Excel (.xlsx) berfungsi tanpa kendala' }
+        ],
+        golive: [
+          'Domain toko online aktif dengan sertifikat SSL HTTPS',
+          'Nomor WhatsApp Concierge / CS dan email concierge resmi sudah terhubung',
+          'Daftar produk awal, foto katalog berkualitas tinggi, dan kebijakan toko terunggah lengkap',
+          'Pengujian alur belanja sampai halaman pelacakan pesanan di HP selesai 100%'
+        ],
+        bast: [
+          'Website Toko Online E-Commerce AryaStore versi produksi beserta akses repositori / admin',
+          'Panduan pembaruan produk katalog, harga varian, dan ekspor laporan pesanan Excel',
+          'Aset visual final dan konfigurasi multi-bahasa ID/EN diterima penuh',
+          'Aktivasi masa garansi perbaikan bug teknis selama 30 hari kalender'
+        ]
+      },
+      updated_at: now
+    },
+    {
+      blueprint_id: 'SAAS_PORTAL_APP',
+      name: 'Aplikasi Web Operasional / Portal Layanan & SaaS',
+      category: 'Web App',
+      default_price: 'Rp 18.000.000',
+      default_dp_percent: 'DP 40% / Termin 30% / Pelunasan 30%',
+      default_timeline: '21 - 30 Hari Kerja',
+      scope: {
+        in_scope: [
+          'Sistem autentikasi pengguna (Admin & Klien/Anggota) beserta kontrol hak akses peran',
+          'Dasbor metrik utama, tabel filter interaktif, dan formulir input tervalidasi',
+          'Ekspor laporan CSV / cetak PDF terstruktur serta penyimpanan file aman',
+          'Notifikasi otomatis WhatsApp/Email/Telegram untuk pembaruan status transaksi'
+        ],
+        out_scope: [
+          'Aplikasi mobile native Android/iOS terpisah di Play Store / App Store',
+          'Biaya langganan cloud server / database pihak ketiga berbayar jangka panjang'
+        ],
+        deliverables: [
+          { code: 'APP-01', name: 'Autentikasi, Peran Pengguna & Keamanan Sesi' },
+          { code: 'APP-02', name: 'Dasbor Operasional & Manajemen Data Inti' },
+          { code: 'APP-03', name: 'Alur Persetujuan, Notifikasi & Ekspor Laporan' },
+          { code: 'APP-04', name: 'Uji Keamanan, Dokumentasi Admin & Deploy Produksi' }
+        ]
+      },
+      data_blocks: ['brand_identity', 'domain_hosting', 'sitemap_pages', 'visual_assets'],
+      checklists: {
+        uat_design: [
+          { id: 'DES-01', label: 'Navigasi dasbor, tabel responsif, dan formulir kerja mudah dipahami pengguna awam' },
+          { id: 'DES-02', label: 'Kondisi kosong, status proses, dan pesan error tampil jelas tanpa merusak tata letak' }
+        ],
+        uat_cases: [
+          { id: 'UAT-01', label: 'Login, ubah password, dan batas hak akses antar peran berjalan aman' },
+          { id: 'UAT-02', label: 'Alur tambah, ubah, filter, dan hapus data inti tersimpan konsisten' },
+          { id: 'UAT-03', label: 'Cetak laporan / ekspor dokumen dan notifikasi status terkirim dengan benar' }
+        ],
+        golive: [
+          'Koneksi HTTPS, variabel kredensial produksi, dan pencadangan basis data aktif',
+          'Password akun administrator bawaan diganti sebelum peluncuran'
+        ],
+        bast: [
+          'Aplikasi web versi produksi terpasang lengkap dengan hak akses administrator penuh',
+          'Panduan operasional harian tim dan dokumentasi alur sistem',
+          'Aktivasi masa garansi pemeliharaan SLA 30 hari kalender'
+        ]
+      },
+      updated_at: now
+    },
+    {
+      blueprint_id: 'BOOKING_CLINIC_JASA',
+      name: 'Website Usaha Jasa & Reservasi Jadwal / Konsultasi',
+      category: 'Booking & Jasa',
+      default_price: 'Rp 8.500.000',
+      default_dp_percent: 'DP 50% / Pelunasan 50%',
+      default_timeline: '10 - 14 Hari Kerja',
+      scope: {
+        in_scope: [
+          'Profil usaha jasa / klinik / bengkel / konsultan lengkap dengan daftar layanan dan kisaran tarif',
+          'Formulir reservasi / booking jadwal kunjungan dengan pilihan layanan, tanggal, dan konfirmasi otomatis ke WhatsApp',
+          'Halaman profil tim spesialis/dokter, galeri hasil kerja, testimoni pelanggan, FAQ, dan peta lokasi cabang'
+        ],
+        out_scope: [
+          'Sistem rekam medis terenkripsi standar rumah sakit atau integrasi mesin kasir fisik',
+          'Pembuatan konten foto dan video testimoni pasien/klien dari nol'
+        ],
+        deliverables: [
+          { code: 'BK-01', name: 'Beranda, Daftar Paket Jasa & Keunggulan Layanan' },
+          { code: 'BK-02', name: 'Modul Booking Jadwal & Konfirmasi WhatsApp Otomatis' },
+          { code: 'BK-03', name: 'Profil Tim, Testimoni, FAQ & Peta Lokasi' }
+        ]
+      },
+      data_blocks: ['brand_identity', 'domain_hosting', 'copy_services', 'visual_assets', 'seo_tracking'],
+      checklists: {
+        uat_design: [
+          { id: 'DES-01', label: 'Tombol Booking Jadwal menonjol di layar awal desktop maupun ponsel' },
+          { id: 'DES-02', label: 'Kartu paket layanan & jam buka mudah dibaca calon pelanggan' }
+        ],
+        uat_cases: [
+          { id: 'UAT-01', label: 'Formulir reservasi jadwal mengirim rincian tanggal, jam, dan layanan ke WhatsApp admin' },
+          { id: 'UAT-02', label: 'Peta lokasi dan tombol rute Google Maps mengarah tepat' }
+        ],
+        golive: [
+          'Domain dan SSL aktif serta nomor WhatsApp reservasi diverifikasi tim front-desk',
+          'Jam operasional, harga jasa, dan profil tim sudah diperiksa final'
+        ],
+        bast: [
+          'Website reservasi jasa aktif beserta panduan ubah daftar layanan & jadwal',
+          'Aktivasi masa garansi bug teknis 30 hari kalender'
+        ]
+      },
+      updated_at: now
+    },
+    {
+      blueprint_id: 'PORTFOLIO_CREATIVE',
+      name: 'Portofolio Studio Kreatif, Arsitek & Agensi',
+      category: 'Portofolio',
+      default_price: 'Rp 5.500.000',
+      default_dp_percent: 'DP 50% / Pelunasan 50%',
+      default_timeline: '7 - 12 Hari Kerja',
+      scope: {
+        in_scope: [
+          'Tata letak editorial menonjolkan galeri karya terpilih, studi kasus, dan kategori disiplin kreatif',
+          'Halaman detail studi kasus (tantangan, solusi, hasil visual resolusi tajam yang terkompresi cepat)',
+          'Tombol unduh company deck PDF serta formulir permintaan proyek awal untuk calon klien'
+        ],
+        out_scope: [
+          'Pembuatan animasi 3D WebGL berat atau pemotretan dokumentasi karya di lapangan',
+          'Biaya domain dan penyimpanan media berbayar'
+        ],
+        deliverables: [
+          { code: 'PF-01', name: 'Beranda Editorial & Showcase Karya Unggulan' },
+          { code: 'PF-02', name: 'Filter Kategori Karya & Halaman Detail Studi Kasus' },
+          { code: 'PF-03', name: 'Halaman Tentang Studio, Klien & Formulir Brief' }
+        ]
+      },
+      data_blocks: ['brand_identity', 'domain_hosting', 'sitemap_pages', 'visual_assets', 'seo_tracking'],
+      checklists: {
+        uat_design: [
+          { id: 'DES-01', label: 'Komposisi gambar karya tajam namun ringan dan seimbang dengan teks editorial' },
+          { id: 'DES-02', label: 'Galeri portofolio nyaman digeser di tablet & ponsel' }
+        ],
+        uat_cases: [
+          { id: 'UAT-01', label: 'Filter kategori studi kasus dan tautan pratinjau berjalan lancar' },
+          { id: 'UAT-02', label: 'Formulir permintaan proyek masuk ke email/WhatsApp studio tanpa error' }
+        ],
+        golive: [
+          'Seluruh foto portofolio resolusi tinggi sudah dioptimasi & domain HTTPS aktif',
+          'Tautan unduhan Company Profile PDF dan media sosial resmi terhubung'
+        ],
+        bast: [
+          'Website portofolio studio aktif beserta panduan menambah studi kasus baru',
+          'Aktivasi masa garansi teknis 30 hari kalender'
+        ]
+      },
+      updated_at: now
+    },
+    {
       blueprint_id: 'CUSTOM_BLANK',
       name: 'Proyek Kustom / Web App / Konsultasi',
       category: 'Custom',
@@ -1065,7 +1260,9 @@ function buildProjectConfigFromBlueprint_(bp) {
 function normalizeProjectConfig_(rawJson, fallbackBlueprint) {
   const fallback = buildProjectConfigFromBlueprint_(fallbackBlueprint || getDefaultBlueprintsSeed_()[0]);
   const parsed = parseJsonSafe_(rawJson, null);
-  if (!parsed || typeof parsed !== 'object') return fallback;
+  if (!parsed || typeof parsed !== 'object') {
+    return Object.assign({}, fallback, { margin_notes: [], is_archived: false, archived_at: '' });
+  }
   const chk = parsed.checklists || {};
   return {
     in_scope: Array.isArray(parsed.in_scope) ? parsed.in_scope : fallback.in_scope,
@@ -1077,7 +1274,10 @@ function normalizeProjectConfig_(rawJson, fallbackBlueprint) {
       uat_cases: Array.isArray(chk.uat_cases) ? chk.uat_cases : fallback.checklists.uat_cases,
       golive: Array.isArray(chk.golive) ? chk.golive : fallback.checklists.golive,
       bast: Array.isArray(chk.bast) ? chk.bast : fallback.checklists.bast
-    }
+    },
+    margin_notes: Array.isArray(parsed.margin_notes) ? parsed.margin_notes : [],
+    is_archived: Boolean(parsed.is_archived),
+    archived_at: asString_(parsed.archived_at || '')
   };
 }
 
@@ -2648,6 +2848,9 @@ function buildPortalPayload_(settings, project, requestedPage, isPreview) {
     client_email: project.client_email,
     has_access_pin: Boolean(project.access_pin_hash),
     is_portal_active: project.is_portal_active,
+    is_archived: Boolean(project.project_config && project.project_config.is_archived),
+    archived_at: (project.project_config && project.project_config.archived_at) || '',
+    margin_notes: (project.project_config && Array.isArray(project.project_config.margin_notes)) ? project.project_config.margin_notes : [],
     active_pages: project.active_pages,
     commercial: project.commercial,
     project_config: project.project_config,
@@ -2741,6 +2944,9 @@ function handleSaveSubmission_(body) {
   const preProject = findProjectByAccessToken_(sess.access_token);
   if (!preProject || !preProject.is_portal_active) {
     return errOut_('PORTAL_DISABLED', 'Portal proyek tidak ditemukan atau sedang dinonaktifkan.');
+  }
+  if (preProject.project_config && preProject.project_config.is_archived) {
+    return errOut_('VALIDATION', 'Proyek ini sudah berstatus Arsip Selesai (hanya-baca). Hubungi studio untuk membuka kembali.');
   }
   if (preProject.active_pages[pageKey] !== true) {
     return errOut_('VALIDATION', 'Halaman ini sedang dinonaktifkan oleh pengembang.');
@@ -3215,6 +3421,9 @@ function handleAdminOverview_(body) {
         access_token: mapped.access_token,
         has_access_pin: Boolean(mapped.access_pin_hash),
         is_portal_active: mapped.is_portal_active,
+        is_archived: Boolean(mapped.project_config && mapped.project_config.is_archived),
+        archived_at: (mapped.project_config && mapped.project_config.archived_at) || '',
+        margin_notes: (mapped.project_config && Array.isArray(mapped.project_config.margin_notes)) ? mapped.project_config.margin_notes : [],
         active_pages: mapped.active_pages,
         commercial: mapped.commercial,
         project_config: mapped.project_config,
@@ -3637,9 +3846,18 @@ function handleAdminSaveProject_(body) {
 
     const activePages = normalizeActivePages_(p.active_pages || (existing ? existing.active_pages : null));
     const commercial = p.commercial !== undefined ? p.commercial : (existing ? existing.commercial : {});
-    const projectConfig = p.project_config !== undefined
+    let projectConfig = p.project_config !== undefined
       ? normalizeProjectConfig_(p.project_config, bp)
       : (existing ? existing.project_config : buildProjectConfigFromBlueprint_(bp));
+    if (existing && existing.project_config) {
+      if (p.project_config === undefined || p.project_config.margin_notes === undefined) {
+        projectConfig.margin_notes = Array.isArray(existing.project_config.margin_notes) ? existing.project_config.margin_notes : [];
+      }
+      if (p.project_config === undefined || p.project_config.is_archived === undefined) {
+        projectConfig.is_archived = Boolean(existing.project_config.is_archived);
+        projectConfig.archived_at = existing.project_config.archived_at || '';
+      }
+    }
     const milestones = p.milestones !== undefined ? p.milestones : (existing ? existing.milestones : defaultMilestones_());
     const reviewStatus = existing ? existing.review_status : {};
     const driveFolderId = existing ? existing.drive_folder_id : '';
@@ -4422,6 +4640,188 @@ function handleAdminTestNotification_(body) {
   }
 }
 
+function handleAdminAddProjectNote_(body) {
+  if (!verifyAdminToken_(body.adminToken)) {
+    return errOut_('AUTH_EXPIRED', 'Sesi pengembang telah berakhir. Silakan masuk ulang.', { authExpired: true });
+  }
+  const projectId = normalizeProjectId_(body.projectId || '');
+  const text = sanitizeSingleLine_(body.text || '', 400);
+  const tag = sanitizeSingleLine_(body.tag || 'CATATAN', 28).toUpperCase() || 'CATATAN';
+  const author = sanitizeSingleLine_(body.author || 'Studio', 60) || 'Studio';
+  if (!projectId) return errOut_('VALIDATION', 'Kode proyek wajib diisi.');
+  if (!text) return errOut_('VALIDATION', 'Isi catatan lapangan wajib diisi.');
+
+  const res = withScriptLock_(function () {
+    const project = findProjectRow_(projectId);
+    if (!project) return errOut_('NOT_FOUND', 'Proyek ' + projectId + ' tidak ditemukan.');
+    const ss = getPortalSpreadsheet_();
+    const sheet = ss.getSheetByName(PORTAL_SHEETS.PROJECTS);
+    const col = getHeaderColMap_(sheet, HEADERS_PROJECTS);
+    const now = nowWib_();
+    const cfg = project.project_config || normalizeProjectConfig_('', null);
+    const notes = Array.isArray(cfg.margin_notes) ? cfg.margin_notes.slice() : [];
+    const newNote = {
+      id: 'NOTE-' + generateRandomHex_(4).toUpperCase(),
+      tag: tag,
+      author: author,
+      text: text,
+      created_at: now
+    };
+    notes.unshift(newNote);
+    if (notes.length > 40) notes.length = 40;
+    cfg.margin_notes = notes;
+    const cfgJson = JSON.stringify(cfg);
+    const sizeErr = assertCellSizeLimit_(cfgJson, 'margin notes');
+    if (sizeErr) return errOut_('VALIDATION', sizeErr);
+
+    sheet.getRange(project.rowIndex, colIdx_(col, 'project_config_json', COL_AH_PROJECTS.PROJECT_CONFIG_JSON) + 1).setValue(cfgJson);
+    sheet.getRange(project.rowIndex, colIdx_(col, 'updated_at', COL_AH_PROJECTS.UPDATED_AT) + 1).setValue(now);
+    SpreadsheetApp.flush();
+    return { ok: true, backend_version: BACKEND_VERSION, project_id: projectId, margin_notes: notes, note: newNote };
+  });
+  if (res && res.ok) {
+    res.sync_version = bumpSyncVersion_(projectId);
+  }
+  return res;
+}
+
+function handleAdminDeleteProjectNote_(body) {
+  if (!verifyAdminToken_(body.adminToken)) {
+    return errOut_('AUTH_EXPIRED', 'Sesi pengembang telah berakhir. Silakan masuk ulang.', { authExpired: true });
+  }
+  const projectId = normalizeProjectId_(body.projectId || '');
+  const noteId = String(body.noteId || '').trim();
+  if (!projectId || !noteId) return errOut_('VALIDATION', 'Kode proyek dan ID catatan wajib diisi.');
+
+  const res = withScriptLock_(function () {
+    const project = findProjectRow_(projectId);
+    if (!project) return errOut_('NOT_FOUND', 'Proyek ' + projectId + ' tidak ditemukan.');
+    const ss = getPortalSpreadsheet_();
+    const sheet = ss.getSheetByName(PORTAL_SHEETS.PROJECTS);
+    const col = getHeaderColMap_(sheet, HEADERS_PROJECTS);
+    const cfg = project.project_config || normalizeProjectConfig_('', null);
+    const notes = (Array.isArray(cfg.margin_notes) ? cfg.margin_notes : []).filter(function (n) { return n.id !== noteId; });
+    cfg.margin_notes = notes;
+    const now = nowWib_();
+    sheet.getRange(project.rowIndex, colIdx_(col, 'project_config_json', COL_AH_PROJECTS.PROJECT_CONFIG_JSON) + 1).setValue(JSON.stringify(cfg));
+    sheet.getRange(project.rowIndex, colIdx_(col, 'updated_at', COL_AH_PROJECTS.UPDATED_AT) + 1).setValue(now);
+    SpreadsheetApp.flush();
+    return { ok: true, backend_version: BACKEND_VERSION, project_id: projectId, margin_notes: notes };
+  });
+  if (res && res.ok) {
+    res.sync_version = bumpSyncVersion_(projectId);
+  }
+  return res;
+}
+
+function handleAdminSetProjectArchived_(body) {
+  if (!verifyAdminToken_(body.adminToken)) {
+    return errOut_('AUTH_EXPIRED', 'Sesi pengembang telah berakhir. Silakan masuk ulang.', { authExpired: true });
+  }
+  const projectId = normalizeProjectId_(body.projectId || '');
+  const archived = Boolean(body.archived);
+  if (!projectId) return errOut_('VALIDATION', 'Kode proyek wajib diisi.');
+
+  const res = withScriptLock_(function () {
+    const project = findProjectRow_(projectId);
+    if (!project) return errOut_('NOT_FOUND', 'Proyek ' + projectId + ' tidak ditemukan.');
+    const ss = getPortalSpreadsheet_();
+    const sheet = ss.getSheetByName(PORTAL_SHEETS.PROJECTS);
+    const col = getHeaderColMap_(sheet, HEADERS_PROJECTS);
+    const now = nowWib_();
+    const cfg = project.project_config || normalizeProjectConfig_('', null);
+    cfg.is_archived = archived;
+    cfg.archived_at = archived ? now : '';
+    sheet.getRange(project.rowIndex, colIdx_(col, 'project_config_json', COL_AH_PROJECTS.PROJECT_CONFIG_JSON) + 1).setValue(JSON.stringify(cfg));
+    sheet.getRange(project.rowIndex, colIdx_(col, 'updated_at', COL_AH_PROJECTS.UPDATED_AT) + 1).setValue(now);
+    SpreadsheetApp.flush();
+    return { ok: true, backend_version: BACKEND_VERSION, project_id: projectId, is_archived: archived, archived_at: cfg.archived_at };
+  });
+  if (res && res.ok) {
+    res.sync_version = bumpSyncVersion_(projectId);
+  }
+  return res;
+}
+
+function runOverdueInvoiceSweep_(sendDigest) {
+  const todayIso = Utilities.formatDate(new Date(), 'Asia/Jakarta', 'yyyy-MM-dd');
+  const now = nowWib_();
+  const res = withScriptLock_(function () {
+    const ss = getPortalSpreadsheet_();
+    const sheet = ss.getSheetByName(PORTAL_SHEETS.INVOICES);
+    if (!sheet || sheet.getLastRow() <= 1) return { updated: [] };
+    const col = getHeaderColMap_(sheet, HEADERS_INVOICES);
+    const stCol = colIdx_(col, 'status', COL_AH_INVOICES.STATUS) + 1;
+    const updCol = colIdx_(col, 'updated_at', COL_AH_INVOICES.UPDATED_AT) + 1;
+    const rows = sheet.getDataRange().getValues();
+    const updated = [];
+    for (let i = 1; i < rows.length; i++) {
+      const inv = mapInvoiceRow_(rows[i], col);
+      const dueStr = String(inv.due_date || '').trim().slice(0, 10);
+      if (inv.invoice_no && inv.status === 'UNPAID' && /^\d{4}-\d{2}-\d{2}$/.test(dueStr) && dueStr < todayIso) {
+        sheet.getRange(i + 1, stCol).setValue('OVERDUE');
+        sheet.getRange(i + 1, updCol).setValue(now);
+        updated.push({ invoice_no: inv.invoice_no, project_id: inv.project_id, title: inv.title, due_date: dueStr, grand_total: inv.grand_total });
+      }
+    }
+    if (updated.length) SpreadsheetApp.flush();
+    return { updated: updated };
+  });
+
+  const updated = (res && res.updated) ? res.updated : [];
+  let syncVer = getSyncVersion_('');
+  if (updated.length) {
+    const seen = {};
+    updated.forEach(function (u) {
+      if (!seen[u.project_id]) {
+        seen[u.project_id] = true;
+        syncVer = bumpSyncVersion_(u.project_id);
+      }
+    });
+    if (sendDigest) {
+      try {
+        const settings = getSettingsMap_();
+        const agencyName = sanitizeAgencyName_(settings.AGENCY_NAME);
+        const lines = updated.map(function (u) {
+          return '- ' + u.invoice_no + ' (' + u.project_id + '): ' + u.title + ' | Jatuh tempo ' + u.due_date;
+        });
+        const subject = '[' + agencyName + '] Pengingat ' + updated.length + ' Invoice Lewat Jatuh Tempo';
+        const bodyTxt = 'Daftar tagihan yang melewati tanggal jatuh tempo (' + todayIso + '):\n\n' + lines.join('\n');
+        if (asBool_(settings.EMAIL_ENABLED, true)) {
+          const target = resolveAdminEmail_(settings);
+          if (target) MailApp.sendEmail({ to: target, subject: subject, body: bodyTxt });
+        }
+        if (asBool_(settings.TELEGRAM_ENABLED, false)) {
+          sendTelegramMessage_(settings, subject + '\n\n' + lines.join('\n'));
+        }
+      } catch (e) { }
+    }
+  }
+  return { ok: true, backend_version: BACKEND_VERSION, today: todayIso, updated_count: updated.length, overdue_invoices: updated, sync_version: syncVer };
+}
+
+function handleAdminCheckOverdueInvoices_(body) {
+  if (!verifyAdminToken_(body.adminToken)) {
+    return errOut_('AUTH_EXPIRED', 'Sesi pengembang telah berakhir. Silakan masuk ulang.', { authExpired: true });
+  }
+  return runOverdueInvoiceSweep_(Boolean(body.notify));
+}
+
+function checkOverdueInvoicesDaily_() {
+  return runOverdueInvoiceSweep_(true);
+}
+
+function setupOverdueInvoiceTrigger_() {
+  const triggers = ScriptApp.getProjectTriggers();
+  triggers.forEach(function (tr) {
+    if (tr.getHandlerFunction() === 'checkOverdueInvoicesDaily_') {
+      ScriptApp.deleteTrigger(tr);
+    }
+  });
+  ScriptApp.newTrigger('checkOverdueInvoicesDaily_').timeBased().everyDays(1).atHour(8).create();
+  return 'Trigger harian checkOverdueInvoicesDaily_ aktif setiap pukul 08:00 WIB.';
+}
+
 /* HTTP Entrypoints */
 
 function doGet(e) {
@@ -4496,6 +4896,10 @@ function doPost(e) {
     if (action === 'adminUpdateLeadStatus') return jsonOut_(handleAdminUpdateLeadStatus_(body));
     if (action === 'adminConvertLeadToProject') return jsonOut_(handleAdminConvertLeadToProject_(body));
     if (action === 'adminSaveProject') return jsonOut_(handleAdminSaveProject_(body));
+    if (action === 'adminAddProjectNote') return jsonOut_(handleAdminAddProjectNote_(body));
+    if (action === 'adminDeleteProjectNote') return jsonOut_(handleAdminDeleteProjectNote_(body));
+    if (action === 'adminSetProjectArchived') return jsonOut_(handleAdminSetProjectArchived_(body));
+    if (action === 'adminCheckOverdueInvoices') return jsonOut_(handleAdminCheckOverdueInvoices_(body));
     if (action === 'adminSaveMilestones') return jsonOut_(handleAdminSaveMilestones_(body));
     if (action === 'adminSaveBlueprint') return jsonOut_(handleAdminSaveBlueprint_(body));
     if (action === 'adminDeleteBlueprint') return jsonOut_(handleAdminDeleteBlueprint_(body));

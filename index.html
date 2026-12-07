@@ -168,6 +168,11 @@
 
     <footer class="portal-footer no-print">
       <span data-agency-name="1"></span>
+      <div class="paper-switch" role="group" aria-label="Pola Kertas">
+        <button type="button" class="paper-btn" data-set-paper="ruled" aria-pressed="true" data-i18n="paper.ruled">Bergaris</button>
+        <button type="button" class="paper-btn" data-set-paper="dots" aria-pressed="false" data-i18n="paper.dots">Titik</button>
+        <button type="button" class="paper-btn" data-set-paper="plain" aria-pressed="false" data-i18n="paper.plain">Polos</button>
+      </div>
     </footer>
   </div>
 
@@ -245,6 +250,10 @@
       </div>
 
       <div id="portal-pages-wrap" class="hidden">
+        <div id="portal-archived-banner" class="alert alert-warn tape-note hidden no-print" role="status">
+          <strong data-i18n="archive.banner_title">ARSIP PROYEK SELESAI (HANYA-BACA)</strong>
+          <div id="portal-archived-desc" style="margin-top:4px;" data-i18n="archive.banner_desc">Proyek ini telah selesai dan diarsipkan sebagai catatan garansi &amp; riwayat resmi. Formulir pengisian dinonaktifkan.</div>
+        </div>
         <div id="client-next-action-bar" class="next-action-banner tape-note hidden no-print" role="status">
           <span id="client-next-action-text"></span>
           <button type="button" class="btn btn-sm btn-primary hidden" id="btn-client-next-action" data-i18n="next.goto_btn">Buka Halaman Ini</button>
@@ -252,16 +261,23 @@
         <!-- Halaman 1: Progres & Tautan Kerja -->
         <section id="page-kickoff" class="portal-page hidden" role="tabpanel" aria-label="Progres dan Panduan">
           <div id="review-banner-kickoff" class="review-banner"></div>
-          <div class="card">
+          <div class="card card-folded">
             <div class="card-head">
               <div>
                 <h1 data-i18n="kickoff.title">Progres Proyek &amp; Tautan Kerja</h1>
                 <div class="card-sub" data-i18n="kickoff.sub">Pantau status Fase 0 sampai Fase 7 serta buka tautan pratinjau desain, server uji, maupun situs produksi.</div>
               </div>
-              <span class="badge badge-ok" id="portal-kickoff-status-badge">Portal Aktif</span>
+              <div class="actions-row">
+                <button type="button" class="btn btn-sm" id="btn-client-export-bundle" data-i18n="bundle.download">Unduh Ringkasan (.html)</button>
+                <span class="badge badge-ok" id="portal-kickoff-status-badge">Portal Aktif</span>
+              </div>
             </div>
             <h2 class="font-display" style="font-size:15px; margin:0 0 10px;" data-i18n="kickoff.links_title">Tautan Kerja &amp; Pratinjau Proyek</h2>
             <div id="kickoff-env-links" class="grid-2" style="margin-bottom:18px;"></div>
+            <div id="kickoff-margin-notes-wrap" class="hidden" style="margin-bottom:18px;">
+              <h2 class="font-display" style="font-size:15px; margin:0 0 10px;" data-i18n="notes.client_title">Catatan Lapangan Studio (Margin Notes)</h2>
+              <div id="kickoff-margin-notes-list"></div>
+            </div>
             <h2 class="font-display" style="font-size:15px; margin:0 0 10px;" data-i18n="kickoff.milestones_title">Tahapan Pengerjaan Proyek</h2>
             <div id="kickoff-milestones-list"></div>
           </div>
@@ -550,7 +566,8 @@
                 <strong data-i18n="inv.sheet_label">Lembar Tagihan Resmi</strong>
                 <button type="button" class="btn btn-sm" id="btn-print-invoice" data-i18n="inv.print_pdf">Cetak / Simpan PDF</button>
               </div>
-              <div class="invoice-sheet">
+              <div class="invoice-sheet" style="position:relative;">
+                <div id="inv-sheet-paid-seal" class="invoice-paid-stamp hidden" aria-hidden="true"></div>
                 <div class="invoice-head-row">
                   <div style="display:flex; align-items:center; gap:12px; min-width:0;">
                     <img class="brand-logo brand-logo-print" src="assets/img/logo-192.png" alt="" width="56" height="56">
@@ -755,6 +772,11 @@
 
     <footer class="portal-footer no-print">
       <span data-agency-name="1"></span>
+      <div class="paper-switch" role="group" aria-label="Pola Kertas">
+        <button type="button" class="paper-btn" data-set-paper="ruled" aria-pressed="true" data-i18n="paper.ruled">Bergaris</button>
+        <button type="button" class="paper-btn" data-set-paper="dots" aria-pressed="false" data-i18n="paper.dots">Titik</button>
+        <button type="button" class="paper-btn" data-set-paper="plain" aria-pressed="false" data-i18n="paper.plain">Polos</button>
+      </div>
     </footer>
   </div>
 
@@ -904,9 +926,17 @@
 
       <!-- Tab 2: Proyek, lingkup modular & aktivasi halaman -->
       <section id="dev-panel-projects" class="dev-tab-panel hidden">
-        <div class="card">
+        <div class="card card-folded">
           <div class="card-head">
             <div><h1>Identitas, Akses &amp; PIN Portal Klien</h1><div class="card-sub">Pilih proyek aktif, buat proyek manual, dan kelola PIN serta tautan token privat klien.</div></div>
+            <div class="actions-row">
+              <select id="adm-proj-filter" aria-label="Filter arsip proyek" class="filter-select">
+                <option value="ACTIVE">Proyek Aktif</option>
+                <option value="ARCHIVED">Arsip Selesai</option>
+                <option value="ALL">Semua Proyek</option>
+              </select>
+              <button type="button" class="btn btn-sm" id="btn-export-project-bundle" data-i18n="bundle.download">Unduh Ringkasan (.html)</button>
+            </div>
           </div>
           <div class="grid-3" style="margin-bottom:16px;">
             <div class="field"><label for="adm-project-select">Pilih Proyek Aktif</label><select id="adm-project-select"></select></div>
@@ -930,6 +960,7 @@
             <button type="button" class="btn btn-sm" id="btn-reset-client-pin">Reset &amp; Buat PIN Acak Baru</button>
             <button type="button" class="btn btn-sm" id="btn-copy-full-portal">Salin Tautan Portal Privat</button>
             <button type="button" class="btn btn-sm btn-dark" id="btn-copy-client-wa-invite" data-i18n="dev.copy_wa_invite">Salin Pesan Akses ke WhatsApp Klien</button>
+            <button type="button" class="btn btn-sm" id="btn-toggle-archive-project">Arsipkan Proyek</button>
           </div>
           <div id="adm-generated-pin-box" class="alert alert-ok hidden" role="status">
             <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px;">
@@ -937,6 +968,32 @@
               <button type="button" class="btn btn-sm" id="btn-copy-generated-pin">Salin PIN</button>
             </div>
           </div>
+        </div>
+
+        <div class="card has-paperclip" id="adm-margin-notes-card">
+          <div class="card-head">
+            <div><h2 data-i18n="notes.dev_title">Catatan Lapangan Proyek (Margin Notes)</h2><div class="card-sub">Catat keputusan penting, revisi cepat, atau hasil diskusi singkat. Tampil langsung di halaman Progres Klien.</div></div>
+          </div>
+          <div class="grid-3" style="margin-bottom:12px;">
+            <div class="field">
+              <label for="adm-note-tag">Label Stempel</label>
+              <select id="adm-note-tag">
+                <option value="KESEPAKATAN">KESEPAKATAN</option>
+                <option value="CATATAN">CATATAN</option>
+                <option value="REVISI">REVISI</option>
+                <option value="PENTING">PENTING</option>
+                <option value="GARANSI">GARANSI</option>
+              </select>
+            </div>
+            <div class="field col-span-2">
+              <label for="adm-note-text">Isi Catatan Lapangan</label>
+              <div class="actions-row input-action-row">
+                <input type="text" id="adm-note-text" placeholder="Contoh: Klien menyetujui palet Kraft + revisi teks banner utama sebelum Go-Live.">
+                <button type="button" class="btn btn-primary" id="btn-add-project-note">+ Tempel Catatan</button>
+              </div>
+            </div>
+          </div>
+          <div id="adm-margin-notes-list"></div>
         </div>
 
         <div class="card">
@@ -1012,6 +1069,7 @@
             <div><h1>Daftar Tagihan &amp; Invoice Proyek</h1><div class="card-sub">Kelola tagihan, cetak PDF, kirim pengingat WhatsApp, dan periksa bukti pembayaran klien.</div></div>
             <div class="actions-row">
               <select id="inv-filter-project" aria-label="Filter proyek invoice" class="filter-select"><option value="">Semua Proyek</option></select>
+              <button type="button" class="btn btn-sm" id="btn-check-overdue-invoices">Periksa Jatuh Tempo</button>
               <button type="button" class="btn btn-dark" id="btn-new-invoice-form">+ Buat Tagihan Baru</button>
             </div>
           </div>
@@ -1054,6 +1112,7 @@
               <button type="button" class="btn btn-sm btn-dark" id="btn-inv-add-item">+ Tambah Item</button>
             </div>
           </div>
+          <div id="inv-catalog-chips" class="inv-catalog-bar" aria-label="Katalog item cepat"></div>
           <div id="inv-b-items-list" style="margin-bottom:12px;"></div>
           <div class="card-subtle" style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:12px;">
             <div class="inv-summary-totals tabular-nums">
@@ -1219,6 +1278,15 @@
         </div>
       </section>
     </main>
+
+    <footer class="portal-footer no-print">
+      <span data-agency-name="1"></span>
+      <div class="paper-switch" role="group" aria-label="Pola Kertas">
+        <button type="button" class="paper-btn" data-set-paper="ruled" aria-pressed="true" data-i18n="paper.ruled">Bergaris</button>
+        <button type="button" class="paper-btn" data-set-paper="dots" aria-pressed="false" data-i18n="paper.dots">Titik</button>
+        <button type="button" class="paper-btn" data-set-paper="plain" aria-pressed="false" data-i18n="paper.plain">Polos</button>
+      </div>
+    </footer>
   </div>
 
   <!-- Modal dialog -->

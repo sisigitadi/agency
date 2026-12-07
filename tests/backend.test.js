@@ -291,7 +291,7 @@ test('01. Setup 9 sheets & remove default PIN', () => {
 });
 
 test('02. Blueprints seeded & ROOT_DRIVE_FOLDER_ID present', () => {
-  assert.strictEqual(sheets.Blueprints._data.length, 4);
+  assert.strictEqual(sheets.Blueprints._data.length, 8);
   const sRow = sheets.Settings._data.find(r => r[0] === 'ROOT_DRIVE_FOLDER_ID');
   assert.strictEqual(sRow[1], '1VGmPryh-6vOveD7knxisdwwh2QeiIiaY');
 });
@@ -413,7 +413,7 @@ test('14. getRequestConfig rejects sequential invite code & accepts inviteToken'
   const tokAttempt = callPost({ action: 'getRequestConfig', inviteToken: inviteObj.invite_token });
   assert.strictEqual(tokAttempt.ok, true);
   assert.strictEqual(tokAttempt.invite.prospect_name, 'PT Berkah Mandiri');
-  assert.strictEqual(tokAttempt.blueprints.length, 3);
+  assert.strictEqual(tokAttempt.blueprints.length, 7);
 });
 
 test('15. uploadRequestAttachment rejects spoofed magic bytes & invalid base64', () => {
@@ -527,7 +527,7 @@ test('20. verifyRequestPasscode unlocks config & PUBLIC_REQUEST_ENABLED=false bl
 
   const cfgOpen = callPost({ action: 'getRequestConfig', intakeToken: okPass.intakeToken });
   assert.strictEqual(cfgOpen.passcode_verified, true);
-  assert.strictEqual(cfgOpen.blueprints.length, 3);
+  assert.strictEqual(cfgOpen.blueprints.length, 7);
 
   callPost({ action: 'adminSaveSettings', adminToken, settings: { PUBLIC_REQUEST_ENABLED: false } });
   const pubOff = callPost({ action: 'submitProjectRequest', intakeToken: okPass.intakeToken, clientName: 'X', clientWa: '628111' });
@@ -1276,5 +1276,91 @@ test('50. Multi-item adminSaveInvoice persists item notes, line totals and admin
   assert(savedInv.admin_note.includes('Termin pembayaran fleksibel.'));
 });
 
-assert(passed >= 40, 'At least 40 backend tests must execute');
+test('51. Project margin notes add/delete & archived read-only block', () => {
+  const addNote = callPost({
+    action: 'adminAddProjectNote',
+    adminToken,
+    projectId: convRes.project_id,
+    tag: 'KEPUTUSAN',
+    text: 'Klien menyetujui palet Kraft dan navigasi katalog AryaStore.',
+    author: 'Studio'
+  });
+  assert.strictEqual(addNote.ok, true);
+  assert.strictEqual(addNote.margin_notes.length, 1);
+  const noteId = addNote.note.id;
+
+  const archRes = callPost({
+    action: 'adminSetProjectArchived',
+    adminToken,
+    projectId: convRes.project_id,
+    archived: true
+  });
+  assert.strictEqual(archRes.ok, true);
+  assert.strictEqual(archRes.is_archived, true);
+
+  const pState = callPost({ action: 'getPortalState', clientToken });
+  assert.strictEqual(pState.ok, true);
+  assert.strictEqual(pState.is_archived, true);
+  assert.strictEqual(pState.margin_notes.length, 1);
+
+  const blockedSave = callPost({
+    action: 'saveSubmission',
+    clientToken,
+    pageKey: 'proposal',
+    mode: 'DRAFT',
+    summaryText: 'Harus ditolak saat arsip',
+    payload: { company: 'Archived Co' }
+  });
+  assert.strictEqual(blockedSave.ok, false);
+
+  const unarchRes = callPost({
+    action: 'adminSetProjectArchived',
+    adminToken,
+    projectId: convRes.project_id,
+    archived: false
+  });
+  assert.strictEqual(unarchRes.ok, true);
+  assert.strictEqual(unarchRes.is_archived, false);
+
+  const delNote = callPost({
+    action: 'adminDeleteProjectNote',
+    adminToken,
+    projectId: convRes.project_id,
+    noteId
+  });
+  assert.strictEqual(delNote.ok, true);
+  assert.strictEqual(delNote.margin_notes.length, 0);
+});
+
+test('52. adminCheckOverdueInvoices transitions past-due UNPAID invoice to OVERDUE', () => {
+  const pastInv = callPost({
+    action: 'adminSaveInvoice',
+    adminToken,
+    invoice: {
+      project_id: convRes.project_id,
+      title: 'Invoice Lewat Jatuh Tempo',
+      issue_date: '2025-01-01',
+      due_date: '2025-01-10',
+      status: 'UNPAID',
+      items: [{ description: 'Test Overdue Item', qty: 1, unit_price: 500000 }]
+    }
+  });
+  assert.strictEqual(pastInv.ok, true);
+
+  const sweep = callPost({
+    action: 'adminCheckOverdueInvoices',
+    adminToken,
+    notify: false
+  });
+  assert.strictEqual(sweep.ok, true);
+  assert(sweep.updated_count >= 1);
+  assert(sweep.overdue_invoices.some(x => x.invoice_no === pastInv.invoice_no));
+
+  const ovAfter = callPost({ action: 'adminGetOverview', adminToken });
+  const updatedInv = (ovAfter.invoices || []).find(i => i.invoice_no === pastInv.invoice_no);
+  assert(updatedInv);
+  assert.strictEqual(updatedInv.status, 'OVERDUE');
+});
+
+assert(passed >= 52, 'At least 52 backend tests must execute');
 console.log('ALL_' + passed + '_BACKEND_TESTS: PASSED');

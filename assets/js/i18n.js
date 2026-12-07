@@ -318,7 +318,15 @@
       'common.uploaded': 'Diunggah',
       'common.file': 'Berkas',
       'common.sent_final': 'Terkirim final',
-      'status.DRAFT_SAVED': 'Draf Tersimpan'
+      'status.DRAFT_SAVED': 'Draf Tersimpan',
+      'paper.ruled': 'Bergaris',
+      'paper.dots': 'Titik',
+      'paper.plain': 'Polos',
+      'archive.banner_title': 'ARSIP PROYEK SELESAI (HANYA-BACA)',
+      'archive.banner_desc': 'Proyek ini telah selesai dan diarsipkan sebagai catatan garansi & riwayat resmi. Formulir pengisian dinonaktifkan.',
+      'bundle.download': 'Unduh Ringkasan (.html)',
+      'notes.client_title': 'Catatan Lapangan Studio (Margin Notes)',
+      'notes.dev_title': 'Catatan Lapangan Proyek (Margin Notes)'
     },
 
     en: {
@@ -633,7 +641,15 @@
       'common.uploaded': 'Uploaded',
       'common.file': 'File',
       'common.sent_final': 'Submitted final',
-      'status.DRAFT_SAVED': 'Draft Saved'
+      'status.DRAFT_SAVED': 'Draft Saved',
+      'paper.ruled': 'Ruled',
+      'paper.dots': 'Dots',
+      'paper.plain': 'Plain',
+      'archive.banner_title': 'COMPLETED PROJECT ARCHIVE (READ-ONLY)',
+      'archive.banner_desc': 'This project is completed and archived as an official warranty & history record. Form editing is disabled.',
+      'bundle.download': 'Download Summary (.html)',
+      'notes.client_title': 'Studio Field Notes (Margin Notes)',
+      'notes.dev_title': 'Project Field Notes (Margin Notes)'
     }
   };
 
