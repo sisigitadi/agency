@@ -94,14 +94,14 @@
         const inputEl = document.getElementById('lookup-project-code');
         const parsed = extractAccessTokenFromInput(inputEl ? inputEl.value : '');
         if (parsed.isLegacy) {
-          const msg = 'Link atau kode proyek lama sudah tidak berlaku. Masukkan link baru (?p=...) atau token akses dari studio.';
+          const msg = 'Tautan atau kode proyek versi lama sudah tidak berlaku. Silakan gunakan tautan portal terbaru dari tim studio.';
           U.setFieldError(inputEl, msg);
           U.renderFormErrorSummary('lookup-project-err', msg);
           if (inputEl) inputEl.focus();
           return;
         }
         if (!parsed.token) {
-          const msg = 'Masukkan token atau tautan portal proyek Anda.';
+          const msg = 'Masukkan tautan atau kode akses portal proyek Anda.';
           U.setFieldError(inputEl, msg);
           U.renderFormErrorSummary('lookup-project-err', msg);
           if (inputEl) inputEl.focus();

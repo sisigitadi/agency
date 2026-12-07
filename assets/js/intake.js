@@ -46,8 +46,8 @@
     if (!list.length) {
       U.renderEmptyState(wrap, {
         illus: 'empty',
-        title: 'Belum ada lampiran referensi',
-        desc: 'Unggah dokumen brief, sketsa, atau PDF pendukung bila diperlukan.'
+        title: 'Belum ada lampiran pendukung',
+        desc: 'Unggah dokumen penjelasan, sketsa, atau PDF pendukung bila diperlukan.'
       });
       return;
     }
@@ -78,7 +78,7 @@
     const updateHint = () => {
       const cur = list.find(b => b.blueprint_id === sel.value);
       if (hintEl && cur) {
-        hintEl.textContent = 'Estimasi paket blueprint: ' + cur.default_price + ' | Estimasi waktu: ' + cur.default_timeline;
+        hintEl.textContent = 'Perkiraan biaya paket: ' + cur.default_price + ' | Perkiraan waktu: ' + cur.default_timeline;
       }
     };
     sel.onchange = updateHint;
@@ -156,7 +156,7 @@
     const f = collectIntakeFields();
     let firstBad = null;
     if (!f.clientName) {
-      firstBad = U.setFieldError('req-client-name', 'Nama lengkap PIC / pemohon wajib diisi.');
+      firstBad = U.setFieldError('req-client-name', 'Nama lengkap penanggung jawab wajib diisi.');
     }
     if (!f.clientWa) {
       const el = U.setFieldError('req-client-wa', 'Nomor WhatsApp aktif wajib diisi.');
@@ -218,7 +218,7 @@
 
       Api.HubState.requestConfig = res;
       U.applyStudioBranding(res.agency_name, res.agency_tagline);
-      U.setSyncBadge(Api.HubState.isLiveApi ? 'Terhubung' : 'Mode Pratinjau Lokal', Api.HubState.isLiveApi ? 'sync-live' : 'sync-local');
+      U.setSyncBadge(Api.HubState.isLiveApi ? 'Terhubung' : 'Mode Simulasi Lokal', Api.HubState.isLiveApi ? 'sync-live' : 'sync-local');
 
       if (!res.public_request_enabled && !res.invite) {
         showIntakeGate(
@@ -458,7 +458,7 @@
       let firstBad = null;
 
       if (!f.clientName) {
-        firstBad = U.setFieldError('req-client-name', 'Nama lengkap PIC / pemohon wajib diisi.');
+        firstBad = U.setFieldError('req-client-name', 'Nama lengkap penanggung jawab wajib diisi.');
         errStep = 1;
       }
       if (!f.clientWa) {
@@ -524,7 +524,7 @@
             document.getElementById('intake-success-card').classList.remove('hidden');
             document.getElementById('intake-ticket-id').textContent = res.request_id;
             document.getElementById('intake-ticket-summary').textContent =
-              'Layanan: ' + f.projectType + ' | Estimasi Budget: ' + (f.budgetRange || '-') + ' | Target: ' + (f.targetDeadline || '-');
+              'Layanan: ' + f.projectType + ' | Perkiraan Anggaran: ' + (f.budgetRange || '-') + ' | Target: ' + (f.targetDeadline || '-');
 
             const studioName = res.agency_name || (Api.HubState.requestConfig && Api.HubState.requestConfig.agency_name) || C.DEFAULT_AGENCY_NAME;
             const waBtn = document.getElementById('btn-intake-wa-confirm');

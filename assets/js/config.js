@@ -5,7 +5,7 @@
 window.AgencyHubConfig = {
   APP_VERSION: '2.0.0',
   DEFAULT_AGENCY_NAME: 'Agency Hub Studio',
-  DEFAULT_AGENCY_TAGLINE: 'Client Request & Project Delivery Portal',
+  DEFAULT_AGENCY_TAGLINE: 'Portal Permintaan & Pengelolaan Proyek Klien',
   ROOT_DRIVE_FOLDER_ID: '1VGmPryh-6vOveD7knxisdwwh2QeiIiaY',
   ROOT_DRIVE_FOLDER_URL: 'https://drive.google.com/drive/folders/1VGmPryh-6vOveD7knxisdwwh2QeiIiaY',
   // Isi dengan URL Web App (/exec) dari Google Apps Script Anda setelah di-deploy,
@@ -15,58 +15,58 @@ window.AgencyHubConfig = {
   LOCAL_MOCK_KEY: 'agency_hub_mock_db_v2',
 
   PAGES: [
-    { key: 'kickoff', label: '1. Progres & Panduan', desc: 'Linimasa Fase 0-7, tautan staging, desain & produksi.' },
-    { key: 'proposal', label: '2. Proposal & SOW', desc: 'Ruang lingkup proyek, nilai investasi, dan tanda tangan persetujuan.' },
-    { key: 'revisi', label: '3. Change Request', desc: 'Evaluasi modul deliverable dan permintaan tambah/kurang/revisi.' },
-    { key: 'data', label: '4. Form Isian Data', desc: 'Pengumpulan materi brand, konten, domain & unggah aset Drive.' },
-    { key: 'invoice', label: '5. Tagihan & Invoice', desc: 'Rincian tagihan termin, cetak PDF, dan unggah bukti bayar.' },
-    { key: 'uat', label: '6. QA / UAT Sign-Off', desc: 'Verifikasi hasil staging dan skenario uji sebelum rilis.' },
-    { key: 'golive', label: '7. Go-Live', desc: 'Checklist kesiapan domain, SSL, analitik, dan peluncuran.' },
-    { key: 'bast', label: '8. BAST & SLA', desc: 'Berita Acara Serah Terima aset, akses penuh, dan garansi SLA.' }
+    { key: 'kickoff', label: '1. Progres & Panduan', desc: 'Tahapan pengerjaan proyek serta tautan pratinjau dan website resmi.' },
+    { key: 'proposal', label: '2. Proposal & Kesepakatan', desc: 'Rincian pekerjaan, nilai investasi, dan tanda tangan persetujuan.' },
+    { key: 'revisi', label: '3. Permintaan Perubahan', desc: 'Peninjauan hasil pekerjaan serta pengajuan tambah, kurang, atau revisi.' },
+    { key: 'data', label: '4. Pengisian Data & Materi', desc: 'Pengumpulan profil usaha, konten, domain, dan unggah aset ke Google Drive.' },
+    { key: 'invoice', label: '5. Tagihan & Pembayaran', desc: 'Rincian tagihan bertahap, cetak PDF, dan unggah bukti transfer.' },
+    { key: 'uat', label: '6. Uji Coba & Persetujuan', desc: 'Pemeriksaan tampilan dan uji fungsi pratinjau sebelum peluncuran.' },
+    { key: 'golive', label: '7. Persiapan Peluncuran', desc: 'Daftar periksa kesiapan domain, keamanan HTTPS, dan peluncuran.' },
+    { key: 'bast', label: '8. Serah Terima & Garansi', desc: 'Berita Acara Serah Terima hasil proyek, akses penuh, dan masa garansi.' }
   ],
 
   DATA_BLOCK_CATALOG: [
     {
       id: 'brand_identity',
       title: 'Identitas Brand & Kontak Resmi',
-      desc: 'Nama usaha, tagline, warna utama, kontak WhatsApp, email, dan alamat kantor.'
+      desc: 'Nama usaha, slogan, warna utama, nomor WhatsApp, email, dan alamat kantor.'
     },
     {
       id: 'domain_hosting',
-      title: 'Domain, Hosting & Akses Akun',
-      desc: 'Nama domain target/eksisting, registrar, dan akun pengelola aset digital.'
+      title: 'Domain, Hosting & Akses Pengelola',
+      desc: 'Nama alamat website (.com/.id), penyedia layanan, dan catatan pengelola.'
     },
     {
       id: 'sitemap_pages',
-      title: 'Struktur Halaman & Navigasi (Sitemap)',
-      desc: 'Daftar halaman menu beserta tujuan tiap halaman pada proyek.'
+      title: 'Daftar Menu & Halaman Website',
+      desc: 'Daftar halaman menu beserta isi dan tujuan tiap halaman.'
     },
     {
       id: 'copy_services',
-      title: 'Daftar Layanan / Produk / FAQ',
-      desc: 'Materi layanan unggulan, deskripsi singkat, keunggulan, serta tanya-jawab.'
+      title: 'Daftar Layanan, Produk & Tanya-Jawab',
+      desc: 'Materi layanan unggulan, penjelasan singkat, dan keunggulan utama.'
     },
     {
       id: 'visual_assets',
-      title: 'Aset Visual & Dokumen Pendukung (Drive)',
-      desc: 'Unggah logo HD, foto tim/kantor, company profile PDF, atau link materi.'
+      title: 'Logo, Foto & Dokumen Pendukung (Drive)',
+      desc: 'Unggah logo resolusi tinggi, foto tim/kantor, brosur PDF, atau materi lainnya.'
     },
     {
       id: 'seo_tracking',
-      title: 'SEO, Metadata & Pixel Analitik',
-      desc: 'Judul SEO, deskripsi meta, kata kunci, dan ID GA4/Meta Pixel opsional.'
+      title: 'Optimasi Google (SEO) & Analitik',
+      desc: 'Judul website di Google, deskripsi singkat, dan ID pelacakan pengunjung opsional.'
     }
   ],
 
   DEFAULT_MILESTONES_SEED: [
-    { phase: 'Fase 0', title: 'Discovery Brief & Kualifikasi', status: 'DONE', termin_badge: '', target_date: '', notes: 'Permintaan proyek diterima dan ruang lingkup awal ditetapkan.' },
-    { phase: 'Fase 1', title: 'Persetujuan Proposal & Pembayaran DP', status: 'IN_PROGRESS', termin_badge: 'DP 50%', target_date: '', notes: 'Tanda tangan Proposal/SOW dan penyelesaian tagihan DP.' },
-    { phase: 'Fase 2', title: 'Pengumpulan Data & Aset Konten', status: 'PENDING', termin_badge: '', target_date: '', notes: 'Pengisian Form Data modular dan unggah materi visual.' },
-    { phase: 'Fase 3', title: 'Desain UI & Pengembangan Sistem', status: 'PENDING', termin_badge: '', target_date: '', notes: 'Eksekusi desain responsif, struktur halaman, dan fitur inti.' },
-    { phase: 'Fase 4', title: 'Review Klien & Change Request', status: 'PENDING', termin_badge: '', target_date: '', notes: 'Peninjauan hasil staging dan penyesuaian sesuai ruang lingkup.' },
-    { phase: 'Fase 5', title: 'QA / UAT Sign-Off', status: 'PENDING', termin_badge: '', target_date: '', notes: 'Pengujian fungsional dan tampilan bersama perwakilan klien.' },
-    { phase: 'Fase 6', title: 'Pelunasan & Cutover Go-Live', status: 'PENDING', termin_badge: 'Pelunasan', target_date: '', notes: 'Pelunasan akhir, konfigurasi domain produksi, dan publikasi.' },
-    { phase: 'Fase 7', title: 'BAST Serah Terima & Masa Garansi SLA', status: 'PENDING', termin_badge: '', target_date: '', notes: 'Penandatanganan BAST dan aktivasi dukungan garansi.' }
+    { phase: 'Tahap 0', title: 'Pengajuan Kebutuhan & Diskusi Awal', status: 'DONE', termin_badge: '', target_date: '', notes: 'Permintaan proyek diterima dan ruang lingkup awal ditetapkan.' },
+    { phase: 'Tahap 1', title: 'Persetujuan Proposal & Uang Muka (DP)', status: 'IN_PROGRESS', termin_badge: 'DP 50%', target_date: '', notes: 'Tanda tangan Proposal/Kesepakatan dan pembayaran tagihan DP.' },
+    { phase: 'Tahap 2', title: 'Pengumpulan Data & Materi Konten', status: 'PENDING', termin_badge: '', target_date: '', notes: 'Pengisian data profil usaha dan unggah materi visual.' },
+    { phase: 'Tahap 3', title: 'Perancangan Tampilan & Pembuatan Sistem', status: 'PENDING', termin_badge: '', target_date: '', notes: 'Pembuatan desain responsif, susunan halaman, dan fitur utama.' },
+    { phase: 'Tahap 4', title: 'Peninjauan Klien & Penyesuaian', status: 'PENDING', termin_badge: '', target_date: '', notes: 'Peninjauan hasil pratinjau dan penyesuaian sesuai kesepakatan.' },
+    { phase: 'Tahap 5', title: 'Uji Coba & Persetujuan Hasil', status: 'PENDING', termin_badge: '', target_date: '', notes: 'Pemeriksaan fungsi dan tampilan bersama perwakilan klien.' },
+    { phase: 'Tahap 6', title: 'Pelunasan & Peluncuran Website', status: 'PENDING', termin_badge: 'Pelunasan', target_date: '', notes: 'Pelunasan akhir, pengaturan domain resmi, dan peluncuran.' },
+    { phase: 'Tahap 7', title: 'Serah Terima Resmi & Masa Garansi', status: 'PENDING', termin_badge: '', target_date: '', notes: 'Penandatanganan Berita Acara Serah Terima dan aktivasi masa garansi.' }
   ],
 
   DEFAULT_BLUEPRINTS: [
@@ -180,42 +180,42 @@ window.AgencyHubConfig = {
       blueprint_id: 'CUSTOM_BLANK',
       name: 'Proyek Kustom / Web App / Konsultasi',
       category: 'Custom',
-      default_price: 'Sesuai Penawaran SOW',
-      default_dp_percent: 'DP 50% / Termin Bertahap',
-      default_timeline: 'Menyesuaikan Kompleksitas Ruang Lingkup',
+      default_price: 'Sesuai Penawaran Proposal',
+      default_dp_percent: 'DP 50% / Pembayaran Bertahap',
+      default_timeline: 'Menyesuaikan Kebutuhan & Ruang Lingkup',
       scope: {
         in_scope: [
-          'Analisis alur bisnis, perancangan antarmuka, dan arsitektur aplikasi sesuai dokumen brief',
-          'Pengembangan modul inti pada lingkungan staging untuk ditinjau berkala oleh klien',
-          'Pengujian fungsi end-to-end sebelum rilis produksi serta dokumentasi serah terima'
+          'Analisis alur usaha, perancangan tampilan, dan sistem sesuai rincian permintaan',
+          'Pembuatan modul utama pada halaman pratinjau untuk ditinjau berkala oleh klien',
+          'Pengujian fungsi menyeluruh sebelum peluncuran resmi serta panduan serah terima'
         ],
         out_scope: [
-          'Penambahan modul besar baru di luar kesepakatan Proposal tanpa dokumen Change Request',
-          'Biaya layanan pihak ketiga berbayar (cloud server, API berbayar, domain) kecuali dicantumkan'
+          'Penambahan fitur besar baru di luar kesepakatan Proposal tanpa pengajuan perubahan tertulis',
+          'Biaya layanan pihak ketiga berbayar (server cloud, layanan API berbayar, domain) kecuali dicantumkan'
         ],
         deliverables: [
-          { code: 'MOD-01', name: 'Fondasi Sistem, Autentikasi & Pengaturan Dasar' },
+          { code: 'MOD-01', name: 'Fondasi Sistem, Login & Pengaturan Dasar' },
           { code: 'MOD-02', name: 'Modul Alur Kerja Utama Bisnis' },
-          { code: 'MOD-03', name: 'Laporan / Dashboard & Integrasi Eksternal' }
+          { code: 'MOD-03', name: 'Laporan / Dasbor & Integrasi Eksternal' }
         ]
       },
       data_blocks: ['brand_identity', 'domain_hosting', 'sitemap_pages', 'copy_services', 'visual_assets', 'seo_tracking'],
       checklists: {
         uat_design: [
-          { id: 'DES-01', label: 'Desain antarmuka konsisten di desktop dan perangkat mobile' }
+          { id: 'DES-01', label: 'Tampilan rapi dan nyaman dibaca di komputer maupun ponsel' }
         ],
         uat_cases: [
-          { id: 'UAT-01', label: 'Seluruh alur fitur utama sesuai kesepakatan brief berjalan normal' },
-          { id: 'UAT-02', label: 'Validasi input, hak akses peran pengguna, dan penyimpanan data akurat' }
+          { id: 'UAT-01', label: 'Seluruh alur fitur utama sesuai kesepakatan berjalan normal' },
+          { id: 'UAT-02', label: 'Validasi isian formulir, hak akses akun, dan penyimpanan data akurat' }
         ],
         golive: [
-          'Lingkungan produksi aktif dengan SSL HTTPS dan backup database berjalan',
-          'Seluruh kredensial default sudah diubah dan diserahkan ke penanggung jawab klien'
+          'Website resmi aktif dengan keamanan HTTPS (SSL) dan pencadangan data berjalan',
+          'Seluruh akun pengelola bawaan sudah diganti kata sandinya dan diserahkan ke klien'
         ],
         bast: [
-          'Aplikasi versi produksi terpasang dan dapat diakses tim klien',
-          'Kode sumber, dokumentasi teknis, dan panduan operasional diterima klien',
-          'Aktivasi masa garansi SLA sesuai kesepakatan SOW'
+          'Aplikasi versi resmi terpasang dan dapat diakses tim klien',
+          'Kode sumber, panduan singkat, dan akses pengelola diterima klien',
+          'Aktivasi masa garansi pemeliharaan sesuai kesepakatan Proposal'
         ]
       }
     }

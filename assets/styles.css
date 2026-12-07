@@ -291,13 +291,15 @@ code, .mono {
   background: var(--card);
   border: 1px solid var(--line);
   border-radius: var(--radius-lg);
-  padding: 18px;
-  margin-bottom: 20px;
+  padding: 16px;
+  margin-bottom: 18px;
+  overflow-wrap: anywhere;
 }
 
 @media (min-width: 768px) {
   .card {
     padding: 24px;
+    margin-bottom: 20px;
   }
 }
 
@@ -305,8 +307,15 @@ code, .mono {
   background: var(--subtle);
   border: 1px solid var(--line);
   border-radius: var(--radius-md);
-  padding: 16px;
+  padding: 14px;
   margin-bottom: 14px;
+  overflow-wrap: anywhere;
+}
+
+@media (min-width: 768px) {
+  .card-subtle {
+    padding: 16px;
+  }
 }
 
 .card-head {
@@ -316,6 +325,11 @@ code, .mono {
   justify-content: space-between;
   gap: 12px;
   margin-bottom: 16px;
+}
+
+.card-head > * {
+  min-width: 0;
+  max-width: 100%;
 }
 
 .card-head h1 {
@@ -659,6 +673,33 @@ input:focus, select:focus, textarea:focus {
   flex-wrap: wrap;
   gap: 8px;
   align-items: center;
+  max-width: 100%;
+}
+
+.actions-row > * {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.input-action-row > input {
+  flex: 1 1 200px;
+  min-width: 0;
+}
+
+.filter-select {
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid var(--subtle-border);
+  border-radius: var(--radius-md);
+  width: 100%;
+  max-width: 100%;
+}
+
+@media (min-width: 640px) {
+  .filter-select {
+    width: auto;
+    min-width: 190px;
+  }
 }
 
 .submit-bar {
@@ -672,20 +713,47 @@ input:focus, select:focus, textarea:focus {
   gap: 12px;
 }
 
+@media (max-width: 639px) {
+  .submit-bar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .submit-bar .actions-row {
+    width: 100%;
+  }
+  .submit-bar .actions-row .btn {
+    flex: 1 1 auto;
+  }
+  .input-action-row > input,
+  .input-action-row > button {
+    flex: 1 1 100%;
+    width: 100%;
+  }
+  .card-head > .actions-row,
+  .card-head > .filter-select {
+    width: 100%;
+  }
+}
+
 /* Stepper */
 .stepper-wrap {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: 1fr;
   gap: 8px;
   margin-bottom: 16px;
 }
 
+@media (min-width: 640px) {
+  .stepper-wrap {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
 .step-pill {
-  flex: 1 1 150px;
   min-height: 44px;
   padding: 10px 14px;
   border: 1px solid var(--subtle-border);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-md);
   background: var(--card);
   color: var(--ink);
   text-align: left;
@@ -695,6 +763,12 @@ input:focus, select:focus, textarea:focus {
   gap: 2px;
   font-family: inherit;
   transition: background-color 180ms var(--ease), border-color 180ms var(--ease), color 180ms var(--ease);
+}
+
+@media (min-width: 640px) {
+  .step-pill {
+    border-radius: var(--radius-pill);
+  }
 }
 
 .step-pill:hover {
@@ -809,6 +883,7 @@ input:focus, select:focus, textarea:focus {
   .reflow-table td {
     border-bottom: 0;
     padding: 6px 4px;
+    overflow-wrap: anywhere;
   }
   .reflow-table td::before {
     content: attr(data-label);
@@ -862,10 +937,13 @@ input:focus, select:focus, textarea:focus {
   margin-top: 12px;
 }
 @media (min-width: 640px) {
+  .commercial-meta-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (min-width: 960px) {
   .commercial-meta-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
 .commercial-meta-grid span { display: block; font-size: 11.5px; color: #E8DFD3; }
-.commercial-meta-grid strong { font-size: 14px; }
+.commercial-meta-grid strong { font-size: 14px; overflow-wrap: anywhere; }
 
 /* Tanda tangan digital & fallback keyboard */
 .sig-mode-row {
@@ -933,7 +1011,78 @@ input:focus, select:focus, textarea:focus {
   background: var(--card);
   border: 1px solid var(--subtle-border);
   border-radius: var(--radius-lg);
-  padding: 20px;
+  padding: 14px;
+  overflow-wrap: anywhere;
+}
+
+@media (min-width: 768px) {
+  .invoice-sheet {
+    padding: 20px;
+  }
+}
+
+.invoice-head-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 14px;
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 14px;
+  margin-bottom: 16px;
+}
+
+.invoice-head-meta {
+  text-align: left;
+}
+
+.invoice-totals-box {
+  text-align: left;
+  font-size: 13.5px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  padding: 12px 14px;
+}
+
+.invoice-grand-total {
+  font-size: 18px;
+  font-weight: 700;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+
+@media (min-width: 640px) {
+  .invoice-head-meta,
+  .invoice-totals-box {
+    text-align: right;
+  }
+  .invoice-totals-box {
+    background: transparent;
+    border: 0;
+    padding: 0;
+  }
+}
+
+.print-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.print-table th, .print-table td {
+  padding: 8px 10px;
+  text-align: left;
+  border-bottom: 1px solid var(--line);
+  vertical-align: top;
+}
+.print-table th {
+  font-size: 11.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+  background: var(--subtle);
 }
 
 .details-inline {
@@ -1036,21 +1185,28 @@ input:focus, select:focus, textarea:focus {
 .modal-panel {
   width: 100%;
   max-width: 760px;
-  max-height: 90vh;
+  max-height: 92vh;
   overflow-y: auto;
   background: var(--card);
   border: 1px solid var(--subtle-border);
   border-radius: var(--radius-lg);
-  padding: 22px;
+  padding: 16px;
   box-shadow: var(--shadow-float);
+}
+@media (min-width: 640px) {
+  .modal-panel {
+    max-height: 90vh;
+    padding: 22px;
+  }
 }
 .modal-panel.narrow { max-width: 480px; }
 
 /* Toast notifikasi */
 .toast {
   position: fixed;
-  bottom: 20px;
-  right: 20px;
+  bottom: 16px;
+  left: 16px;
+  right: 16px;
   z-index: 150;
   background: var(--dark);
   color: #FFFDF9;
@@ -1060,8 +1216,15 @@ input:focus, select:focus, textarea:focus {
   font-size: 13.5px;
   font-weight: 600;
   display: none;
-  max-width: min(380px, calc(100vw - 32px));
   box-shadow: var(--shadow-float);
+}
+@media (min-width: 640px) {
+  .toast {
+    left: auto;
+    bottom: 20px;
+    right: 20px;
+    max-width: 380px;
+  }
 }
 .toast.show { display: block; }
 

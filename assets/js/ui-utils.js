@@ -32,21 +32,45 @@
   function translateStatusLabel(status) {
     const map = {
       DRAFT: 'Draf',
-      UNPAID: 'Menunggu Pembayaran',
+      UNPAID: 'Belum Dibayar',
       VERIFYING: 'Menunggu Verifikasi',
       PAID: 'Lunas',
       OVERDUE: 'Lewat Jatuh Tempo',
       VOID: 'Dibatalkan',
-      PENDING_REVIEW: 'Menunggu Review',
+      PENDING_REVIEW: 'Menunggu Peninjauan',
       APPROVED: 'Disetujui',
       REVISION_NEEDED: 'Perlu Penyesuaian',
-      SUBMIT: 'Terkirim Final',
+      SUBMIT: 'Terkirim',
       PENDING: 'Terjadwal',
-      IN_PROGRESS: 'Berjalan',
-      DONE: 'Selesai'
+      IN_PROGRESS: 'Sedang Berjalan',
+      DONE: 'Selesai',
+      NEW: 'Baru Masuk',
+      FOLLOW_UP: 'Ditindaklanjuti',
+      CONVERTED: 'Sudah Jadi Proyek',
+      ARCHIVED: 'Diarsipkan',
+      OPEN: 'Aktif',
+      USED: 'Sudah Dipakai',
+      EXPIRED: 'Kedaluwarsa',
+      PASS: 'Berhasil',
+      FAIL: 'Perlu Perbaikan'
     };
     const key = String(status || '').trim().toUpperCase();
     return map[key] || String(status || '-');
+  }
+
+  function translateAssetCategory(category) {
+    const map = {
+      logo: 'Logo Brand',
+      photo: 'Foto Produk / Tim',
+      document: 'Dokumen PDF',
+      brand_guideline: 'Panduan Brand',
+      content: 'Materi Konten',
+      payment_proof: 'Bukti Pembayaran',
+      deliverable: 'Hasil Proyek',
+      general: 'Berkas Umum'
+    };
+    const key = String(category || '').trim().toLowerCase();
+    return map[key] || 'Berkas Umum';
   }
 
   function setFieldError(elOrId, msg) {
@@ -582,7 +606,7 @@
   function applyStudioBranding(agencyName, agencyTagline) {
     const C = global.AgencyHubConfig || {};
     const name = String(agencyName || C.DEFAULT_AGENCY_NAME || 'Agency Hub Studio').trim();
-    const tagline = String(agencyTagline || C.DEFAULT_AGENCY_TAGLINE || 'Client Request & Project Delivery Portal').trim();
+    const tagline = String(agencyTagline || C.DEFAULT_AGENCY_TAGLINE || 'Portal Permintaan & Pengelolaan Proyek Klien').trim();
     document.querySelectorAll('[data-agency-name="1"]').forEach(el => {
       el.textContent = name;
       el.removeAttribute('aria-busy');
@@ -599,7 +623,7 @@
       tagEl.textContent = tagline;
       tagEl.removeAttribute('aria-busy');
     }
-    document.title = name + ' | Permintaan Proyek, Onboarding & Delivery Klien';
+    document.title = name + ' | Permintaan Proyek & Portal Klien';
     document.querySelectorAll('.brand-logo').forEach(img => {
       if (img.hasAttribute('data-brand-alt')) img.setAttribute('alt', name);
     });
@@ -609,6 +633,7 @@
     escapeHtml,
     sanitizeHttpUrl,
     translateStatusLabel,
+    translateAssetCategory,
     setFieldError,
     clearFieldErrors,
     renderFormErrorSummary,

@@ -121,10 +121,10 @@
 
     const linksWrap = document.getElementById('kickoff-env-links');
     const items = [
-      { label: 'Pratinjau Desain / Figma', url: U.sanitizeHttpUrl(urls.design) },
-      { label: 'Server Uji (Staging)', url: U.sanitizeHttpUrl(urls.staging) },
-      { label: 'Website Produksi (Live)', url: U.sanitizeHttpUrl(urls.live) },
-      { label: 'Panel Admin / CMS', url: U.sanitizeHttpUrl(urls.admin) }
+      { label: 'Pratinjau Desain', url: U.sanitizeHttpUrl(urls.design) },
+      { label: 'Halaman Uji Coba (Staging)', url: U.sanitizeHttpUrl(urls.staging) },
+      { label: 'Website Resmi (Live)', url: U.sanitizeHttpUrl(urls.live) },
+      { label: 'Halaman Pengelola (Admin)', url: U.sanitizeHttpUrl(urls.admin) }
     ].filter(x => x.url);
 
     linksWrap.innerHTML = items.length
@@ -137,7 +137,7 @@
             '</div>' +
           '</div>'
         ).join('')
-      : '<div class="alert alert-info col-span-2" style="margin-bottom:0;">Tautan desain dan staging akan muncul di sini setelah tahap desain/pengembangan dimulai.</div>';
+      : '<div class="alert alert-info col-span-2" style="margin-bottom:0;">Tautan pratinjau desain dan halaman uji coba akan muncul di sini setelah pengerjaan dimulai.</div>';
 
     const statusBadge = st => {
       const label = U.escapeHtml(U.translateStatusLabel(st));
@@ -183,16 +183,16 @@
       ? deliverables.map(f =>
           '<tr>' +
             '<td data-label="Kode"><code>' + U.escapeHtml(f.code) + '</code></td>' +
-            '<td data-label="Deliverable Proyek">' + U.escapeHtml(f.name) + '</td>' +
+            '<td data-label="Hasil Pekerjaan">' + U.escapeHtml(f.name) + '</td>' +
             '<td data-label="Keputusan Klien"><select class="table-input" aria-label="Keputusan ' + U.escapeHtml(f.code) + '" data-rev-status="' + U.escapeHtml(f.code) + '">' +
               '<option value="Pertahankan">Pertahankan</option>' +
-              '<option value="Revisi">Revisi (~)</option>' +
-              '<option value="Nonaktifkan">Batalkan (-)</option>' +
+              '<option value="Revisi">Perlu Revisi</option>' +
+              '<option value="Nonaktifkan">Batalkan</option>' +
             '</select></td>' +
             '<td data-label="Catatan Penyesuaian"><input type="text" class="table-input" aria-label="Catatan ' + U.escapeHtml(f.code) + '" data-rev-note="' + U.escapeHtml(f.code) + '" placeholder="Catatan penyesuaian..."></td>' +
           '</tr>'
         ).join('')
-      : '<tr><td colspan="4" class="hint">Belum ada daftar deliverable baseline. Gunakan blok Change Request di bawah.</td></tr>';
+      : '<tr><td colspan="4" class="hint">Belum ada daftar hasil pekerjaan. Gunakan bagian permintaan perubahan di bawah.</td></tr>';
 
     const activeBlocks = Array.isArray(cfg.data_blocks) && cfg.data_blocks.length
       ? cfg.data_blocks
@@ -222,16 +222,16 @@
       ? uatCases.map(c =>
           '<tr>' +
             '<td data-label="Kode Uji"><code>' + U.escapeHtml(c.id) + '</code></td>' +
-            '<td data-label="Skenario Uji">' + U.escapeHtml(c.label) + '</td>' +
+            '<td data-label="Hal yang Diuji">' + U.escapeHtml(c.label) + '</td>' +
             '<td data-label="Hasil Uji"><select class="table-input" aria-label="Hasil ' + U.escapeHtml(c.id) + '" data-uat-case-status="' + U.escapeHtml(c.id) + '">' +
               '<option value="PENDING">Belum Diuji</option>' +
-              '<option value="PASS">Lolos (PASS)</option>' +
-              '<option value="FAIL">Gagal (FAIL)</option>' +
+              '<option value="PASS">Berhasil (Lolos)</option>' +
+              '<option value="FAIL">Perlu Perbaikan (Gagal)</option>' +
             '</select></td>' +
             '<td data-label="Catatan"><input type="text" class="table-input" aria-label="Catatan ' + U.escapeHtml(c.id) + '" data-uat-case-note="' + U.escapeHtml(c.id) + '" placeholder="Catatan..."></td>' +
           '</tr>'
         ).join('')
-      : '<tr><td colspan="4" class="hint">Skenario uji belum dikonfigurasi pengembang.</td></tr>';
+      : '<tr><td colspan="4" class="hint">Daftar hal yang diuji belum ditambahkan oleh tim studio.</td></tr>';
 
     const goliveWrap = document.getElementById('golive-checklist-wrap');
     const goliveItems = Array.isArray(chk.golive) ? chk.golive : [];
@@ -245,8 +245,8 @@
     } else {
       U.renderEmptyState(goliveWrap, {
         illus: 'empty',
-        title: 'Belum ada poin checklist Go-Live',
-        desc: 'Anda tetap dapat mengisi URL produksi dan konfirmasi kesiapan Go-Live.'
+        title: 'Belum ada daftar periksa peluncuran',
+        desc: 'Anda tetap dapat mengisi alamat website dan mengirim konfirmasi kesiapan peluncuran.'
       });
     }
 
@@ -262,8 +262,8 @@
     } else {
       U.renderEmptyState(bastWrap, {
         illus: 'empty',
-        title: 'Belum ada checklist serah terima',
-        desc: 'Lengkapi identitas penerima dan tanda tangan digital untuk menyelesaikan BAST.'
+        title: 'Belum ada daftar periksa serah terima',
+        desc: 'Lengkapi nama penerima dan tanda tangan digital untuk menyelesaikan serah terima.'
       });
     }
   }
@@ -347,7 +347,7 @@
     wrap.innerHTML = assets.map(a =>
       '<div class="asset-card">' +
         '<div style="padding:12px 14px;">' +
-          '<div class="badge badge-neutral" style="margin-bottom:6px;">' + U.escapeHtml(a.category || 'general') + '</div>' +
+          '<div class="badge badge-neutral" style="margin-bottom:6px;">' + U.escapeHtml(U.translateAssetCategory(a.category)) + '</div>' +
           '<div style="font-size:13.5px; font-weight:600; word-break:break-all;">' + U.escapeHtml(a.file_name || 'Berkas') + '</div>' +
           '<div class="hint" style="margin-top:6px;">Diunggah: ' + U.escapeHtml(a.uploaded_at || '-') + '</div>' +
           '<div style="margin-top:8px;"><span class="badge badge-ok">Tersimpan di Drive</span></div>' +
@@ -385,7 +385,7 @@
         const isSel = inv.invoice_no === Api.HubState.selectedInvoiceNo;
         return '<tr>' +
           '<td data-label="No. Invoice"><code class="tabular-nums">' + U.escapeHtml(inv.invoice_no) + '</code></td>' +
-          '<td data-label="Judul">' + U.escapeHtml(inv.title) + '</td>' +
+          '<td data-label="Judul Tagihan">' + U.escapeHtml(inv.title) + '</td>' +
           '<td data-label="Jatuh Tempo" class="tabular-nums">' + U.escapeHtml(inv.due_date || '-') + '</td>' +
           '<td data-label="Total" class="tabular-nums"><strong>' + U.formatIdr(inv.grand_total) + '</strong></td>' +
           '<td data-label="Status"><span class="badge ' + stCls + '">' + U.escapeHtml(U.translateStatusLabel(inv.status)) + '</span></td>' +
@@ -428,7 +428,7 @@
       const sub = (Number(it.qty) || 0) * (Number(it.unit_price) || 0);
       return '<tr>' +
         '<td data-label="Deskripsi">' + U.escapeHtml(it.description) + '</td>' +
-        '<td data-label="Qty" class="tabular-nums">' + U.escapeHtml(it.qty) + '</td>' +
+        '<td data-label="Jumlah" class="tabular-nums">' + U.escapeHtml(it.qty) + '</td>' +
         '<td data-label="Harga Satuan" class="tabular-nums">' + U.formatIdr(it.unit_price) + '</td>' +
         '<td data-label="Subtotal" class="tabular-nums"><strong>' + U.formatIdr(sub) + '</strong></td>' +
       '</tr>';
@@ -684,9 +684,9 @@
       const useLocal = Boolean(localDraft && localDraft.payload && localDraft.savedTs > serverTs);
       if (useLocal) {
         applyPagePayloadByKey(p.key, localDraft.payload);
-        if (meta) meta.textContent = 'Draf lokal sesi yang lebih baru dipulihkan (server: ' + (st.updated_at || '-') + ').';
+        if (meta) meta.textContent = 'Draf di browser ini dipulihkan (pembaruan server: ' + (st.updated_at || '-') + ').';
       } else {
-        if (meta) meta.textContent = (st.mode === 'SUBMIT' ? 'Terkirim final' : 'Draf tersimpan') + ' pada ' + (st.updated_at || '-');
+        if (meta) meta.textContent = (st.mode === 'SUBMIT' ? 'Terkirim' : 'Draf tersimpan') + ' pada ' + (st.updated_at || '-');
         applyPagePayloadByKey(p.key, st.payload || {});
       }
     });
@@ -898,16 +898,16 @@
       const items = (cfg.checklists && cfg.checklists.golive) || [];
       const checks = items.map((_, idx) => Boolean((U.findByAttrValue(document, 'data-golive-check', idx) || {}).checked));
       const errors = [];
-      if (!picName) errors.push({ id: 'gl-pic-name', msg: 'Nama PIC Go-Live wajib diisi.' });
-      if (!checks.every(Boolean)) errors.push({ id: 'gl-chk-0', msg: 'Pastikan seluruh poin checklist Go-Live telah dicentang.' });
+      if (!picName) errors.push({ id: 'gl-pic-name', msg: 'Nama penanggung jawab peluncuran wajib diisi.' });
+      if (!checks.every(Boolean)) errors.push({ id: 'gl-chk-0', msg: 'Pastikan seluruh poin daftar periksa peluncuran telah dicentang.' });
       return {
         clientName: picName,
         clientEmail: picEmail,
         signatureName: picName,
-        summaryText: 'PIC Go-Live: ' + picName + ' | URL: ' + (storeUrl || '-') + ' | Checklist: ' + checks.filter(Boolean).length + '/' + items.length,
+        summaryText: 'Penanggung Jawab: ' + picName + ' | Alamat Web: ' + (storeUrl || '-') + ' | Daftar Periksa: ' + checks.filter(Boolean).length + '/' + items.length,
         validForSubmit: errors.length === 0,
         fieldErrors: errors,
-        validationMsg: 'Isi nama PIC dan centang seluruh checklist Go-Live.',
+        validationMsg: 'Isi nama penanggung jawab dan centang seluruh daftar periksa peluncuran.',
         payload: { picName, picEmail, storeUrl, notes, checks }
       };
     }
@@ -1385,7 +1385,7 @@
     document.getElementById('hdr-project-pill').textContent = 'PROYEK: ' + Api.HubState.projectId;
     U.applyStudioBranding(res.agency_name, res.agency_tagline);
     U.setSyncBadge(
-      res.preview ? 'Pratinjau Pengembang' : (Api.HubState.isLiveApi ? 'Tersimpan' : 'Mode Pratinjau Lokal'),
+      res.preview ? 'Pratinjau Pengembang' : (Api.HubState.isLiveApi ? 'Terhubung' : 'Mode Simulasi Lokal'),
       Api.HubState.isLiveApi ? 'sync-live' : 'sync-local'
     );
 
@@ -1504,11 +1504,11 @@
       U.applyStudioBranding();
       showGateLocked(
         'error',
-        'Link Portal Tidak Berlaku',
-        'Link ini sudah tidak berlaku, minta link baru ke studio.',
+        'Tautan Portal Tidak Berlaku',
+        'Tautan versi lama ini sudah tidak berlaku. Silakan minta tautan terbaru ke tim studio.',
         { hideLookup: false }
       );
-      U.setSyncBadge('Link Kedaluwarsa', 'sync-warn');
+      U.setSyncBadge('Tautan Kedaluwarsa', 'sync-warn');
       if (typeof U.openModalAccessible === 'function') {
         U.openModalAccessible('client-lookup-modal', 'lookup-project-code');
       }
@@ -1521,8 +1521,8 @@
       U.applyStudioBranding();
       showGateLocked(
         'empty',
-        'Token Akses Portal Diperlukan',
-        'Buka tautan resmi portal proyek dari studio atau masukkan token akses pada modal pencarian.',
+        'Tautan Akses Portal Diperlukan',
+        'Buka tautan resmi portal proyek dari tim studio atau masukkan kode akses melalui tombol di bawah.',
         { hideLookup: false }
       );
       return;
@@ -1573,7 +1573,7 @@
       Api.HubState.projectId = meta.project_id || Api.HubState.projectId;
       document.getElementById('hdr-project-pill').textContent = 'PROYEK: ' + (Api.HubState.projectId || '-');
       U.applyStudioBranding(meta.agency_name, meta.agency_tagline);
-      U.setSyncBadge(Api.HubState.isLiveApi ? 'Terkunci PIN' : 'Mode Pratinjau Lokal', Api.HubState.isLiveApi ? 'sync-live' : 'sync-local');
+      U.setSyncBadge(Api.HubState.isLiveApi ? 'Terkunci PIN' : 'Mode Simulasi Lokal', Api.HubState.isLiveApi ? 'sync-live' : 'sync-local');
 
       document.getElementById('portal-nav-tabs').innerHTML = '';
       document.getElementById('gate-client-pin').classList.remove('hidden');

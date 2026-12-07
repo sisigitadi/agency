@@ -1907,13 +1907,13 @@
       try {
         parsed = JSON.parse(rawText);
       } catch (e) {
-        throw new Error('Respons server bukan JSON yang valid. Periksa URL Web App GAS (/exec).');
+        throw new Error('Respons server tidak dapat dibaca. Periksa kembali alamat server Google Apps Script.');
       }
       handleAuthExpiredCleanup(action, parsed);
       return parsed;
     } catch (err) {
       if (err && err.name === 'AbortError') {
-        throw new Error('Permintaan ke server melebihi batas waktu (timeout). Silakan coba lagi.');
+        throw new Error('Koneksi ke server terlalu lama (batas waktu habis). Silakan coba lagi.');
       }
       throw err;
     } finally {
