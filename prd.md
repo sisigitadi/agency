@@ -161,12 +161,13 @@ Bagian ini mendokumentasikan kondisi aktual sistem **v2.0.0** setelah seluruh im
 | `assets/js/client-portal.js` | Portal klien berbasis `getPortalMeta` -> `verifyClientPin` -> `getPortalState`, draf `sessionStorage` per proyek, tanda tangan gambar & ketik keyboard + chip Drive tersimpan, bayar invoice 1-aksi, mode pratinjau hanya-baca, serta cetak terisolasi `afterprint`. |
 | `assets/js/dev-workspace.js` | Workspace Pengembang 7 tab: setup/login/ganti password admin, ringkasan antrean nyata, salin link token acak, reset PIN klien 1-kali, hapus blueprint kustom terlindungi, pratinjau portal `adminPreviewPortal`, dan manajemen state non-destruktif antar tab. |
 | `backend/agency-hub-backend.gs` | Web App GAS `v2.0.0` (30+ action terstruktur, `getValues()` bertipe, `withScriptLock_` dipisahkan dari I/O eksternal, migrasi non-destruktif kanan, Drive privat, sanitasi formula/URL/upload magic bytes, dan perlindungan blueprint). |
-| `tests/backend.test.js` | Suite Node VM dengan mock `PropertiesService`, `CacheService`, `LockService`, `Utilities.computeDigest`, dan 46 kasus uji (`ALL_46_BACKEND_TESTS: PASSED`). |
+| `tests/backend.test.js` | Suite Node VM dengan mock `PropertiesService`, `CacheService`, `LockService`, `Utilities.computeDigest`, dan 48 kasus uji (`ALL_48_BACKEND_TESTS: PASSED`). |
 | `serve.js` | Server HTTP statis Node untuk pengembangan lokal (default port `3457`). |
 | `manifest.webmanifest` | Manifest PWA (`theme_color: #2A211C`, `background_color: #FAF6F0`, ikon PNG `192` & `512`). |
 | `README.md` | Panduan ringkas struktur proyek, endpoint GAS, publikasi GitHub Pages, akses token `?p=` / `?invite=`, dan pengujian lokal. |
 | `DEPLOYMENT.md` | Panduan lengkap setup/redeploy GAS, aktivasi GitHub Pages via `.github/workflows/deploy-pages.yml`, serta pemulihan darurat/rollback. |
 | `SECURITY.md` | Kebijakan & arsitektur keamanan `v2.0.0` serta prosedur pelaporan kerentanan. |
+| `CHANGELOG.md` | Riwayat perubahan dan catatan rilis `v2.0.0`. |
 | `.github/workflows/deploy-pages.yml` | Workflow GitHub Actions yang menjalankan tes Node + cek sintaks lalu mempublikasikan berkas frontend statis ke GitHub Pages. |
 
 ## 3. Skema 9 Tab & Kolom Berjalan Saat Ini (`v2.0.0`)

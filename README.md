@@ -14,7 +14,7 @@ Aplikasi portal agensi mandiri tanpa build step (*zero-cost serverless*) untuk m
 - `assets/img/` : Aset logo studio (`logo-192.png`, `logo-512.png`) untuk header, lembar cetak, favicon, dan PWA manifest
 - `assets/js/` : Modul terpisah (`config.js`, `ui-utils.js`, `api.js`, `intake.js`, `client-portal.js`, `dev-workspace.js`, `app.js`)
 - `backend/agency-hub-backend.gs` : Google Apps Script `v2.0.0` dengan 9 tab Google Sheets, Drive privat, sesi token `CacheService`, dan hash password/PIN
-- `tests/backend.test.js` : Suite pengujian otomatis Node VM (46 kasus uji)
+- `tests/backend.test.js` : Suite pengujian otomatis Node VM (48 kasus uji)
 - `.github/workflows/deploy-pages.yml` : Workflow CI & publikasi statis otomatis ke GitHub Pages
 
 ---
@@ -23,6 +23,7 @@ Aplikasi portal agensi mandiri tanpa build step (*zero-cost serverless*) untuk m
 
 - [DEPLOYMENT.md](DEPLOYMENT.md) : Panduan lengkap deploy GAS, aktivasi GitHub Pages, dan prosedur pemulihan/rollback
 - [SECURITY.md](SECURITY.md) : Arsitektur keamanan, proteksi secret, dan pelaporan kerentanan
+- [CHANGELOG.md](CHANGELOG.md) : Riwayat rilis dan perubahan versi proyek
 - [DESIGN.md](DESIGN.md) : Token desain visual, kontras WCAG AA, tipografi, dan aturan antislop
 - [prd.md](prd.md) : Spesifikasi sistem 2-Zona dan kontrak endpoint aktif `v2.0.0`
 
@@ -42,7 +43,7 @@ Aplikasi portal agensi mandiri tanpa build step (*zero-cost serverless*) untuk m
 - **Link Undangan Privat Prospek**: `?invite=<invite_token>` (token acak satu kali pakai)
 - **Portal Klien Proyek**: `?p=<access_token>` (token acak dengan PIN klien wajib)
 - **Masuk Workspace Pengembang**: Buka langsung melalui parameter URL `?admin=1` (tautan pengembang tidak ditampilkan di halaman prospek maupun halaman klien).
-  - Pada kunjungan pertama sebelum password diatur, modal login otomatis menampilkan formulir **Atur Password Pengembang** (minimal 10 karakter) beserta kolom opsional **Nama Studio**.
+  - Pada kunjungan pertama sebelum password diatur, modal login otomatis menampilkan formulir **Atur Password Pengembang** (minimal 10 karakter), kolom opsional **Nama Studio**, dan kolom opsional **Email Pengembang Penerima Form Calon Klien** (maks. 5 email dipisahkan koma).
   - Jika lupa password, terkunci setelah 5 kali percobaan gagal (lockout 15 menit), atau salah mengarahkan target Sheet, buka Google Sheet database dan gunakan menu **Agency Hub Portal > Reset Lockout Login Admin**, **Reset Password Admin**, atau **Reset Target Spreadsheet ke Sheet Aktif**.
 - **Pengujian Lokal**:
   - Suite backend: `node tests/backend.test.js`

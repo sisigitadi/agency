@@ -15,7 +15,7 @@ Dokumen ini menjelaskan prosedur lengkap untuk menjalankan backend Google Apps S
 ## 2. Setup & Update Backend Google Apps Script
 
 1. Buka Google Sheet database di dalam folder Google Drive proyek (`ROOT_DRIVE_FOLDER_ID`).
-2. Buka **Extensions > Apps Script**, tempel seluruh isi `backend/agency-hub-backend.gs`, lalu simpan (`Ctrl+S`).
+2. Buka **Extensions > Apps Script**, hapus isi editor (`Ctrl+A` -> `Delete`), lalu salin **seluruh** isi `backend/agency-hub-backend.gs` (sekitar 4.362 baris). Untuk menghindari tempelan terpotong oleh browser, jalankan `Get-Content -Raw "backend\agency-hub-backend.gs" | Set-Clipboard` di PowerShell, tempel ke editor GAS (`Ctrl+V`), lalu pastikan baris terakhir adalah penutup fungsi `doPost` sebelum menekan `Ctrl+S`.
 3. Jalankan fungsi **`setupAgencyHubDatabase`** satu kali (setujui izin Google Sheets, Drive, `MailApp`, dan `UrlFetchApp`).
    - Proses ini idempoten dan non-destruktif: menambahkan tab/kolom baru di sisi kanan tanpa menghapus data eksisting serta membuat folder Drive `01_Incoming_Requests` dan `02_Active_Projects`.
 4. Deploy Web App:
