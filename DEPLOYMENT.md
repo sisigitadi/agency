@@ -29,11 +29,10 @@ Dokumen ini menjelaskan prosedur lengkap untuk menjalankan backend Google Apps S
 Repository memakai workflow `.github/workflows/deploy-pages.yml` yang otomatis menjalankan `node tests/backend.test.js`, validasi sintaks JS, dan mempublikasikan artefak statis setiap ada push ke branch `main`.
 
 ### Langkah Aktivasi Pertama Kali
-1. Pastikan branch `main` sudah di-push ke `https://github.com/sisigitadi/agency`.
-2. Di halaman repository GitHub, buka **Settings > Pages**.
-3. Pada bagian **Build and deployment > Source**, pilih **GitHub Actions**.
-4. Tunggu workflow **Deploy Agency Hub Portal to GitHub Pages** selesai (hijau).
-5. Situs akan live di: `https://sisigitadi.github.io/agency/`
+1. Pastikan branch `main` sudah di-push ke `https://github.com/sisigitadi/agency` (workflow sudah menyertakan `enablement: true` untuk mencoba mengaktifkan Pages otomatis).
+2. Jika diminta aktivasi manual di halaman repository GitHub, buka **Settings > Pages** lalu pada **Build and deployment > Source** pilih **GitHub Actions**.
+3. Tunggu workflow **Deploy Agency Hub Portal to GitHub Pages** selesai (hijau).
+4. Situs akan live di: `https://sisigitadi.github.io/agency/`
 
 ---
 
