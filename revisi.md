@@ -2,21 +2,23 @@
 
 **Status Saat Ini:** **Tidak ada revisi tertunda.**
 
-Seluruh item revisi hingga **`R-058`** sudah diterapkan, diverifikasi (`ALL_49_BACKEND_TESTS: PASSED`, `node --check`, DOM ID check, label `for` check, CSS brace check, pemeriksaan 144 kunci i18n `ID`/`EN`, dan pengecekan bebas em dash), dan disinkronkan ke Zona Bawah [prd.md](prd.md) serta [CHANGELOG.md](CHANGELOG.md).
+Seluruh item revisi hingga **`R-059`** sudah diterapkan, diverifikasi (`ALL_49_BACKEND_TESTS: PASSED`, `node --check`, DOM ID check, label `for` check, CSS brace check, pemeriksaan 144 kunci i18n `ID`/`EN`, dan pengecekan bebas em dash), dan disinkronkan ke Zona Bawah [prd.md](prd.md) serta [CHANGELOG.md](CHANGELOG.md).
 
 ---
 
-## Ringkasan Log Eksekusi Terbaru (`R-058`)
+## Ringkasan Log Eksekusi Terbaru (`R-059`)
 
-- **`R-058` (Ikon Status Header, Dwibahasa ID/EN, Audit Anti-Fatigue Alur Klien & Pengembang, serta Tema Visual Pengembang)**:
-  - **Ikon Status Header (`assets/js/ui-utils.js`, `assets/styles.css`, `index.html`, `assets/js/intake.js`, `assets/js/client-portal.js`, `assets/js/dev-workspace.js`)**: Mengganti teks status `"Terhubung"` / sinkronisasi pada `#intake-sync-badge`, `#hdr-sync-badge`, dan `#dev-sync-badge` menjadi ikon SVG ringkas (`.sync-icon-badge`) dengan tooltip `title`, `aria-label`, dan teks pembaca layar `.sr-only`.
-  - **Pengalih Bahasa ID/EN Penuh (`assets/js/i18n.js`, `index.html`, `assets/js/app.js`, semua modul UI)**: Menambahkan modul `AgencyHubI18n` dengan tombol toggle `ID`/`EN` di 3 header workspace, penyimpanan preferensi (`localStorage`), dukungan `?lang=en|id`, dan terjemahan dinamis `ID`/`EN` pada elemen statis (`data-i18n*`), navigasi, status, serta ringkasan backend UI.
-  - **Penyederhanaan Alur Anti-Fatigue (`index.html`, `assets/js/intake.js`, `assets/js/client-portal.js`, `assets/js/dev-workspace.js`)**: Mengubah Stage 0 dari stepper 3 langkah menjadi 1 layar ringkas (5 kolom inti + `<details id="intake-extra-details">` opsional); menambahkan banner panduan `#client-next-action-bar`, `prefillClientContactDefaults` lintas halaman klien, `<details>` pada blok lanjutan di `#page-data`, serta tombol 1-klik pada UAT/Go-Live/BAST; serta menambahkan ringkasan data terbaca `.payload-kv-grid`, `#btn-quick-approve-sub`, `#btn-lead-detail-convert`, `#btn-copy-client-wa-invite`, kartu milestone ringkas, dan `<details id="adm-scope-details">` di Workspace Pengembang.
-  - **Identitas Visual Berbeda Workspace Pengembang (`assets/styles.css`, `index.html`)**: Menerapkan kelas `.dev-theme` di `#developer-workspace-view` dengan latar slate-mist `#EEF2F6` bermotif dot-grid `#CBD5E1`, header gelap `#182230` bergaris teal `#14B8A6`, pil **"Mode Pengembang"**, serta tombol/tab aktif teal gelap `#0F6270` (kontras WCAG AAA) agar pengembang tidak tertukar saat berpindah antara Portal Klien dan Workspace Pengembang.
+- **`R-059` (Migrasi Penuh Tema Field Notes Memo-Book System - Draplin Design Co. + Coudal Partners)**:
+  - **Tipografi Tunggal & Manifest (`index.html`, `manifest.webmanifest`, `DESIGN.md`)**: Mengganti pasangan `Fraunces` + `Plus Jakarta Sans` menjadi keluarga huruf geometris tunggal **`Jost`** (padanan Futura 1927) dipadukan **`JetBrains Mono`** untuk kode dan `tabular-nums`, memperbarui `theme-color` (`#1E1B18`) & `background_color` (`#EFE6D5`), serta menyesuaikan 3 ilustrasi SVG (`#tpl-illus-empty`, `#tpl-illus-success`, `#tpl-illus-error`) ke garis `2px` tinta kedelai `#1E1B18` + oranye `#B84314`.
+  - **Edisi Klien *Original Kraft* & Edisi Pengembang *Pitch Black + Expedition* (`assets/styles.css`)**:
+    - Klien/Stage 0 (`:root`): Kertas `#EFE6D5` bergaris memo tipis, kartu krem `#FBF8F1`, pita belly-band `#E6DAC3`, tinta `#1E1B18`, aksen `#B84314`, border Duck Canvas `#8A7A65`, kepala kartu garis tebal `2px`, sudut saku `4px-8px`, dan shadow offset kertas `2px-4px`.
+    - Workspace Pengembang (`.dev-theme`): Header *Pitch Black* `#18181B` bergaris atas *Expedition Signal Orange* `#F26522`, lencana `Mode Pengembang` oranye kontras tinggi, latar teknis graph-grid `20px` `#E9EDF0`, serta aksi utama/tab aktif *Application Green* `#0F5C4D`.
 
 ---
 
 ## Log Eksekusi Sebelumnya
+
+- **`R-058`**: Ikon status header (`.sync-icon-badge`), pengalih bahasa penuh `ID`/`EN` (`assets/js/i18n.js`), penyederhanaan UX anti-fatigue klien & pengembang, serta tema awal `.dev-theme` (`d56891a`).
 
 - **`R-057`**: Audit bahasa ID/EN ramah pengguna & penyempurnaan layout responsif mobile/tablet/desktop/cetak (`9f5c315`).
 
