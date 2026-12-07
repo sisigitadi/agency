@@ -451,6 +451,30 @@ function isValidEmail_(email) {
   return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(s);
 }
 
+function normalizeAdminEmailList_(raw) {
+  const txt = String(raw || '').trim();
+  if (!txt) return { ok: true, value: '' };
+  const parts = txt.split(/[,;]+/).map(function (x) { return x.trim(); }).filter(Boolean);
+  if (!parts.length) return { ok: true, value: '' };
+  if (parts.length > 5) {
+    return { ok: false, error: 'Maksimal 5 alamat email pengembang yang dapat didaftarkan.' };
+  }
+  const seen = {};
+  const valid = [];
+  for (let i = 0; i < parts.length; i++) {
+    const p = parts[i];
+    if (!isValidEmail_(p)) {
+      return { ok: false, error: 'Format email pengembang tidak valid: ' + p };
+    }
+    const lower = p.toLowerCase();
+    if (!seen[lower]) {
+      seen[lower] = true;
+      valid.push(p);
+    }
+  }
+  return { ok: true, value: valid.join(', ') };
+}
+
 function sanitizeFileName_(rawName, mimeType) {
   const extMap = {
     'image/png': 'png',
@@ -1440,10 +1464,11 @@ function saveBase64FileToDrive_(folder, base64Raw, mimeType, fileName, decodedBy
 }
 
 function resolveAdminEmail_(settings) {
-  const custom = String(settings.ADMIN_EMAIL || '').trim();
-  if (custom && isValidEmail_(custom)) return custom;
+  const custom = normalizeAdminEmailList_(settings && settings.ADMIN_EMAIL);
+  if (custom.ok && custom.value) return custom.value;
   try {
-    return String(Session.getEffectiveUser().getEmail() || '').trim();
+    const eff = String(Session.getEffectiveUser().getEmail() || '').trim();
+    return isValidEmail_(eff) ? eff : '';
   } catch (e) {
     return '';
   }
@@ -1473,10 +1498,10 @@ function sendTelegramText_(settings, text) {
 function sendLeadEmails_(settings, lead) {
   if (!asBool_(settings.EMAIL_ENABLED, true)) return 'DISABLED';
   const recipient = resolveAdminEmail_(settings);
-  if (!recipient || !isValidEmail_(recipient)) return 'NO_ADMIN_EMAIL';
+  if (!recipient) return 'NO_ADMIN_EMAIL';
 
   const agency = sanitizeAgencyName_(settings.AGENCY_NAME);
-  const ssUrl = getPortalSpreadsheet_().getUrl();
+  const ssUrl = getPortalSpreadsheetUrl_(getPortalSpreadsheet_());
   const safeAtts = (lead.attachments || []).filter(function (a) { return a && (a.file_name || a.view_url || a.file_url); });
   const attHtml = safeAtts.length
     ? '<ul>' + safeAtts.map(function (a) {
@@ -1509,12 +1534,16 @@ function sendLeadEmails_(settings, lead) {
     '</div>';
 
   try {
-    MailApp.sendEmail({
+    const adminMailOpts = {
       to: recipient,
       subject: adminSubject,
       body: 'Permintaan proyek baru ' + lead.request_id + ' dari ' + sanitizeSingleLine_(lead.client_name, 80) + ' (' + sanitizeSingleLine_(lead.project_type, 60) + ')\n\n' + lead.brief_summary + '\n\nSpreadsheet: ' + ssUrl,
       htmlBody: adminHtml
-    });
+    };
+    if (isValidEmail_(lead.client_email)) {
+      adminMailOpts.replyTo = lead.client_email.trim();
+    }
+    MailApp.sendEmail(adminMailOpts);
 
     const sendCopy = asBool_(settings.EMAIL_CLIENT_COPY, true);
     if (sendCopy && isValidEmail_(lead.client_email)) {
@@ -1534,10 +1563,10 @@ function sendSubmissionEmails_(settings, info) {
   if (!asBool_(settings.EMAIL_ENABLED, true)) return 'DISABLED';
   if (info.mode === 'DRAFT' && !asBool_(settings.EMAIL_ON_DRAFT, false)) return 'SKIPPED_DRAFT';
   const recipient = resolveAdminEmail_(settings);
-  if (!recipient || !isValidEmail_(recipient)) return 'NO_ADMIN_EMAIL';
+  if (!recipient) return 'NO_ADMIN_EMAIL';
 
   const agency = sanitizeAgencyName_(settings.AGENCY_NAME);
-  const ssUrl = getPortalSpreadsheet_().getUrl();
+  const ssUrl = getPortalSpreadsheetUrl_(getPortalSpreadsheet_());
   const pageTitle = sanitizeSingleLine_(PAGE_LABELS[info.pageKey] || info.pageKey, 60);
   const badgeText = info.mode === 'SUBMIT' ? 'SUBMIT FINAL' : 'SIMPAN DRAF';
   const subject = '[' + agency + '] ' + badgeText + ': ' + pageTitle + ' (' + sanitizeSingleLine_(info.projectId, 32) + ')';
@@ -1661,6 +1690,15 @@ function handleAdminSetupPassword_(body) {
       return errOut_('VALIDATION', 'Gunakan password yang lebih kuat dan tidak mudah ditebak.');
     }
 
+    let setupAdminEmail = '';
+    if (body.adminEmail !== undefined && String(body.adminEmail).trim()) {
+      const parsedEmail = normalizeAdminEmailList_(body.adminEmail);
+      if (!parsedEmail.ok) {
+        return errOut_('VALIDATION', parsedEmail.error);
+      }
+      setupAdminEmail = parsedEmail.value;
+    }
+
     const salt = generateRandomHex_(16);
     const hash = hashSecretIterative_(password, salt, HASH_ITERATIONS);
     props.setProperty(PROP_KEYS.ADMIN_PASS_SALT, salt);
@@ -1671,9 +1709,17 @@ function handleAdminSetupPassword_(body) {
     const ss = getPortalSpreadsheet_();
     const settingsSheet = ensureSheet_(ss, PORTAL_SHEETS.SETTINGS, HEADERS_SETTINGS);
     let agencyName = sanitizeAgencyName_(getSettingsMap_().AGENCY_NAME);
+    const setupUpdates = {};
     if (body.agencyName !== undefined && String(body.agencyName).trim()) {
       agencyName = sanitizeAgencyName_(body.agencyName);
-      setSettingValuesBatch_(settingsSheet, { AGENCY_NAME: agencyName });
+      setupUpdates.AGENCY_NAME = agencyName;
+    }
+    if (setupAdminEmail) {
+      setupUpdates.ADMIN_EMAIL = setupAdminEmail;
+      setupUpdates.EMAIL_ENABLED = 'TRUE';
+    }
+    if (Object.keys(setupUpdates).length > 0) {
+      setSettingValuesBatch_(settingsSheet, setupUpdates);
       SpreadsheetApp.flush();
     }
 
@@ -2983,7 +3029,7 @@ function handleSubmitInvoicePayment_(body) {
 
   const adminEmail = resolveAdminEmail_(settings);
   let emailStatus = 'DISABLED';
-  if (asBool_(settings.EMAIL_ENABLED, true) && adminEmail && isValidEmail_(adminEmail)) {
+  if (asBool_(settings.EMAIL_ENABLED, true) && adminEmail) {
     try {
       MailApp.sendEmail({
         to: adminEmail,
@@ -4117,9 +4163,9 @@ function handleAdminSaveSettings_(body) {
   if (s.PUBLIC_REQUEST_ENABLED !== undefined) updates.PUBLIC_REQUEST_ENABLED = asBool_(s.PUBLIC_REQUEST_ENABLED, true) ? 'TRUE' : 'FALSE';
   if (s.EMAIL_ENABLED !== undefined) updates.EMAIL_ENABLED = asBool_(s.EMAIL_ENABLED, true) ? 'TRUE' : 'FALSE';
   if (s.ADMIN_EMAIL !== undefined) {
-    const em = String(s.ADMIN_EMAIL || '').trim();
-    if (em && !isValidEmail_(em)) return errOut_('VALIDATION', 'Format email pengembang tidak valid.');
-    updates.ADMIN_EMAIL = em;
+    const parsedAdminEmail = normalizeAdminEmailList_(s.ADMIN_EMAIL);
+    if (!parsedAdminEmail.ok) return errOut_('VALIDATION', parsedAdminEmail.error);
+    updates.ADMIN_EMAIL = parsedAdminEmail.value;
   }
   if (s.EMAIL_CLIENT_COPY !== undefined) updates.EMAIL_CLIENT_COPY = asBool_(s.EMAIL_CLIENT_COPY, true) ? 'TRUE' : 'FALSE';
   if (s.EMAIL_ON_DRAFT !== undefined) updates.EMAIL_ON_DRAFT = asBool_(s.EMAIL_ON_DRAFT, false) ? 'TRUE' : 'FALSE';
@@ -4211,7 +4257,7 @@ function handleAdminTestNotification_(body) {
   }
 
   const target = resolveAdminEmail_(settings);
-  if (!target || !isValidEmail_(target)) {
+  if (!target) {
     return { ok: false, backend_version: BACKEND_VERSION, channel: 'email', status: 'NO_ADMIN_EMAIL' };
   }
   try {

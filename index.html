@@ -814,6 +814,10 @@
       <!-- Tab 1: Inbox permintaan & undangan -->
       <section id="dev-panel-leads" class="dev-tab-panel">
         <div class="card">
+          <div id="dev-lead-email-notice" class="alert alert-info" style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px; margin-bottom:14px;">
+            <span id="dev-lead-email-notice-text">Notifikasi form calon klien diteruskan ke email pengembang yang diatur di Pengaturan.</span>
+            <button type="button" class="btn btn-sm" id="btn-jump-admin-email">Atur Email Pengembang</button>
+          </div>
           <div class="card-head">
             <div><h1>Bagikan Halaman Permintaan Proyek Awal</h1><div class="card-sub">Kirim tautan umum atau buat tautan undangan khusus bertoken acak agar prospek dapat mengisi brief awal secara terarah.</div></div>
           </div>
@@ -1117,7 +1121,7 @@
           <h2 class="font-display" style="font-size:15px; margin:0 0 10px;">Notifikasi Email &amp; Telegram</h2>
           <div class="grid-2" style="margin-bottom:16px;">
             <div class="card-subtle" style="margin-bottom:0;">
-              <div class="field" style="margin-bottom:8px;"><label for="adm-admin-email">Email Admin (Kosong = Owner Spreadsheet)</label><input type="email" id="adm-admin-email"><div class="hint" id="adm-resolved-email-hint"></div></div>
+              <div class="field" style="margin-bottom:8px;"><label for="adm-admin-email">Email Pengembang Penerima Form Calon Klien (pisahkan koma jika &gt; 1; kosong = Owner Sheet)</label><input type="text" inputmode="email" id="adm-admin-email" placeholder="studio@domain.com, tim@domain.com"><div class="hint" id="adm-resolved-email-hint"></div></div>
               <label class="check-label" for="adm-email-enabled"><input type="checkbox" id="adm-email-enabled"><span>Aktifkan Notifikasi Email</span></label>
               <label class="check-label" for="adm-email-client-copy"><input type="checkbox" id="adm-email-client-copy"><span>Kirim Salinan Tiket &amp; Konfirmasi ke Klien</span></label>
               <label class="check-label" for="adm-email-on-draft"><input type="checkbox" id="adm-email-on-draft"><span>Kirim Email Saat Simpan Draf</span></label>
@@ -1178,6 +1182,7 @@
         <div class="alert alert-info">Buat password admin pertama kali (minimal 10 karakter) sebelum membuka Workspace Pengembang.</div>
         <form id="form-dev-setup" onsubmit="return false;">
           <div class="field" style="margin-bottom:10px;"><label for="setup-agency-name">Nama Studio / Agensi (Opsional, maks. 60 karakter)</label><input type="text" id="setup-agency-name" maxlength="60" placeholder="Contoh: Studio Kreatif Nusantara"></div>
+          <div class="field" style="margin-bottom:10px;"><label for="setup-admin-email">Email Pengembang Penerima Form Calon Klien (Opsional, maks. 5 dipisah koma)</label><input type="text" inputmode="email" id="setup-admin-email" placeholder="email@studio.com"></div>
           <div class="field" style="margin-bottom:10px;"><label for="setup-password">Password Baru (Min. 10 karakter)</label><input type="password" id="setup-password" placeholder="Minimal 10 karakter" autocomplete="new-password"></div>
           <div class="field" style="margin-bottom:12px;"><label for="setup-password-confirm">Konfirmasi Password Baru</label><input type="password" id="setup-password-confirm" placeholder="Ulangi password baru" autocomplete="new-password"></div>
           <div id="admin-setup-err" class="alert alert-err hidden" role="alert"></div>

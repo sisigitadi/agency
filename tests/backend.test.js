@@ -1097,5 +1097,63 @@ test('47. adminSaveSettings parses Google Sheets & Drive URLs and switches targe
   assert.strictEqual(scriptProps.TARGET_SPREADSHEET_ID, undefined);
 });
 
+test('48. Multi-email ADMIN_EMAIL validation, setup adminEmail & Stage 0 email delivery with replyTo', () => {
+  const badList = callPost({
+    action: 'adminSaveSettings',
+    adminToken,
+    settings: { ADMIN_EMAIL: 'ok@studio.id, bad-email' }
+  });
+  assert.strictEqual(badList.ok, false);
+
+  const tooMany = callPost({
+    action: 'adminSaveSettings',
+    adminToken,
+    settings: { ADMIN_EMAIL: 'a@x.id, b@x.id, c@x.id, d@x.id, e@x.id, f@x.id' }
+  });
+  assert.strictEqual(tooMany.ok, false);
+
+  const okList = callPost({
+    action: 'adminSaveSettings',
+    adminToken,
+    settings: { ADMIN_EMAIL: 'lead1@studio.id, lead2@studio.id; lead1@studio.id', EMAIL_ENABLED: true }
+  });
+  assert.strictEqual(okList.ok, true);
+
+  const ovCheck = callPost({ action: 'adminGetOverview', adminToken });
+  assert.strictEqual(ovCheck.resolved_admin_email, 'lead1@studio.id, lead2@studio.id');
+
+  const beforeMailCount = sentEmails.length;
+  const subLead = callPost({
+    action: 'submitProjectRequest',
+    clientName: 'Calon Klien Baru',
+    clientEmail: 'prospek.baru@example.id',
+    clientWa: '6281999888777',
+    blueprintId: 'COMPANY_PROFILE',
+    briefSummary: 'Butuh website company profile.'
+  });
+  assert.strictEqual(subLead.ok, true);
+  assert.strictEqual(subLead.email_status, 'SENT');
+  const adminNotification = sentEmails[beforeMailCount];
+  assert.strictEqual(adminNotification.to, 'lead1@studio.id, lead2@studio.id');
+  assert.strictEqual(adminNotification.replyTo, 'prospek.baru@example.id');
+
+  const testMailRes = callPost({ action: 'adminTestNotification', adminToken, channel: 'email' });
+  assert.strictEqual(testMailRes.ok, true);
+  assert.strictEqual(testMailRes.target, 'lead1@studio.id, lead2@studio.id');
+
+  // Verify adminSetupPassword accepts optional adminEmail when reset
+  ctx.resetAdminPassword();
+  const setupWithEmail = callPost({
+    action: 'adminSetupPassword',
+    password: 'StrongPassword#2026',
+    agencyName: 'Studio Sigit',
+    adminEmail: 'owner@sigitadi.id, sales@sigitadi.id'
+  });
+  assert.strictEqual(setupWithEmail.ok, true);
+  adminToken = setupWithEmail.adminToken;
+  const ovAfterSetup = callPost({ action: 'adminGetOverview', adminToken });
+  assert.strictEqual(ovAfterSetup.resolved_admin_email, 'owner@sigitadi.id, sales@sigitadi.id');
+});
+
 assert(passed >= 40, 'At least 40 backend tests must execute');
 console.log('ALL_' + passed + '_BACKEND_TESTS: PASSED');

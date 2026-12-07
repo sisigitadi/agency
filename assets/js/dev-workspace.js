@@ -400,6 +400,19 @@
       document.getElementById('adm-admin-email').value = s.ADMIN_EMAIL || '';
       document.getElementById('adm-resolved-email-hint').textContent = 'Target aktif saat ini: ' + (ov.resolved_admin_email || '-');
       document.getElementById('adm-email-enabled').checked = Boolean(s.EMAIL_ENABLED);
+      const noticeBox = document.getElementById('dev-lead-email-notice');
+      const noticeText = document.getElementById('dev-lead-email-notice-text');
+      if (noticeBox && noticeText) {
+        if (s.EMAIL_ENABLED && ov.resolved_admin_email) {
+          noticeBox.className = 'alert alert-info';
+          noticeText.innerHTML = 'Kiriman form calon klien otomatis masuk ke email: <strong>' + U.escapeHtml(ov.resolved_admin_email) + '</strong>';
+        } else {
+          noticeBox.className = 'alert alert-warn';
+          noticeText.textContent = s.EMAIL_ENABLED
+            ? 'Email pengembang belum diatur. Masukkan email Anda di Tab 7 agar form calon klien langsung masuk ke inbox.'
+            : 'Notifikasi email pengembang sedang nonaktif. Aktifkan di Tab 7 jika ingin menerima kiriman form calon klien lewat email.';
+        }
+      }
       document.getElementById('adm-email-client-copy').checked = Boolean(s.EMAIL_CLIENT_COPY);
       document.getElementById('adm-email-on-draft').checked = Boolean(s.EMAIL_ON_DRAFT);
       document.getElementById('adm-tg-token').value = '';
@@ -943,9 +956,11 @@
         U.clearFormErrorSummary('admin-setup-err');
 
         const agencyInput = document.getElementById('setup-agency-name');
+        const emailInput = document.getElementById('setup-admin-email');
         const pwdInput = document.getElementById('setup-password');
         const confirmInput = document.getElementById('setup-password-confirm');
         const agencyName = agencyInput ? agencyInput.value.replace(/[\r\n]+/g, ' ').trim() : '';
+        const adminEmail = emailInput ? emailInput.value.trim() : '';
         const pwd = pwdInput ? pwdInput.value : '';
         const confirmPwd = confirmInput ? confirmInput.value : '';
 
@@ -955,6 +970,17 @@
           U.renderFormErrorSummary('admin-setup-err', msg);
           agencyInput.focus();
           return;
+        }
+        if (adminEmail) {
+          const emailParts = adminEmail.split(/[,;]+/).map(x => x.trim()).filter(Boolean);
+          const emailRe = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+          if (emailParts.length > 5 || emailParts.some(p => !emailRe.test(p))) {
+            const msg = 'Format email pengembang tidak valid (maksimal 5 email dipisah koma).';
+            U.setFieldError(emailInput, msg);
+            U.renderFormErrorSummary('admin-setup-err', msg);
+            if (emailInput) emailInput.focus();
+            return;
+          }
         }
         if (pwd.length < 10) {
           const msg = 'Password pengembang minimal 10 karakter.';
@@ -973,7 +999,7 @@
 
         await U.withButtonLock(document.getElementById('btn-admin-setup'), 'Menyimpan...', async () => {
           try {
-            const res = await Api.apiCall('adminSetupPassword', { password: pwd, agencyName }, 'POST');
+            const res = await Api.apiCall('adminSetupPassword', { password: pwd, agencyName, adminEmail }, 'POST');
             if (!res || !res.ok) {
               U.renderFormErrorSummary('admin-setup-err', (res && res.error) ? res.error : 'Gagal menyimpan password.');
               return;
@@ -1073,6 +1099,18 @@
         await U.withButtonLock(this, 'Memuat...', async () => {
           await loadAdminOverview();
         });
+      });
+    }
+
+    const jumpEmailBtn = document.getElementById('btn-jump-admin-email');
+    if (jumpEmailBtn) {
+      jumpEmailBtn.addEventListener('click', () => {
+        switchDevTab('dev-settings');
+        const emailField = document.getElementById('adm-admin-email');
+        if (emailField) {
+          emailField.focus();
+          emailField.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
       });
     }
 

@@ -39,11 +39,11 @@ Repository memakai workflow `.github/workflows/deploy-pages.yml` yang otomatis m
 ## 4. Konfigurasi Awal Setelah Live
 
 1. Buka `https://sisigitadi.github.io/agency/?admin=1` (tautan ke Workspace Pengembang tidak ditampilkan di halaman klien maupun halaman permintaan awal).
-2. Jika belum pernah diatur, modal login otomatis menampilkan formulir **Atur Password Pengembang** (minimal 10 karakter) dan kolom opsional **Nama Studio**.
+2. Jika belum pernah diatur, modal login otomatis menampilkan formulir **Atur Password Pengembang** (minimal 10 karakter), kolom opsional **Nama Studio**, dan kolom opsional **Email Pengembang Penerima Form Calon Klien** (dapat diisi 1 sampai 5 alamat email dipisahkan koma).
 3. Masuk ke Workspace Pengembang lalu buka **Tab 7. Pengaturan & GAS** untuk melengkapi:
    - Nama Studio, Tagline, dan Nomor WhatsApp resmi.
    - **Link atau ID Google Sheets Database** (`https://docs.google.com/spreadsheets/d/1lhNvGJajzoDgKyyUM8AGN9Nsoy60wmiT-lyVogHW3zk/edit?gid=0#gid=0` sebagai default fallback) dan **Link atau ID Folder Root Google Drive** (keduanya menerima link penuh maupun ID mentah dan otomatis menginisialisasi tab jika berpindah Sheet, tanpa perlu mengubah kode).
-   - Email admin, info rekening bank transfer, serta opsional Token Bot Telegram / Passcode Stage 0.
+   - **Email Pengembang Penerima Form Calon Klien** (`ADMIN_EMAIL`, mendukung 1 hingga 5 email dipisahkan koma; kiriman Stage 0 langsung masuk ke inbox tersebut dengan `replyTo` otomatis ke email prospek), info rekening bank transfer, serta opsional Token Bot Telegram / Passcode Stage 0.
 4. Untuk setiap proyek klien, salin tautan berformat `?p=<access_token>` beserta PIN klien (tautan lama `?project=PRJ-...` sudah dinonaktifkan).
 
 ---

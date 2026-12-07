@@ -193,5 +193,6 @@ Bagian ini mendokumentasikan kondisi aktual sistem **v2.0.0** setelah seluruh im
 
 - **2026-12-07 (`v2.0.0`)**: Penyelesaian Fase 2 (`R-001` s.d. `R-052`) mencakup hardening autentikasi penuh, token acak link klien & undangan, privasi Google Drive & tanda tangan (Keputusan 5), migrasi `getValues()` + `LockService`, paritas penuh mock `agency_hub_mock_db_v2`, perlindungan blueprint bawaan/terpakai, identitas studio dinamis + logo, dan implementasi sistem desain studio kreatif hangat [DESIGN.md](file:///e:/My%20Drive/Project/Agency%20Hub%20Portal/DESIGN.md).
 - **2026-12-07 (`R-053` & `R-054`)**: Penghapusan tombol tautan Portal Pengembang dari footer halaman klien & Stage 0 publik (`?admin=1` sebagai rute masuk khusus), serta penambahan input link/ID Google Sheets & Google Drive dinamis di Tab 7 Pengaturan (`ScriptProperties` `TARGET_SPREADSHEET_ID` dengan fallback `1lhNvGJajzoDgKyyUM8AGN9Nsoy60wmiT-lyVogHW3zk` dan inisialisasi non-destruktif saat berpindah Sheet).
+- **2026-12-07 (`R-055`)**: Penambahan input email pengembang pada setup awal (`#setup-admin-email`), dukungan 1 hingga 5 email penerima form calon klien (`normalizeAdminEmailList_`) di Tab 7, bilah status email di Tab 1 Inbox (`#dev-lead-email-notice`), serta `replyTo` otomatis ke email prospek pada notifikasi Stage 0.
 
 

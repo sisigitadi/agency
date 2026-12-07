@@ -684,6 +684,14 @@
         if (!bank.holder_name || bank.holder_name === C.DEFAULT_AGENCY_NAME) bank.holder_name = agencyName;
         db.settings.DEVELOPER_BANK_JSON = JSON.stringify(bank);
       }
+      if (payload.adminEmail !== undefined && String(payload.adminEmail).trim()) {
+        const emailParts = String(payload.adminEmail).trim().split(/[,;]+/).map(x => x.trim()).filter(Boolean);
+        if (emailParts.length > 5 || emailParts.some(p => !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(p))) {
+          return mockErr('VALIDATION', 'Format email pengembang tidak valid (maksimal 5 email dipisah koma).');
+        }
+        db.settings.ADMIN_EMAIL = emailParts.join(', ');
+        db.settings.EMAIL_ENABLED = true;
+      }
       const salt = randomHex(16);
       db.auth = { configured: true, salt, hash: hashSecretIterative(pwd, salt, 200), iters: 200 };
       const adminToken = issueMockSession(db, 'admin', {});
@@ -1724,7 +1732,18 @@
         db.settings.PUBLIC_REQUEST_PASSCODE_HASH = hashSecretIterative(String(s.PUBLIC_REQUEST_PASSCODE).trim(), pSalt, 200);
       }
       if (s.EMAIL_ENABLED !== undefined) db.settings.EMAIL_ENABLED = Boolean(s.EMAIL_ENABLED);
-      if (s.ADMIN_EMAIL !== undefined) db.settings.ADMIN_EMAIL = String(s.ADMIN_EMAIL).trim();
+      if (s.ADMIN_EMAIL !== undefined) {
+        const rawEm = String(s.ADMIN_EMAIL || '').trim();
+        if (!rawEm) {
+          db.settings.ADMIN_EMAIL = '';
+        } else {
+          const emailParts = rawEm.split(/[,;]+/).map(x => x.trim()).filter(Boolean);
+          if (emailParts.length > 5 || emailParts.some(p => !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(p))) {
+            return mockErr('VALIDATION', 'Format email pengembang tidak valid (maksimal 5 email dipisah koma).');
+          }
+          db.settings.ADMIN_EMAIL = emailParts.join(', ');
+        }
+      }
       if (s.EMAIL_CLIENT_COPY !== undefined) db.settings.EMAIL_CLIENT_COPY = Boolean(s.EMAIL_CLIENT_COPY);
       if (s.EMAIL_ON_DRAFT !== undefined) db.settings.EMAIL_ON_DRAFT = Boolean(s.EMAIL_ON_DRAFT);
       if (s.TELEGRAM_ENABLED !== undefined) db.settings.TELEGRAM_ENABLED = Boolean(s.TELEGRAM_ENABLED);
