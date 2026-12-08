@@ -1356,6 +1356,23 @@ function normalizeProjectConfig_(rawJson, fallbackBlueprint) {
     return Object.assign({}, fallback, { margin_notes: [], is_archived: false, archived_at: '' });
   }
   const chk = parsed.checklists || {};
+  const pageOrder = Array.isArray(parsed.page_order)
+    ? parsed.page_order.map(function (k) { return asString_(k).trim().toLowerCase(); }).filter(function (k) { return /^[a-z0-9_-]{1,64}$/.test(k); })
+    : [];
+  const customStages = Array.isArray(parsed.custom_stages)
+    ? parsed.custom_stages.map(function (st, idx) {
+        if (!st || typeof st !== 'object') return null;
+        const rawKey = asString_(st.key || ('custom_stage_' + (idx + 1))).trim().toLowerCase().replace(/[^a-z0-9_-]/g, '_');
+        if (!rawKey) return null;
+        return {
+          key: rawKey,
+          title: sanitizeSingleLine_(st.title || ('Tahap Tambahan ' + (idx + 1)), 120),
+          desc: sanitizeSingleLine_(st.desc || '', 500),
+          active: asBool_(st.active, true),
+          done: asBool_(st.done, false)
+        };
+      }).filter(Boolean)
+    : [];
   return {
     in_scope: Array.isArray(parsed.in_scope) ? parsed.in_scope : fallback.in_scope,
     out_scope: Array.isArray(parsed.out_scope) ? parsed.out_scope : fallback.out_scope,
@@ -1367,6 +1384,8 @@ function normalizeProjectConfig_(rawJson, fallbackBlueprint) {
       golive: Array.isArray(chk.golive) ? chk.golive : fallback.checklists.golive,
       bast: Array.isArray(chk.bast) ? chk.bast : fallback.checklists.bast
     },
+    page_order: pageOrder,
+    custom_stages: customStages,
     margin_notes: Array.isArray(parsed.margin_notes) ? parsed.margin_notes : [],
     is_archived: Boolean(parsed.is_archived),
     archived_at: asString_(parsed.archived_at || '')
@@ -4193,6 +4212,12 @@ function handleAdminSaveProject_(body) {
       if (p.project_config === undefined || p.project_config.is_archived === undefined) {
         projectConfig.is_archived = Boolean(existing.project_config.is_archived);
         projectConfig.archived_at = existing.project_config.archived_at || '';
+      }
+      if (p.project_config === undefined || p.project_config.page_order === undefined) {
+        projectConfig.page_order = Array.isArray(existing.project_config.page_order) ? existing.project_config.page_order.slice() : [];
+      }
+      if (p.project_config === undefined || p.project_config.custom_stages === undefined) {
+        projectConfig.custom_stages = Array.isArray(existing.project_config.custom_stages) ? existing.project_config.custom_stages.slice() : [];
       }
     }
     const milestones = p.milestones !== undefined ? p.milestones : (existing ? existing.milestones : defaultMilestones_());

@@ -846,6 +846,20 @@
           </div>
         </section>
 
+        <!-- Halaman Dinamis: Tahapan Tambahan Kustom -->
+        <section id="page-custom-stage" class="portal-page hidden" role="tabpanel" aria-label="Tahapan Tambahan Proyek">
+          <div class="card">
+            <div class="card-head">
+              <div>
+                <h1 id="custom-stage-title">Tahapan Proyek</h1>
+                <div class="card-sub" id="custom-stage-desc"></div>
+              </div>
+              <span id="custom-stage-badge" class="badge badge-warn">Sedang Berjalan</span>
+            </div>
+            <div id="custom-stage-body" class="alert alert-info" style="white-space:pre-wrap; margin-bottom:0;"></div>
+          </div>
+        </section>
+
         <nav id="client-pager-bar" class="client-pager-bar no-print hidden" data-i18n-aria="nav.client_pager_aria" aria-label="Navigasi langkah sebelumnya dan berikutnya">
           <button type="button" class="btn client-pager-btn" id="btn-client-page-prev">
             <span class="client-pager-dir" data-i18n="pager.prev">&larr; Sebelumnya</span>
@@ -1175,30 +1189,66 @@
           </div>
         </div>
 
-        <details class="card details-card" id="adm-scope-details">
-          <summary data-i18n="dev.scope_summary">Kustomisasi Ruang Lingkup &amp; Daftar Periksa Proyek (Opsional)</summary>
-          <div class="details-card-body">
-            <div class="card-sub" style="margin-bottom:12px;" data-i18n="dev.scope_sub">Satu baris mewakili satu poin pada Proposal, Permintaan Perubahan, Formulir Data, Uji Coba, Peluncuran, dan Serah Terima.</div>
-            <div class="grid-2" style="margin-bottom:12px;">
-              <div class="field"><label for="adm-cfg-in-scope" data-i18n="dev.cfg_in_scope">Pekerjaan Termasuk</label><textarea id="adm-cfg-in-scope"></textarea></div>
-              <div class="field"><label for="adm-cfg-out-scope" data-i18n="prop.out_scope">Di Luar Ruang Lingkup</label><textarea id="adm-cfg-out-scope"></textarea></div>
-              <div class="field"><label for="adm-cfg-deliverables" data-i18n="dev.cfg_deliv">Daftar Hasil Pekerjaan (KODE | Nama)</label><textarea id="adm-cfg-deliverables"></textarea></div>
-              <div class="field"><label for="adm-cfg-uat" data-i18n="dev.cfg_uat">Daftar Uji Coba (UAT-01 | Hal yang Diuji)</label><textarea id="adm-cfg-uat"></textarea></div>
-              <div class="field"><label for="adm-cfg-golive" data-i18n="dev.cfg_golive">Daftar Periksa Peluncuran</label><textarea id="adm-cfg-golive"></textarea></div>
-              <div class="field"><label for="adm-cfg-bast" data-i18n="dev.cfg_bast">Daftar Periksa Serah Terima</label><textarea id="adm-cfg-bast"></textarea></div>
-            </div>
-            <div class="card-subtle" style="margin-bottom:0;">
-              <strong class="field-label" style="display:block; margin-bottom:6px;" data-i18n="dev.cfg_data_blocks">Bagian yang Tampil di Formulir Data Klien:</strong>
-              <div id="adm-cfg-data-blocks" class="grid-3"></div>
+        <section class="card" id="adm-scope-details">
+          <div class="card-head">
+            <div>
+              <h2 data-i18n="dev.scope_summary">Kustomisasi Ruang Lingkup &amp; Daftar Periksa Proyek (Opsional)</h2>
+              <div class="card-sub" data-i18n="dev.scope_sub">Satu baris mewakili satu poin pada Proposal, Permintaan Perubahan, Formulir Data, Uji Coba, Peluncuran, dan Serah Terima.</div>
             </div>
           </div>
-        </details>
+          <div class="grid-2" style="margin-bottom:12px;">
+            <div class="field"><label for="adm-cfg-in-scope" data-i18n="dev.cfg_in_scope">Pekerjaan Termasuk</label><textarea id="adm-cfg-in-scope"></textarea></div>
+            <div class="field"><label for="adm-cfg-out-scope" data-i18n="prop.out_scope">Di Luar Ruang Lingkup</label><textarea id="adm-cfg-out-scope"></textarea></div>
+            <div class="field"><label for="adm-cfg-deliverables" data-i18n="dev.cfg_deliv">Daftar Hasil Pekerjaan (KODE | Nama)</label><textarea id="adm-cfg-deliverables"></textarea></div>
+            <div class="field"><label for="adm-cfg-uat" data-i18n="dev.cfg_uat">Daftar Uji Coba (UAT-01 | Hal yang Diuji)</label><textarea id="adm-cfg-uat"></textarea></div>
+            <div class="field"><label for="adm-cfg-golive" data-i18n="dev.cfg_golive">Daftar Periksa Peluncuran</label><textarea id="adm-cfg-golive"></textarea></div>
+            <div class="field"><label for="adm-cfg-bast" data-i18n="dev.cfg_bast">Daftar Periksa Serah Terima</label><textarea id="adm-cfg-bast"></textarea></div>
+          </div>
+          <div class="card-subtle" style="margin-bottom:0;">
+            <strong class="field-label" style="display:block; margin-bottom:6px;" data-i18n="dev.cfg_data_blocks">Bagian yang Tampil di Formulir Data Klien:</strong>
+            <div id="adm-cfg-data-blocks" class="grid-3"></div>
+          </div>
+        </section>
 
         <div class="card">
           <div class="card-head">
-            <div><h2 data-i18n="dev.privacy_title">Kontrol Privasi Halaman Portal Klien</h2><div class="card-sub" data-i18n="dev.privacy_sub">Aktifkan hanya halaman yang sesuai tahapan proyek berjalan saat ini.</div></div>
+            <div>
+              <h2 data-i18n="dev.privacy_title">Kontrol Privasi Halaman Portal Klien</h2>
+              <div class="card-sub" data-i18n="dev.privacy_sub">Aktifkan hanya halaman yang sesuai tahapan proyek berjalan saat ini. Seret ikon garis atau klik tombol Naik/Turun untuk mengatur urutan tahapan.</div>
+            </div>
           </div>
-          <div id="adm-page-toggles" style="margin-bottom:16px;"></div>
+          <div id="adm-page-toggles" style="margin-bottom:14px;"></div>
+          <div id="adm-add-stage-box" class="add-stage-panel">
+            <strong class="field-label" style="display:block; margin-bottom:8px;">Tambah Pilihan Tahapan Tambahan</strong>
+            <div class="grid-2" style="margin-bottom:10px;">
+              <div class="field">
+                <label for="adm-add-stage-preset">Pilih Template Tahapan (Opsional)</label>
+                <select id="adm-add-stage-preset">
+                  <option value="">-- Isi Manual / Pilih Template --</option>
+                  <option value="wireframe">Wireframe &amp; Konsep Desain</option>
+                  <option value="development">Pengembangan &amp; Integrasi Fitur</option>
+                  <option value="migration">Migrasi Data &amp; Pengisian Konten Awal</option>
+                  <option value="training">Sesi Training Penggunaan Admin</option>
+                  <option value="maintenance">Dukungan &amp; Pemeliharaan Pasca Rilis</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="adm-add-stage-title">Nama Tahapan Tambahan</label>
+                <input type="text" id="adm-add-stage-title" placeholder="Contoh: Tahap Wireframe &amp; Prototype">
+              </div>
+              <div class="field col-span-2">
+                <label for="adm-add-stage-desc">Deskripsi / Instruksi untuk Klien (Opsional)</label>
+                <input type="text" id="adm-add-stage-desc" placeholder="Penjelasan singkat apa yang sedang dikerjakan atau perlu ditinjau klien pada tahap ini.">
+              </div>
+            </div>
+            <div class="actions-row" style="justify-content:space-between; align-items:center;">
+              <label class="check-label" for="adm-add-stage-active" style="margin:0;">
+                <input type="checkbox" id="adm-add-stage-active" checked>
+                <span>Langsung Aktifkan untuk Klien</span>
+              </label>
+              <button type="button" class="btn btn-sm btn-dark" id="btn-adm-add-custom-stage">+ Tambah Tahapan</button>
+            </div>
+          </div>
           <div id="project-form-error" class="alert alert-err hidden" role="alert"></div>
           <div class="submit-bar">
             <span class="hint" data-i18n="dev.save_proj_hint">Simpan untuk menerapkan seluruh perubahan identitas, SOW, checklist, dan visibilitas halaman.</span>

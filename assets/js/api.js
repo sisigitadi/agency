@@ -1830,6 +1830,12 @@
           nextCfg.is_archived = Boolean(prev.project_config.is_archived);
           nextCfg.archived_at = prev.project_config.archived_at || '';
         }
+        if (!Array.isArray(nextCfg.page_order) && Array.isArray(prev.project_config.page_order)) {
+          nextCfg.page_order = prev.project_config.page_order.slice();
+        }
+        if (!Array.isArray(nextCfg.custom_stages) && Array.isArray(prev.project_config.custom_stages)) {
+          nextCfg.custom_stages = prev.project_config.custom_stages.map(x => Object.assign({}, x));
+        }
       }
 
       const resolvedCommercial = resolveMockCommercial(

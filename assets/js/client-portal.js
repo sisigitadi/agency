@@ -16,13 +16,23 @@
     return I18n && typeof I18n.getLang === 'function' && I18n.getLang() === 'en';
   }
 
-  function getPageLabel(pageKey) {
+  function findCustomStage(pageKey, data) {
+    const src = data || Api.HubState.portalData || {};
+    const list = (src.project_config && Array.isArray(src.project_config.custom_stages)) ? src.project_config.custom_stages : [];
+    return list.find(x => x && x.key === pageKey) || null;
+  }
+
+  function getPageLabel(pageKey, data) {
+    const custom = findCustomStage(pageKey, data);
+    if (custom) return custom.title || pageKey;
     const p = C.PAGES.find(x => x.key === pageKey);
     return t('page.' + pageKey + '.label', (p && p.label) || pageKey);
   }
 
-  function getPageShortLabel(pageKey) {
-    return t('page.' + pageKey + '.short', getPageLabel(pageKey));
+  function getPageShortLabel(pageKey, data) {
+    const custom = findCustomStage(pageKey, data);
+    if (custom) return custom.title || pageKey;
+    return t('page.' + pageKey + '.short', getPageLabel(pageKey, data));
   }
 
   const sigModes = { proposal: 'draw', revisi: 'draw', uat: 'draw', bast: 'draw' };
@@ -38,8 +48,58 @@
 
   const DEFAULT_PHASE_PAGE_KEYS = ['kickoff', 'proposal', 'data', '', 'revisi', 'uat', 'golive', 'bast'];
 
+  function getOrderedClientStages(data) {
+    if (!data || !data.active_pages) return [];
+    const cfg = data.project_config || {};
+    const activePages = data.active_pages || {};
+    const customList = Array.isArray(cfg.custom_stages) ? cfg.custom_stages : [];
+    const customMap = {};
+    customList.forEach(st => {
+      if (!st || !st.key) return;
+      customMap[st.key] = Object.assign({ isCustom: true }, st);
+    });
+    const builtinMap = {};
+    C.PAGES.forEach(pg => {
+      builtinMap[pg.key] = {
+        key: pg.key,
+        label: pg.label,
+        desc: pg.desc,
+        isCustom: false,
+        active: activePages[pg.key] === true
+      };
+    });
+    const order = Array.isArray(cfg.page_order) ? cfg.page_order.map(k => String(k || '').trim().toLowerCase()) : [];
+    const seen = {};
+    const ordered = [];
+    order.forEach(k => {
+      if (!k || seen[k]) return;
+      if (builtinMap[k]) {
+        ordered.push(builtinMap[k]);
+        seen[k] = true;
+      } else if (customMap[k]) {
+        ordered.push(customMap[k]);
+        seen[k] = true;
+      }
+    });
+    C.PAGES.forEach(pg => {
+      if (!seen[pg.key]) {
+        ordered.push(builtinMap[pg.key]);
+        seen[pg.key] = true;
+      }
+    });
+    customList.forEach(st => {
+      if (st && st.key && !seen[st.key]) {
+        ordered.push(customMap[st.key]);
+        seen[st.key] = true;
+      }
+    });
+    return ordered;
+  }
+
   function isClientPageStageDone(pageKey, data) {
     if (!data || typeof data !== 'object') return false;
+    const custom = findCustomStage(pageKey, data);
+    if (custom) return Boolean(custom.done);
     if (pageKey === 'kickoff') return true;
     const rev = data.review_status || {};
     const states = data.latest_states || {};
@@ -62,7 +122,8 @@
 
   function getVisibleClientPages(data) {
     if (!data || !data.active_pages) return [];
-    const enabledPages = C.PAGES.filter(p => data.active_pages[p.key] === true);
+    const orderedAll = getOrderedClientStages(data);
+    const enabledPages = orderedAll.filter(p => p.active === true);
     if (!enabledPages.length) return [];
 
     const corePages = enabledPages.filter(p => p.key !== 'revisi');
@@ -1502,7 +1563,10 @@
       const rev = data.review_status && data.review_status[p.key];
       let dotCls = '';
       let statusTxt = '';
-      if (rev && rev.status === 'REVISION_NEEDED') {
+      if (p.isCustom) {
+        dotCls = p.done ? 'submitted' : 'draft';
+        statusTxt = p.done ? (isEn() ? 'Completed' : 'Selesai') : (isEn() ? 'In Progress' : 'Sedang Berjalan');
+      } else if (rev && rev.status === 'REVISION_NEEDED') {
         dotCls = 'revision';
         statusTxt = U.translateStatusLabel('REVISION_NEEDED');
       } else if (rev && rev.status === 'APPROVED') {
@@ -1513,9 +1577,10 @@
         statusTxt = (st.mode === 'SUBMIT' ? U.translateStatusLabel('SUBMIT') : t('status.DRAFT', 'Draf'));
       }
       const isActive = Api.HubState.currentPage === p.key;
-      const lbl = getPageLabel(p.key);
-      const shortLbl = getPageShortLabel(p.key);
-      return '<button type="button" role="tab" tabindex="' + (isActive ? '0' : '-1') + '" aria-selected="' + (isActive ? 'true' : 'false') + '" aria-controls="page-' + p.key + '" class="nav-tab' + (isActive ? ' active' : '') + '" data-nav-page="' + p.key + '">' +
+      const lbl = getPageLabel(p.key, data);
+      const shortLbl = getPageShortLabel(p.key, data);
+      const ctrlId = p.isCustom ? 'page-custom-stage' : ('page-' + p.key);
+      return '<button type="button" role="tab" tabindex="' + (isActive ? '0' : '-1') + '" aria-selected="' + (isActive ? 'true' : 'false') + '" aria-controls="' + ctrlId + '" class="nav-tab' + (isActive ? ' active' : '') + '" data-nav-page="' + p.key + '">' +
         '<span class="tab-dot ' + dotCls + '" aria-hidden="true"></span>' +
         '<span class="nav-tab-short">' + U.escapeHtml(shortLbl) + '</span>' +
         '<span class="nav-tab-full">' + U.escapeHtml(lbl) + '</span>' +
@@ -1782,11 +1847,13 @@
 
   function switchPortalPage(pageKey) {
     const data = Api.HubState.portalData;
-    const isDevEnabled = Boolean(data && data.active_pages && data.active_pages[pageKey] === true);
+    const orderedAll = getOrderedClientStages(data);
+    const stageMeta = orderedAll.find(p => p.key === pageKey) || null;
+    const isDevEnabled = Boolean(stageMeta && stageMeta.active === true);
     const visiblePages = getVisibleClientPages(data);
     const isUnlocked = visiblePages.some(p => p.key === pageKey);
     if (!data || !isDevEnabled || !isUnlocked) {
-      const firstVisible = visiblePages[0] || C.PAGES.find(p => data && data.active_pages && data.active_pages[p.key] === true);
+      const firstVisible = visiblePages[0] || orderedAll.find(p => p.active === true);
       const lockTitle = !isDevEnabled
         ? (isEn() ? 'Page Currently Disabled' : 'Halaman Sedang Dinonaktifkan')
         : (isEn() ? 'Stage Not Unlocked Yet' : 'Tahap Ini Belum Terbuka');
@@ -1807,13 +1874,39 @@
     document.getElementById('gate-locked').classList.add('hidden');
     document.getElementById('portal-pages-wrap').classList.remove('hidden');
     Api.HubState.currentPage = pageKey;
+    const isCustom = Boolean(stageMeta && stageMeta.isCustom);
     C.PAGES.forEach(p => {
       const sec = document.getElementById('page-' + p.key);
-      if (sec) sec.classList.toggle('hidden', p.key !== pageKey);
+      if (sec) sec.classList.toggle('hidden', isCustom || p.key !== pageKey);
     });
+    const customSec = document.getElementById('page-custom-stage');
+    if (customSec) {
+      customSec.classList.toggle('hidden', !isCustom);
+      if (isCustom && stageMeta) {
+        const titleEl = document.getElementById('custom-stage-title');
+        const descEl = document.getElementById('custom-stage-desc');
+        const badgeEl = document.getElementById('custom-stage-badge');
+        const bodyEl = document.getElementById('custom-stage-body');
+        if (titleEl) titleEl.textContent = stageMeta.title || pageKey;
+        if (descEl) descEl.textContent = stageMeta.desc || (isEn() ? 'Additional project stage managed by the studio.' : 'Tahapan proyek tambahan yang dikelola oleh tim studio.');
+        if (badgeEl) {
+          badgeEl.textContent = stageMeta.done ? (isEn() ? 'Completed' : 'Selesai') : (isEn() ? 'In Progress' : 'Sedang Berjalan');
+          badgeEl.className = 'badge ' + (stageMeta.done ? 'badge-ok' : 'badge-warn');
+        }
+        if (bodyEl) {
+          bodyEl.textContent = stageMeta.done
+            ? (isEn()
+                ? 'This stage has been marked completed by the studio. You can proceed to the next active stage.'
+                : 'Tahapan ini telah ditandai selesai oleh tim studio. Anda dapat melanjutkan ke tahapan berikutnya yang sudah terbuka.')
+            : (isEn()
+                ? 'This stage is currently active and handled by the studio. The next stage will unlock automatically once this stage is marked complete.'
+                : 'Tahapan ini sedang berjalan sesuai jadwal studio. Tahapan berikutnya akan terbuka otomatis setelah tim pengembang menandai tahap ini selesai.');
+        }
+      }
+    }
     renderPortalNav();
     renderClientNextActionBar(data);
-    if (Api.HubState.sigPads[pageKey] && sigModes[pageKey] === 'draw' && !(savedDriveSig[pageKey] && savedDriveSig[pageKey].stored)) {
+    if (!isCustom && Api.HubState.sigPads[pageKey] && sigModes[pageKey] === 'draw' && !(savedDriveSig[pageKey] && savedDriveSig[pageKey].stored)) {
       setTimeout(() => Api.HubState.sigPads[pageKey].resize(), 30);
     }
   }
@@ -1992,7 +2085,8 @@
     prefillClientContactDefaults(res);
 
     const visiblePages = getVisibleClientPages(res);
-    if (Api.HubState.requestedPage && C.PAGES.some(p => p.key === Api.HubState.requestedPage)) {
+    const orderedAll = getOrderedClientStages(res);
+    if (Api.HubState.requestedPage && orderedAll.some(p => p.key === Api.HubState.requestedPage)) {
       switchPortalPage(Api.HubState.requestedPage);
     } else {
       const firstActive = visiblePages[0] || C.PAGES.find(p => res.active_pages && res.active_pages[p.key] === true);
@@ -2786,8 +2880,10 @@
             '<div class="summary-table-wrap"><table class="summary-table"><colgroup><col style="width:44%"><col style="width:30%"><col style="width:26%"></colgroup><thead><tr><th>' + U.escapeHtml(lblPage) + '</th><th>Status</th><th>' + U.escapeHtml(lblUpdated) + '</th></tr></thead><tbody>' +
             summaryPages.map(pg => {
               const st = states[pg.key] || {};
-              const rv = (revMap[pg.key] && revMap[pg.key].status) || st.review_status || st.mode || '-';
-              return '<tr><td data-label="' + U.escapeHtml(lblPage) + '">' + U.escapeHtml(getPageLabel(pg.key)) + '</td><td data-label="Status">' + U.escapeHtml(U.translateStatusLabel(rv)) + '</td><td data-label="' + U.escapeHtml(lblUpdated) + '">' + U.escapeHtml(st.updated_at || '-') + '</td></tr>';
+              const rv = pg.isCustom
+                ? (pg.done ? (isEn() ? 'Completed' : 'Selesai') : (isEn() ? 'In Progress' : 'Sedang Berjalan'))
+                : ((revMap[pg.key] && revMap[pg.key].status) || st.review_status || st.mode || '-');
+              return '<tr><td data-label="' + U.escapeHtml(lblPage) + '">' + U.escapeHtml(getPageLabel(pg.key, d)) + '</td><td data-label="Status">' + U.escapeHtml(pg.isCustom ? rv : U.translateStatusLabel(rv)) + '</td><td data-label="' + U.escapeHtml(lblUpdated) + '">' + U.escapeHtml(st.updated_at || '-') + '</td></tr>';
             }).join('') +
             '</tbody></table></div></div>' +
           '<div class="summary-box"><h3>' + U.escapeHtml(isEn() ? 'Invoices History' : 'Riwayat Tagihan (Invoices)') + '</h3>' +

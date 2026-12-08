@@ -29,6 +29,143 @@
   const DEV_SYNC_INTERVAL_MS = 15000;
   const DEV_SYNC_COOLDOWN_MS = 5000;
 
+  const CUSTOM_STAGE_PRESETS = {
+    wireframe: {
+      title: 'Wireframe & Konsep Desain',
+      desc: 'Tinjau tata letak, struktur navigasi, dan arahan visual sebelum masuk ke tahap implementasi penuh.'
+    },
+    development: {
+      title: 'Pengembangan & Integrasi Fitur',
+      desc: 'Tim studio sedang membangun fitur inti serta integrasi sistem yang disepakati.'
+    },
+    migration: {
+      title: 'Migrasi Data & Pengisian Konten Awal',
+      desc: 'Pemindahan konten, katalog, dan penataan struktur data awal pada sistem.'
+    },
+    training: {
+      title: 'Sesi Training Penggunaan Admin',
+      desc: 'Panduan penggunaan panel pengelola agar tim Anda siap memperbarui konten secara mandiri.'
+    },
+    maintenance: {
+      title: 'Dukungan & Pemeliharaan Pasca Rilis',
+      desc: 'Pemantauan performa, pencadangan berkala, dan dukungan teknis pasca peluncuran.'
+    }
+  };
+  let draggedStageIndex = -1;
+
+  function buildDevPageItemsFromProject(proj) {
+    const p = proj || {};
+    const cfg = p.project_config || {};
+    const activePages = p.active_pages || {};
+    const customList = Array.isArray(cfg.custom_stages) ? cfg.custom_stages : [];
+    const customMap = {};
+    customList.forEach((st, idx) => {
+      if (!st || !st.key) return;
+      const key = String(st.key).trim().toLowerCase();
+      customMap[key] = {
+        key: key,
+        isCustom: true,
+        title: String(st.title || ('Tahap Tambahan ' + (idx + 1))).trim(),
+        desc: String(st.desc || '').trim(),
+        active: st.active !== false,
+        done: Boolean(st.done)
+      };
+    });
+    const builtinMap = {};
+    C.PAGES.forEach(pg => {
+      builtinMap[pg.key] = {
+        key: pg.key,
+        isCustom: false,
+        title: pg.label,
+        desc: pg.desc,
+        active: Boolean(activePages[pg.key])
+      };
+    });
+    const order = Array.isArray(cfg.page_order) ? cfg.page_order.map(k => String(k || '').trim().toLowerCase()) : [];
+    const seen = {};
+    const items = [];
+    order.forEach(k => {
+      if (!k || seen[k]) return;
+      if (builtinMap[k]) {
+        items.push(builtinMap[k]);
+        seen[k] = true;
+      } else if (customMap[k]) {
+        items.push(customMap[k]);
+        seen[k] = true;
+      }
+    });
+    C.PAGES.forEach(pg => {
+      if (!seen[pg.key]) {
+        items.push(builtinMap[pg.key]);
+        seen[pg.key] = true;
+      }
+    });
+    Object.keys(customMap).forEach(k => {
+      if (!seen[k]) {
+        items.push(customMap[k]);
+        seen[k] = true;
+      }
+    });
+    return items;
+  }
+
+  function moveDevStageItem(fromIdx, toIdx) {
+    const items = Api.HubState.devPageItems;
+    if (!Array.isArray(items)) return;
+    if (fromIdx < 0 || fromIdx >= items.length || toIdx < 0 || toIdx >= items.length || fromIdx === toIdx) return;
+    const moved = items.splice(fromIdx, 1)[0];
+    items.splice(toIdx, 0, moved);
+    const pid = document.getElementById('adm-project-select') ? document.getElementById('adm-project-select').value : '';
+    const ov = Api.HubState.adminOverview || {};
+    const proj = (ov.projects || []).find(p => p.project_id === pid) || null;
+    renderDevPageToggles(proj);
+  }
+
+  function renderDevPageToggles(proj) {
+    const togglesWrap = document.getElementById('adm-page-toggles');
+    if (!togglesWrap) return;
+    const items = Array.isArray(Api.HubState.devPageItems) ? Api.HubState.devPageItems : [];
+    togglesWrap.innerHTML = items.map((item, idx) => {
+      const shareUrl = (!item.isCustom && proj && (proj.access_token || proj.client_name)) ? buildClientPortalUrl(proj, item.key) : '';
+      return '<div class="switch-row stage-sortable" draggable="true" data-stage-idx="' + idx + '" data-stage-key="' + U.escapeHtml(item.key) + '">' +
+        '<div style="display:flex; align-items:flex-start; gap:10px; flex:1 1 230px; min-width:0;">' +
+          '<div class="stage-lead-controls">' +
+            '<span class="stage-drag-handle" title="Seret untuk memindahkan urutan" aria-label="Seret untuk memindahkan urutan">&#x22EE;&#x22EE;</span>' +
+            '<span class="stage-order-num">#' + (idx + 1) + '</span>' +
+          '</div>' +
+          '<div style="min-width:0;">' +
+            '<div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">' +
+              '<strong>' + U.escapeHtml(item.title) + '</strong>' +
+              (item.isCustom ? '<span class="badge badge-neutral">' + U.escapeHtml(isEn() ? 'Custom Stage' : 'Tambahan') + '</span>' : '') +
+            '</div>' +
+            (item.desc ? '<div class="hint">' + U.escapeHtml(item.desc) + '</div>' : '') +
+          '</div>' +
+        '</div>' +
+        '<div class="actions-row">' +
+          '<div class="stage-move-group" role="group" aria-label="Geser posisi tahapan">' +
+            '<button type="button" class="btn btn-sm stage-move-btn" data-stage-move="-1" data-stage-idx="' + idx + '" title="Geser naik" aria-label="Geser naik"' + (idx === 0 ? ' disabled' : '') + '>&#x2191;</button>' +
+            '<button type="button" class="btn btn-sm stage-move-btn" data-stage-move="1" data-stage-idx="' + idx + '" title="Geser turun" aria-label="Geser turun"' + (idx === items.length - 1 ? ' disabled' : '') + '>&#x2193;</button>' +
+          '</div>' +
+          (shareUrl ? '<a href="' + U.escapeHtml(shareUrl) + '" target="_blank" rel="noopener noreferrer" class="btn btn-sm">Buka Link</a>' : '') +
+          (shareUrl ? '<button type="button" class="btn btn-sm" data-copy-url="' + U.escapeHtml(shareUrl) + '" data-copy-lbl="Link ' + U.escapeHtml(item.title) + '">Salin Link</button>' : '') +
+          (item.isCustom
+            ? ('<label class="check-label" for="adm-custom-done-' + U.escapeHtml(item.key) + '" style="min-width:105px;">' +
+                '<input type="checkbox" id="adm-custom-done-' + U.escapeHtml(item.key) + '" data-adm-custom-done="' + U.escapeHtml(item.key) + '"' + (item.done ? ' checked' : '') + '>' +
+                '<span>' + U.escapeHtml(isEn() ? 'Done' : 'Selesai') + '</span>' +
+              '</label>')
+            : '') +
+          '<label class="check-label" for="adm-toggle-' + U.escapeHtml(item.key) + '" style="min-width:118px;">' +
+            '<input type="checkbox" id="adm-toggle-' + U.escapeHtml(item.key) + '" data-adm-page-toggle="' + U.escapeHtml(item.key) + '"' + (item.active ? ' checked' : '') + '>' +
+            '<span data-adm-toggle-label="' + U.escapeHtml(item.key) + '">' + (item.active ? 'Aktif' : 'Nonaktif') + '</span>' +
+          '</label>' +
+          (item.isCustom
+            ? '<button type="button" class="btn btn-sm btn-danger" data-adm-custom-delete="' + U.escapeHtml(item.key) + '">' + U.escapeHtml(isEn() ? 'Remove' : 'Hapus') + '</button>'
+            : '') +
+        '</div>' +
+      '</div>';
+    }).join('');
+  }
+
   let devSyncTimer = null;
   let devSyncInFlight = false;
   let lastDevSyncCheckAt = 0;
@@ -1095,25 +1232,8 @@
       '</label>'
     ).join('');
 
-    const togglesWrap = document.getElementById('adm-page-toggles');
-    togglesWrap.innerHTML = C.PAGES.map(p => {
-      const isActive = Boolean(proj.active_pages && proj.active_pages[p.key]);
-      const shareUrl = (proj.access_token || proj.client_name) ? buildClientPortalUrl(proj, p.key) : '';
-      return '<div class="switch-row">' +
-        '<div style="flex:1 1 210px; min-width:0;">' +
-          '<strong>' + U.escapeHtml(p.label) + '</strong>' +
-          '<div class="hint">' + U.escapeHtml(p.desc) + '</div>' +
-        '</div>' +
-        '<div class="actions-row">' +
-          (shareUrl ? '<a href="' + U.escapeHtml(shareUrl) + '" target="_blank" rel="noopener noreferrer" class="btn btn-sm">Buka Link</a>' : '') +
-          (shareUrl ? '<button type="button" class="btn btn-sm" data-copy-url="' + U.escapeHtml(shareUrl) + '" data-copy-lbl="Link ' + U.escapeHtml(p.label) + '">Salin Link</button>' : '') +
-          '<label class="check-label" for="adm-toggle-' + p.key + '" style="min-width:128px;">' +
-            '<input type="checkbox" id="adm-toggle-' + p.key + '" data-adm-page-toggle="' + p.key + '"' + (isActive ? ' checked' : '') + '>' +
-            '<span data-adm-toggle-label="' + p.key + '">' + (isActive ? 'Aktif' : 'Nonaktif') + '</span>' +
-          '</label>' +
-        '</div>' +
-      '</div>';
-    }).join('');
+    Api.HubState.devPageItems = buildDevPageItemsFromProject(proj);
+    renderDevPageToggles(proj);
 
     renderDevMarginNotes(proj.project_id);
   }
@@ -2706,13 +2826,136 @@
       });
     }
 
-    document.getElementById('adm-page-toggles').addEventListener('change', (e) => {
+    const togglesWrap = document.getElementById('adm-page-toggles');
+    togglesWrap.addEventListener('change', (e) => {
+      const items = Api.HubState.devPageItems || [];
       const pk = e.target.getAttribute('data-adm-page-toggle');
       if (pk) {
         const lbl = document.querySelector('[data-adm-toggle-label="' + pk + '"]');
         if (lbl) lbl.textContent = e.target.checked ? 'Aktif' : 'Nonaktif';
+        const match = items.find(x => x.key === pk);
+        if (match) match.active = Boolean(e.target.checked);
+      }
+      const doneKey = e.target.getAttribute('data-adm-custom-done');
+      if (doneKey) {
+        const match = items.find(x => x.key === doneKey);
+        if (match) match.done = Boolean(e.target.checked);
       }
     });
+    togglesWrap.addEventListener('click', (e) => {
+      const moveBtn = e.target.closest('[data-stage-move]');
+      if (moveBtn) {
+        const idx = Number(moveBtn.getAttribute('data-stage-idx'));
+        const delta = Number(moveBtn.getAttribute('data-stage-move'));
+        moveDevStageItem(idx, idx + delta);
+        return;
+      }
+      const delBtn = e.target.closest('[data-adm-custom-delete]');
+      if (delBtn) {
+        const delKey = delBtn.getAttribute('data-adm-custom-delete');
+        Api.HubState.devPageItems = (Api.HubState.devPageItems || []).filter(x => x.key !== delKey);
+        const pid = document.getElementById('adm-project-select').value;
+        const ov = Api.HubState.adminOverview || {};
+        const proj = (ov.projects || []).find(p => p.project_id === pid) || null;
+        renderDevPageToggles(proj);
+      }
+    });
+    togglesWrap.addEventListener('dragstart', (e) => {
+      const row = e.target.closest('.stage-sortable');
+      if (!row) return;
+      draggedStageIndex = Number(row.getAttribute('data-stage-idx'));
+      row.classList.add('is-dragging');
+      if (e.dataTransfer) {
+        e.dataTransfer.effectAllowed = 'move';
+        e.dataTransfer.setData('text/plain', String(draggedStageIndex));
+      }
+    });
+    togglesWrap.addEventListener('dragover', (e) => {
+      const row = e.target.closest('.stage-sortable');
+      if (!row || draggedStageIndex < 0) return;
+      e.preventDefault();
+      if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+      const targetIdx = Number(row.getAttribute('data-stage-idx'));
+      togglesWrap.querySelectorAll('.stage-sortable').forEach(r => r.classList.remove('drag-over-above', 'drag-over-below'));
+      if (targetIdx !== draggedStageIndex) {
+        row.classList.add(targetIdx < draggedStageIndex ? 'drag-over-above' : 'drag-over-below');
+      }
+    });
+    togglesWrap.addEventListener('dragleave', (e) => {
+      const row = e.target.closest('.stage-sortable');
+      if (row) row.classList.remove('drag-over-above', 'drag-over-below');
+    });
+    togglesWrap.addEventListener('drop', (e) => {
+      const row = e.target.closest('.stage-sortable');
+      if (!row || draggedStageIndex < 0) return;
+      e.preventDefault();
+      const targetIdx = Number(row.getAttribute('data-stage-idx'));
+      const fromIdx = draggedStageIndex;
+      draggedStageIndex = -1;
+      togglesWrap.querySelectorAll('.stage-sortable').forEach(r => r.classList.remove('is-dragging', 'drag-over-above', 'drag-over-below'));
+      if (!isNaN(fromIdx) && !isNaN(targetIdx) && fromIdx !== targetIdx) {
+        moveDevStageItem(fromIdx, targetIdx);
+      }
+    });
+    togglesWrap.addEventListener('dragend', () => {
+      draggedStageIndex = -1;
+      togglesWrap.querySelectorAll('.stage-sortable').forEach(r => r.classList.remove('is-dragging', 'drag-over-above', 'drag-over-below'));
+    });
+
+    const stagePresetEl = document.getElementById('adm-add-stage-preset');
+    if (stagePresetEl) {
+      stagePresetEl.addEventListener('change', () => {
+        const preset = CUSTOM_STAGE_PRESETS[stagePresetEl.value];
+        if (!preset) return;
+        const titleEl = document.getElementById('adm-add-stage-title');
+        const descEl = document.getElementById('adm-add-stage-desc');
+        if (titleEl) titleEl.value = preset.title;
+        if (descEl) descEl.value = preset.desc;
+      });
+    }
+    const addStageBtn = document.getElementById('btn-adm-add-custom-stage');
+    if (addStageBtn) {
+      addStageBtn.addEventListener('click', () => {
+        const pid = document.getElementById('adm-project-select').value;
+        if (!pid) { U.showToast('Pilih atau buat proyek terlebih dahulu.'); return; }
+        const titleEl = document.getElementById('adm-add-stage-title');
+        const descEl = document.getElementById('adm-add-stage-desc');
+        const actEl = document.getElementById('adm-add-stage-active');
+        const presetEl = document.getElementById('adm-add-stage-preset');
+        const title = titleEl ? titleEl.value.trim() : '';
+        const desc = descEl ? descEl.value.trim() : '';
+        if (!title) {
+          U.showToast('Masukkan nama tahapan tambahan terlebih dahulu.');
+          if (titleEl) titleEl.focus();
+          return;
+        }
+        const items = Array.isArray(Api.HubState.devPageItems) ? Api.HubState.devPageItems : [];
+        const baseSlug = title.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 32) || 'tahap';
+        let key = 'custom_' + baseSlug;
+        let suffix = 2;
+        while (items.some(x => x.key === key)) {
+          key = 'custom_' + baseSlug + '_' + suffix;
+          suffix++;
+        }
+        items.push({
+          key: key,
+          isCustom: true,
+          title: title,
+          desc: desc,
+          active: actEl ? Boolean(actEl.checked) : true,
+          done: false
+        });
+        Api.HubState.devPageItems = items;
+        if (titleEl) titleEl.value = '';
+        if (descEl) descEl.value = '';
+        if (presetEl) presetEl.value = '';
+        if (actEl) actEl.checked = true;
+        const ov = Api.HubState.adminOverview || {};
+        const proj = (ov.projects || []).find(p => p.project_id === pid) || null;
+        renderDevPageToggles(proj);
+        U.showToast('Tahapan "' + title + '" ditambahkan. Klik Simpan Pengaturan Proyek untuk menyimpan permanen.');
+      });
+    }
 
     document.getElementById('btn-apply-bp-to-project').addEventListener('click', () => {
       const bpId = document.getElementById('adm-proj-bp').value;
@@ -2901,18 +3144,30 @@
       const existing = (ov.projects || []).find(p => p.project_id === pid) || {};
       const existingChk = (existing.project_config && existing.project_config.checklists) || {};
       const existingCom = existing.commercial || {};
+      const devItems = Array.isArray(Api.HubState.devPageItems) && Api.HubState.devPageItems.length
+        ? Api.HubState.devPageItems
+        : buildDevPageItemsFromProject(existing);
       const activePages = {};
       C.PAGES.forEach(p => {
         const chk = document.querySelector('[data-adm-page-toggle="' + p.key + '"]');
-        activePages[p.key] = Boolean(chk && chk.checked);
+        activePages[p.key] = Boolean(chk ? chk.checked : (devItems.find(x => x.key === p.key) || {}).active);
       });
       const dataBlocks = Array.from(document.querySelectorAll('[data-adm-cfg-block]:checked')).map(el => el.getAttribute('data-adm-cfg-block'));
       const existingCfg = existing.project_config || {};
+      const customStagesPayload = devItems.filter(x => x.isCustom).map(x => ({
+        key: x.key,
+        title: x.title,
+        desc: x.desc || '',
+        active: Boolean(x.active),
+        done: Boolean(x.done)
+      }));
       const projectConfig = {
         in_scope: document.getElementById('adm-cfg-in-scope').value.split(/\r?\n/).map(s => s.trim()).filter(Boolean),
         out_scope: document.getElementById('adm-cfg-out-scope').value.split(/\r?\n/).map(s => s.trim()).filter(Boolean),
         deliverables: parseLinesToDeliverables(document.getElementById('adm-cfg-deliverables').value, 'MOD'),
         data_blocks: dataBlocks.length ? dataBlocks : ['brand_identity', 'visual_assets'],
+        page_order: devItems.map(x => x.key),
+        custom_stages: customStagesPayload,
         margin_notes: Array.isArray(existingCfg.margin_notes) ? existingCfg.margin_notes : [],
         is_archived: Boolean(existingCfg.is_archived || existing.is_archived),
         archived_at: existingCfg.archived_at || existing.archived_at || '',
