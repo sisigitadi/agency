@@ -1624,5 +1624,55 @@ test('59. Project preserves & exposes client_wa from initial request and manual 
   assert.strictEqual(savedManual.commercial.client_wa, '081299988877');
 });
 
-assert(passed >= 59, 'At least 59 backend tests must execute');
+test('60. Realtime sync_version return values, client_wa in getPortalState, & contact backfill on SUBMIT', () => {
+  const portalSt = callPost({ action: 'getPortalState', clientToken, page: 'proposal' });
+  assert.strictEqual(portalSt.ok, true);
+  assert(portalSt.client_wa && portalSt.commercial && portalSt.commercial.client_wa, 'Client portal must receive resolved client_wa');
+
+  const noteRes = callPost({
+    action: 'adminAddProjectNote',
+    adminToken,
+    projectId: convRes.project_id,
+    tag: 'SYNC',
+    text: 'Cek realtime sync_version'
+  });
+  assert.strictEqual(noteRes.ok, true);
+  assert(typeof noteRes.sync_version === 'string' && noteRes.sync_version.includes(':'), 'bumpSyncVersion_ must return project sync_version string');
+
+  const blankRes = callPost({
+    action: 'adminSaveProject',
+    adminToken,
+    project: {
+      project_id: 'PRJ-BACKFILL',
+      client_name: 'Backfill Client',
+      client_email: '',
+      client_wa: '',
+      access_pin: '654321',
+      active_pages: { kickoff: true, proposal: true, data: true }
+    }
+  });
+  assert.strictEqual(blankRes.ok, true);
+  const bfLogin = callPost({ action: 'verifyClientPin', accessToken: blankRes.access_token, pin: '654321' });
+  assert.strictEqual(bfLogin.ok, true);
+
+  const subBf = callPost({
+    action: 'saveSubmission',
+    clientToken: bfLogin.clientToken,
+    pageKey: 'proposal',
+    mode: 'SUBMIT',
+    clientName: 'Backfill Client',
+    clientEmail: 'backfill@client.id',
+    signatureName: 'Budi',
+    summaryText: 'OK',
+    payload: { company: 'Backfill Co', picName: 'Budi', email: 'backfill@client.id', wa: '628111222333', agreed: true, signatureMode: 'type', signatureTypedName: 'Budi' }
+  });
+  assert.strictEqual(subBf.ok, true);
+
+  const ovAfterBf = callPost({ action: 'adminGetOverview', adminToken });
+  const bfProj = ovAfterBf.projects.find(p => p.project_id === 'PRJ-BACKFILL');
+  assert.strictEqual(bfProj.client_email, 'backfill@client.id');
+  assert.strictEqual(bfProj.client_wa, '628111222333');
+});
+
+assert(passed >= 60, 'At least 60 backend tests must execute');
 console.log('ALL_' + passed + '_BACKEND_TESTS: PASSED');

@@ -1114,7 +1114,7 @@
     const company = propPayload.company || data.client_name || '';
     const picName = propPayload.picName || data.client_name || '';
     const email = propPayload.email || data.client_email || '';
-    const wa = propPayload.wa || '';
+    const wa = propPayload.wa || data.client_wa || (data.commercial && data.commercial.client_wa) || '';
     const address = propPayload.address || '';
     const liveUrl = U.sanitizeHttpUrl(urls.live || '') || '';
 
@@ -1126,6 +1126,7 @@
 
     setIfEmpty('prop-company', company);
     setIfEmpty('prop-email', email);
+    setIfEmpty('prop-wa', wa);
     setIfEmpty('rev-client-name', picName);
     setIfEmpty('rev-client-email', email);
     setIfEmpty('uat-tester-name', picName);
@@ -1315,7 +1316,11 @@
     lastClientSyncCheckAt = Date.now();
     pendingPortalSyncPayload = null;
     showPortalSyncBanner(false);
+    if (Api.HubState.accessToken && !res.preview) {
+      writeSessionCache('agency_hub_portal_cache_v1_', Api.HubState.accessToken, res);
+    }
 
+    updateClientHeaderPill(getClientBrandDisplayName(res));
     U.applyStudioBranding(res.agency_name, res.agency_tagline);
     const com = U.resolveStudioCommercial(res.commercial, res.agency_name || C.DEFAULT_AGENCY_NAME, res.agency_whatsapp || '');
     document.getElementById('prop-sow-number').textContent = com.sow_number || ('SOW/' + res.project_id);
@@ -1323,7 +1328,7 @@
     document.getElementById('prop-meta-price').textContent = U.formatPriceDisplay(com.package_price);
     document.getElementById('prop-meta-dp').textContent = com.dp_percent || 'DP 50% / Pelunasan 50%';
     document.getElementById('prop-meta-timeline').textContent = com.timeline_note || '7 - 14 Hari Kerja';
-    if (com.payment_terms) document.getElementById('prop-payment-terms-text').textContent = com.payment_terms;
+    document.getElementById('prop-payment-terms-text').textContent = com.payment_terms || t('prop.terms_default', 'Pembayaran dilakukan sesuai tahapan resmi pada halaman Tagihan & Pembayaran. Permintaan penambahan fitur besar di luar ruang lingkup akan dicatat melalui formulir Permintaan Perubahan dan disepakati terpisah.');
 
     const configChanged = JSON.stringify(prevData.project_config || {}) !== JSON.stringify(res.project_config || {});
     if (configChanged) {
@@ -1351,7 +1356,8 @@
       } catch (e) { }
 
       if (!st) {
-        if (badge && !localDraft) { badge.textContent = 'Belum Dikirim'; badge.className = 'badge badge-neutral'; }
+        if (badge && !localDraft) { badge.textContent = t('status.NOT_SUBMITTED', 'Belum Dikirim'); badge.className = 'badge badge-neutral'; }
+        if (meta && !localDraft) meta.textContent = '';
         if (configChanged && localDraft && localDraft.payload) {
           applyPagePayloadByKey(p.key, localDraft.payload);
         }
@@ -1656,6 +1662,9 @@
           renderPortalNav();
           renderClientNextActionBar(Api.HubState.portalData);
           if (res.sync_version) Api.HubState.clientSyncVersion = res.sync_version;
+          if (Api.HubState.accessToken && !isPreviewMode()) {
+            writeSessionCache('agency_hub_portal_cache_v1_', Api.HubState.accessToken, Api.HubState.portalData);
+          }
           lastClientSyncCheckAt = Date.now();
           U.setSyncBadge('sync.saved', Api.HubState.isLiveApi ? 'sync-live' : 'sync-local');
           U.showToast(mode === 'SUBMIT'
@@ -1698,7 +1707,7 @@
     document.getElementById('prop-meta-price').textContent = U.formatPriceDisplay(com.package_price);
     document.getElementById('prop-meta-dp').textContent = com.dp_percent || 'DP 50% / Pelunasan 50%';
     document.getElementById('prop-meta-timeline').textContent = com.timeline_note || '7 - 14 Hari Kerja';
-    if (com.payment_terms) document.getElementById('prop-payment-terms-text').textContent = com.payment_terms;
+    document.getElementById('prop-payment-terms-text').textContent = com.payment_terms || t('prop.terms_default', 'Pembayaran dilakukan sesuai tahapan resmi pada halaman Tagihan & Pembayaran. Permintaan penambahan fitur besar di luar ruang lingkup akan dicatat melalui formulir Permintaan Perubahan dan disepakati terpisah.');
 
     prefillClientContactDefaults(res);
     renderClientKickoff(res);
@@ -2279,6 +2288,9 @@
             if (!Api.HubState.portalData.assets) Api.HubState.portalData.assets = [];
             Api.HubState.portalData.assets.unshift(res);
             if (res.sync_version) Api.HubState.clientSyncVersion = res.sync_version;
+            if (Api.HubState.accessToken && !isPreviewMode()) {
+              writeSessionCache('agency_hub_portal_cache_v1_', Api.HubState.accessToken, Api.HubState.portalData);
+            }
             lastClientSyncCheckAt = Date.now();
             fileInput.value = '';
             renderClientAssetsList();
@@ -2373,6 +2385,9 @@
               targetInv.client_note = note;
             }
             if (res.sync_version) Api.HubState.clientSyncVersion = res.sync_version;
+            if (Api.HubState.accessToken && !isPreviewMode()) {
+              writeSessionCache('agency_hub_portal_cache_v1_', Api.HubState.accessToken, Api.HubState.portalData);
+            }
             lastClientSyncCheckAt = Date.now();
             renderClientInvoices(Api.HubState.portalData);
             renderClientNextActionBar(Api.HubState.portalData);

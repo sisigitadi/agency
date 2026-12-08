@@ -800,6 +800,18 @@
     if (!preserveForms) {
       populateAdminProjectForm(activePid);
       populateDevMilestonesForm(activePid);
+    } else if (activePid) {
+      const activeProj = projects.find(p => p.project_id === activePid) || null;
+      const pinBadge = document.getElementById('adm-client-pin-status');
+      if (pinBadge && activeProj) {
+        pinBadge.textContent = activeProj.has_access_pin ? 'PIN Aktif' : 'Belum Diatur';
+        pinBadge.className = 'badge ' + (activeProj.has_access_pin ? 'badge-ok' : 'badge-warn');
+      }
+      const typingWa = (typeof document !== 'undefined' && document.activeElement && document.activeElement.id === 'adm-client-wa')
+        ? document.activeElement.value
+        : undefined;
+      renderClientAccessCard(activeProj, typingWa);
+      renderDevMarginNotes(activePid);
     }
     renderDevInvoicesTable();
     renderDevSubmissionsTable();
@@ -2525,9 +2537,10 @@
         const lblPage = isEn() ? 'Page' : 'Halaman';
         const lblUpdated = isEn() ? 'Updated' : 'Waktu';
         const lblSummary = isEn() ? 'Summary' : 'Ringkasan';
+        const expClientWa = getResolvedProjectClientWa(proj, ov);
         const bodyHtml =
           '<div class="summary-box">' +
-            '<div><strong>' + U.escapeHtml(proj.client_name || '-') + '</strong> (' + U.escapeHtml(proj.project_id) + ') | ' + U.escapeHtml(proj.client_email || '-') + '</div>' +
+            '<div><strong>' + U.escapeHtml(proj.client_name || '-') + '</strong> (' + U.escapeHtml(proj.project_id) + ') | ' + U.escapeHtml(proj.client_email || '-') + (expClientWa ? (' | WA: ' + U.escapeHtml(expClientWa)) : '') + '</div>' +
             '<div>Template: <code>' + U.escapeHtml(proj.blueprint_id || '-') + '</code> | SOW: ' + U.escapeHtml(com.sow_number || '-') + ' | ' + U.escapeHtml(isEn() ? 'Price:' : 'Harga:') + ' ' + U.escapeHtml(U.formatPriceDisplay(com.package_price)) + ' | Termin: ' + U.escapeHtml(com.dp_percent || '-') + '</div>' +
             (proj.is_archived ? '<div style="margin-top:6px;"><span class="badge">' + U.escapeHtml(isEn() ? 'ARCHIVED' : 'ARSIP SELESAI') + ' (' + U.escapeHtml(proj.archived_at || '-') + ')</span></div>' : '') +
           '</div>' +

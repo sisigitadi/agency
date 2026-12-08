@@ -842,16 +842,17 @@ function bumpSyncVersion_(projectIdOpt) {
   bumpSyncCacheKey_(SYNC_KEY_ADMIN);
   const raw = String(projectIdOpt || '').trim();
   if (raw === '__ADMIN_ONLY__') {
-    return;
+    return getSyncVersion_('admin');
   }
   if (raw) {
     const pid = normalizeProjectId_(raw);
     if (pid) {
       bumpSyncCacheKey_(SYNC_KEY_PROJECT_PREFIX + pid);
-      return;
+      return getSyncVersion_(pid);
     }
   }
   bumpSyncCacheKey_(SYNC_KEY_GLOBAL);
+  return getSyncVersion_('global');
 }
 
 /**
@@ -3016,6 +3017,11 @@ function buildPortalPayload_(settings, project, requestedPage, isPreview) {
     ? getInvoicesForProject_(project.project_id, false, forClient)
     : [];
 
+  const resolvedCom = withResolvedStudioCommercial_(project.commercial, settings);
+  const srcLead = (!resolvedCom.client_wa && project.source_request_id) ? findLeadRow_(project.source_request_id) : null;
+  const resolvedClientWa = sanitizeSingleLine_(resolvedCom.client_wa || (srcLead && srcLead.client_wa) || '', 40);
+  if (resolvedClientWa && !resolvedCom.client_wa) resolvedCom.client_wa = resolvedClientWa;
+
   return {
     ok: true,
     backend_version: BACKEND_VERSION,
@@ -3035,13 +3041,14 @@ function buildPortalPayload_(settings, project, requestedPage, isPreview) {
     blueprint_id: project.blueprint_id,
     client_name: project.client_name,
     client_email: project.client_email,
+    client_wa: resolvedClientWa,
     has_access_pin: Boolean(project.access_pin_hash),
     is_portal_active: project.is_portal_active,
     is_archived: Boolean(project.project_config && project.project_config.is_archived),
     archived_at: (project.project_config && project.project_config.archived_at) || '',
     margin_notes: (project.project_config && Array.isArray(project.project_config.margin_notes)) ? project.project_config.margin_notes : [],
     active_pages: project.active_pages,
-    commercial: withResolvedStudioCommercial_(project.commercial, settings),
+    commercial: resolvedCom,
     project_config: project.project_config,
     milestones: project.milestones,
     review_status: project.review_status,
@@ -3279,6 +3286,15 @@ function handleSaveSubmission_(body) {
         const revObj = Object.assign({}, project.review_status || {});
         revObj[pageKey] = { status: 'PENDING_REVIEW', note: '', reviewed_at: '' };
         projSheet.getRange(project.rowIndex, colIdx_(pCol, 'review_status_json', COL_AH_PROJECTS.REVIEW_STATUS_JSON) + 1).setValue(JSON.stringify(revObj));
+        if (!String(project.client_email || '').trim() && clientEmail) {
+          projSheet.getRange(project.rowIndex, colIdx_(pCol, 'client_email', COL_AH_PROJECTS.CLIENT_EMAIL) + 1).setValue(sanitizeSheetCell_(clientEmail));
+        }
+        const submittedWa = sanitizeSingleLine_((payloadObj && (payloadObj.wa || (payloadObj.fields && payloadObj.fields.WA_NUMBER))) || '', 40);
+        const curCom = Object.assign({}, project.commercial || {});
+        if (!String(curCom.client_wa || '').trim() && submittedWa) {
+          curCom.client_wa = submittedWa;
+          projSheet.getRange(project.rowIndex, colIdx_(pCol, 'commercial_json', COL_AH_PROJECTS.COMMERCIAL_JSON) + 1).setValue(JSON.stringify(curCom));
+        }
       }
       projSheet.getRange(project.rowIndex, colIdx_(pCol, 'updated_at', COL_AH_PROJECTS.UPDATED_AT) + 1).setValue(timestamp);
     }

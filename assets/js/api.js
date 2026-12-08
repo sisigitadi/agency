@@ -681,6 +681,12 @@
     const pageLocked = Boolean(reqPg && VALID_PAGES.indexOf(reqPg) !== -1 && proj.active_pages[reqPg] !== true);
     const projInvoices = (db.invoices || []).filter(inv => inv.project_id === proj.project_id);
     const projAssets = (db.assets || []).filter(a => a.project_id === proj.project_id);
+    const resolvedCom = resolveMockCommercial(proj.commercial, db.settings);
+    const reqKey = String(proj.source_request_id || '').trim().toUpperCase();
+    const srcLead = reqKey ? (db.leads || []).find(l => String(l.request_id || '').trim().toUpperCase() === reqKey) : null;
+    const resolvedClientWa = String(proj.client_wa || resolvedCom.client_wa || (srcLead && srcLead.client_wa) || '').trim();
+    if (resolvedClientWa && !resolvedCom.client_wa) resolvedCom.client_wa = resolvedClientWa;
+
     return {
       ok: true,
       backend_version: C.APP_VERSION,
@@ -696,13 +702,14 @@
       blueprint_id: proj.blueprint_id,
       client_name: proj.client_name,
       client_email: proj.client_email,
+      client_wa: resolvedClientWa,
       has_access_pin: true,
       is_portal_active: Boolean(proj.is_portal_active),
       is_archived: Boolean(proj.project_config && proj.project_config.is_archived),
       archived_at: (proj.project_config && proj.project_config.archived_at) || '',
       margin_notes: (proj.project_config && Array.isArray(proj.project_config.margin_notes)) ? proj.project_config.margin_notes : [],
       active_pages: proj.active_pages,
-      commercial: resolveMockCommercial(proj.commercial, db.settings),
+      commercial: resolvedCom,
       project_config: proj.project_config,
       milestones: proj.milestones,
       review_status: proj.review_status || {},
@@ -1296,6 +1303,15 @@
       if (mode === 'SUBMIT') {
         if (!proj.review_status) proj.review_status = {};
         proj.review_status[pageKey] = { status: 'PENDING_REVIEW', note: '', reviewed_at: '' };
+        if (!String(proj.client_email || '').trim() && payload.clientEmail) {
+          proj.client_email = String(payload.clientEmail).trim();
+        }
+        const submittedWa = String((payloadObj && (payloadObj.wa || (payloadObj.fields && payloadObj.fields.WA_NUMBER))) || '').trim();
+        if (submittedWa) {
+          if (!String(proj.client_wa || '').trim()) proj.client_wa = submittedWa;
+          proj.commercial = proj.commercial || {};
+          if (!String(proj.commercial.client_wa || '').trim()) proj.commercial.client_wa = submittedWa;
+        }
       }
       proj.updated_at = now;
       bumpMockSyncVersion(db, proj.project_id);
