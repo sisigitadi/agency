@@ -725,6 +725,38 @@
     return best;
   }
 
+  function runIsolatedPrint(bodyClass) {
+    if (!bodyClass) return;
+    document.body.classList.add(bodyClass);
+    let cleaned = false;
+    const mql = typeof window.matchMedia === 'function' ? window.matchMedia('print') : null;
+    const onMediaChange = (ev) => {
+      if (!ev.matches) cleanup();
+    };
+    const onFocusCleanup = () => {
+      setTimeout(cleanup, 300);
+    };
+    const cleanup = () => {
+      if (cleaned) return;
+      if (mql && mql.matches) return;
+      cleaned = true;
+      document.body.classList.remove(bodyClass);
+      window.removeEventListener('afterprint', cleanup);
+      window.removeEventListener('focus', onFocusCleanup);
+      if (mql && typeof mql.removeEventListener === 'function') mql.removeEventListener('change', onMediaChange);
+    };
+    window.addEventListener('afterprint', cleanup, { once: true });
+    if (mql && typeof mql.addEventListener === 'function') mql.addEventListener('change', onMediaChange);
+    window.addEventListener('focus', onFocusCleanup, { once: true });
+    setTimeout(() => {
+      try {
+        window.print();
+      } catch (e) {
+        cleanup();
+      }
+    }, 60);
+  }
+
   function openProjectSummaryModal(opts) {
     const o = opts || {};
     const titleEl = document.getElementById('project-summary-title');
@@ -778,11 +810,7 @@
     if (btnPdf && !btnPdf.dataset.bound) {
       btnPdf.dataset.bound = '1';
       btnPdf.addEventListener('click', () => {
-        const cleanup = () => document.body.classList.remove('printing-summary');
-        window.addEventListener('afterprint', cleanup, { once: true });
-        document.body.classList.add('printing-summary');
-        window.print();
-        setTimeout(cleanup, 1200);
+        runIsolatedPrint('printing-summary');
       });
     }
     const btnClose = document.getElementById('btn-close-summary-modal');
@@ -828,6 +856,7 @@
     refreshSyncBadgeLang,
     applyStudioBranding,
     computeLatestProgressDate,
+    runIsolatedPrint,
     openProjectSummaryModal
   };
 })(window);

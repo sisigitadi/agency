@@ -1926,22 +1926,30 @@ input:focus, select:focus, textarea:focus {
 }
 
 .invoice-paid-stamp {
-  position: absolute;
-  top: 14px;
-  right: 16px;
-  padding: 6px 14px;
+  display: inline-block;
+  margin-bottom: 10px;
+  padding: 5px 12px;
   border: 3px double var(--ok-ink);
   color: var(--ok-ink);
-  background: rgba(234, 243, 224, 0.88);
+  background: rgba(234, 243, 224, 0.92);
   font-family: Jost, sans-serif;
   font-weight: 700;
-  font-size: 13px;
+  font-size: 12px;
   letter-spacing: 0.12em;
   text-transform: uppercase;
-  transform: rotate(-8deg);
+  transform: rotate(-5deg);
   pointer-events: none;
   z-index: 4;
   animation: stampSettle 280ms var(--ease) both;
+}
+@media (min-width: 640px) {
+  .invoice-paid-stamp {
+    position: absolute;
+    top: 12px;
+    left: 52%;
+    margin-bottom: 0;
+    transform: translateX(-50%) rotate(-7deg);
+  }
 }
 
 /* Catatan pinggir kronologis (Margin Notes) */
@@ -2340,8 +2348,12 @@ input:focus, select:focus, textarea:focus {
   padding: 7px 8px;
   text-align: left;
   vertical-align: top;
-  overflow-wrap: anywhere;
-  word-break: break-word;
+  overflow-wrap: break-word;
+  word-break: normal;
+}
+.summary-table code,
+.summary-table a {
+  word-break: break-all;
 }
 .summary-table th {
   background: rgba(196, 154, 108, 0.2);
@@ -2397,10 +2409,16 @@ input:focus, select:focus, textarea:focus {
 }
 
 @page {
+  size: auto;
   margin: 12mm;
 }
 
 @media print {
+  * {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+    box-shadow: none !important;
+  }
   .portal-header,
   .nav-strip,
   .submit-bar,
@@ -2412,22 +2430,204 @@ input:focus, select:focus, textarea:focus {
   .review-banner,
   .sig-mode-row,
   .portal-footer,
-  .details-inline {
+  .details-inline,
+  #portal-loading-skeleton,
+  #portal-error-banner,
+  #gate-client-pin,
+  #gate-locked,
+  #portal-sync-banner,
+  #client-next-action-bar,
+  #client-pager-bar {
     display: none !important;
   }
-  body { background: #FFFFFF; background-image: none; color: #1B1712; }
+  .has-paperclip::after,
+  .card-folded::before,
+  .tape-note::before {
+    display: none !important;
+  }
+  html, body {
+    width: 100% !important;
+    max-width: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #FFFFFF !important;
+    background-image: none !important;
+    color: #1B1712 !important;
+    font-size: 11pt;
+    line-height: 1.42;
+    overflow: visible !important;
+  }
+  .container {
+    width: 100% !important;
+    max-width: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+  h1, h2, h3 {
+    break-after: avoid;
+    page-break-after: avoid;
+  }
+  input, select, textarea {
+    background: #FFFFFF !important;
+    border: 1px solid #999999 !important;
+    font-size: 10.5pt !important;
+    padding: 6px 8px !important;
+    min-height: 0 !important;
+  }
+  input::placeholder,
+  textarea::placeholder {
+    color: transparent !important;
+  }
   .print-doc-header {
     display: flex !important;
     align-items: center;
     gap: 14px;
-    border-bottom: 1px solid var(--line);
-    padding-bottom: 14px;
-    margin-bottom: 16px;
+    border-bottom: 1.5px solid #1B1712;
+    padding-bottom: 10px;
+    margin-bottom: 14px;
+    break-inside: avoid;
+    page-break-inside: avoid;
   }
   .card, .invoice-sheet {
+    break-inside: auto;
+    page-break-inside: auto;
+    border: 1.5px solid #1B1712 !important;
+    background: #FFFFFF !important;
+    padding: 14px !important;
+    margin: 0 0 12px !important;
+  }
+  body.printing-invoice #client-invoice-detail-wrap > .card {
+    border: 0 !important;
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+  .commercial-banner {
+    background: #FAF6EC !important;
+    color: #1B1712 !important;
+    border: 2px solid #1B1712 !important;
+    border-top: 4px solid #9A3412 !important;
+    padding: 12px 14px !important;
     break-inside: avoid;
-    border-color: var(--subtle-border);
-    background: #FFFFFF;
+    page-break-inside: avoid;
+  }
+  .commercial-sow-label,
+  .commercial-meta-grid span {
+    color: #4A4238 !important;
+  }
+  .commercial-meta-grid strong {
+    color: #1B1712 !important;
+  }
+  .grid-2,
+  .scope-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 10px !important;
+  }
+  .commercial-meta-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+    gap: 8px !important;
+  }
+  .invoice-head-row {
+    display: flex !important;
+    flex-direction: row !important;
+    flex-wrap: nowrap !important;
+    justify-content: space-between !important;
+    align-items: flex-start !important;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+  .invoice-head-meta,
+  .invoice-totals-box {
+    text-align: right !important;
+    background: transparent !important;
+    border: 0 !important;
+    padding: 0 !important;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+  .invoice-paid-stamp {
+    position: absolute !important;
+    top: 10px !important;
+    left: 52% !important;
+    margin-bottom: 0 !important;
+    transform: translateX(-50%) rotate(-7deg) !important;
+  }
+  .sig-wrap,
+  .sig-saved-chip,
+  .check-label,
+  .card-subtle {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+  .sig-canvas {
+    max-width: 100% !important;
+    height: auto !important;
+    min-height: 110px;
+  }
+  .table-wrap,
+  .summary-table-wrap {
+    overflow: visible !important;
+    width: 100% !important;
+  }
+  .reflow-table,
+  .reflow-table tbody,
+  .print-table,
+  .print-table tbody,
+  .summary-table,
+  .summary-table tbody {
+    display: table !important;
+    width: 100% !important;
+    table-layout: fixed !important;
+    border-collapse: collapse !important;
+    font-size: 10.5px !important;
+  }
+  .reflow-table thead,
+  .print-table thead,
+  .summary-table thead {
+    display: table-header-group !important;
+  }
+  .reflow-table tr,
+  .print-table tr,
+  .summary-table tr {
+    display: table-row !important;
+    break-inside: avoid;
+    page-break-inside: avoid;
+    border: 0 !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    background: #FFFFFF !important;
+  }
+  .reflow-table th,
+  .reflow-table td,
+  .print-table th,
+  .print-table td,
+  .summary-table th,
+  .summary-table td {
+    display: table-cell !important;
+    border: 1px solid #C8BEA8 !important;
+    padding: 5px 6px !important;
+    vertical-align: top !important;
+    overflow-wrap: break-word !important;
+    word-break: normal !important;
+  }
+  .reflow-table th,
+  .print-table th,
+  .summary-table th {
+    background: #EFE6D5 !important;
+    color: #1B1712 !important;
+  }
+  .reflow-table td::before,
+  .summary-table td::before {
+    display: none !important;
+    content: none !important;
+  }
+
+  body.printing-proposal #intake-view,
+  body.printing-proposal #developer-workspace-view,
+  body.printing-bast #intake-view,
+  body.printing-bast #developer-workspace-view,
+  body.printing-invoice #intake-view,
+  body.printing-invoice #developer-workspace-view {
+    display: none !important;
   }
   body.printing-proposal .portal-page:not(#page-proposal) { display: none !important; }
   body.printing-bast .portal-page:not(#page-bast) { display: none !important; }
@@ -2435,14 +2635,21 @@ input:focus, select:focus, textarea:focus {
   body.printing-invoice #page-invoice .invoice-list-panel,
   body.printing-invoice #page-invoice .invoice-pay-panel { display: none !important; }
   body.printing-dev-invoice > :not(#dev-print-invoice-host) { display: none !important; }
-  body.printing-dev-invoice #dev-print-invoice-host { display: block !important; padding: 12px; }
+  body.printing-dev-invoice #dev-print-invoice-host {
+    display: block !important;
+    width: 100% !important;
+    padding: 0 !important;
+    margin: 0 !important;
+  }
   body.printing-summary > :not(#project-summary-modal) { display: none !important; }
   body.printing-summary #project-summary-modal {
     display: block !important;
     position: static !important;
     width: 100% !important;
+    height: auto !important;
     background: #FFFFFF !important;
     padding: 0 !important;
+    margin: 0 !important;
   }
   body.printing-summary #project-summary-modal .modal-panel {
     width: 100% !important;
@@ -2453,43 +2660,23 @@ input:focus, select:focus, textarea:focus {
     box-shadow: none !important;
     padding: 0 !important;
     margin: 0 !important;
+    animation: none !important;
+  }
+  body.printing-summary .summary-modal-sheet {
+    gap: 10px !important;
   }
   body.printing-summary .summary-modal-sheet,
   body.printing-summary .summary-box {
     width: 100% !important;
     max-width: 100% !important;
     background: #FFFFFF !important;
+    padding: 10px 12px !important;
+    border: 1.5px solid #1B1712 !important;
+    break-inside: auto;
   }
   body.printing-summary .summary-print-head {
+    background: #FAF6EC !important;
     break-inside: avoid;
-  }
-  body.printing-summary .summary-table-wrap {
-    overflow: visible !important;
-  }
-  body.printing-summary .summary-table,
-  body.printing-summary .summary-table tbody {
-    display: table;
-    width: 100% !important;
-    table-layout: fixed;
-    font-size: 11px;
-  }
-  body.printing-summary .summary-table thead {
-    display: table-header-group;
-  }
-  body.printing-summary .summary-table tr {
-    display: table-row;
-    break-inside: avoid;
-    border: 0;
-    padding: 0;
-    margin: 0;
-  }
-  body.printing-summary .summary-table th,
-  body.printing-summary .summary-table td {
-    display: table-cell;
-    border: 1px solid var(--line);
-    padding: 5px 6px;
-  }
-  body.printing-summary .summary-table td::before {
-    display: none !important;
+    page-break-inside: avoid;
   }
 }

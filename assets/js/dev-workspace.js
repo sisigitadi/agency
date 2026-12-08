@@ -1290,7 +1290,7 @@
           '<div><div class="hint"><strong>Ditagihkan Kepada</strong></div><div><strong>' + U.escapeHtml(proj.client_name || inv.project_id) + '</strong></div><div class="hint">' + U.escapeHtml(proj.client_email || '') + ' | ' + U.escapeHtml(inv.project_id) + '</div></div>' +
           '<div><div class="hint"><strong>Tagihan</strong></div><div><strong>' + U.escapeHtml(inv.title) + '</strong></div><div class="hint tabular-nums">Terbit: ' + U.escapeHtml(inv.issue_date || '-') + ' | Jatuh Tempo: ' + U.escapeHtml(inv.due_date || '-') + '</div></div>' +
         '</div>' +
-        '<table class="print-table" style="margin-bottom:16px;"><thead><tr><th>Deskripsi</th><th>Jumlah</th><th>Harga Satuan</th><th>Subtotal</th></tr></thead><tbody>' +
+        '<table class="print-table" style="margin-bottom:16px;"><colgroup><col style="width:48%"><col style="width:10%"><col style="width:20%"><col style="width:22%"></colgroup><thead><tr><th>Deskripsi</th><th>Jumlah</th><th>Harga Satuan</th><th>Subtotal</th></tr></thead><tbody>' +
           items.map(it => '<tr><td><strong>' + U.escapeHtml(it.description) + '</strong>' + (it.note ? '<div class="hint" style="margin-top:2px;">' + U.escapeHtml(it.note) + '</div>' : '') + '</td><td class="tabular-nums">' + U.escapeHtml(it.qty) + '</td><td class="tabular-nums">' + U.formatIdr(it.unit_price) + '</td><td class="tabular-nums"><strong>' + U.formatIdr((Number(it.qty) || 0) * (Number(it.unit_price) || 0)) + '</strong></td></tr>').join('') +
         '</tbody></table>' +
         '<div class="grid-2" style="align-items:start;">' +
@@ -1300,11 +1300,7 @@
         (inv.admin_note ? '<div class="alert alert-info" style="margin-top:14px; margin-bottom:0; white-space:pre-wrap;"><strong>Keterangan / Catatan:</strong>\n' + U.escapeHtml(inv.admin_note) + '</div>' : '') +
       '</div>';
 
-    const cleanup = () => document.body.classList.remove('printing-dev-invoice');
-    window.addEventListener('afterprint', cleanup, { once: true });
-    document.body.classList.add('printing-dev-invoice');
-    window.print();
-    setTimeout(cleanup, 1200);
+    U.runIsolatedPrint('printing-dev-invoice');
   }
 
   function renderDevSubmissionsTable() {
@@ -2352,7 +2348,7 @@
             (proj.is_archived ? '<div style="margin-top:6px;"><span class="badge">' + U.escapeHtml(isEn() ? 'ARCHIVED' : 'ARSIP SELESAI') + ' (' + U.escapeHtml(proj.archived_at || '-') + ')</span></div>' : '') +
           '</div>' +
           '<div class="summary-box"><h3>1. ' + U.escapeHtml(isEn() ? 'Milestones & Progress' : 'Tahapan & Progres') + ' (' + phases.length + ')</h3>' +
-            '<div class="summary-table-wrap"><table class="summary-table"><thead><tr><th>' + U.escapeHtml(lblPhase) + '</th><th>' + U.escapeHtml(lblTitle) + '</th><th>Target</th><th>Termin</th><th>Status</th></tr></thead><tbody>' +
+            '<div class="summary-table-wrap"><table class="summary-table"><colgroup><col style="width:16%"><col style="width:36%"><col style="width:16%"><col style="width:14%"><col style="width:18%"></colgroup><thead><tr><th>' + U.escapeHtml(lblPhase) + '</th><th>' + U.escapeHtml(lblTitle) + '</th><th>Target</th><th>Termin</th><th>Status</th></tr></thead><tbody>' +
             phases.map(ph => '<tr><td data-label="' + U.escapeHtml(lblPhase) + '">' + U.escapeHtml(ph.phase || '-') + '</td><td data-label="' + U.escapeHtml(lblTitle) + '">' + U.escapeHtml(ph.title || '-') + '</td><td data-label="Target">' + U.escapeHtml(ph.target_date || '-') + '</td><td data-label="Termin">' + U.escapeHtml(ph.termin_badge || '-') + '</td><td data-label="Status">' + U.escapeHtml(U.translateStatusLabel(ph.status)) + '</td></tr>').join('') +
             '</tbody></table></div></div>' +
           '<div class="summary-box"><h3>2. ' + U.escapeHtml(isEn() ? 'Field Notes' : 'Catatan Lapangan') + ' (' + notes.length + ')</h3>' +
@@ -2362,7 +2358,7 @@
           '</div>' +
           '<div class="summary-box"><h3>3. ' + U.escapeHtml(isEn() ? 'Invoices' : 'Riwayat Tagihan Invoice') + ' (' + invs.length + ')</h3>' +
             (invs.length
-              ? '<div class="summary-table-wrap"><table class="summary-table"><thead><tr><th>No. Invoice</th><th>' + U.escapeHtml(lblTitle) + '</th><th>' + U.escapeHtml(lblDue) + '</th><th>' + U.escapeHtml(lblItems) + '</th><th>Total</th><th>Status</th><th>' + U.escapeHtml(lblNotes) + '</th></tr></thead><tbody>' +
+              ? '<div class="summary-table-wrap"><table class="summary-table"><colgroup><col style="width:13%"><col style="width:16%"><col style="width:11%"><col style="width:26%"><col style="width:13%"><col style="width:9%"><col style="width:12%"></colgroup><thead><tr><th>No. Invoice</th><th>' + U.escapeHtml(lblTitle) + '</th><th>' + U.escapeHtml(lblDue) + '</th><th>' + U.escapeHtml(lblItems) + '</th><th>Total</th><th>Status</th><th>' + U.escapeHtml(lblNotes) + '</th></tr></thead><tbody>' +
                 invs.map(inv => {
                   const itList = Array.isArray(inv.items) ? inv.items.map(it => it.description + ' (' + it.qty + 'x ' + U.formatIdr(it.unit_price) + ')').join('; ') : '';
                   return '<tr><td data-label="No. Invoice">' + U.escapeHtml(inv.invoice_no) + '</td><td data-label="' + U.escapeHtml(lblTitle) + '">' + U.escapeHtml(inv.title) + '</td><td data-label="' + U.escapeHtml(lblDue) + '">' + U.escapeHtml(inv.due_date || '-') + '</td><td data-label="' + U.escapeHtml(lblItems) + '">' + U.escapeHtml(itList || '-') + '</td><td data-label="Total">' + U.escapeHtml(U.formatIdr(inv.grand_total)) + '</td><td data-label="Status">' + U.escapeHtml(U.translateStatusLabel(inv.status)) + '</td><td data-label="' + U.escapeHtml(lblNotes) + '">' + U.escapeHtml(inv.admin_note || '-') + '</td></tr>';
@@ -2372,7 +2368,7 @@
           '</div>' +
           '<div class="summary-box"><h3>4. ' + U.escapeHtml(isEn() ? 'Client Submissions' : 'Kiriman Dokumen Klien') + ' (' + subs.length + ')</h3>' +
             (subs.length
-              ? '<div class="summary-table-wrap"><table class="summary-table"><thead><tr><th>ID</th><th>' + U.escapeHtml(lblPage) + '</th><th>Status</th><th>' + U.escapeHtml(lblUpdated) + '</th><th>' + U.escapeHtml(lblSummary) + '</th></tr></thead><tbody>' +
+              ? '<div class="summary-table-wrap"><table class="summary-table"><colgroup><col style="width:17%"><col style="width:11%"><col style="width:15%"><col style="width:17%"><col style="width:40%"></colgroup><thead><tr><th>ID</th><th>' + U.escapeHtml(lblPage) + '</th><th>Status</th><th>' + U.escapeHtml(lblUpdated) + '</th><th>' + U.escapeHtml(lblSummary) + '</th></tr></thead><tbody>' +
                 subs.map(sb => '<tr><td data-label="ID">' + U.escapeHtml(sb.submission_id) + '</td><td data-label="' + U.escapeHtml(lblPage) + '">' + U.escapeHtml(sb.page_key) + '</td><td data-label="Status">' + U.escapeHtml(U.translateStatusLabel(sb.review_status || sb.mode || '-')) + '</td><td data-label="' + U.escapeHtml(lblUpdated) + '">' + U.escapeHtml(sb.submitted_at || '-') + '</td><td data-label="' + U.escapeHtml(lblSummary) + '">' + U.escapeHtml(sb.summary_text || '-') + '</td></tr>').join('') +
                 '</tbody></table></div>'
               : '<p>' + U.escapeHtml(isEn() ? 'No submissions yet.' : 'Belum ada kiriman dokumen.') + '</p>') +
