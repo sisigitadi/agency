@@ -422,9 +422,11 @@
                   Ringkasan</button>
               </div>
             </div>
-            <h2 class="font-display" style="font-size:15px; margin:0 0 10px;" data-i18n="kickoff.links_title">Tautan
-              Kerja &amp; Pratinjau Proyek</h2>
-            <div id="kickoff-env-links" class="grid-2" style="margin-bottom:18px;"></div>
+            <div id="kickoff-links-wrap">
+              <h2 class="font-display" style="font-size:15px; margin:0 0 10px;" data-i18n="kickoff.links_title">Tautan
+                Kerja &amp; Pratinjau Proyek</h2>
+              <div id="kickoff-env-links" class="grid-2" style="margin-bottom:18px;"></div>
+            </div>
             <div id="kickoff-margin-notes-wrap" class="hidden" style="margin-bottom:18px;">
               <h2 class="font-display" style="font-size:15px; margin:0 0 10px;" data-i18n="notes.client_title">Catatan
                 Lapangan Studio (Margin Notes)</h2>
@@ -1880,80 +1882,85 @@
         </section>
       </section>
 
-      <!-- Tab 3: Pusat Tahapan Proyek, Akses Halaman & Tautan Kerja -->
+      <!-- Tab 3: Tahapan & Tautan Kerja -->
       <section id="dev-panel-milestones" class="dev-tab-panel hidden">
         <div class="card">
           <div class="card-head">
             <div>
-              <h1><span data-i18n="dev.ms_title">Tahapan Proyek, Akses Halaman &amp; Tautan Kerja</span> (<span
+              <h1><span data-i18n="dev.ms_title">Tahapan &amp; Tautan Kerja</span> (<span
                   id="ms-proj-label">-</span>)</h1>
-              <div class="card-sub" data-i18n="dev.ms_sub">Pusat kendali terpadu: perbarui 4 tautan kerja, geser urutan
-                fase, atur visibilitas &amp; modul portal klien, tambah tahapan kustom, dan ubah status progres.</div>
+              <div class="card-sub" data-i18n="dev.ms_sub">Geser urutan, atur tampilan di portal klien, ubah status progres,
+                atau kelola tautan kerja proyek.</div>
             </div>
           </div>
-          <div class="grid-2" style="margin-bottom:14px;">
-            <div class="field"><label for="ms-url-design" data-i18n="dev.ms_url_design">Tautan Pratinjau Desain /
-                Figma</label><input type="url" id="ms-url-design" placeholder="https://figma.com/..."></div>
-            <div class="field"><label for="ms-url-staging" data-i18n="dev.ms_url_staging">Tautan Halaman Uji Coba
-                (Staging)</label><input type="url" id="ms-url-staging" placeholder="https://staging..."></div>
-            <div class="field"><label for="ms-url-live" data-i18n="dev.ms_url_live">Tautan Website Resmi
-                (Live)</label><input type="url" id="ms-url-live" placeholder="https://..."></div>
-            <div class="field"><label for="ms-url-admin" data-i18n="dev.ms_url_admin">Tautan Halaman Pengelola
-                (Admin)</label><input type="url" id="ms-url-admin" placeholder="https://..."></div>
-          </div>
+
+          <details id="ms-env-links-details" class="details-card ms-collapsible-box">
+            <summary>
+              <span data-i18n="dev.ms_links_summary">Tautan Kerja (Figma, Staging, Live, Admin)</span>
+              <span id="ms-links-count" class="badge badge-neutral">0/4</span>
+            </summary>
+            <div class="details-card-body">
+              <div class="grid-2">
+                <div class="field"><label for="ms-url-design" data-i18n="dev.ms_url_design">Tautan Pratinjau Desain /
+                    Figma</label><input type="url" id="ms-url-design" placeholder="https://figma.com/..."></div>
+                <div class="field"><label for="ms-url-staging" data-i18n="dev.ms_url_staging">Tautan Halaman Uji Coba
+                    (Staging)</label><input type="url" id="ms-url-staging" placeholder="https://staging..."></div>
+                <div class="field"><label for="ms-url-live" data-i18n="dev.ms_url_live">Tautan Website Resmi
+                    (Live)</label><input type="url" id="ms-url-live" placeholder="https://..."></div>
+                <div class="field"><label for="ms-url-admin" data-i18n="dev.ms_url_admin">Tautan Halaman Pengelola
+                    (Admin)</label><input type="url" id="ms-url-admin" placeholder="https://..."></div>
+              </div>
+            </div>
+          </details>
+
           <div id="adm-milestones-editor"></div>
           <div id="adm-unlinked-modules-strip" class="add-stage-panel hidden" style="margin-top:12px;"></div>
-          <div id="adm-add-ms-box" class="add-stage-panel" style="margin-top:12px; margin-bottom:0;">
-            <strong class="field-label" style="display:block; margin-bottom:8px;">Tambah Pilihan Tahapan
-              Tambahan</strong>
-            <div class="grid-3" style="margin-bottom:10px;">
-              <div class="field">
-                <label for="adm-add-ms-preset">Template Tahapan (Opsional)</label>
-                <select id="adm-add-ms-preset">
-                  <option value="">-- Isi Manual / Pilih Template --</option>
-                  <option value="wireframe">Wireframe &amp; Konsep Desain</option>
-                  <option value="development">Pengembangan &amp; Integrasi Fitur</option>
-                  <option value="migration">Migrasi Data &amp; Pengisian Konten Awal</option>
-                  <option value="training">Sesi Pelatihan Admin Klien</option>
-                  <option value="maintenance">Audit, Dukungan &amp; Pemeliharaan</option>
-                </select>
+
+          <details id="adm-add-ms-box" class="details-card ms-collapsible-box" style="margin-top:12px;">
+            <summary data-i18n="dev.ms_add_summary">+ Tambah Tahapan Tambahan</summary>
+            <div class="details-card-body">
+              <div class="grid-2" style="margin-bottom:10px;">
+                <div class="field">
+                  <label for="adm-add-ms-preset" data-i18n="dev.ms_add_preset">Template (Opsional)</label>
+                  <select id="adm-add-ms-preset">
+                    <option value="">-- Isi Manual / Pilih Template --</option>
+                    <option value="wireframe">Wireframe &amp; Konsep Desain</option>
+                    <option value="development">Pengembangan &amp; Integrasi Fitur</option>
+                    <option value="migration">Migrasi Data &amp; Pengisian Konten Awal</option>
+                    <option value="training">Sesi Pelatihan Admin Klien</option>
+                    <option value="maintenance">Audit, Dukungan &amp; Pemeliharaan</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="adm-add-ms-title" data-i18n="dev.ms_add_title">Judul Tahapan *</label>
+                  <input type="text" id="adm-add-ms-title" placeholder="Contoh: Review Wireframe &amp; Navigasi">
+                </div>
+                <div class="field col-span-2">
+                  <label for="adm-add-ms-notes" data-i18n="dev.ms_add_notes">Deskripsi Singkat untuk Klien (Opsional)</label>
+                  <input type="text" id="adm-add-ms-notes"
+                    placeholder="Penjelasan ringkas progres atau instruksi yang tampil untuk klien.">
+                </div>
               </div>
-              <div class="field">
-                <label for="adm-add-ms-phase">Label Tahap</label>
-                <input type="text" id="adm-add-ms-phase" placeholder="Contoh: Tahap Tambahan">
-              </div>
-              <div class="field">
-                <label for="adm-add-ms-title">Judul Tahapan *</label>
-                <input type="text" id="adm-add-ms-title" placeholder="Contoh: Review Wireframe &amp; Navigasi">
-              </div>
-              <div class="field">
-                <label for="adm-add-ms-termin">Label Termin (Opsional)</label>
-                <input type="text" id="adm-add-ms-termin" placeholder="Contoh: Termin 2">
-              </div>
-              <div class="field col-span-2">
-                <label for="adm-add-ms-notes">Deskripsi / Catatan untuk Klien (Opsional)</label>
-                <input type="text" id="adm-add-ms-notes"
-                  placeholder="Penjelasan ringkas progres atau instruksi yang tampil untuk klien.">
+              <div class="actions-row"
+                style="justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+                <div class="actions-row" style="gap:14px; flex-wrap:wrap;">
+                  <label class="check-label" for="adm-add-ms-enabled" style="margin:0;">
+                    <input type="checkbox" id="adm-add-ms-enabled" checked>
+                    <span data-i18n="dev.ms_add_enabled">Tampilkan ke klien</span>
+                  </label>
+                  <label class="check-label" for="adm-add-ms-create-tab" style="margin:0;">
+                    <input type="checkbox" id="adm-add-ms-create-tab" checked>
+                    <span data-i18n="dev.ms_add_create_tab">Buat tab di menu klien</span>
+                  </label>
+                </div>
+                <button type="button" class="btn btn-sm btn-dark" id="btn-adm-add-milestone" data-i18n="dev.ms_add_btn">+ Tambah Tahapan</button>
               </div>
             </div>
-            <div class="actions-row"
-              style="justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
-              <div class="actions-row" style="gap:14px; flex-wrap:wrap;">
-                <label class="check-label" for="adm-add-ms-enabled" style="margin:0;">
-                  <input type="checkbox" id="adm-add-ms-enabled" checked>
-                  <span>Langsung Tampilkan ke Klien</span>
-                </label>
-                <label class="check-label" for="adm-add-ms-create-tab" style="margin:0;">
-                  <input type="checkbox" id="adm-add-ms-create-tab" checked>
-                  <span>Buat juga halaman/tab di Menu Atas Klien</span>
-                </label>
-              </div>
-              <button type="button" class="btn btn-sm btn-dark" id="btn-adm-add-milestone">+ Tambah Tahapan</button>
-            </div>
-          </div>
+          </details>
+
           <div class="submit-bar">
-            <span class="hint" data-i18n="dev.save_ms_hint">Menyimpan urutan tahapan, tautan kerja, status progres,
-              sekaligus visibilitas menu Portal Klien.</span>
+            <span class="hint" data-i18n="dev.save_ms_hint">Urutan tahapan, visibilitas portal klien, status progres, dan
+              tautan kerja disimpan sekaligus.</span>
             <button type="button" class="btn btn-primary" id="btn-save-milestones"
               data-i18n="dev.save_milestones">Simpan Tahapan &amp; Sinkronkan ke Klien</button>
           </div>

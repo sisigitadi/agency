@@ -510,6 +510,7 @@
     const urls = ms.urls || {};
     const phases = (Array.isArray(ms.phases) && ms.phases.length) ? ms.phases : C.DEFAULT_MILESTONES_SEED;
 
+    const linksSection = document.getElementById('kickoff-links-wrap');
     const linksWrap = document.getElementById('kickoff-env-links');
     const items = [
       { label: t('kickoff.env_design', 'Pratinjau Desain'), url: U.sanitizeHttpUrl(urls.design) },
@@ -518,6 +519,7 @@
       { label: t('kickoff.env_admin', 'Halaman Pengelola (Admin)'), url: U.sanitizeHttpUrl(urls.admin) }
     ].filter(x => x.url);
 
+    if (linksSection) linksSection.classList.toggle('hidden', !items.length);
     linksWrap.innerHTML = items.length
       ? items.map(it =>
           '<div class="repeat-card" style="margin-bottom:0;">' +
@@ -528,7 +530,7 @@
             '</div>' +
           '</div>'
         ).join('')
-      : '<div class="alert alert-info col-span-2" style="margin-bottom:0;">' + U.escapeHtml(t('kickoff.no_links', 'Tautan pratinjau desain dan halaman uji coba akan muncul di sini setelah pengerjaan dimulai.')) + '</div>';
+      : '';
 
     const statusBadge = st => {
       const label = U.escapeHtml(U.translateStatusLabel(st));
