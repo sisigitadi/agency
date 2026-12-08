@@ -161,7 +161,10 @@
     return { ok: true, mimeType: mime, limitMb };
   }
 
-  function formatIdr(num) {
+  function formatIdr(num, opts) {
+    if (global.AgencyHubCurrency && typeof global.AgencyHubCurrency.formatAmount === 'function') {
+      return global.AgencyHubCurrency.formatAmount(num, opts);
+    }
     const n = Math.round(Number(num) || 0);
     const absStr = String(Math.abs(n)).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
     return (n < 0 ? '-Rp ' : 'Rp ') + absStr;
@@ -177,13 +180,13 @@
     return digits ? Number(digits) : 0;
   }
 
-  function formatPriceDisplay(val) {
+  function formatPriceDisplay(val, opts) {
     const s = String(val || '').trim();
     const isEnLang = global.AgencyHubI18n && typeof global.AgencyHubI18n.getLang === 'function' && global.AgencyHubI18n.getLang() === 'en';
     if (!s) return isEnLang ? 'Per SOW Quotation' : 'Sesuai Penawaran SOW';
     if (/^(?:(?:rp|idr)\.?\s*)?[0-9][0-9.,\s]*$/i.test(s)) {
       const n = parseIdrNumber(s);
-      return n >= 0 ? formatIdr(n) : s;
+      return n >= 0 ? formatIdr(n, opts) : s;
     }
     return s;
   }
@@ -686,6 +689,58 @@
     });
   }
 
+  const greetingNames = { intake: '', client: '', dev: '' };
+  let greetingTimer = null;
+
+  function renderOneGreetingBar(elId, name, subKey, subFallback) {
+    if (typeof document === 'undefined') return;
+    const el = document.getElementById(elId);
+    if (!el) return;
+    const lang = (global.AgencyHubI18n && typeof global.AgencyHubI18n.getLang === 'function') ? global.AgencyHubI18n.getLang() : 'id';
+    let info;
+    if (global.AgencyHubCurrency && typeof global.AgencyHubCurrency.getGreetingInfo === 'function') {
+      info = global.AgencyHubCurrency.getGreetingInfo(lang);
+    } else {
+      const d = new Date();
+      const h = d.getHours();
+      const sal = lang === 'en'
+        ? (h >= 4 && h < 12 ? 'Good Morning' : (h >= 12 && h < 17 ? 'Good Afternoon' : 'Good Evening'))
+        : (h >= 4 && h < 11 ? 'Selamat Pagi' : (h >= 11 && h < 15 ? 'Selamat Siang' : (h >= 15 && h < 18 ? 'Selamat Sore' : 'Selamat Malam')));
+      info = {
+        salutation: sal,
+        clockStr: String(h).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'),
+        locationLabel: (Intl.DateTimeFormat().resolvedOptions().timeZone || 'Local')
+      };
+    }
+    const cleanName = String(name || '').trim();
+    const headline = info.salutation + (cleanName ? (', ' + cleanName) : '') + '!';
+    const subText = tr(subKey, subFallback);
+    el.innerHTML =
+      '<div class="greeting-main">' +
+        '<strong class="greeting-title">' + escapeHtml(headline) + '</strong>' +
+        '<span class="greeting-sub">' + escapeHtml(subText) + '</span>' +
+      '</div>' +
+      '<div class="greeting-meta tabular-nums">' +
+        '<span>' + escapeHtml(info.clockStr) + '</span>' +
+        '<span aria-hidden="true">|</span>' +
+        '<span>' + escapeHtml(info.locationLabel) + '</span>' +
+      '</div>';
+  }
+
+  function updateLiveGreetings(namesPatch) {
+    if (namesPatch && typeof namesPatch === 'object') {
+      if (namesPatch.intake !== undefined) greetingNames.intake = String(namesPatch.intake || '');
+      if (namesPatch.client !== undefined) greetingNames.client = String(namesPatch.client || '');
+      if (namesPatch.dev !== undefined) greetingNames.dev = String(namesPatch.dev || '');
+    }
+    renderOneGreetingBar('intake-greeting-bar', greetingNames.intake, 'greet.intake_sub', 'Silakan ceritakan kebutuhan proyek Anda pada catatan di bawah ini.');
+    renderOneGreetingBar('client-greeting-bar', greetingNames.client, 'greet.client_sub', 'Pantau perkembangan, dokumen persetujuan, dan tagihan proyek Anda di sini.');
+    renderOneGreetingBar('dev-greeting-bar', greetingNames.dev || 'Developer', 'greet.dev_sub', 'Kelola antrean permintaan, proyek aktif, dan penagihan hari ini.');
+    if (!greetingTimer && typeof setInterval === 'function' && typeof document !== 'undefined') {
+      greetingTimer = setInterval(() => updateLiveGreetings(), 15000);
+    }
+  }
+
   function applyStudioBranding(agencyName, agencyTagline) {
     const C = global.AgencyHubConfig || {};
     const name = String(agencyName || C.DEFAULT_AGENCY_NAME || 'Agency Hub Studio').trim();
@@ -893,6 +948,7 @@
     setSyncBadge,
     refreshSyncBadgeLang,
     applyStudioBranding,
+    updateLiveGreetings,
     computeLatestProgressDate,
     runIsolatedPrint,
     openProjectSummaryModal

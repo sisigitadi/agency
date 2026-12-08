@@ -42,6 +42,13 @@
           </div>
         </div>
         <div class="header-tools">
+          <div class="currency-switch-wrap">
+            <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <circle cx="8" cy="8" r="6" stroke="currentColor" stroke-width="1.35"/>
+              <path d="M8 4.2v7.6M10.1 6.1c0-.9-.9-1.4-2.1-1.4s-2.1.5-2.1 1.4c0 1.8 4.2 1 4.2 2.9 0 .9-.9 1.5-2.1 1.5s-2.1-.6-2.1-1.5" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/>
+            </svg>
+            <select class="currency-select" data-currency-select="1" data-i18n-aria="hdr.currency_aria" aria-label="Pilih mata uang tampilan"></select>
+          </div>
           <button type="button" class="lang-btn lang-toggle-btn" data-toggle-lang="1" aria-label="Switch to English (EN)" title="Switch to English (EN)">
             <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
               <circle cx="8" cy="8" r="6.25" stroke="currentColor" stroke-width="1.35"/>
@@ -54,6 +61,7 @@
     </header>
 
     <main class="container">
+      <div id="intake-greeting-bar" class="greeting-bar no-print" role="status"></div>
       <div id="intake-loading" class="skeleton-box" role="status" aria-busy="true" data-i18n-aria="intake.loading" aria-label="Memuat formulir permintaan proyek...">
         <div class="hint" style="margin-bottom:10px;" data-i18n="intake.loading">Memuat formulir permintaan proyek...</div>
         <div class="skel-line" style="width:45%;"></div>
@@ -206,6 +214,13 @@
           </div>
         </div>
         <div class="header-tools">
+          <div class="currency-switch-wrap">
+            <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <circle cx="8" cy="8" r="6" stroke="currentColor" stroke-width="1.35"/>
+              <path d="M8 4.2v7.6M10.1 6.1c0-.9-.9-1.4-2.1-1.4s-2.1.5-2.1 1.4c0 1.8 4.2 1 4.2 2.9 0 .9-.9 1.5-2.1 1.5s-2.1-.6-2.1-1.5" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/>
+            </svg>
+            <select class="currency-select" data-currency-select="1" data-i18n-aria="hdr.currency_aria" aria-label="Pilih mata uang tampilan"></select>
+          </div>
           <button type="button" class="lang-btn lang-toggle-btn" data-toggle-lang="1" aria-label="Switch to English (EN)" title="Switch to English (EN)">
             <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
               <circle cx="8" cy="8" r="6.25" stroke="currentColor" stroke-width="1.35"/>
@@ -221,6 +236,7 @@
     </header>
 
     <main class="container">
+      <div id="client-greeting-bar" class="greeting-bar no-print" role="status"></div>
       <div id="portal-loading-skeleton" class="skeleton-box" role="status" aria-busy="true" data-i18n-aria="portal.loading" aria-label="Memuat data portal proyek...">
         <div class="hint" style="margin-bottom:10px;" data-i18n="portal.loading">Memuat data portal proyek...</div>
         <div class="skel-line" style="width:40%;"></div>
@@ -620,6 +636,7 @@
                     <div><span data-i18n="inv.lbl_discount">Diskon:</span> <strong id="inv-sheet-discount">Rp 0</strong></div>
                     <div><span data-i18n="inv.lbl_tax">Pajak</span> (<span id="inv-sheet-tax-pct">0</span>%): <strong id="inv-sheet-tax-amt">Rp 0</strong></div>
                     <div class="invoice-grand-total"><span data-i18n="inv.lbl_total">Total:</span> <span id="inv-sheet-grand-total">Rp 0</span></div>
+                    <div id="inv-sheet-idr-equiv" class="hint hidden" style="margin-top:4px;"></div>
                   </div>
                 </div>
                 <div id="inv-sheet-admin-note-box" class="alert alert-info hidden" style="margin-top:14px; margin-bottom:0;"></div>
@@ -827,6 +844,13 @@
         </div>
         <div class="header-tools">
           <span id="dev-sync-badge" class="sync-badge sync-icon-badge sync-local" role="status" data-i18n-aria="sync.local" aria-label="Mode simulasi lokal"></span>
+          <div class="currency-switch-wrap">
+            <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <circle cx="8" cy="8" r="6" stroke="currentColor" stroke-width="1.35"/>
+              <path d="M8 4.2v7.6M10.1 6.1c0-.9-.9-1.4-2.1-1.4s-2.1.5-2.1 1.4c0 1.8 4.2 1 4.2 2.9 0 .9-.9 1.5-2.1 1.5s-2.1-.6-2.1-1.5" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/>
+            </svg>
+            <select class="currency-select" data-currency-select="1" data-i18n-aria="hdr.currency_aria" aria-label="Pilih mata uang tampilan"></select>
+          </div>
           <button type="button" class="lang-btn lang-toggle-btn" data-toggle-lang="1" aria-label="Switch to English (EN)" title="Switch to English (EN)">
             <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
               <circle cx="8" cy="8" r="6.25" stroke="currentColor" stroke-width="1.35"/>
@@ -881,6 +905,7 @@
     </header>
 
     <main class="container">
+      <div id="dev-greeting-bar" class="greeting-bar no-print" role="status"></div>
       <div id="dev-loading-skeleton" class="skeleton-box hidden" role="status" aria-busy="true" data-i18n-aria="dev.loading" aria-label="Memuat workspace pengembang">
         <div class="hint" style="margin-bottom:10px;" data-i18n="dev.loading">Memuat data operasional studio...</div>
         <div class="skel-line" style="width:45%;"></div>
@@ -903,6 +928,19 @@
           <button type="button" class="btn btn-sm btn-dark" id="btn-banner-open-gas-tab" data-i18n="dev.open_gas_btn">Buka Pengaturan GAS</button>
         </div>
       </section>
+
+      <!-- Pencarian Cepat Global Mode Pengembang -->
+      <div id="dev-global-search-box" class="dev-search-box no-print">
+        <div class="dev-search-row">
+          <svg class="dev-search-icon" width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <circle cx="7" cy="7" r="4.8" stroke="currentColor" stroke-width="1.5"/>
+            <path d="M10.7 10.7L14 14" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+          </svg>
+          <input type="search" id="dev-global-search-input" data-i18n-placeholder="dev.search_ph" data-i18n-aria="dev.search_aria" placeholder="Cari nama proyek, nama klien, no. telp/WA, atau no. invoice..." aria-label="Pencarian cepat workspace pengembang" autocomplete="off">
+          <button type="button" class="btn btn-sm hidden" id="btn-dev-search-clear" data-i18n="dev.search_clear">Bersihkan</button>
+        </div>
+        <div id="dev-global-search-results" class="dev-search-results hidden"></div>
+      </div>
 
       <!-- Ringkasan antrean aksi nyata -->
       <div id="dev-queue-summary" class="queue-summary-bar" data-i18n-aria="dev.queue_aria" aria-label="Ringkasan antrean tindakan">
@@ -979,6 +1017,7 @@
           <div class="card-head">
             <div><h1 data-i18n="dev.proj_title">Identitas, Akses &amp; PIN Portal Klien</h1><div class="card-sub" data-i18n="dev.proj_sub">Pilih proyek aktif, buat proyek manual, edit pengaturan, arsipkan, atau hapus proyek.</div></div>
             <div class="actions-row">
+              <input type="search" id="adm-proj-search" class="filter-select" data-i18n-placeholder="dev.proj_search_ph" placeholder="Cari nama proyek / klien / WA..." autocomplete="off">
               <select id="adm-proj-filter" data-i18n-aria="dev.proj_filter_aria" aria-label="Filter arsip proyek" class="filter-select">
                 <option value="ACTIVE" data-i18n="dev.proj_active">Proyek Aktif</option>
                 <option value="ARCHIVED" data-i18n="dev.proj_archived">Arsip Selesai</option>
@@ -1144,6 +1183,7 @@
           <div class="card-head">
             <div><h1 data-i18n="dev.inv_list_title">Daftar Tagihan &amp; Invoice Proyek</h1><div class="card-sub" data-i18n="dev.inv_list_sub">Kelola tagihan, cetak PDF, kirim pengingat WhatsApp, dan periksa bukti pembayaran klien.</div></div>
             <div class="actions-row">
+              <input type="search" id="inv-search-input" class="filter-select" data-i18n-placeholder="dev.inv_search_ph" placeholder="Cari no. invoice / klien / WA..." autocomplete="off">
               <select id="inv-filter-project" data-i18n-aria="dev.inv_filter_aria" aria-label="Filter proyek invoice" class="filter-select"><option value="" data-i18n="dev.opt_all_projects">Semua Proyek</option></select>
               <button type="button" class="btn btn-sm" id="btn-check-overdue-invoices" data-i18n="dev.check_overdue">Cek Jatuh Tempo</button>
               <button type="button" class="btn btn-dark" id="btn-new-invoice-form" data-i18n="dev.new_invoice_btn">+ Buat Invoice</button>
@@ -1559,6 +1599,7 @@
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
   <script src="assets/js/config.js"></script>
+  <script src="assets/js/currency.js"></script>
   <script src="assets/js/i18n.js"></script>
   <script src="assets/js/ui-utils.js"></script>
   <script src="assets/js/api.js"></script>

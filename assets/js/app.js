@@ -84,14 +84,24 @@
   }
 
   document.addEventListener('DOMContentLoaded', () => {
+    if (global.AgencyHubCurrency && typeof global.AgencyHubCurrency.bindCurrencySwitcher === 'function') {
+      global.AgencyHubCurrency.bindCurrencySwitcher();
+    }
     if (global.AgencyHubI18n && typeof global.AgencyHubI18n.bindLangSwitcher === 'function') {
       global.AgencyHubI18n.bindLangSwitcher();
+    }
+    if (U && typeof U.updateLiveGreetings === 'function') {
+      U.updateLiveGreetings();
     }
     global.addEventListener('agencyhub:lang-changed', () => {
       if (U && typeof U.refreshSyncBadgeLang === 'function') U.refreshSyncBadgeLang();
       if (U && typeof U.applyStudioBranding === 'function') {
         U.applyStudioBranding(Api.HubState.agencyName, Api.HubState.agencyTagline);
       }
+      if (U && typeof U.updateLiveGreetings === 'function') U.updateLiveGreetings();
+    });
+    global.addEventListener('agencyhub:currency-changed', () => {
+      if (U && typeof U.updateLiveGreetings === 'function') U.updateLiveGreetings();
     });
 
     ['proposal', 'revisi', 'uat', 'bast'].forEach(k => {

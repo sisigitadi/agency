@@ -1773,6 +1773,29 @@ function findProjectByAccessToken_(accessTokenOrSlug) {
   return fallbackMatch;
 }
 
+function buildInvoiceTermSuffix_(inv) {
+  if (!inv || typeof inv !== 'object') return '';
+  const explicit = String(inv.term_code || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
+  if (explicit) return '-' + explicit;
+  const firstItem = (Array.isArray(inv.items) && inv.items[0] && inv.items[0].description) ? String(inv.items[0].description) : '';
+  const combined = (String(inv.title || '') + ' ' + firstItem).trim();
+  if (!combined) return '';
+  const pctMatch = combined.match(/(\d{1,3})\s*%/);
+  const pct = pctMatch ? Math.min(100, Math.max(1, parseInt(pctMatch[1], 10))) : 0;
+  if (/\b(?:dp|down\s*payment|uang\s*muka)\b/i.test(combined)) {
+    return pct ? ('-DP' + pct) : '-DP';
+  }
+  if (/\b(?:pelunasan|settlement|sisa\s*tagihan|final\s*balance)\b/i.test(combined)) {
+    return pct ? ('-PL' + pct) : '-PL';
+  }
+  const termNumMatch = combined.match(/\b(?:termin|tahap|phase|installment)\s*(?:#|ke[- ]?)?(\d{1,2})\b/i);
+  if (termNumMatch) {
+    return pct ? ('-T' + pct) : ('-T' + termNumMatch[1]);
+  }
+  if (pct) return '-T' + pct;
+  return '';
+}
+
 function nextMonthlySeqId_(sheet, colIndex, prefixBase) {
   const ym = Utilities.formatDate(new Date(), 'Asia/Jakarta', 'yyyyMM');
   const prefix = prefixBase + '-' + ym + '-';
@@ -4358,7 +4381,7 @@ function handleAdminSaveInvoice_(body) {
       }
     }
 
-    const invoiceNo = invoiceNoInput || nextMonthlySeqId_(sheet, COL_AH_INVOICES.INVOICE_NO, 'INV');
+    const invoiceNo = invoiceNoInput || (nextMonthlySeqId_(sheet, COL_AH_INVOICES.INVOICE_NO, 'INV') + buildInvoiceTermSuffix_(inv));
     const paidAt = status === 'PAID'
       ? (inv.paid_at || (existingInv && existingInv.paid_at) || now)
       : '';

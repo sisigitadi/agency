@@ -678,7 +678,18 @@
       'bundle.modal_title': 'Ringkasan Progres Proyek',
       'bundle.download_pdf': 'Unduh PDF',
       'notes.client_title': 'Catatan Lapangan Studio (Margin Notes)',
-      'notes.dev_title': 'Catatan Lapangan Proyek (Margin Notes)'
+      'notes.dev_title': 'Catatan Lapangan Proyek (Margin Notes)',
+      'hdr.currency_aria': 'Pilih mata uang tampilan',
+      'inv.base_idr_note': 'Tagihan transfer bank acuan:',
+      'dev.search_ph': 'Cari nama proyek, nama klien, no. telp/WA, atau no. invoice...',
+      'dev.search_aria': 'Pencarian cepat workspace pengembang',
+      'dev.search_clear': 'Bersihkan',
+      'dev.proj_search_ph': 'Cari nama proyek / klien / WA...',
+      'dev.inv_search_ph': 'Cari no. invoice / klien / WA...',
+      'dev.search_empty': 'Tidak ditemukan hasil yang cocok.',
+      'greet.intake_sub': 'Silakan ceritakan kebutuhan proyek Anda pada catatan di bawah ini.',
+      'greet.client_sub': 'Pantau perkembangan, dokumen persetujuan, dan tagihan proyek Anda di sini.',
+      'greet.dev_sub': 'Kelola antrean permintaan, proyek aktif, dan penagihan hari ini.'
     },
 
     en: {
@@ -1353,7 +1364,18 @@
       'bundle.modal_title': 'Project Progress Summary',
       'bundle.download_pdf': 'Download PDF',
       'notes.client_title': 'Studio Field Notes (Margin Notes)',
-      'notes.dev_title': 'Project Field Notes (Margin Notes)'
+      'notes.dev_title': 'Project Field Notes (Margin Notes)',
+      'hdr.currency_aria': 'Select display currency',
+      'inv.base_idr_note': 'Bank transfer settlement amount:',
+      'dev.search_ph': 'Search project name, client name, phone/WA, or invoice no...',
+      'dev.search_aria': 'Quick search developer workspace',
+      'dev.search_clear': 'Clear',
+      'dev.proj_search_ph': 'Filter by project / client / phone...',
+      'dev.inv_search_ph': 'Filter by invoice no. / client / phone...',
+      'dev.search_empty': 'No matching results found.',
+      'greet.intake_sub': 'Tell us about your project goals and requirements in the brief below.',
+      'greet.client_sub': 'Track project progress, approvals, materials, and invoices from this portal.',
+      'greet.dev_sub': 'Manage incoming requests, active client projects, and invoices today.'
     }
   };
 
@@ -1367,6 +1389,15 @@
       }
       const saved = global.localStorage ? global.localStorage.getItem(LANG_STORAGE_KEY) : '';
       if (saved === 'en' || saved === 'id') return saved;
+      if (global.AgencyHubCurrency && typeof global.AgencyHubCurrency.detectDeviceRegion === 'function') {
+        const reg = global.AgencyHubCurrency.detectDeviceRegion();
+        if (reg && (reg.suggestedLang === 'en' || reg.suggestedLang === 'id')) return reg.suggestedLang;
+      }
+      const tz = (Intl.DateTimeFormat().resolvedOptions().timeZone || '').toLowerCase();
+      if (tz && !/^asia\/(jakarta|pontianak|makassar|jayapura)$/.test(tz)) {
+        const navLang = (typeof navigator !== 'undefined' && navigator.language ? navigator.language : '').toLowerCase();
+        if (!navLang.startsWith('id')) return 'en';
+      }
     } catch (e) { }
     return 'id';
   }

@@ -55,6 +55,7 @@
     }
     pill.textContent = (isEn() ? 'CLIENT: ' : 'KLIEN: ') + clean;
     pill.classList.remove('hidden');
+    if (U && typeof U.updateLiveGreetings === 'function') U.updateLiveGreetings({ client: clean });
   }
 
   function readSessionCache(prefix, key) {
@@ -572,6 +573,17 @@
     document.getElementById('inv-sheet-tax-pct').textContent = String(inv.tax_pct || 0);
     document.getElementById('inv-sheet-tax-amt').textContent = U.formatIdr(taxAmt);
     document.getElementById('inv-sheet-grand-total').textContent = U.formatIdr(inv.grand_total);
+    const idrEquivEl = document.getElementById('inv-sheet-idr-equiv');
+    if (idrEquivEl) {
+      const curCode = (global.AgencyHubCurrency && typeof global.AgencyHubCurrency.getCurrency === 'function') ? global.AgencyHubCurrency.getCurrency() : 'IDR';
+      if (curCode !== 'IDR') {
+        idrEquivEl.textContent = t('inv.base_idr_note', isEn() ? 'Bank transfer settlement amount:' : 'Tagihan transfer bank acuan:') + ' ' + U.formatIdr(inv.grand_total, { forceIdr: true });
+        idrEquivEl.classList.remove('hidden');
+      } else {
+        idrEquivEl.textContent = '';
+        idrEquivEl.classList.add('hidden');
+      }
+    }
 
     document.getElementById('inv-sheet-payment-info').innerHTML =
       '<div><strong>' + (isEn() ? 'Bank:' : 'Bank:') + '</strong> ' + U.escapeHtml(bank.bank) + '</div>' +
@@ -2546,7 +2558,7 @@
       });
     }
 
-    global.addEventListener('agencyhub:lang-changed', () => {
+    const refreshClientDisplay = () => {
       const clientView = document.getElementById('client-workspace-view');
       if (!clientView || clientView.classList.contains('hidden')) return;
       const d = Api.HubState.portalData;
@@ -2556,6 +2568,8 @@
         return;
       }
       updateClientHeaderPill(getClientBrandDisplayName(d));
+      const pEl = document.getElementById('prop-meta-price');
+      if (pEl && d.commercial) pEl.textContent = U.formatPriceDisplay(d.commercial.package_price);
       renderPortalNav();
       renderReviewBanners(d);
       renderClientKickoff(d);
@@ -2563,7 +2577,9 @@
       renderClientInvoices(d);
       updateDataProgress();
       renderClientNextActionBar(d);
-    });
+    };
+    global.addEventListener('agencyhub:lang-changed', refreshClientDisplay);
+    global.addEventListener('agencyhub:currency-changed', refreshClientDisplay);
   }
 
   global.AgencyHubClient = {

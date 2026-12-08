@@ -1524,5 +1524,33 @@ test('56. Readable brand-slug portal links & invite PIN enforcement work without
   assert(validPinCfg.invite && validPinCfg.invite.invite_code === pinInv.invite_code);
 });
 
-assert(passed >= 56, 'At least 56 backend tests must execute');
+test('57. Auto invoice numbers include DP/termin code suffixes cleanly', () => {
+  assert(/-DP50$/.test(invUnpaid.invoice_no), 'Expected DP50 suffix on DP invoice_no, got: ' + invUnpaid.invoice_no);
+  const t30Inv = callPost({
+    action: 'adminSaveInvoice',
+    adminToken,
+    invoice: {
+      project_id: convRes.project_id,
+      term_code: 'T30',
+      title: 'Termin Progres Pengerjaan',
+      items: [{ description: 'Progres 30%', qty: 1, unit_price: 1800000 }]
+    }
+  });
+  assert.strictEqual(t30Inv.ok, true);
+  assert(/-T30$/.test(t30Inv.invoice_no), 'Expected T30 suffix, got: ' + t30Inv.invoice_no);
+
+  const plInv = callPost({
+    action: 'adminSaveInvoice',
+    adminToken,
+    invoice: {
+      project_id: convRes.project_id,
+      title: 'Termin Pelunasan Akhir',
+      items: [{ description: 'Pelunasan Sisa Tagihan', qty: 1, unit_price: 1200000 }]
+    }
+  });
+  assert.strictEqual(plInv.ok, true);
+  assert(/-PL$/.test(plInv.invoice_no), 'Expected PL suffix, got: ' + plInv.invoice_no);
+});
+
+assert(passed >= 57, 'At least 57 backend tests must execute');
 console.log('ALL_' + passed + '_BACKEND_TESTS: PASSED');

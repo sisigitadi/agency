@@ -265,6 +265,131 @@ code, .mono {
   color: var(--paper);
 }
 
+.currency-switch-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 38px;
+  padding: 0 8px;
+  border: 1.5px solid var(--ink);
+  border-radius: 0;
+  background: var(--paper);
+  color: var(--ink);
+}
+.currency-select {
+  appearance: auto;
+  border: 0 !important;
+  background: transparent !important;
+  color: var(--ink) !important;
+  font-family: Jost, sans-serif !important;
+  font-size: 12px !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.04em;
+  min-height: 34px !important;
+  width: auto !important;
+  padding: 2px 2px !important;
+  cursor: pointer;
+}
+.currency-select:focus {
+  outline: none;
+}
+
+.greeting-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 14px;
+  padding: 10px 14px;
+  margin-bottom: 14px;
+  background: rgba(196, 154, 108, 0.14);
+  border: 1.5px dashed var(--kraft-deep);
+}
+.greeting-main {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  min-width: 0;
+}
+.greeting-title {
+  font-family: Jost, sans-serif;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--ink);
+}
+.greeting-sub {
+  font-size: 13px;
+  color: var(--ink-soft);
+}
+.greeting-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 9px;
+  border: 1.5px solid var(--ink);
+  background: var(--paper);
+  font-family: 'IBM Plex Mono', ui-monospace, monospace;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.dev-search-box {
+  position: relative;
+  margin-bottom: 14px;
+  background: var(--paper);
+  border: 1.5px solid var(--ink);
+  padding: 10px 12px;
+}
+.dev-search-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.dev-search-icon {
+  color: var(--ink-soft);
+  flex-shrink: 0;
+}
+.dev-search-row input[type="search"] {
+  flex: 1 1 auto;
+  min-width: 0;
+  border: 1.5px solid var(--line);
+  min-height: 40px;
+}
+.dev-search-results {
+  margin-top: 10px;
+  border-top: 1.5px dashed var(--kraft-deep);
+  padding-top: 8px;
+  max-height: 320px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.dev-search-hit {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding: 9px 12px;
+  background: rgba(196, 154, 108, 0.1);
+  border: 1px solid var(--ink);
+  text-align: left;
+  cursor: pointer;
+  font-family: inherit;
+  color: var(--ink);
+}
+.dev-search-hit:hover {
+  background: rgba(196, 154, 108, 0.24);
+}
+.dev-search-hit-meta {
+  font-size: 12px;
+  color: var(--ink-soft);
+}
+
 .btn-icon-only {
   width: 38px;
   min-width: 38px;

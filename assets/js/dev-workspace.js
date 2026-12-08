@@ -34,6 +34,7 @@
   let lastDevSyncCheckAt = 0;
   let devSyncListenersBound = false;
   let devExplicitProjectId = '';
+  let pendingInvoiceTermCode = '';
   const DEV_SESSION_PINS_KEY = 'agency_hub_dev_pins_v1';
   function loadSessionPins() {
     try {
@@ -446,13 +447,144 @@
     return s.DEVELOPER_BANK_JSON || {};
   }
 
+  function normalizePhoneDigits(val) {
+    const d = String(val || '').replace(/[^\d]/g, '');
+    if (!d) return '';
+    return d.startsWith('0') ? ('62' + d.slice(1)) : d;
+  }
+
+  function matchesSearchField(text, queryLower, queryDigits) {
+    if (queryLower && String(text || '').toLowerCase().includes(queryLower)) return true;
+    if (queryDigits && queryDigits.length >= 3) {
+      const targetDigits = normalizePhoneDigits(text);
+      if (targetDigits && targetDigits.includes(queryDigits)) return true;
+      const rawDigits = String(text || '').replace(/[^\d]/g, '');
+      if (rawDigits && rawDigits.includes(queryDigits)) return true;
+    }
+    return false;
+  }
+
   function getFilteredAdminProjects(projects) {
     const filterEl = document.getElementById('adm-proj-filter');
+    const searchEl = document.getElementById('adm-proj-search');
     const mode = filterEl ? filterEl.value : 'ACTIVE';
+    const rawQ = searchEl ? searchEl.value.trim() : '';
+    const qLower = rawQ.toLowerCase();
+    const qDigits = normalizePhoneDigits(rawQ);
+    const ov = Api.HubState.adminOverview || {};
+    const leads = ov.leads || [];
+    const blueprints = ov.blueprints || C.DEFAULT_BLUEPRINTS;
+
     const list = Array.isArray(projects) ? projects : [];
-    if (mode === 'ARCHIVED') return list.filter(p => Boolean(p.is_archived));
-    if (mode === 'ALL') return list;
-    return list.filter(p => !p.is_archived);
+    const byStatus = mode === 'ARCHIVED'
+      ? list.filter(p => Boolean(p.is_archived))
+      : (mode === 'ALL' ? list : list.filter(p => !p.is_archived));
+    if (!rawQ) return byStatus;
+
+    return byStatus.filter(p => {
+      const lead = p.source_request_id ? leads.find(l => l.request_id === p.source_request_id) : null;
+      const bp = blueprints.find(b => b.blueprint_id === p.blueprint_id);
+      const candidates = [
+        p.project_id,
+        p.client_name,
+        p.client_email,
+        p.blueprint_id,
+        bp && bp.name,
+        p.commercial && p.commercial.sow_number,
+        lead && lead.company_name,
+        lead && lead.project_type,
+        lead && lead.client_wa
+      ];
+      return candidates.some(c => matchesSearchField(c, qLower, qDigits));
+    });
+  }
+
+  function renderGlobalDevSearchResults() {
+    const inputEl = document.getElementById('dev-global-search-input');
+    const boxEl = document.getElementById('dev-global-search-results');
+    const clearBtn = document.getElementById('btn-dev-search-clear');
+    if (!inputEl || !boxEl) return;
+
+    const rawQ = inputEl.value.trim();
+    if (clearBtn) clearBtn.classList.toggle('hidden', !rawQ);
+    if (!rawQ) {
+      boxEl.innerHTML = '';
+      boxEl.classList.add('hidden');
+      return;
+    }
+
+    const qLower = rawQ.toLowerCase();
+    const qDigits = normalizePhoneDigits(rawQ);
+    const ov = Api.HubState.adminOverview || {};
+    const projects = ov.projects || [];
+    const leads = ov.leads || [];
+    const invoices = ov.invoices || [];
+    const blueprints = ov.blueprints || C.DEFAULT_BLUEPRINTS;
+    const hits = [];
+
+    projects.forEach(p => {
+      const lead = p.source_request_id ? leads.find(l => l.request_id === p.source_request_id) : null;
+      const bp = blueprints.find(b => b.blueprint_id === p.blueprint_id);
+      const matched = [
+        p.project_id, p.client_name, p.client_email, p.blueprint_id, bp && bp.name,
+        p.commercial && p.commercial.sow_number, lead && lead.company_name, lead && lead.project_type, lead && lead.client_wa
+      ].some(c => matchesSearchField(c, qLower, qDigits));
+      if (matched) {
+        hits.push({
+          type: 'project',
+          id: p.project_id,
+          badge: isEn() ? 'PROJECT' : 'PROYEK',
+          title: (p.client_name || '-') + ' (' + p.project_id + ')',
+          meta: ((bp && bp.name) || (lead && lead.project_type) || p.blueprint_id) + (lead && lead.client_wa ? ' | WA: ' + lead.client_wa : '')
+        });
+      }
+    });
+
+    invoices.forEach(inv => {
+      const proj = projects.find(p => p.project_id === inv.project_id) || {};
+      const lead = proj.source_request_id ? leads.find(l => l.request_id === proj.source_request_id) : null;
+      const matched = [
+        inv.invoice_no, inv.title, inv.project_id, proj.client_name, lead && lead.client_wa
+      ].some(c => matchesSearchField(c, qLower, qDigits));
+      if (matched) {
+        hits.push({
+          type: 'invoice',
+          id: inv.invoice_no,
+          projectId: inv.project_id,
+          badge: 'INVOICE',
+          title: inv.invoice_no + ' - ' + (inv.title || '-'),
+          meta: (proj.client_name || inv.project_id) + ' | ' + U.formatIdr(inv.grand_total) + ' | ' + U.translateStatusLabel(inv.status)
+        });
+      }
+    });
+
+    leads.forEach(l => {
+      const matched = [
+        l.request_id, l.client_name, l.company_name, l.client_wa, l.project_type, l.client_email
+      ].some(c => matchesSearchField(c, qLower, qDigits));
+      if (matched) {
+        hits.push({
+          type: 'lead',
+          id: l.request_id,
+          badge: isEn() ? 'REQUEST' : 'PERMINTAAN',
+          title: (l.client_name || '-') + (l.company_name ? ' (' + l.company_name + ')' : ''),
+          meta: (l.project_type || l.blueprint_id) + (l.client_wa ? ' | WA: ' + l.client_wa : '') + ' | ' + l.request_id
+        });
+      }
+    });
+
+    boxEl.classList.remove('hidden');
+    if (!hits.length) {
+      boxEl.innerHTML = '<div class="hint">' + U.escapeHtml(isEn() ? 'No matching results found.' : 'Tidak ditemukan hasil yang cocok.') + '</div>';
+      return;
+    }
+
+    boxEl.innerHTML = hits.slice(0, 14).map(h =>
+      '<button type="button" class="dev-search-hit" data-search-type="' + U.escapeHtml(h.type) + '" data-search-id="' + U.escapeHtml(h.id) + '" data-search-pid="' + U.escapeHtml(h.projectId || '') + '">' +
+        '<div><strong>' + U.escapeHtml(h.title) + '</strong><div class="dev-search-hit-meta">' + U.escapeHtml(h.meta) + '</div></div>' +
+        '<span class="badge badge-dark">' + U.escapeHtml(h.badge) + '</span>' +
+      '</button>'
+    ).join('');
   }
 
   function formatProjectOptionLabel(p) {
@@ -600,6 +732,8 @@
     Api.HubState.agencyName = agencyName;
     Api.HubState.agencyTagline = agencyTagline;
     U.applyStudioBranding(agencyName, agencyTagline);
+    if (U && typeof U.updateLiveGreetings === 'function') U.updateLiveGreetings({ dev: agencyName });
+    renderGlobalDevSearchResults();
 
     const pubReqUrl = buildUrl({ new: true });
     document.getElementById('adm-public-request-url').value = pubReqUrl;
@@ -1099,10 +1233,12 @@
     const builderCard = document.getElementById('dev-invoice-builder-card');
     if (builderCard) U.clearFieldErrors(builderCard);
     U.clearFormErrorSummary('invoice-builder-error');
+    pendingInvoiceTermCode = '';
     document.getElementById('inv-builder-heading').textContent = isEn() ? 'Create New Invoice' : 'Buat Tagihan Baru';
     const noInput = document.getElementById('inv-b-no');
     noInput.value = '';
     noInput.readOnly = false;
+    noInput.setAttribute('placeholder', isEn() ? 'Auto INV-YYYYMM-XXX' : 'Otomatis INV-YYYYMM-XXX');
     document.getElementById('inv-b-title').value = '';
     document.getElementById('inv-b-status').value = 'UNPAID';
     document.getElementById('inv-b-issue').value = today;
@@ -1139,6 +1275,7 @@
     document.getElementById('inv-b-tax').value = '0';
 
     if (kind === 'dp') {
+      pendingInvoiceTermCode = 'DP' + dpPct;
       const amt = agreed > 0 ? Math.round(agreed * (dpPct / 100)) : 0;
       document.getElementById('inv-b-title').value = (isEn() ? 'Down Payment ' : 'Termin Uang Muka DP ') + dpPct + '% (' + (proj.client_name || pid) + ')';
       document.getElementById('inv-b-admin-note').value = isEn()
@@ -1146,6 +1283,7 @@
         : ('Pembayaran termin uang muka ' + dpPct + '% untuk memulai pengerjaan proyek.');
       Api.HubState.invBuilderItems = [{ description: 'DP ' + dpPct + '% (' + (com.sow_number || pid) + ')', note: '', qty: 1, unit_price: amt }];
     } else if (kind === 'mid') {
+      pendingInvoiceTermCode = 'T30';
       const amt = agreed > 0 ? Math.round(agreed * 0.30) : 0;
       document.getElementById('inv-b-title').value = (isEn() ? 'Progress Milestone Term (' : 'Termin Progres Pengerjaan (') + (proj.client_name || pid) + ')';
       document.getElementById('inv-b-admin-note').value = isEn()
@@ -1153,6 +1291,7 @@
         : 'Pembayaran termin progres setelah hasil rancangan & modul utama ditinjau.';
       Api.HubState.invBuilderItems = [{ description: (isEn() ? 'Progress Term 30% (' : 'Termin Progres 30% (') + (com.sow_number || pid) + ')', note: '', qty: 1, unit_price: amt }];
     } else if (kind === 'full') {
+      pendingInvoiceTermCode = 'T100';
       const amt = agreed > 0 ? agreed : 0;
       document.getElementById('inv-b-title').value = (isEn() ? 'Full Project Settlement (' : 'Tagihan Penuh 100% Proyek (') + (proj.client_name || pid) + ')';
       document.getElementById('inv-b-admin-note').value = isEn()
@@ -1160,12 +1299,17 @@
         : 'Pembayaran penuh 100% untuk paket pekerjaan yang disepakati.';
       Api.HubState.invBuilderItems = [{ description: (isEn() ? 'Full Package (' : 'Paket Penuh 100% (') + (com.sow_number || pid) + ')', note: '', qty: 1, unit_price: amt }];
     } else {
+      const remPct = Math.max(1, Math.min(99, 100 - dpPct));
+      pendingInvoiceTermCode = agreed > 0 ? ('PL' + remPct) : 'PL';
       const remAmt = agreed > 0 ? fin.remainingTotal : 0;
       document.getElementById('inv-b-title').value = (isEn() ? 'Final Settlement (' : 'Termin Pelunasan Akhir (') + (proj.client_name || pid) + ')';
       document.getElementById('inv-b-admin-note').value = isEn()
         ? 'Final balance settlement prior to launch and handover.'
         : 'Pelunasan sisa tagihan sebelum peluncuran website dan serah terima resmi.';
       Api.HubState.invBuilderItems = [{ description: (isEn() ? 'Final Balance Settlement (' : 'Pelunasan Sisa Tagihan (') + (com.sow_number || pid) + ')', note: '', qty: 1, unit_price: remAmt }];
+    }
+    if (noInput && !noInput.readOnly && pendingInvoiceTermCode) {
+      noInput.setAttribute('placeholder', (isEn() ? 'Auto INV-YYYYMM-XXX-' : 'Otomatis INV-YYYYMM-XXX-') + pendingInvoiceTermCode);
     }
     if (!document.getElementById('inv-b-bank').value) prefillInvoiceBuilderBank(getDeveloperBankDefault());
     renderInvoiceBuilderItems();
@@ -1192,16 +1336,31 @@
     const ov = Api.HubState.adminOverview || {};
     const all = ov.invoices || [];
     const projects = ov.projects || [];
+    const leads = ov.leads || [];
     const fProj = document.getElementById('inv-filter-project').value;
-    const invoices = fProj ? all.filter(x => x.project_id === fProj) : all;
+    const invSearchEl = document.getElementById('inv-search-input');
+    const rawQ = invSearchEl ? invSearchEl.value.trim() : '';
+    const qLower = rawQ.toLowerCase();
+    const qDigits = normalizePhoneDigits(rawQ);
+    let invoices = fProj ? all.filter(x => x.project_id === fProj) : all;
+    if (rawQ) {
+      invoices = invoices.filter(inv => {
+        const proj = projects.find(p => p.project_id === inv.project_id) || {};
+        const lead = proj.source_request_id ? leads.find(l => l.request_id === proj.source_request_id) : null;
+        return [
+          inv.invoice_no, inv.title, inv.project_id, proj.client_name, lead && lead.client_wa
+        ].some(c => matchesSearchField(c, qLower, qDigits));
+      });
+    }
     if (!invoices.length) {
-      if (fProj && all.length) {
+      if ((fProj || rawQ) && all.length) {
         renderTableEmptyRow(tbody, 7, {
-          title: 'Belum ada invoice untuk proyek ini',
-          desc: 'Tampilkan seluruh invoice atau gunakan Preset DP di bawah untuk membuat tagihan.',
+          title: 'Tidak ada invoice yang cocok',
+          desc: 'Reset filter proyek/pencarian atau gunakan Preset DP di bawah untuk membuat tagihan.',
           actionLabel: 'Reset Filter',
           onAction: () => {
             document.getElementById('inv-filter-project').value = '';
+            if (invSearchEl) invSearchEl.value = '';
             renderDevInvoicesTable();
           }
         });
@@ -2847,6 +3006,7 @@
             notifyClient: document.getElementById('inv-b-notify-client').checked,
             invoice: {
               invoice_no: document.getElementById('inv-b-no').value.trim(),
+              term_code: pendingInvoiceTermCode,
               project_id: projId,
               title,
               issue_date: document.getElementById('inv-b-issue').value,
@@ -3215,7 +3375,73 @@
     renderInvoiceCatalogChips();
     resetInvoiceBuilder();
 
-    global.addEventListener('agencyhub:lang-changed', () => {
+    const globalSearchEl = document.getElementById('dev-global-search-input');
+    const clearSearchBtn = document.getElementById('btn-dev-search-clear');
+    const globalResultsEl = document.getElementById('dev-global-search-results');
+    if (globalSearchEl) {
+      globalSearchEl.addEventListener('input', renderGlobalDevSearchResults);
+    }
+    if (clearSearchBtn && globalSearchEl) {
+      clearSearchBtn.addEventListener('click', () => {
+        globalSearchEl.value = '';
+        renderGlobalDevSearchResults();
+        globalSearchEl.focus();
+      });
+    }
+    if (globalResultsEl) {
+      globalResultsEl.addEventListener('click', (e) => {
+        const hitBtn = e.target.closest('[data-search-type]');
+        if (!hitBtn) return;
+        const hitType = hitBtn.getAttribute('data-search-type');
+        const hitId = hitBtn.getAttribute('data-search-id');
+        const hitPid = hitBtn.getAttribute('data-search-pid');
+        if (hitType === 'project') {
+          const filterSel = document.getElementById('adm-proj-filter');
+          if (filterSel) filterSel.value = 'ALL';
+          const projSearch = document.getElementById('adm-proj-search');
+          if (projSearch) projSearch.value = '';
+          devExplicitProjectId = hitId;
+          syncProjectDropdowns(hitId);
+          populateAdminProjectForm(hitId);
+          populateDevMilestonesForm(hitId);
+          switchDevTab('dev-projects');
+        } else if (hitType === 'invoice') {
+          const invFilter = document.getElementById('inv-filter-project');
+          if (invFilter) invFilter.value = hitPid || '';
+          const invSearch = document.getElementById('inv-search-input');
+          if (invSearch) invSearch.value = '';
+          renderDevInvoicesTable();
+          switchDevTab('dev-invoices');
+          const editBtn = document.querySelector('[data-inv-edit="' + CSS.escape(hitId) + '"]');
+          if (editBtn) editBtn.click();
+        } else if (hitType === 'lead') {
+          switchDevTab('dev-leads');
+          const leadFilter = document.getElementById('lead-filter-status');
+          if (leadFilter && leadFilter.value) {
+            leadFilter.value = '';
+            renderLeadsAndInvitesTables();
+          }
+          const inspBtn = document.querySelector('[data-inspect-lead="' + CSS.escape(hitId) + '"]');
+          if (inspBtn) inspBtn.click();
+        }
+      });
+    }
+
+    const admProjSearchEl = document.getElementById('adm-proj-search');
+    if (admProjSearchEl) {
+      admProjSearchEl.addEventListener('input', () => {
+        const nextPid = refreshAdminProjectSelect(devExplicitProjectId);
+        populateAdminProjectForm(nextPid);
+        populateDevMilestonesForm(nextPid);
+      });
+    }
+
+    const invSearchEl = document.getElementById('inv-search-input');
+    if (invSearchEl) {
+      invSearchEl.addEventListener('input', renderDevInvoicesTable);
+    }
+
+    const refreshDevDynamic = () => {
       const devView = document.getElementById('developer-workspace-view');
       if (!devView || devView.classList.contains('hidden')) return;
       renderInvoiceCatalogChips();
@@ -3227,12 +3453,15 @@
       populateAdminProjectForm(admProjEl ? admProjEl.value : '');
       populateDevMilestonesForm(admProjEl ? admProjEl.value : '');
       if (Api.HubState.adminOverview) {
+        renderGlobalDevSearchResults();
         renderQueueSummary();
         renderLeadsAndInvitesTables();
         renderDevInvoicesTable();
         renderDevSubmissionsTable();
       }
-    });
+    };
+    global.addEventListener('agencyhub:lang-changed', refreshDevDynamic);
+    global.addEventListener('agencyhub:currency-changed', refreshDevDynamic);
   }
 
   global.AgencyHubDev = {
