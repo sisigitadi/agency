@@ -218,11 +218,7 @@
         </div>
       </div>
       <nav class="nav-strip" data-i18n-aria="nav.client_aria" aria-label="Navigasi dokumen proyek klien">
-        <div class="mobile-nav-select-wrap">
-          <label for="portal-mobile-nav-select" class="sr-only" data-i18n="nav.client_select">Pilih Halaman Portal</label>
-          <select id="portal-mobile-nav-select" class="mobile-nav-select"></select>
-        </div>
-        <div class="nav-inner" id="portal-nav-tabs" role="tablist"></div>
+        <div class="nav-inner nav-inner-scroll" id="portal-nav-tabs" role="tablist"></div>
       </nav>
     </header>
 
@@ -790,6 +786,18 @@
             </div>
           </div>
         </section>
+
+        <nav id="client-pager-bar" class="client-pager-bar no-print hidden" data-i18n-aria="nav.client_pager_aria" aria-label="Navigasi langkah sebelumnya dan berikutnya">
+          <button type="button" class="btn client-pager-btn" id="btn-client-page-prev">
+            <span class="client-pager-dir" data-i18n="pager.prev">&larr; Sebelumnya</span>
+            <span class="client-pager-target" id="client-pager-prev-label"></span>
+          </button>
+          <div class="client-pager-status" id="client-pager-status"></div>
+          <button type="button" class="btn btn-primary client-pager-btn client-pager-next" id="btn-client-page-next">
+            <span class="client-pager-dir" data-i18n="pager.next">Berikutnya &rarr;</span>
+            <span class="client-pager-target" id="client-pager-next-label"></span>
+          </button>
+        </nav>
       </div>
     </main>
 

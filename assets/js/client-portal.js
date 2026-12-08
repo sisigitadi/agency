@@ -21,6 +21,10 @@
     return t('page.' + pageKey + '.label', (p && p.label) || pageKey);
   }
 
+  function getPageShortLabel(pageKey) {
+    return t('page.' + pageKey + '.short', getPageLabel(pageKey));
+  }
+
   const sigModes = { proposal: 'draw', revisi: 'draw', uat: 'draw', bast: 'draw' };
   const savedDriveSig = { proposal: null, revisi: null, uat: null, bast: null };
   const CLIENT_SYNC_INTERVAL_MS = 20000;
@@ -1188,14 +1192,48 @@
     }
   }
 
+  function renderClientPager(activeList) {
+    const bar = document.getElementById('client-pager-bar');
+    const prevBtn = document.getElementById('btn-client-page-prev');
+    const nextBtn = document.getElementById('btn-client-page-next');
+    const prevLbl = document.getElementById('client-pager-prev-label');
+    const nextLbl = document.getElementById('client-pager-next-label');
+    const statusEl = document.getElementById('client-pager-status');
+    if (!bar || !prevBtn || !nextBtn) return;
+
+    const list = Array.isArray(activeList) ? activeList : [];
+    const curIdx = list.findIndex(p => p.key === Api.HubState.currentPage);
+    if (!list.length || curIdx === -1) {
+      bar.classList.add('hidden');
+      return;
+    }
+
+    bar.classList.remove('hidden');
+    const prevPage = curIdx > 0 ? list[curIdx - 1] : null;
+    const nextPage = curIdx < list.length - 1 ? list[curIdx + 1] : null;
+
+    prevBtn.disabled = !prevPage;
+    prevBtn.dataset.targetPage = prevPage ? prevPage.key : '';
+    if (prevLbl) prevLbl.textContent = prevPage ? getPageShortLabel(prevPage.key) : (isEn() ? 'First step' : 'Tahap awal');
+
+    nextBtn.disabled = !nextPage;
+    nextBtn.dataset.targetPage = nextPage ? nextPage.key : '';
+    if (nextLbl) nextLbl.textContent = nextPage ? getPageShortLabel(nextPage.key) : (isEn() ? 'Final step' : 'Tahap akhir');
+
+    if (statusEl) {
+      statusEl.textContent = isEn()
+        ? ('Step ' + (curIdx + 1) + ' of ' + list.length)
+        : ('Langkah ' + (curIdx + 1) + ' dari ' + list.length);
+    }
+  }
+
   function renderPortalNav() {
     const navEl = document.getElementById('portal-nav-tabs');
-    const mobSel = document.getElementById('portal-mobile-nav-select');
     const data = Api.HubState.portalData;
     if (!navEl) return;
     if (!data || !data.active_pages) {
       navEl.innerHTML = '';
-      if (mobSel) mobSel.innerHTML = '';
+      renderClientPager([]);
       return;
     }
     const activeList = C.PAGES.filter(p => data.active_pages[p.key] === true);
@@ -1216,28 +1254,22 @@
       }
       const isActive = Api.HubState.currentPage === p.key;
       const lbl = getPageLabel(p.key);
+      const shortLbl = getPageShortLabel(p.key);
       return '<button type="button" role="tab" tabindex="' + (isActive ? '0' : '-1') + '" aria-selected="' + (isActive ? 'true' : 'false') + '" aria-controls="page-' + p.key + '" class="nav-tab' + (isActive ? ' active' : '') + '" data-nav-page="' + p.key + '">' +
         '<span class="tab-dot ' + dotCls + '" aria-hidden="true"></span>' +
-        '<span>' + U.escapeHtml(lbl) + '</span>' +
+        '<span class="nav-tab-short">' + U.escapeHtml(shortLbl) + '</span>' +
+        '<span class="nav-tab-full">' + U.escapeHtml(lbl) + '</span>' +
         (statusTxt ? '<span class="sr-only"> (' + U.escapeHtml(statusTxt) + ')</span>' : '') +
       '</button>';
     }).join('');
 
-    if (mobSel) {
-      mobSel.innerHTML = activeList.map(p => {
-        const st = data.latest_states && data.latest_states[p.key];
-        const rev = data.review_status && data.review_status[p.key];
-        const suffix = (rev && rev.status === 'REVISION_NEEDED')
-          ? (' [' + U.translateStatusLabel('REVISION_NEEDED') + ']')
-          : (rev && rev.status === 'APPROVED'
-            ? (' [' + U.translateStatusLabel('APPROVED') + ']')
-            : (st ? (' [' + (st.mode === 'SUBMIT' ? U.translateStatusLabel('SUBMIT') : t('status.DRAFT', 'Draf')) + ']') : ''));
-        return '<option value="' + U.escapeHtml(p.key) + '">' + U.escapeHtml(getPageLabel(p.key) + suffix) + '</option>';
-      }).join('');
-      if (Api.HubState.currentPage && activeList.some(p => p.key === Api.HubState.currentPage)) {
-        mobSel.value = Api.HubState.currentPage;
-      }
+    const activeBtn = navEl.querySelector('.nav-tab.active');
+    if (activeBtn && typeof activeBtn.scrollIntoView === 'function') {
+      try {
+        activeBtn.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
+      } catch (e) { }
     }
+    renderClientPager(activeList);
   }
 
   function showPortalSyncBanner(show) {
@@ -1981,12 +2013,18 @@
       }
     });
 
-    const mobSel = document.getElementById('portal-mobile-nav-select');
-    if (mobSel) {
-      mobSel.addEventListener('change', (e) => {
-        if (e.target.value) switchPortalPage(e.target.value);
-      });
-    }
+    const goPagerTarget = (btnEl) => {
+      const targetKey = btnEl && btnEl.dataset ? btnEl.dataset.targetPage : '';
+      if (!targetKey) return;
+      switchPortalPage(targetKey);
+      if (typeof window.scrollTo === 'function') {
+        try { window.scrollTo({ top: 0, behavior: 'smooth' }); } catch (e) { window.scrollTo(0, 0); }
+      }
+    };
+    const prevPagerBtn = document.getElementById('btn-client-page-prev');
+    if (prevPagerBtn) prevPagerBtn.addEventListener('click', () => goPagerTarget(prevPagerBtn));
+    const nextPagerBtn = document.getElementById('btn-client-page-next');
+    if (nextPagerBtn) nextPagerBtn.addEventListener('click', () => goPagerTarget(nextPagerBtn));
 
     document.getElementById('btn-retry-portal').addEventListener('click', () => loadPortal());
 
