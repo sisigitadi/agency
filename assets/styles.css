@@ -63,31 +63,6 @@ body {
   overflow-x: hidden;
 }
 
-body.paper-dots {
-  background-image: radial-gradient(var(--rule-line) 1.15px, transparent 1.35px);
-  background-size: 20px 20px;
-}
-
-body.paper-plain {
-  background-image: none;
-}
-
-body.paper-dots .dev-theme {
-  background-image: radial-gradient(rgba(166, 124, 82, 0.36) 1.15px, transparent 1.35px);
-  background-size: 20px 20px;
-}
-
-body.paper-ruled .dev-theme {
-  background-image: repeating-linear-gradient(
-    transparent 0 27px,
-    rgba(166, 124, 82, 0.25) 27px 28px
-  );
-}
-
-body.paper-plain .dev-theme {
-  background-image: none;
-}
-
 h1, h2, h3, .font-display,
 .btn, .nav-tab, .lang-btn, .badge,
 .queue-tile strong, .details-card > summary,
@@ -260,37 +235,55 @@ code, .mono {
 .sync-warn { background: var(--warn-bg); color: var(--warn-ink); border-color: var(--warn-border); }
 .sync-err { background: var(--err-bg); color: var(--err-ink); border-color: var(--err-border); }
 
-/* Pemilih bahasa ID / EN gaya langseg */
-.lang-switch {
+/* Tombol ganti bahasa bergantian ID / EN */
+.lang-toggle-btn {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 38px;
+  padding: 0 11px;
   border: 1.5px solid var(--ink);
   border-radius: 0;
   background: var(--paper);
-  padding: 0;
-  gap: 0;
-}
-.lang-btn {
-  min-height: 36px;
-  min-width: 38px;
-  padding: 6px 11px;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
   color: var(--ink);
   font-family: Jost, sans-serif;
   font-size: 12px;
   font-weight: 700;
+  letter-spacing: 0.05em;
   cursor: pointer;
-  transition: background-color 150ms var(--ease), color 150ms var(--ease);
+  transition: background-color 150ms var(--ease), color 150ms var(--ease), transform 120ms var(--ease);
 }
-.lang-btn:hover {
-  color: var(--ink);
-  background: rgba(196, 154, 108, 0.25);
-}
-.lang-btn.active {
+.lang-toggle-btn:hover {
   background: var(--ink);
   color: var(--paper);
+}
+
+.btn-icon-only {
+  width: 38px;
+  min-width: 38px;
+  min-height: 38px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.client-mode-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: 3px;
+  background: rgba(250, 246, 236, 0.85);
+  border: 1.8px solid var(--ink);
+  color: var(--ink);
+  font-family: Jost, sans-serif;
+  font-size: 10.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  transform: rotate(-1.5deg);
 }
 
 .nav-strip {
@@ -1486,10 +1479,11 @@ input:focus, select:focus, textarea:focus {
 }
 
 .heart-beat-icon {
-  color: #B91C1C;
+  color: #DC2626;
+  fill: #DC2626;
   display: inline-block;
   flex-shrink: 0;
-  animation: heartBeat 1.45s ease-in-out infinite;
+  animation: heartBeat 1.35s ease-in-out infinite;
   transform-origin: center;
 }
 
@@ -1593,7 +1587,7 @@ input:focus, select:focus, textarea:focus {
 .details-summary-main {
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 3px;
   min-width: 0;
   flex: 1 1 auto;
 }
@@ -1837,50 +1831,30 @@ input:focus, select:focus, textarea:focus {
   color: var(--muted);
 }
 
-/* Pemilih pola kertas di footer */
-.paper-switch {
-  display: inline-flex;
-  border: 1.5px solid var(--ink);
+/* Ringkasan keuangan proyek & katalog item cepat invoice */
+.inv-balance-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 10px;
+}
+@media (min-width: 640px) {
+  .inv-balance-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+.inv-balance-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 8px 10px;
   background: var(--paper);
+  border: 1px solid var(--line);
 }
-.paper-btn {
-  min-height: 34px;
-  padding: 4px 10px 4px 28px;
-  border: 0;
-  border-right: 1px solid var(--ink);
-  background: transparent;
-  color: var(--ink);
-  font-family: Jost, sans-serif;
-  font-size: 12px;
-  font-weight: 600;
-  cursor: pointer;
-  position: relative;
-}
-.paper-btn:last-child { border-right: 0; }
-.paper-btn::before {
-  content: "";
-  position: absolute;
-  left: 7px;
-  top: 50%;
-  transform: translateY(-50%);
-  width: 15px;
-  height: 15px;
-  border: 1px solid var(--ink);
-  background-color: #FAF6EC;
-}
-.paper-btn[data-set-paper="ruled"]::before {
-  background-image: repeating-linear-gradient(transparent 0 3px, var(--rule-line) 3px 4px);
-}
-.paper-btn[data-set-paper="dots"]::before {
-  background-image: radial-gradient(var(--rule-line) 1px, transparent 1.1px);
-  background-size: 5px 5px;
-}
-.paper-btn[aria-pressed="true"] {
-  background: var(--ink);
-  color: var(--paper);
+.inv-balance-cell strong {
+  font-family: 'IBM Plex Mono', ui-monospace, monospace;
+  font-size: 14.5px;
 }
 
-/* Katalog item cepat invoice */
 .inv-catalog-bar {
   display: flex;
   flex-wrap: wrap;

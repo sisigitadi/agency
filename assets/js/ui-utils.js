@@ -112,29 +112,51 @@
   }
 
   function validateFileForUpload(file, maxMb) {
-    if (!file) return { ok: false, error: 'Pilih berkas gambar atau PDF terlebih dahulu.' };
-    const allowedMimes = ['image/png', 'image/jpeg', 'image/jpg', 'image/webp', 'application/pdf'];
+    if (!file) return { ok: false, error: tr('upload.err_empty', 'Pilih berkas untuk diunggah terlebih dahulu.') };
     const name = String(file.name || '').toLowerCase();
+    const blockedExts = ['.exe', '.bat', '.cmd', '.sh', '.ps1', '.vbs', '.js', '.mjs', '.html', '.htm', '.svg', '.php'];
+    if (blockedExts.some(ext => name.endsWith(ext))) {
+      return { ok: false, error: tr('upload.err_type', 'Jenis berkas tersebut tidak diizinkan demi keamanan.') };
+    }
     let mime = String(file.type || '').toLowerCase();
-    if (!mime) {
+    if (!mime || mime === 'application/octet-stream') {
       if (name.endsWith('.png')) mime = 'image/png';
       else if (name.endsWith('.jpg') || name.endsWith('.jpeg')) mime = 'image/jpeg';
       else if (name.endsWith('.webp')) mime = 'image/webp';
+      else if (name.endsWith('.gif')) mime = 'image/gif';
       else if (name.endsWith('.pdf')) mime = 'application/pdf';
+      else if (name.endsWith('.mp4') || name.endsWith('.m4v')) mime = 'video/mp4';
+      else if (name.endsWith('.webm')) mime = 'video/webm';
+      else if (name.endsWith('.mov')) mime = 'video/quicktime';
+      else if (name.endsWith('.avi')) mime = 'video/x-msvideo';
+      else if (name.endsWith('.mkv')) mime = 'video/x-matroska';
+      else if (name.endsWith('.mp3')) mime = 'audio/mpeg';
+      else if (name.endsWith('.wav')) mime = 'audio/wav';
+      else if (name.endsWith('.ogg')) mime = 'audio/ogg';
+      else if (name.endsWith('.m4a')) mime = 'audio/mp4';
+      else if (name.endsWith('.aac')) mime = 'audio/aac';
+      else if (name.endsWith('.flac')) mime = 'audio/flac';
+      else if (name.endsWith('.doc')) mime = 'application/msword';
+      else if (name.endsWith('.docx')) mime = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+      else if (name.endsWith('.xls')) mime = 'application/vnd.ms-excel';
+      else if (name.endsWith('.xlsx')) mime = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+      else if (name.endsWith('.zip')) mime = 'application/zip';
+      else if (name.endsWith('.csv')) mime = 'text/csv';
+      else if (name.endsWith('.txt')) mime = 'text/plain';
+      else mime = 'application/octet-stream';
     }
     if (mime === 'image/jpg') mime = 'image/jpeg';
-    if (allowedMimes.indexOf(mime) === -1) {
-      return { ok: false, error: 'Format berkas tidak didukung. Gunakan PNG, JPG, WEBP, atau PDF.' };
+    if (mime === 'image/svg+xml' || mime === 'text/html' || mime.includes('javascript')) {
+      return { ok: false, error: tr('upload.err_type', 'Jenis berkas tersebut tidak diizinkan demi keamanan.') };
     }
-    const limitMb = Math.max(1, Math.min(15, Number(maxMb || 5) || 5));
+    const limitMb = Math.max(1, Math.min(100, Number(maxMb || 100) || 100));
     const maxBytes = limitMb * 1024 * 1024;
-    const isImage = mime.startsWith('image/');
-    // Gambar akan dikompresi ke maxWidth=1200 sebelum unggah; batasi berkas mentah PDF secara ketat di sini.
-    if (!isImage && file.size > maxBytes) {
-      return { ok: false, error: 'Ukuran berkas melebihi batas ' + limitMb + ' MB.' };
+    const isCompressibleImage = (mime === 'image/png' || mime === 'image/jpeg' || mime === 'image/webp');
+    if (!isCompressibleImage && file.size > maxBytes) {
+      return { ok: false, error: tr('upload.err_size', 'Ukuran berkas melebihi batas ') + limitMb + ' MB.' };
     }
-    if (isImage && file.size > Math.max(maxBytes * 3, 20 * 1024 * 1024)) {
-      return { ok: false, error: 'Ukuran gambar mentah terlalu besar untuk diproses.' };
+    if (isCompressibleImage && file.size > Math.max(maxBytes * 2, 100 * 1024 * 1024)) {
+      return { ok: false, error: tr('upload.err_size', 'Ukuran berkas melebihi batas ') + limitMb + ' MB.' };
     }
     return { ok: true, mimeType: mime, limitMb };
   }
@@ -247,7 +269,7 @@
     return new Promise((resolve, reject) => {
       const check = validateFileForUpload(file, maxMb);
       if (!check.ok) { reject(new Error(check.error)); return; }
-      const isImage = check.mimeType.startsWith('image/');
+      const isImage = check.mimeType === 'image/png' || check.mimeType === 'image/jpeg' || check.mimeType === 'image/webp';
       const maxBytes = check.limitMb * 1024 * 1024;
       if (!isImage) {
         const reader = new FileReader();

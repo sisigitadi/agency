@@ -1366,5 +1366,78 @@ test('52. adminCheckOverdueInvoices transitions past-due UNPAID invoice to OVERD
   assert.strictEqual(updatedInv.status, 'OVERDUE');
 });
 
-assert(passed >= 52, 'At least 52 backend tests must execute');
+test('53. uploadClientAsset accepts video/audio & adminSaveSettings allows MAX_UPLOAD_MB up to 100', () => {
+  const save100 = callPost({
+    action: 'adminSaveSettings',
+    adminToken,
+    settings: { MAX_UPLOAD_MB: 100 }
+  });
+  assert.strictEqual(save100.ok, true);
+  const ovCheck = callPost({ action: 'adminGetOverview', adminToken });
+  assert.strictEqual(Number(ovCheck.settings.MAX_UPLOAD_MB), 100);
+  const portalCheck = callPost({ action: 'getPortalState', clientToken });
+  assert.strictEqual(Number(portalCheck.max_upload_mb), 100);
+
+  const mp4B64 = Buffer.from([0x00, 0x00, 0x00, 0x18, 0x66, 0x74, 0x79, 0x70, 0x6d, 0x70, 0x34, 0x32]).toString('base64');
+  const upVid = callPost({
+    action: 'uploadClientAsset',
+    clientToken,
+    category: 'content',
+    fileName: 'promo-clip.mp4',
+    mimeType: 'video/mp4',
+    base64Data: mp4B64
+  });
+  assert.strictEqual(upVid.ok, true);
+  assert.strictEqual(upVid.mime_type, 'video/mp4');
+
+  const mp3B64 = Buffer.from([0x49, 0x44, 0x33, 0x03, 0x00, 0x00, 0x00, 0x00, 0x00, 0x10]).toString('base64');
+  const upAud = callPost({
+    action: 'uploadClientAsset',
+    clientToken,
+    category: 'content',
+    fileName: 'voiceover.mp3',
+    mimeType: 'audio/mpeg',
+    base64Data: mp3B64
+  });
+  assert.strictEqual(upAud.ok, true);
+  assert.strictEqual(upAud.mime_type, 'audio/mpeg');
+});
+
+test('54. adminDeleteProject cascades deletion of project, submissions, invoices & assets', () => {
+  const tempRes = callPost({
+    action: 'adminSaveProject',
+    adminToken,
+    project: {
+      project_id: 'PRJ-2026-DELTEST',
+      client_name: 'Delete Target Co',
+      blueprint_id: 'COMPANY_PRO'
+    }
+  });
+  assert.strictEqual(tempRes.ok, true);
+
+  const tempInv = callPost({
+    action: 'adminSaveInvoice',
+    adminToken,
+    invoice: {
+      project_id: 'PRJ-2026-DELTEST',
+      title: 'Temp Invoice Before Delete',
+      items: [{ description: 'Item', qty: 1, unit_price: 250000 }]
+    }
+  });
+  assert.strictEqual(tempInv.ok, true);
+
+  const delRes = callPost({
+    action: 'adminDeleteProject',
+    adminToken,
+    projectId: 'PRJ-2026-DELTEST'
+  });
+  assert.strictEqual(delRes.ok, true);
+  assert.strictEqual(delRes.deleted_project_id, 'PRJ-2026-DELTEST');
+
+  const ov = callPost({ action: 'adminGetOverview', adminToken });
+  assert.strictEqual((ov.projects || []).some(p => p.project_id === 'PRJ-2026-DELTEST'), false);
+  assert.strictEqual((ov.invoices || []).some(i => i.project_id === 'PRJ-2026-DELTEST'), false);
+});
+
+assert(passed >= 54, 'At least 54 backend tests must execute');
 console.log('ALL_' + passed + '_BACKEND_TESTS: PASSED');

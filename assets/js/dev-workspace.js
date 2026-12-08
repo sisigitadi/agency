@@ -538,6 +538,7 @@
     }
     renderDevInvoicesTable();
     renderDevSubmissionsTable();
+    renderInvoiceProjectBalance(document.getElementById('inv-b-project').value || activePid);
 
     if (!preserveForms) {
       document.getElementById('adm-agency-name').value = agencyName;
@@ -578,7 +579,7 @@
       document.getElementById('adm-tg-chatid').value = s.TELEGRAM_CHAT_ID || '';
       document.getElementById('adm-tg-enabled').checked = Boolean(s.TELEGRAM_ENABLED);
       document.getElementById('adm-tg-on-draft').checked = Boolean(s.TELEGRAM_ON_DRAFT);
-      document.getElementById('adm-max-mb').value = s.MAX_UPLOAD_MB || 5;
+      document.getElementById('adm-max-mb').value = s.MAX_UPLOAD_MB || 100;
 
       const bankDef = getDeveloperBankDefault();
       document.getElementById('adm-bank-name').value = bankDef.bank || '';
@@ -709,19 +710,24 @@
     const ov = Api.HubState.adminOverview;
     if (!ov) return;
     const archBtn = document.getElementById('btn-toggle-archive-project');
+    const delProjBtn = document.getElementById('btn-delete-project');
     const expBtn = document.getElementById('btn-export-project-bundle');
     const proj = (ov.projects || []).find(p => p.project_id === projectId);
     if (!proj) {
-      if (archBtn) { archBtn.disabled = true; archBtn.textContent = 'Arsipkan Proyek'; }
+      if (archBtn) { archBtn.disabled = true; archBtn.textContent = isEn() ? 'Archive Project' : 'Arsipkan Proyek'; }
+      if (delProjBtn) delProjBtn.disabled = true;
       if (expBtn) expBtn.disabled = true;
       renderDevMarginNotes('');
       return;
     }
     if (archBtn) {
       archBtn.disabled = false;
-      archBtn.textContent = proj.is_archived ? 'Pulihkan dari Arsip' : 'Arsipkan Proyek';
-      archBtn.className = 'btn ' + (proj.is_archived ? 'btn-primary' : '');
+      archBtn.textContent = proj.is_archived
+        ? (isEn() ? 'Restore from Archive' : 'Pulihkan dari Arsip')
+        : (isEn() ? 'Archive Project' : 'Arsipkan Proyek');
+      archBtn.className = 'btn btn-sm ' + (proj.is_archived ? 'btn-primary' : '');
     }
+    if (delProjBtn) delProjBtn.disabled = false;
     if (expBtn) expBtn.disabled = false;
     document.getElementById('dev-hdr-project-pill').textContent = 'PROYEK: ' + proj.project_id;
     document.getElementById('adm-client-name').value = proj.client_name || '';
@@ -866,13 +872,66 @@
     document.getElementById('inv-b-calc-grand').textContent = U.formatIdr(grand);
   }
 
+  function getProjectFinanceSummary(projectId) {
+    const ov = Api.HubState.adminOverview || {};
+    const proj = (ov.projects || []).find(p => p.project_id === projectId);
+    const com = (proj && proj.commercial) || {};
+    const agreedRaw = String(com.package_price || '').trim();
+    const agreedTotal = U.parseIdrNumber(agreedRaw);
+    const invs = (ov.invoices || []).filter(i => i.project_id === projectId && i.status !== 'VOID');
+    const paidInvs = invs.filter(i => i.status === 'PAID');
+    const paidTotal = Math.round(paidInvs.reduce((s, i) => s + (Number(i.grand_total) || 0), 0));
+    const openInvs = invs.filter(i => i.status === 'UNPAID' || i.status === 'VERIFYING' || i.status === 'OVERDUE');
+    const openTotal = Math.round(openInvs.reduce((s, i) => s + (Number(i.grand_total) || 0), 0));
+    const remainingTotal = agreedTotal > 0 ? Math.max(0, agreedTotal - paidTotal) : openTotal;
+    return {
+      proj,
+      agreedRaw,
+      agreedTotal,
+      paidTotal,
+      paidCount: paidInvs.length,
+      openTotal,
+      openCount: openInvs.length,
+      remainingTotal
+    };
+  }
+
+  function renderInvoiceProjectBalance(projectId) {
+    const box = document.getElementById('inv-project-balance-bar');
+    if (!box) return;
+    const pid = projectId || (document.getElementById('inv-b-project') && document.getElementById('inv-b-project').value) || '';
+    if (!pid) { box.innerHTML = ''; box.classList.add('hidden'); return; }
+    const fin = getProjectFinanceSummary(pid);
+    box.classList.remove('hidden');
+    const agreedText = fin.agreedTotal > 0 ? U.formatIdr(fin.agreedTotal) : (fin.agreedRaw || (isEn() ? 'Not set yet' : 'Belum ditentukan'));
+    const remBadge = (fin.agreedTotal > 0 && fin.remainingTotal === 0 && fin.paidTotal > 0)
+      ? '<span class="badge badge-ok" style="margin-left:6px;">' + (isEn() ? 'SETTLED' : 'LUNAS PENUH') + '</span>'
+      : '';
+    box.innerHTML =
+      '<div class="inv-balance-grid">' +
+        '<div class="inv-balance-cell">' +
+          '<span class="hint">' + U.escapeHtml(isEn() ? 'Agreed Total Price' : 'Harga Total Disepakati') + '</span>' +
+          '<strong class="tabular-nums">' + U.escapeHtml(agreedText) + '</strong>' +
+        '</div>' +
+        '<div class="inv-balance-cell">' +
+          '<span class="hint">' + U.escapeHtml(isEn() ? 'Already Paid' : 'Sudah Dibayar') + ' (' + fin.paidCount + ')</span>' +
+          '<strong class="tabular-nums" style="color:var(--ok);">' + U.escapeHtml(U.formatIdr(fin.paidTotal)) + '</strong>' +
+        '</div>' +
+        '<div class="inv-balance-cell">' +
+          '<span class="hint">' + U.escapeHtml(isEn() ? 'Remaining Unpaid' : 'Tersisa Belum Dibayar') + '</span>' +
+          '<strong class="tabular-nums" style="color:var(--accent-ink);">' + U.escapeHtml(U.formatIdr(fin.remainingTotal)) + remBadge + '</strong>' +
+          (fin.openCount > 0 ? '<span class="hint">' + U.escapeHtml((isEn() ? 'Active billed: ' : 'Tagihan aktif: ') + U.formatIdr(fin.openTotal) + ' (' + fin.openCount + ')') + '</span>' : '') +
+        '</div>' +
+      '</div>';
+  }
+
   function renderInvoiceCatalogChips() {
     const wrap = document.getElementById('inv-catalog-chips');
     if (!wrap) return;
     const cat = Array.isArray(C.INVOICE_ITEM_CATALOG) ? C.INVOICE_ITEM_CATALOG : [];
     wrap.innerHTML = cat.map((item, idx) =>
       '<button type="button" class="inv-catalog-chip" data-add-catalog-item="' + idx + '" title="' + U.escapeHtml(item.description || '') + '">' +
-        '+ ' + U.escapeHtml(item.label || item.description) + ' (' + U.escapeHtml(U.formatIdr(item.unit_price)) + ')' +
+        '+ ' + U.escapeHtml(item.label || item.description) +
       '</button>'
     ).join('');
   }
@@ -906,7 +965,7 @@
     const builderCard = document.getElementById('dev-invoice-builder-card');
     if (builderCard) U.clearFieldErrors(builderCard);
     U.clearFormErrorSummary('invoice-builder-error');
-    document.getElementById('inv-builder-heading').textContent = 'Buat Invoice Baru';
+    document.getElementById('inv-builder-heading').textContent = isEn() ? 'Create New Invoice' : 'Buat Tagihan Baru';
     const noInput = document.getElementById('inv-b-no');
     noInput.value = '';
     noInput.readOnly = false;
@@ -919,23 +978,22 @@
     document.getElementById('inv-b-admin-note').value = '';
     document.getElementById('inv-b-notify-client').checked = false;
     prefillInvoiceBuilderBank(getDeveloperBankDefault());
-    Api.HubState.invBuilderItems = [{ description: 'Implementasi Proyek Sesuai SOW', note: '', qty: 1, unit_price: 0 }];
+    Api.HubState.invBuilderItems = [{ description: isEn() ? 'Project Implementation' : 'Implementasi Proyek Sesuai Kesepakatan', note: '', qty: 1, unit_price: 0 }];
     renderInvoiceBuilderItems();
+    renderInvoiceProjectBalance(document.getElementById('inv-b-project').value);
   }
 
   function applyInvoicePreset(kind) {
-    const ov = Api.HubState.adminOverview || {};
     const pid = document.getElementById('inv-b-project').value || document.getElementById('adm-project-select').value;
-    const proj = (ov.projects || []).find(p => p.project_id === pid) || (ov.projects || [])[0] || {};
+    const fin = getProjectFinanceSummary(pid);
+    const proj = fin.proj || {};
     const com = proj.commercial || {};
-    const total = U.parseIdrNumber(com.package_price) || 5000000;
+    const agreed = fin.agreedTotal;
     const m = String(com.dp_percent || '50%').match(/(\d+)\s*%/);
     const dpPct = m ? Math.min(100, Math.max(1, Number(m[1]))) : 50;
-    const dpAmt = Math.round(total * (dpPct / 100));
-    const finalAmt = Math.max(0, total - dpAmt) || total;
     const today = new Date().toISOString().slice(0, 10);
 
-    document.getElementById('inv-builder-heading').textContent = 'Buat Invoice Baru (' + (kind === 'dp' ? 'Termin DP' : 'Pelunasan') + ')';
+    document.getElementById('inv-builder-heading').textContent = isEn() ? 'Create Invoice (Payment Term)' : 'Buat Tagihan Baru (Termin Pembayaran)';
     const noInput = document.getElementById('inv-b-no');
     noInput.value = '';
     noInput.readOnly = false;
@@ -947,18 +1005,38 @@
     document.getElementById('inv-b-tax').value = '0';
 
     if (kind === 'dp') {
-      document.getElementById('inv-b-title').value = 'Termin DP ' + dpPct + '% Proyek (' + (proj.client_name || pid) + ')';
-      document.getElementById('inv-b-admin-note').value = 'Pembayaran termin DP ' + dpPct + '% untuk memulai eksekusi proyek.';
-      Api.HubState.invBuilderItems = [{ description: 'DP ' + dpPct + '% (' + (com.sow_number || pid) + ')', qty: 1, unit_price: dpAmt }];
+      const amt = agreed > 0 ? Math.round(agreed * (dpPct / 100)) : 0;
+      document.getElementById('inv-b-title').value = (isEn() ? 'Down Payment ' : 'Termin Uang Muka DP ') + dpPct + '% (' + (proj.client_name || pid) + ')';
+      document.getElementById('inv-b-admin-note').value = isEn()
+        ? ('Initial down payment (' + dpPct + '%) to start project execution.')
+        : ('Pembayaran termin uang muka ' + dpPct + '% untuk memulai pengerjaan proyek.');
+      Api.HubState.invBuilderItems = [{ description: 'DP ' + dpPct + '% (' + (com.sow_number || pid) + ')', note: '', qty: 1, unit_price: amt }];
+    } else if (kind === 'mid') {
+      const amt = agreed > 0 ? Math.round(agreed * 0.30) : 0;
+      document.getElementById('inv-b-title').value = (isEn() ? 'Progress Milestone Term (' : 'Termin Progres Pengerjaan (') + (proj.client_name || pid) + ')';
+      document.getElementById('inv-b-admin-note').value = isEn()
+        ? 'Progress installment payment upon preview/staging delivery.'
+        : 'Pembayaran termin progres setelah hasil rancangan & modul utama ditinjau.';
+      Api.HubState.invBuilderItems = [{ description: (isEn() ? 'Progress Term 30% (' : 'Termin Progres 30% (') + (com.sow_number || pid) + ')', note: '', qty: 1, unit_price: amt }];
+    } else if (kind === 'full') {
+      const amt = agreed > 0 ? agreed : 0;
+      document.getElementById('inv-b-title').value = (isEn() ? 'Full Project Settlement (' : 'Tagihan Penuh 100% Proyek (') + (proj.client_name || pid) + ')';
+      document.getElementById('inv-b-admin-note').value = isEn()
+        ? 'Full one-time settlement for the agreed project package.'
+        : 'Pembayaran penuh 100% untuk paket pekerjaan yang disepakati.';
+      Api.HubState.invBuilderItems = [{ description: (isEn() ? 'Full Package (' : 'Paket Penuh 100% (') + (com.sow_number || pid) + ')', note: '', qty: 1, unit_price: amt }];
     } else {
-      const remPct = Math.max(0, 100 - dpPct) || 50;
-      document.getElementById('inv-b-title').value = 'Termin Pelunasan ' + remPct + '% Go-Live & BAST (' + (proj.client_name || pid) + ')';
-      document.getElementById('inv-b-admin-note').value = 'Pelunasan sebelum cutover Go-Live dan serah terima BAST.';
-      Api.HubState.invBuilderItems = [{ description: 'Pelunasan ' + remPct + '% (' + (com.sow_number || pid) + ')', qty: 1, unit_price: finalAmt }];
+      const remAmt = agreed > 0 ? fin.remainingTotal : 0;
+      document.getElementById('inv-b-title').value = (isEn() ? 'Final Settlement (' : 'Termin Pelunasan Akhir (') + (proj.client_name || pid) + ')';
+      document.getElementById('inv-b-admin-note').value = isEn()
+        ? 'Final balance settlement prior to launch and handover.'
+        : 'Pelunasan sisa tagihan sebelum peluncuran website dan serah terima resmi.';
+      Api.HubState.invBuilderItems = [{ description: (isEn() ? 'Final Balance Settlement (' : 'Pelunasan Sisa Tagihan (') + (com.sow_number || pid) + ')', note: '', qty: 1, unit_price: remAmt }];
     }
     if (!document.getElementById('inv-b-bank').value) prefillInvoiceBuilderBank(getDeveloperBankDefault());
     renderInvoiceBuilderItems();
-    U.showToast('Preset ' + (kind === 'dp' ? 'DP Termin 1' : 'Pelunasan Termin 2') + ' diterapkan untuk ' + pid + '.');
+    renderInvoiceProjectBalance(pid);
+    U.showToast((isEn() ? 'Payment term template applied for ' : 'Isian cepat termin diterapkan untuk ') + pid + '.');
   }
 
   function getDevInvoiceDueBadgeHtml(inv) {
@@ -1600,18 +1678,18 @@
               description: catItem.description || '',
               note: catItem.note || '',
               qty: Number(catItem.qty) || 1,
-              unit_price: Number(catItem.unit_price) || 0
+              unit_price: 0
             };
           } else {
             curItems.push({
               description: catItem.description || '',
               note: catItem.note || '',
               qty: Number(catItem.qty) || 1,
-              unit_price: Number(catItem.unit_price) || 0
+              unit_price: 0
             });
           }
           renderInvoiceBuilderItems();
-          U.showToast('Item "' + (catItem.label || catItem.description) + '" ditambahkan.');
+          U.showToast((isEn() ? 'Added item: ' : 'Item ditambahkan: ') + (catItem.label || catItem.description));
         }
         return;
       }
@@ -1685,6 +1763,7 @@
         document.getElementById('inv-b-admin-note').value = inv.admin_note || '';
         Api.HubState.invBuilderItems = (Array.isArray(inv.items) && inv.items.length) ? inv.items.map(x => Object.assign({}, x)) : [{ description: '', qty: 1, unit_price: 0 }];
         renderInvoiceBuilderItems();
+        renderInvoiceProjectBalance(inv.project_id);
         document.getElementById('dev-invoice-builder-card').scrollIntoView({ behavior: 'smooth' });
         return;
       }
@@ -2028,6 +2107,45 @@
                   U.showToast((res && res.error) ? res.error : 'Gagal mengubah status arsip.');
                 }
               } catch (err) { U.showToast('Kendala koneksi: ' + err.message); }
+            });
+          }
+        });
+      });
+    }
+
+    const deleteProjBtn = document.getElementById('btn-delete-project');
+    if (deleteProjBtn) {
+      deleteProjBtn.addEventListener('click', () => {
+        const pid = document.getElementById('adm-project-select').value;
+        if (!pid) { U.showToast(isEn() ? 'Select a project first.' : 'Pilih proyek terlebih dahulu.'); return; }
+        U.openConfirmModal({
+          title: (isEn() ? 'Delete Project ' : 'Hapus Proyek ') + pid,
+          desc: isEn()
+            ? 'This permanently removes the project along with its submissions, invoices, and asset records from the database.'
+            : 'Tindakan ini menghapus proyek beserta catatan kiriman, invoice, dan daftar asetnya secara permanen.',
+          okLabel: isEn() ? 'Delete Permanently' : 'Ya, Hapus Proyek',
+          danger: true,
+          onConfirm: async () => {
+            await U.withButtonLock(deleteProjBtn, isEn() ? 'Deleting...' : 'Menghapus...', async () => {
+              try {
+                const res = await Api.apiCall('adminDeleteProject', {
+                  adminToken: Api.getAdminToken(),
+                  projectId: pid
+                }, 'POST');
+                if (checkAuthExpiredResponse(res)) return;
+                if (res && res.ok) {
+                  await loadAdminOverview();
+                  const nextPid = refreshAdminProjectSelect('');
+                  populateAdminProjectForm(nextPid);
+                  populateDevMilestonesForm(nextPid);
+                  renderDevInvoicesTable();
+                  renderDevSubmissionsTable();
+                  renderInvoiceProjectBalance(document.getElementById('inv-b-project').value || nextPid);
+                  U.showToast((isEn() ? 'Project ' : 'Proyek ') + pid + (isEn() ? ' deleted.' : ' berhasil dihapus.'));
+                } else {
+                  U.showToast((res && res.error) ? res.error : (isEn() ? 'Failed to delete project.' : 'Gagal menghapus proyek.'));
+                }
+              } catch (err) { U.showToast((isEn() ? 'Connection issue: ' : 'Kendala koneksi: ') + err.message); }
             });
           }
         });
@@ -2498,11 +2616,20 @@
         });
       });
     }
-    document.getElementById('btn-preset-inv-dp').addEventListener('click', () => applyInvoicePreset('dp'));
-    document.getElementById('btn-preset-inv-final').addEventListener('click', () => applyInvoicePreset('final'));
+    const applyTermBtn = document.getElementById('btn-apply-inv-term');
+    if (applyTermBtn) {
+      applyTermBtn.addEventListener('click', () => {
+        const termSel = document.getElementById('inv-preset-term-select');
+        applyInvoicePreset(termSel ? termSel.value : 'dp');
+      });
+    }
+    const invProjSel = document.getElementById('inv-b-project');
+    if (invProjSel) {
+      invProjSel.addEventListener('change', (e) => renderInvoiceProjectBalance(e.target.value));
+    }
     document.getElementById('btn-new-invoice-form').addEventListener('click', () => {
       renderInvoiceCatalogChips();
-    resetInvoiceBuilder();
+      resetInvoiceBuilder();
       document.getElementById('dev-invoice-builder-card').scrollIntoView({ behavior: 'smooth' });
     });
     document.getElementById('btn-reset-invoice-builder').addEventListener('click', resetInvoiceBuilder);
@@ -2809,7 +2936,7 @@
         CLEAR_TELEGRAM_TOKEN: clearTgToken,
         TELEGRAM_CHAT_ID: document.getElementById('adm-tg-chatid').value.trim(),
         TELEGRAM_ON_DRAFT: document.getElementById('adm-tg-on-draft').checked,
-        MAX_UPLOAD_MB: document.getElementById('adm-max-mb').value || '5',
+        MAX_UPLOAD_MB: document.getElementById('adm-max-mb').value || '100',
         DEVELOPER_BANK_JSON: JSON.stringify({
           bank: document.getElementById('adm-bank-name').value.trim(),
           account_no: document.getElementById('adm-bank-acc').value.trim(),
@@ -2949,6 +3076,12 @@
     global.addEventListener('agencyhub:lang-changed', () => {
       const devView = document.getElementById('developer-workspace-view');
       if (!devView || devView.classList.contains('hidden')) return;
+      renderInvoiceCatalogChips();
+      renderInvoiceBuilderItems();
+      const invProjEl = document.getElementById('inv-b-project');
+      renderInvoiceProjectBalance(invProjEl ? invProjEl.value : '');
+      const admProjEl = document.getElementById('adm-project-select');
+      if (admProjEl && admProjEl.value) populateAdminProjectForm(admProjEl.value);
       if (Api.HubState.adminOverview) {
         renderQueueSummary();
         renderLeadsAndInvitesTables();

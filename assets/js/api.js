@@ -245,7 +245,7 @@
         TELEGRAM_BOT_TOKEN: '',
         TELEGRAM_CHAT_ID: '',
         TELEGRAM_ON_DRAFT: false,
-        MAX_UPLOAD_MB: 5,
+        MAX_UPLOAD_MB: 100,
         DEVELOPER_BANK_JSON: JSON.stringify({
           bank: 'BCA',
           account_no: '1234567890',
@@ -671,25 +671,52 @@
       assets: sanitizeMockClientAssets(projAssets),
       invoices: proj.active_pages.invoice === true ? sanitizeMockPortalInvoices(projInvoices) : [],
       developer_bank: parseBankObj(db.settings.DEVELOPER_BANK_JSON),
-      max_upload_mb: Math.max(1, Math.min(15, Number(db.settings.MAX_UPLOAD_MB || 5) || 5))
+      max_upload_mb: Math.max(1, Math.min(100, Number(db.settings.MAX_UPLOAD_MB || 100) || 100))
     };
   }
 
   function validateMockUpload(db, payload) {
-    const mime = String(payload.mimeType || '').toLowerCase();
-    const normMime = mime === 'image/jpg' ? 'image/jpeg' : mime;
-    const allowed = ['image/png', 'image/jpeg', 'image/webp', 'application/pdf'];
-    if (allowed.indexOf(normMime) === -1) {
-      return mockErr('VALIDATION', 'Format file tidak didukung. Gunakan PNG, JPG, WEBP, atau PDF.');
+    let mime = String(payload.mimeType || '').trim().toLowerCase();
+    const rawName = String(payload.fileName || 'berkas').trim();
+    const lowerName = rawName.toLowerCase();
+    if (mime === 'image/jpg') mime = 'image/jpeg';
+    if (!mime || mime === 'application/octet-stream') {
+      if (lowerName.endsWith('.png')) mime = 'image/png';
+      else if (lowerName.endsWith('.jpg') || lowerName.endsWith('.jpeg')) mime = 'image/jpeg';
+      else if (lowerName.endsWith('.webp')) mime = 'image/webp';
+      else if (lowerName.endsWith('.gif')) mime = 'image/gif';
+      else if (lowerName.endsWith('.pdf')) mime = 'application/pdf';
+      else if (lowerName.endsWith('.mp4') || lowerName.endsWith('.m4v')) mime = 'video/mp4';
+      else if (lowerName.endsWith('.webm')) mime = 'video/webm';
+      else if (lowerName.endsWith('.mov')) mime = 'video/quicktime';
+      else if (lowerName.endsWith('.avi')) mime = 'video/x-msvideo';
+      else if (lowerName.endsWith('.mkv')) mime = 'video/x-matroska';
+      else if (lowerName.endsWith('.mp3')) mime = 'audio/mpeg';
+      else if (lowerName.endsWith('.wav')) mime = 'audio/wav';
+      else if (lowerName.endsWith('.ogg')) mime = 'audio/ogg';
+      else if (lowerName.endsWith('.m4a')) mime = 'audio/mp4';
+      else if (lowerName.endsWith('.aac')) mime = 'audio/aac';
+      else if (lowerName.endsWith('.flac')) mime = 'audio/flac';
+      else if (lowerName.endsWith('.doc')) mime = 'application/msword';
+      else if (lowerName.endsWith('.docx')) mime = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+      else if (lowerName.endsWith('.xls')) mime = 'application/vnd.ms-excel';
+      else if (lowerName.endsWith('.xlsx')) mime = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+      else if (lowerName.endsWith('.zip')) mime = 'application/zip';
+      else if (lowerName.endsWith('.csv')) mime = 'text/csv';
+      else if (lowerName.endsWith('.txt')) mime = 'text/plain';
     }
-    const maxMb = Math.max(1, Math.min(15, Number(db.settings.MAX_UPLOAD_MB || 5) || 5));
+    const blockedExts = ['.exe', '.bat', '.cmd', '.sh', '.ps1', '.vbs', '.js', '.mjs', '.html', '.htm', '.svg', '.php'];
+    if (blockedExts.some(ext => lowerName.endsWith(ext)) || !mime || mime === 'image/svg+xml' || mime === 'text/html' || mime.includes('javascript')) {
+      return mockErr('VALIDATION', 'Format file tidak diizinkan.');
+    }
+    const maxMb = Math.max(1, Math.min(100, Number(db.settings.MAX_UPLOAD_MB || 100) || 100));
     const rawB64 = String(payload.base64Data || '').replace(/^data:[^;]+;base64,/i, '').trim();
     if (!rawB64) return mockErr('VALIDATION', 'Data file kosong.');
     const approxBytes = Math.ceil(rawB64.length * 0.75);
     if (approxBytes > maxMb * 1024 * 1024) {
       return mockErr('VALIDATION', 'Ukuran file melebihi batas ' + maxMb + ' MB.');
     }
-    return { ok: true, mimeType: normMime, cleanName: String(payload.fileName || 'berkas').replace(/[\\/:*?"<>|]/g, '_').slice(0, 120) };
+    return { ok: true, mimeType: mime, cleanName: rawName.replace(/[\\/:*?"<>|]/g, '_').slice(0, 120) };
   }
 
   function findMockProjectByAccessToken(db, accessToken) {
@@ -847,7 +874,7 @@
           public_request_enabled: db.settings.PUBLIC_REQUEST_ENABLED !== false,
           requires_passcode: false,
           passcode_verified: true,
-          max_upload_mb: Math.max(1, Math.min(15, Number(db.settings.MAX_UPLOAD_MB || 5) || 5)),
+          max_upload_mb: Math.max(1, Math.min(100, Number(db.settings.MAX_UPLOAD_MB || 100) || 100)),
           blueprints: (db.blueprints || []).map(bp => ({
             blueprint_id: bp.blueprint_id,
             name: bp.name,
@@ -877,7 +904,7 @@
           public_request_enabled: false,
           requires_passcode: false,
           passcode_verified: false,
-          max_upload_mb: Math.max(1, Math.min(15, Number(db.settings.MAX_UPLOAD_MB || 5) || 5)),
+          max_upload_mb: Math.max(1, Math.min(100, Number(db.settings.MAX_UPLOAD_MB || 100) || 100)),
           blueprints: [],
           invite: null
         };
@@ -897,7 +924,7 @@
           requires_passcode: true,
           passcode_verified: false,
           authExpired: Boolean(providedIntakeTok),
-          max_upload_mb: Math.max(1, Math.min(15, Number(db.settings.MAX_UPLOAD_MB || 5) || 5)),
+          max_upload_mb: Math.max(1, Math.min(100, Number(db.settings.MAX_UPLOAD_MB || 100) || 100)),
           blueprints: [],
           invite: null
         };
@@ -912,7 +939,7 @@
         public_request_enabled: true,
         requires_passcode: requiresPass,
         passcode_verified: true,
-        max_upload_mb: Math.max(1, Math.min(15, Number(db.settings.MAX_UPLOAD_MB || 5) || 5)),
+        max_upload_mb: Math.max(1, Math.min(100, Number(db.settings.MAX_UPLOAD_MB || 100) || 100)),
         blueprints: (db.blueprints || []).map(bp => ({
           blueprint_id: bp.blueprint_id,
           name: bp.name,
@@ -1398,7 +1425,7 @@
           TELEGRAM_ENABLED: Boolean(db.settings.TELEGRAM_ENABLED),
           TELEGRAM_CHAT_ID: db.settings.TELEGRAM_CHAT_ID || '',
           TELEGRAM_ON_DRAFT: Boolean(db.settings.TELEGRAM_ON_DRAFT),
-          MAX_UPLOAD_MB: Math.max(1, Math.min(15, Number(db.settings.MAX_UPLOAD_MB || 5) || 5)),
+          MAX_UPLOAD_MB: Math.max(1, Math.min(100, Number(db.settings.MAX_UPLOAD_MB || 100) || 100)),
           DEVELOPER_BANK_JSON: bankJsonStr,
           developer_bank: parseBankObj(bankJsonStr),
           has_telegram_token: Boolean(db.settings.TELEGRAM_BOT_TOKEN),
@@ -1884,7 +1911,7 @@
       if (s.TELEGRAM_CHAT_ID !== undefined) db.settings.TELEGRAM_CHAT_ID = String(s.TELEGRAM_CHAT_ID).trim();
       if (s.TELEGRAM_ON_DRAFT !== undefined) db.settings.TELEGRAM_ON_DRAFT = Boolean(s.TELEGRAM_ON_DRAFT);
       if (s.MAX_UPLOAD_MB !== undefined) {
-        db.settings.MAX_UPLOAD_MB = Math.max(1, Math.min(15, Number(s.MAX_UPLOAD_MB || 5) || 5));
+        db.settings.MAX_UPLOAD_MB = Math.max(1, Math.min(100, Number(s.MAX_UPLOAD_MB || 100) || 100));
       }
       if (s.DEVELOPER_BANK_JSON !== undefined) {
         db.settings.DEVELOPER_BANK_JSON = typeof s.DEVELOPER_BANK_JSON === 'string'
@@ -1947,6 +1974,27 @@
       bumpMockSyncVersion(db, pid);
       saveMockDb(db);
       return { ok: true, backend_version: C.APP_VERSION, project_id: pid, is_archived: archived, archived_at: proj.project_config.archived_at, sync_version: getMockSyncVersion(db, pid) };
+    }
+
+    if (action === 'adminDeleteProject') {
+      const pid = String(payload.projectId || payload.project_id || '').trim().toUpperCase();
+      if (!pid || !db.projects[pid]) return mockErr('NOT_FOUND', 'Proyek ' + pid + ' tidak ditemukan.');
+      delete db.projects[pid];
+      Object.keys(db.latestStates || {}).forEach(k => {
+        if (k.startsWith(pid + '__')) delete db.latestStates[k];
+      });
+      db.submissions = (db.submissions || []).filter(s => s.project_id !== pid);
+      db.assets = (db.assets || []).filter(a => a.project_id !== pid);
+      db.invoices = (db.invoices || []).filter(i => i.project_id !== pid);
+      (db.leads || []).forEach(l => {
+        if (l.converted_project_id === pid) {
+          l.converted_project_id = '';
+          if (l.status === 'CONVERTED') l.status = 'FOLLOW_UP';
+        }
+      });
+      bumpMockSyncVersion(db, pid);
+      saveMockDb(db);
+      return { ok: true, backend_version: C.APP_VERSION, deleted_project_id: pid, sync_version: getMockSyncVersion(db, 'admin') };
     }
 
     if (action === 'adminCheckOverdueInvoices') {

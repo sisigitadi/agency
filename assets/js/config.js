@@ -60,46 +60,46 @@ window.AgencyHubConfig = {
 
   INVOICE_ITEM_CATALOG: [
     {
-      label: 'DP Pengembangan (50%)',
-      description: 'Uang Muka (DP) Implementasi Proyek Sesuai SOW',
+      label: 'DP Pengembangan',
+      description: 'Uang Muka (DP) Implementasi Proyek Sesuai Kesepakatan',
       note: 'Pembayaran tahap awal untuk memulai pengerjaan proyek',
       qty: 1,
-      unit_price: 3000000
+      unit_price: 0
     },
     {
       label: 'Katalog Toko Online / E-Commerce',
       description: 'Modul Katalog Filter, Varian Ukuran & Tas Belanja WhatsApp',
       note: 'Mendukung filter produk, panduan ukuran, tas belanja & pesan via WhatsApp',
       qty: 1,
-      unit_price: 4500000
+      unit_price: 0
     },
     {
-      label: 'Setup Domain & SSL HTTPS',
-      description: 'Registrasi Domain (.com/.id) & Konfigurasi SSL Produksi',
+      label: 'Setup Domain & HTTPS',
+      description: 'Registrasi Domain (.com/.id) & Konfigurasi Keamanan HTTPS',
       note: 'Termasuk pengaturan DNS, SSL aktif & redirect WWW',
       qty: 1,
-      unit_price: 350000
+      unit_price: 0
     },
     {
       label: 'Fitur Multi-Bahasa ID/EN',
       description: 'Implementasi Kamus & Pengalih Bahasa Indonesia / Inggris',
       note: 'Pengalih bahasa instan beserta terjemahan komponen utama',
       qty: 1,
-      unit_price: 1500000
+      unit_price: 0
     },
     {
       label: 'Halaman Tambahan',
       description: 'Pembuatan Halaman Tambahan Kustom Responsif',
-      note: 'Termasuk penyesuaian tata letak desktop & ponsel',
+      note: 'Termasuk penyesuaian tata letak komputer & ponsel',
       qty: 1,
-      unit_price: 500000
+      unit_price: 0
     },
     {
-      label: 'Maintenance & SLA',
-      description: 'Layanan Pemeliharaan, Backup & Pembaruan Bulanan',
+      label: 'Pemeliharaan & Garansi',
+      description: 'Layanan Pemeliharaan, Pencadangan & Pembaruan Bulanan',
       note: 'Pengecekan keamanan, cadangan data & penyesuaian konten minor',
       qty: 1,
-      unit_price: 750000
+      unit_price: 0
     }
   ],
 

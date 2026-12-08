@@ -341,7 +341,7 @@
     document.getElementById('btn-upload-req-attachment').addEventListener('click', async function () {
       const input = document.getElementById('req-attachment-file');
       const file = input.files && input.files[0];
-      const maxMb = (Api.HubState.requestConfig && Api.HubState.requestConfig.max_upload_mb) || 5;
+      const maxMb = (Api.HubState.requestConfig && Api.HubState.requestConfig.max_upload_mb) || 100;
       const check = U.validateFileForUpload(file, maxMb);
       if (!check.ok) {
         U.showToast(check.error);

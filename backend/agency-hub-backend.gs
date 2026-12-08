@@ -512,14 +512,102 @@ function normalizeAdminEmailList_(raw) {
   return { ok: true, value: valid.join(', ') };
 }
 
+function inferUploadMime_(mimeType, rawName) {
+  let mime = String(mimeType || '').trim().toLowerCase();
+  const name = String(rawName || '').trim().toLowerCase();
+  if (mime === 'image/jpg') mime = 'image/jpeg';
+  if (!mime || mime === 'application/octet-stream') {
+    if (name.endsWith('.png')) mime = 'image/png';
+    else if (name.endsWith('.jpg') || name.endsWith('.jpeg')) mime = 'image/jpeg';
+    else if (name.endsWith('.webp')) mime = 'image/webp';
+    else if (name.endsWith('.gif')) mime = 'image/gif';
+    else if (name.endsWith('.pdf')) mime = 'application/pdf';
+    else if (name.endsWith('.mp4') || name.endsWith('.m4v')) mime = 'video/mp4';
+    else if (name.endsWith('.webm')) mime = 'video/webm';
+    else if (name.endsWith('.mov')) mime = 'video/quicktime';
+    else if (name.endsWith('.avi')) mime = 'video/x-msvideo';
+    else if (name.endsWith('.mkv')) mime = 'video/x-matroska';
+    else if (name.endsWith('.mp3')) mime = 'audio/mpeg';
+    else if (name.endsWith('.wav')) mime = 'audio/wav';
+    else if (name.endsWith('.ogg')) mime = 'audio/ogg';
+    else if (name.endsWith('.m4a')) mime = 'audio/mp4';
+    else if (name.endsWith('.aac')) mime = 'audio/aac';
+    else if (name.endsWith('.flac')) mime = 'audio/flac';
+    else if (name.endsWith('.doc')) mime = 'application/msword';
+    else if (name.endsWith('.docx')) mime = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+    else if (name.endsWith('.xls')) mime = 'application/vnd.ms-excel';
+    else if (name.endsWith('.xlsx')) mime = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+    else if (name.endsWith('.ppt')) mime = 'application/vnd.ms-powerpoint';
+    else if (name.endsWith('.pptx')) mime = 'application/vnd.openxmlformats-officedocument.presentationml.presentation';
+    else if (name.endsWith('.zip')) mime = 'application/zip';
+    else if (name.endsWith('.csv')) mime = 'text/csv';
+    else if (name.endsWith('.txt')) mime = 'text/plain';
+  }
+  return mime;
+}
+
+function isAllowedUploadFile_(mimeType, rawName) {
+  const name = String(rawName || '').trim().toLowerCase();
+  const blockedExts = ['.exe', '.bat', '.cmd', '.sh', '.ps1', '.vbs', '.js', '.mjs', '.html', '.htm', '.svg', '.php', '.asp', '.jsp'];
+  for (let i = 0; i < blockedExts.length; i++) {
+    if (name.endsWith(blockedExts[i])) return false;
+  }
+  const m = String(mimeType || '').trim().toLowerCase();
+  if (!m) return false;
+  if (m === 'image/svg+xml' || m === 'text/html' || m === 'application/javascript' || m === 'text/javascript') return false;
+  if (m.indexOf('image/') === 0 || m.indexOf('video/') === 0 || m.indexOf('audio/') === 0) return true;
+  const extraAllowed = [
+    'application/pdf',
+    'application/msword',
+    'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    'application/vnd.ms-excel',
+    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    'application/vnd.ms-powerpoint',
+    'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+    'application/zip',
+    'application/x-zip-compressed',
+    'text/plain',
+    'text/csv'
+  ];
+  return extraAllowed.indexOf(m) !== -1;
+}
+
 function sanitizeFileName_(rawName, mimeType) {
   const extMap = {
     'image/png': 'png',
     'image/jpeg': 'jpg',
     'image/webp': 'webp',
-    'application/pdf': 'pdf'
+    'image/gif': 'gif',
+    'application/pdf': 'pdf',
+    'video/mp4': 'mp4',
+    'video/webm': 'webm',
+    'video/quicktime': 'mov',
+    'video/x-msvideo': 'avi',
+    'video/x-matroska': 'mkv',
+    'audio/mpeg': 'mp3',
+    'audio/mp3': 'mp3',
+    'audio/wav': 'wav',
+    'audio/x-wav': 'wav',
+    'audio/ogg': 'ogg',
+    'audio/mp4': 'm4a',
+    'audio/aac': 'aac',
+    'audio/flac': 'flac',
+    'audio/webm': 'weba',
+    'application/msword': 'doc',
+    'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'docx',
+    'application/vnd.ms-excel': 'xls',
+    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': 'xlsx',
+    'application/vnd.ms-powerpoint': 'ppt',
+    'application/vnd.openxmlformats-officedocument.presentationml.presentation': 'pptx',
+    'application/zip': 'zip',
+    'application/x-zip-compressed': 'zip',
+    'text/csv': 'csv',
+    'text/plain': 'txt'
   };
-  const expectedExt = extMap[mimeType] || 'bin';
+  let origExt = '';
+  const m = String(rawName || '').trim().match(/\.([A-Za-z0-9]{1,8})$/);
+  if (m) origExt = m[1].toLowerCase();
+  const expectedExt = extMap[mimeType] || origExt || 'bin';
   let base = String(rawName || 'file').replace(/^.*[\\/]/, '').replace(/[\\/:*?"<>|\x00-\x1F]/g, '_').replace(/\.+/g, '.').trim();
   base = base.replace(/\.[a-z0-9]+$/i, '').replace(/^[._]+/, '').slice(0, 64) || 'lampiran';
   return base + '.' + expectedExt;
@@ -587,7 +675,9 @@ function constantTimeEqual_(a, b) {
 }
 
 function verifyMagicBytes_(bytes, mimeType) {
-  if (!bytes || bytes.length < 4) return false;
+  if (!bytes || bytes.length < 4) {
+    return mimeType === 'text/plain' || mimeType === 'text/csv';
+  }
   const b0 = bytes[0] & 0xFF;
   const b1 = bytes[1] & 0xFF;
   const b2 = bytes[2] & 0xFF;
@@ -607,12 +697,12 @@ function verifyMagicBytes_(bytes, mimeType) {
       (bytes[8] & 0xFF) === 0x57 && (bytes[9] & 0xFF) === 0x45 &&
       (bytes[10] & 0xFF) === 0x42 && (bytes[11] & 0xFF) === 0x50;
   }
-  return false;
+  return isAllowedUploadFile_(mimeType, '');
 }
 
 function getClampedMaxUploadMb_(settings) {
-  const n = asNumber_(settings && settings.MAX_UPLOAD_MB, 5);
-  return Math.max(1, Math.min(15, n || 5));
+  const n = asNumber_(settings && settings.MAX_UPLOAD_MB, 100);
+  return Math.max(1, Math.min(100, n || 100));
 }
 
 function normalizeProjectId_(rawId) {
@@ -1312,7 +1402,7 @@ function initializePortalSpreadsheet_(ss) {
     ['TELEGRAM_BOT_TOKEN', MASK_PROP_MARKER, 'Token Bot Telegram disimpan di ScriptProperties'],
     ['TELEGRAM_CHAT_ID', '', 'Chat ID Telegram penerima notifikasi'],
     ['TELEGRAM_ON_DRAFT', 'FALSE', 'Kirim notifikasi Telegram juga saat Simpan Draf'],
-    ['MAX_UPLOAD_MB', '5', 'Batas ukuran maksimum file unggahan (MB)'],
+    ['MAX_UPLOAD_MB', '100', 'Batas ukuran maksimum file unggahan (MB, maks 100)'],
     ['DEVELOPER_BANK_JSON', JSON.stringify(defaultDeveloperBank_()), 'Rekening bank tujuan & QRIS default untuk Invoice Builder']
   ];
 
@@ -2302,11 +2392,10 @@ function handleUploadRequestAttachment_(body) {
   const rawBase64 = String(body.base64Data || body.base64_data || '').trim();
   const dataPrefix = rawBase64.match(/^data:([^;]+);base64,/i);
   if (dataPrefix && !mimeType) mimeType = dataPrefix[1].toLowerCase();
-  if (mimeType === 'image/jpg') mimeType = 'image/jpeg';
+  mimeType = inferUploadMime_(mimeType, body.fileName || body.file_name || '');
 
-  const allowedMimes = ['image/png', 'image/jpeg', 'image/webp', 'application/pdf'];
-  if (allowedMimes.indexOf(mimeType) === -1) {
-    return errOut_('VALIDATION', 'Format file tidak didukung. Gunakan PNG, JPG, WEBP, atau PDF.');
+  if (!isAllowedUploadFile_(mimeType, body.fileName || body.file_name || '')) {
+    return errOut_('VALIDATION', 'Format file tidak diizinkan. Unggah gambar, PDF, video, audio, atau dokumen kerja (maks. 100 MB).');
   }
 
   if (!rawBase64) return errOut_('VALIDATION', 'Data file kosong.');
@@ -3166,11 +3255,10 @@ function handleUploadClientAsset_(body) {
   const rawBase64 = String(body.base64Data || body.base64_data || '').trim();
   const dataPrefix = rawBase64.match(/^data:([^;]+);base64,/i);
   if (dataPrefix && !mimeType) mimeType = dataPrefix[1].toLowerCase();
-  if (mimeType === 'image/jpg') mimeType = 'image/jpeg';
+  mimeType = inferUploadMime_(mimeType, body.fileName || body.file_name || '');
 
-  const allowedMimes = ['image/png', 'image/jpeg', 'image/webp', 'application/pdf'];
-  if (allowedMimes.indexOf(mimeType) === -1) {
-    return errOut_('VALIDATION', 'Format file tidak didukung. Gunakan PNG, JPG, WEBP, atau PDF.');
+  if (!isAllowedUploadFile_(mimeType, body.fileName || body.file_name || '')) {
+    return errOut_('VALIDATION', 'Format file tidak diizinkan. Unggah gambar, PDF, video, audio, atau dokumen kerja (maks. 100 MB).');
   }
   if (!rawBase64) return errOut_('VALIDATION', 'Data file kosong.');
   const cleanBase64 = rawBase64.replace(/^data:[^;]+;base64,/i, '').replace(/\s+/g, '');
@@ -4535,7 +4623,7 @@ function handleAdminSaveSettings_(body) {
   if (s.TELEGRAM_ENABLED !== undefined) updates.TELEGRAM_ENABLED = asBool_(s.TELEGRAM_ENABLED, false) ? 'TRUE' : 'FALSE';
   if (s.TELEGRAM_CHAT_ID !== undefined) updates.TELEGRAM_CHAT_ID = sanitizeSingleLine_(s.TELEGRAM_CHAT_ID, 64);
   if (s.TELEGRAM_ON_DRAFT !== undefined) updates.TELEGRAM_ON_DRAFT = asBool_(s.TELEGRAM_ON_DRAFT, false) ? 'TRUE' : 'FALSE';
-  if (s.MAX_UPLOAD_MB !== undefined) updates.MAX_UPLOAD_MB = String(Math.max(1, Math.min(15, asNumber_(s.MAX_UPLOAD_MB, 5))));
+  if (s.MAX_UPLOAD_MB !== undefined) updates.MAX_UPLOAD_MB = String(Math.max(1, Math.min(100, asNumber_(s.MAX_UPLOAD_MB, 100))));
   if (s.DEVELOPER_BANK_JSON !== undefined) {
     const bankObj = typeof s.DEVELOPER_BANK_JSON === 'string'
       ? parseJsonSafe_(s.DEVELOPER_BANK_JSON, defaultDeveloperBank_())
@@ -4739,6 +4827,84 @@ function handleAdminSetProjectArchived_(body) {
   return res;
 }
 
+function deleteRowsMatchingProjectId_(sheet, pidIdx, projectId) {
+  if (!sheet || sheet.getLastRow() <= 1) return 0;
+  const rows = sheet.getDataRange().getValues();
+  let deleted = 0;
+  for (let i = rows.length - 1; i >= 1; i--) {
+    if (normalizeProjectId_(asString_(rows[i][pidIdx])) === projectId) {
+      sheet.deleteRow(i + 1);
+      deleted++;
+    }
+  }
+  return deleted;
+}
+
+function handleAdminDeleteProject_(body) {
+  if (!verifyAdminToken_(body.adminToken)) {
+    return errOut_('AUTH_EXPIRED', 'Sesi pengembang telah berakhir. Silakan masuk ulang.', { authExpired: true });
+  }
+  const projectId = normalizeProjectId_(body.projectId || body.project_id || '');
+  if (!projectId) return errOut_('VALIDATION', 'Kode proyek wajib diisi.');
+
+  const res = withScriptLock_(function () {
+    const existing = findProjectRow_(projectId);
+    if (!existing) return errOut_('NOT_FOUND', 'Proyek ' + projectId + ' tidak ditemukan.');
+
+    const ss = getPortalSpreadsheet_();
+    const prjSheet = ss.getSheetByName(PORTAL_SHEETS.PROJECTS);
+    prjSheet.deleteRow(existing.rowIndex);
+
+    const subSheet = ss.getSheetByName(PORTAL_SHEETS.SUBMISSIONS);
+    if (subSheet) {
+      const subCol = getHeaderColMap_(subSheet, HEADERS_SUBMISSIONS);
+      deleteRowsMatchingProjectId_(subSheet, colIdx_(subCol, 'project_id', COL_AH_SUBMISSIONS.PROJECT_ID), projectId);
+    }
+
+    const latestSheet = ss.getSheetByName(PORTAL_SHEETS.LATEST_STATE);
+    if (latestSheet) {
+      const latestCol = getHeaderColMap_(latestSheet, HEADERS_LATEST);
+      deleteRowsMatchingProjectId_(latestSheet, colIdx_(latestCol, 'project_id', COL_AH_LATEST.PROJECT_ID), projectId);
+    }
+
+    const assetSheet = ss.getSheetByName(PORTAL_SHEETS.CLIENT_ASSETS);
+    if (assetSheet) {
+      const assetCol = getHeaderColMap_(assetSheet, HEADERS_ASSETS);
+      deleteRowsMatchingProjectId_(assetSheet, colIdx_(assetCol, 'project_id', COL_AH_ASSETS.PROJECT_ID), projectId);
+    }
+
+    const invSheet = ss.getSheetByName(PORTAL_SHEETS.INVOICES);
+    if (invSheet) {
+      const invCol = getHeaderColMap_(invSheet, HEADERS_INVOICES);
+      deleteRowsMatchingProjectId_(invSheet, colIdx_(invCol, 'project_id', COL_AH_INVOICES.PROJECT_ID), projectId);
+    }
+
+    const leadsSheet = ss.getSheetByName(PORTAL_SHEETS.LEADS);
+    if (leadsSheet && leadsSheet.getLastRow() > 1) {
+      const leadCol = getHeaderColMap_(leadsSheet, HEADERS_LEADS);
+      const convColIdx = colIdx_(leadCol, 'converted_project_id', COL_AH_LEADS.CONVERTED_PROJECT_ID);
+      const stColIdx = colIdx_(leadCol, 'status', COL_AH_LEADS.STATUS);
+      const leadRows = leadsSheet.getDataRange().getValues();
+      for (let i = 1; i < leadRows.length; i++) {
+        if (normalizeProjectId_(asString_(leadRows[i][convColIdx])) === projectId) {
+          leadsSheet.getRange(i + 1, convColIdx + 1).setValue('');
+          if (asString_(leadRows[i][stColIdx]) === 'CONVERTED') {
+            leadsSheet.getRange(i + 1, stColIdx + 1).setValue('FOLLOW_UP');
+          }
+        }
+      }
+    }
+
+    SpreadsheetApp.flush();
+    return { ok: true, backend_version: BACKEND_VERSION, deleted_project_id: projectId };
+  });
+
+  if (res && res.ok) {
+    res.sync_version = bumpSyncVersion_(projectId);
+  }
+  return res;
+}
+
 function runOverdueInvoiceSweep_(sendDigest) {
   const todayIso = Utilities.formatDate(new Date(), 'Asia/Jakarta', 'yyyy-MM-dd');
   const now = nowWib_();
@@ -4892,6 +5058,7 @@ function doPost(e) {
     if (action === 'adminUpdateLeadStatus') return jsonOut_(handleAdminUpdateLeadStatus_(body));
     if (action === 'adminConvertLeadToProject') return jsonOut_(handleAdminConvertLeadToProject_(body));
     if (action === 'adminSaveProject') return jsonOut_(handleAdminSaveProject_(body));
+    if (action === 'adminDeleteProject') return jsonOut_(handleAdminDeleteProject_(body));
     if (action === 'adminAddProjectNote') return jsonOut_(handleAdminAddProjectNote_(body));
     if (action === 'adminDeleteProjectNote') return jsonOut_(handleAdminDeleteProjectNote_(body));
     if (action === 'adminSetProjectArchived') return jsonOut_(handleAdminSetProjectArchived_(body));

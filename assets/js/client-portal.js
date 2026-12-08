@@ -508,21 +508,25 @@
 
     document.getElementById('inv-sheet-client-name').textContent = data.client_name || data.project_id;
     document.getElementById('inv-sheet-client-email').textContent = data.client_email || '';
-    document.getElementById('inv-sheet-project-id').textContent = 'Kode Proyek: ' + data.project_id;
+    document.getElementById('inv-sheet-project-id').textContent = (isEn() ? 'Project Code: ' : 'Kode Proyek: ') + data.project_id;
     document.getElementById('inv-sheet-title').textContent = inv.title;
     document.getElementById('inv-sheet-issue').textContent = inv.issue_date || '-';
     document.getElementById('inv-sheet-due').textContent = inv.due_date || '-';
 
+    const lblDesc = t('inv.col_desc', isEn() ? 'Description' : 'Deskripsi');
+    const lblQty = t('inv.col_qty', isEn() ? 'Qty' : 'Jumlah');
+    const lblUnit = t('inv.col_unit_price', isEn() ? 'Unit Price' : 'Harga Satuan');
+    const lblSub = t('inv.col_subtotal', 'Subtotal');
     const items = Array.isArray(inv.items) ? inv.items : [];
     document.getElementById('inv-sheet-items-tbody').innerHTML = items.map(it => {
       const sub = (Number(it.qty) || 0) * (Number(it.unit_price) || 0);
       return '<tr>' +
-        '<td data-label="Deskripsi"><strong>' + U.escapeHtml(it.description) + '</strong>' +
+        '<td data-label="' + U.escapeHtml(lblDesc) + '"><strong>' + U.escapeHtml(it.description) + '</strong>' +
           (it.note ? '<div class="hint" style="margin-top:2px;">' + U.escapeHtml(it.note) + '</div>' : '') +
         '</td>' +
-        '<td data-label="Jumlah" class="tabular-nums">' + U.escapeHtml(it.qty) + '</td>' +
-        '<td data-label="Harga Satuan" class="tabular-nums">' + U.formatIdr(it.unit_price) + '</td>' +
-        '<td data-label="Subtotal" class="tabular-nums"><strong>' + U.formatIdr(sub) + '</strong></td>' +
+        '<td data-label="' + U.escapeHtml(lblQty) + '" class="tabular-nums">' + U.escapeHtml(it.qty) + '</td>' +
+        '<td data-label="' + U.escapeHtml(lblUnit) + '" class="tabular-nums">' + U.formatIdr(it.unit_price) + '</td>' +
+        '<td data-label="' + U.escapeHtml(lblSub) + '" class="tabular-nums"><strong>' + U.formatIdr(sub) + '</strong></td>' +
       '</tr>';
     }).join('');
 
@@ -534,17 +538,17 @@
     document.getElementById('inv-sheet-grand-total').textContent = U.formatIdr(inv.grand_total);
 
     document.getElementById('inv-sheet-payment-info').innerHTML =
-      '<div><strong>Bank:</strong> ' + U.escapeHtml(bank.bank) + '</div>' +
-      '<div class="tabular-nums"><strong>No. Rekening:</strong> ' + U.escapeHtml(bank.account_no || '-') + '</div>' +
-      '<div><strong>Atas Nama:</strong> ' + U.escapeHtml(bank.holder_name) + '</div>' +
-      (bank.qris_url ? '<div style="margin-top:8px;"><a href="' + U.escapeHtml(bank.qris_url) + '" target="_blank" rel="noopener noreferrer" class="btn btn-sm">Lihat QRIS</a></div>' : '') +
+      '<div><strong>' + (isEn() ? 'Bank:' : 'Bank:') + '</strong> ' + U.escapeHtml(bank.bank) + '</div>' +
+      '<div class="tabular-nums"><strong>' + (isEn() ? 'Account No.:' : 'No. Rekening:') + '</strong> ' + U.escapeHtml(bank.account_no || '-') + '</div>' +
+      '<div><strong>' + (isEn() ? 'Account Name:' : 'Atas Nama:') + '</strong> ' + U.escapeHtml(bank.holder_name) + '</div>' +
+      (bank.qris_url ? '<div style="margin-top:8px;"><a href="' + U.escapeHtml(bank.qris_url) + '" target="_blank" rel="noopener noreferrer" class="btn btn-sm">' + (isEn() ? 'View QRIS' : 'Lihat QRIS') + '</a></div>' : '') +
       (bank.notes ? '<div class="hint" style="margin-top:6px;">' + U.escapeHtml(bank.notes) + '</div>' : '');
 
     const copyBtn = document.getElementById('btn-copy-inv-account');
     if (copyBtn) {
       if (bank.account_no) {
         copyBtn.classList.remove('hidden');
-        copyBtn.onclick = () => U.copyText(bank.account_no, 'Nomor rekening ' + bank.bank);
+        copyBtn.onclick = () => U.copyText(bank.account_no, (isEn() ? 'Account number ' : 'Nomor rekening ') + bank.bank);
       } else {
         copyBtn.classList.add('hidden');
       }
@@ -564,7 +568,7 @@
     const proofStatus = document.getElementById('inv-proof-status-chip');
     if (proofStatus) {
       proofStatus.textContent = inv.has_payment_proof
-        ? ('Bukti bayar tersimpan: ' + (inv.payment_proof_name || 'Terunggah di Drive') + ' (Status: ' + U.translateStatusLabel(inv.status) + ')')
+        ? ((isEn() ? 'Saved payment proof: ' : 'Bukti bayar tersimpan: ') + (inv.payment_proof_name || (isEn() ? 'Uploaded to Drive' : 'Terunggah di Drive')) + ' (' + (isEn() ? 'Status: ' : 'Status: ') + U.translateStatusLabel(inv.status) + ')')
         : '';
     }
     const proofUrlEl = document.getElementById('inv-proof-url');
@@ -585,7 +589,7 @@
     C.PAGES.forEach(p => {
       const b = document.getElementById('status-badge-' + p.key);
       const m = document.getElementById('meta-' + p.key);
-      if (b) { b.textContent = 'Belum Dikirim'; b.className = 'badge badge-neutral'; }
+      if (b) { b.textContent = U.translateStatusLabel('NOT_SUBMITTED'); b.className = 'badge badge-neutral'; }
       if (m) m.textContent = '';
       setPageFormError(p.key, '');
       const pageEl = document.getElementById('page-' + p.key);
@@ -1441,8 +1445,8 @@
       const firstActive = C.PAGES.find(p => data && data.active_pages && data.active_pages[p.key] === true);
       showGateLocked(
         'empty',
-        'Halaman Sedang Dinonaktifkan',
-        'Dokumen ini sedang dinonaktifkan oleh pengembang sesuai tahapan proyek saat ini.',
+        isEn() ? 'Page Currently Disabled' : 'Halaman Sedang Dinonaktifkan',
+        isEn() ? 'This document is currently disabled by the developer for the active project stage.' : 'Dokumen ini sedang dinonaktifkan oleh pengembang sesuai tahapan proyek saat ini.',
         { firstActiveKey: firstActive ? firstActive.key : '', hideLookup: false }
       );
       Api.HubState.currentPage = '';
@@ -2113,17 +2117,17 @@
     });
 
     document.getElementById('btn-upload-client-asset').addEventListener('click', async function () {
-      if (isPreviewMode()) { U.showToast('Mode pratinjau pengembang bersifat hanya-baca.'); return; }
+      if (isPreviewMode()) { U.showToast(isEn() ? 'Developer preview mode is read-only.' : 'Mode pratinjau pengembang bersifat hanya-baca.'); return; }
       const fileInput = document.getElementById('asset-upload-file');
       const category = document.getElementById('asset-upload-category').value;
       const file = fileInput.files && fileInput.files[0];
-      const maxMb = (Api.HubState.portalData && Api.HubState.portalData.max_upload_mb) || 5;
+      const maxMb = (Api.HubState.portalData && Api.HubState.portalData.max_upload_mb) || 100;
       const check = U.validateFileForUpload(file, maxMb);
       if (!check.ok) { U.showToast(check.error); return; }
 
       setPageActionButtonsDisabled('data', true);
       try {
-        await U.withButtonLock(this, 'Mengunggah...', async () => {
+        await U.withButtonLock(this, isEn() ? 'Uploading...' : 'Mengunggah...', async () => {
           try {
             const compressed = await U.compressFileForUpload(file, 1200, maxMb);
             const res = await Api.apiCall('uploadClientAsset', {
@@ -2136,11 +2140,11 @@
             if (!res || !res.ok) {
               if (res && res.authExpired) {
                 Api.setClientToken(Api.HubState.accessToken, '');
-                U.showToast(res.error || 'Sesi portal berakhir. Masukkan kembali PIN proyek.');
+                U.showToast(res.error || (isEn() ? 'Portal session expired. Re-enter your project PIN.' : 'Sesi portal berakhir. Masukkan kembali PIN proyek.'));
                 await loadPortal();
                 return;
               }
-              U.showToast((res && res.error) ? res.error : 'Gagal mengunggah.');
+              U.showToast((res && res.error) ? res.error : (isEn() ? 'Upload failed.' : 'Gagal mengunggah.'));
               return;
             }
             if (!Api.HubState.portalData.assets) Api.HubState.portalData.assets = [];
@@ -2149,9 +2153,9 @@
             lastClientSyncCheckAt = Date.now();
             fileInput.value = '';
             renderClientAssetsList();
-            U.showToast('Aset disimpan ke folder proyek Google Drive.');
+            U.showToast(isEn() ? 'Asset saved to project Google Drive folder.' : 'Aset disimpan ke folder proyek Google Drive.');
           } catch (err) {
-            U.showToast('Kendala unggah: ' + err.message);
+            U.showToast((isEn() ? 'Upload issue: ' : 'Kendala unggah: ') + err.message);
           }
         });
       } finally {
@@ -2160,7 +2164,7 @@
     });
 
     document.getElementById('btn-submit-invoice-payment').addEventListener('click', async function () {
-      if (isPreviewMode()) { U.showToast('Mode pratinjau pengembang bersifat hanya-baca.'); return; }
+      if (isPreviewMode()) { U.showToast(isEn() ? 'Developer preview mode is read-only.' : 'Mode pratinjau pengembang bersifat hanya-baca.'); return; }
       const payPanel = document.getElementById('client-invoice-pay-panel');
       if (payPanel) U.clearFieldErrors(payPanel);
       setPageFormError('invoice', '');
@@ -2175,15 +2179,15 @@
 
       if (!selectedFile && !manualUrl) {
         const msg = rawManualUrl
-          ? 'URL bukti transfer harus diawali https:// atau http:// yang valid.'
-          : 'Pilih berkas bukti transfer atau isi URL bukti transfer yang valid.';
+          ? (isEn() ? 'Transfer proof URL must start with a valid https:// or http://.' : 'URL bukti transfer harus diawali https:// atau http:// yang valid.')
+          : (isEn() ? 'Choose a transfer proof file or enter a valid transfer proof URL.' : 'Pilih berkas bukti transfer atau isi URL bukti transfer yang valid.');
         const bad = U.setFieldError(rawManualUrl ? 'inv-proof-url' : 'inv-proof-file', msg);
         setPageFormError('invoice', msg);
         if (bad && typeof bad.focus === 'function') bad.focus();
         return;
       }
 
-      const maxMb = (Api.HubState.portalData && Api.HubState.portalData.max_upload_mb) || 5;
+      const maxMb = (Api.HubState.portalData && Api.HubState.portalData.max_upload_mb) || 100;
       if (selectedFile) {
         const check = U.validateFileForUpload(selectedFile, maxMb);
         if (!check.ok) {
@@ -2194,7 +2198,7 @@
         }
       }
 
-      await U.withButtonLock(this, 'Mengirim...', async () => {
+      await U.withButtonLock(this, isEn() ? 'Sending...' : 'Mengirim...', async () => {
         try {
           let proofAssetId = '';
           let proofName = '';
@@ -2210,11 +2214,11 @@
             if (!up || !up.ok || !up.asset_id) {
               if (up && up.authExpired) {
                 Api.setClientToken(Api.HubState.accessToken, '');
-                U.showToast(up.error || 'Sesi portal berakhir. Masukkan kembali PIN proyek.');
+                U.showToast(up.error || (isEn() ? 'Portal session expired. Re-enter your project PIN.' : 'Sesi portal berakhir. Masukkan kembali PIN proyek.'));
                 await loadPortal();
                 return;
               }
-              setPageFormError('invoice', (up && up.error) ? up.error : 'Gagal mengunggah bukti transfer.');
+              setPageFormError('invoice', (up && up.error) ? up.error : (isEn() ? 'Failed to upload transfer proof.' : 'Gagal mengunggah bukti transfer.'));
               return;
             }
             proofAssetId = up.asset_id;
@@ -2243,10 +2247,10 @@
             lastClientSyncCheckAt = Date.now();
             renderClientInvoices(Api.HubState.portalData);
             renderClientNextActionBar(Api.HubState.portalData);
-            U.showToast('Konfirmasi pembayaran terkirim. Status menjadi Menunggu Verifikasi.');
+            U.showToast(isEn() ? 'Payment confirmation sent. Status is now Verifying.' : 'Konfirmasi pembayaran terkirim. Status menjadi Menunggu Verifikasi.');
           } else if (res && res.authExpired) {
             Api.setClientToken(Api.HubState.accessToken, '');
-            U.showToast(res.error || 'Sesi portal berakhir. Masukkan kembali PIN proyek.');
+            U.showToast(res.error || (isEn() ? 'Portal session expired. Re-enter your project PIN.' : 'Sesi portal berakhir. Masukkan kembali PIN proyek.'));
             await loadPortal();
           } else {
             setPageFormError('invoice', (res && res.error) ? res.error : 'Gagal mengirim konfirmasi.');

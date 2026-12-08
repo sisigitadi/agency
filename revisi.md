@@ -2,22 +2,22 @@
 
 **Status Saat Ini:** **Tidak ada revisi tertunda.**
 
-Seluruh item revisi hingga **`R-064`** sudah diterapkan, diverifikasi (`ALL_52_BACKEND_TESTS: PASSED`, `node --check`, DOM ID check, label `for` check, CSS brace check, pemeriksaan kunci i18n `ID`/`EN`, dan pengecekan bebas em dash), dan disinkronkan ke Zona Bawah [prd.md](prd.md) serta [CHANGELOG.md](CHANGELOG.md).
+Seluruh item revisi hingga **`R-065`** sudah diterapkan, diverifikasi (`ALL_54_BACKEND_TESTS: PASSED`, `node --check`, DOM ID check, label `for` check, CSS brace check, pemeriksaan 538 kunci i18n `ID`/`EN`, dan pengecekan bebas em dash), dan disinkronkan ke Zona Bawah [prd.md](prd.md) serta [CHANGELOG.md](CHANGELOG.md).
 
 ---
 
-## Ringkasan Log Eksekusi Terbaru (`R-064`)
+## Ringkasan Log Eksekusi Terbaru (`R-065`)
 
-- **`R-064` (Revisi Bahasa Template Tanpa Harga, Layanan Kustom + Promosi ke Template, Klip Tarik Ringkas, & Footer Klien)**:
-  - **Template Paket Ramah Klien, Tanpa Harga, & Tanpa Teks AryaStore (`assets/js/config.js`, `backend/agency-hub-backend.gs`, `assets/js/api.js`, `assets/js/dev-workspace.js`)**: Menyederhanakan kalimat seluruh 7 template ke bahasa awam yang mudah dipahami calon klien, mengganti seluruh `default_price` / fallback template menjadi `'Ditentukan Setelah Discovery Brief'`, serta menghapus penyebutan AryaStore (`ECOMMERCE_ARYASTORE` menjadi `ECOMMERCE_STORE`, plus pembersihan otomatis cache mock lama).
-  - **Tanpa Biaya & Tanpa Estimasi Waktu di Form Permintaan Baru (`backend/agency-hub-backend.gs`, `assets/js/api.js`, `assets/js/intake.js`, `tests/backend.test.js`)**: Menghapus `default_price` dan `default_timeline` dari `getRequestConfig` serta menampilkan catatan bahwa rincian biaya dan waktu disiapkan setelah *discovery brief*.
-  - **Pilihan Layanan Kustom & Opsi Jadikan Template (`index.html`, `assets/js/intake.js`, `assets/js/dev-workspace.js`, `assets/js/i18n.js`)**: Menambahkan kolom `#req-custom-service-wrap` saat memilih `CUSTOM_BLANK` (*Lainnya / Kebutuhan Khusus*) di form klien, serta menyediakan tombol `#btn-lead-save-as-template` (Modal Detail Lead), opsi `#conv-save-as-template` (Modal Konversi Proyek), dan `#btn-project-to-template` (Tab 2) di Workspace Pengembang.
-  - **Klip Kertas Tarik & Teks Ringkas pada Kartu Detail Tambahan (`index.html`, `assets/styles.css`, `assets/js/i18n.js`)**: Mempersingkat teks ajakan `#intake-extra-details` dan menambahkan ornamen klip kawat (`.clip-pull-wire`) + efek tarik lembar ke bawah (`pullClipSheetDown`).
-  - **Footer Mode Klien (`index.html`, `assets/styles.css`)**: Menambahkan kredit `Created with` + ikon SVG hati berdetak (`.heart-beat-icon` / `@keyframes heartBeat`) `- https://sigitadi.id/<sup>&copy;</sup> 2026` di footer tampilan klien.
-
----
+- **`R-065` (Audit UI Mobile & Header Serba-Ikon, Upload Multi-Format 100 MB, Termin Invoice & Ringkasan Saldo, Hapus Proyek, & Translasi Penuh `ID <-> EN`)**:
+  - **Header Klien, Header Dev Ikon-Saja, Toggle Bahasa Bergantian, & 7 Tab Ringkas (`index.html`, `assets/styles.css`, `assets/js/i18n.js`)**: Menambahkan lencana `Mode Klien` (`.client-mode-pill`) pada header Stage 0 dan Portal Klien; mengubah tombol aksi header pengembang (`#btn-dev-preview-client`, `#btn-dev-refresh`, `#btn-dev-logout`) menjadi ikon SVG tanpa teks (`.btn-icon-only`); mengganti sakelar `ID | EN` menjadi satu tombol toggle bergantian (`[data-toggle-lang="1"]`); serta menyederhanakan 7 tab Workspace Pengembang (`1. Permintaan` s.d. `7. Pengaturan`) agar ringkas di desktop dan mobile.
+  - **Kartu Detail Tambahan, Footer Klien Hati Merah, & Kertas Bergaris Permanen (`index.html`, `assets/styles.css`, `assets/js/app.js`)**: Menghapus deskripsi & lencana pada `#intake-extra-details` sehingga hanya tampil judul *Ingin Melengkapi Detail Proyek? (Opsional)* beserta klip tariknya; menghapus teks nama agensi di footer klien dan mengubah tautan menjadi `sigitadi.id` ke `https://sigitadi.id/` lengkap ikon hati merah berdetak `#DC2626` (`.heart-beat-icon`); serta menghapus pemilih pola kertas (`Bergaris`/`Titik`/`Polos`) dengan garis buku tulis biru permanen secara default.
+  - **Upload Multi-Format (Video, Audio, Gambar, PDF, Dokumen) Maks. 100 MB (`backend/agency-hub-backend.gs`, `assets/js/api.js`, `assets/js/ui-utils.js`, `assets/js/intake.js`, `assets/js/client-portal.js`, `assets/js/dev-workspace.js`, `index.html`)**: Menghapus atribut pembatas `accept` pada input berkas, mengizinkan video/audio/gambar/PDF/dokumen standar sambil tetap memblokir skrip/HTML berbahaya & memvalidasi magic bytes PNG/JPG/WEBP/PDF, dan menaikkan default & batas pengaturan `MAX_UPLOAD_MB` menjadi `100` MB per berkas.
+  - **Manajemen Proyek Lengkap & Invoice Builder Termin (`backend/agency-hub-backend.gs`, `assets/js/api.js`, `assets/js/dev-workspace.js`, `assets/js/config.js`, `index.html`)**: Menambahkan `adminDeleteProject` (`#btn-delete-project`) melengkapi Edit & Arsip Proyek; mengganti tombol Tahap 1/2 menjadi **Isian Cepat Termin Pembayaran** (`#inv-preset-term-select` + `#btn-apply-inv-term`: DP 50%, Progres 30%, Pelunasan Sisa, Penuh 100%); menghapus harga bawaan di chip item cepat; serta menampilkan bar **Harga Total Disepakati / Sudah Dibayar / Tersisa Belum Dibayar** (`#inv-project-balance-bar`) otomatis sesuai proyek terpilih.
+  - **Translasi Penuh `ID <-> EN` & Pengujian Backend (`index.html`, `assets/js/i18n.js`, `assets/js/client-portal.js`, `tests/backend.test.js`)**: Melengkapi `data-i18n*` untuk seluruh 538 teks/placeholder/aria/title antarmuka dengan paritas penuh kamus ID & EN serta menambah uji otomatis #53 (`video/mp4`, `audio/mpeg`, `MAX_UPLOAD_MB: 100`) dan #54 (`adminDeleteProject`).
 
 ## Log Eksekusi Sebelumnya
+
+- **`R-064`**: Bahasa template paket ramah klien tanpa harga, hapus AryaStore, layanan kustom & promosi template, klip tarik, serta footer hati berdetak.
 
 - **`R-063`**: Penghapusan harga Stage 0 & kartu detail tambahan (`cccf2a9`).
 
