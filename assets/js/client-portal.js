@@ -67,7 +67,8 @@
   let clientSyncListenersBound = false;
   let pendingPortalSyncPayload = null;
 
-  const DEFAULT_PHASE_PAGE_KEYS = ['kickoff', 'proposal', 'data', '', 'revisi', 'uat', 'golive', 'bast'];
+  const DEFAULT_PHASE_PAGE_KEYS = ['kickoff', 'proposal', 'invoice', 'data', '', 'revisi', 'uat', 'golive', 'bast'];
+  const LEGACY_8_PHASE_PAGE_KEYS = ['kickoff', 'proposal', 'data', '', 'revisi', 'uat', 'golive', 'bast'];
 
   function getOrderedClientStages(data) {
     if (!data || !data.active_pages) return [];
@@ -117,16 +118,18 @@
     return ordered;
   }
 
-  function resolveClientPhasePageKey(ph, idx) {
+  function resolveClientPhasePageKey(ph, idx, totalLen) {
     if (!ph || typeof ph !== 'object') return '';
-    return String(ph.page_key !== undefined ? (ph.page_key || '') : (DEFAULT_PHASE_PAGE_KEYS[idx] || '')).trim().toLowerCase();
+    const map = totalLen <= 8 ? LEGACY_8_PHASE_PAGE_KEYS : DEFAULT_PHASE_PAGE_KEYS;
+    return String(ph.page_key !== undefined ? (ph.page_key || '') : (map[idx] || '')).trim().toLowerCase();
   }
 
   function isLinkedMilestoneDone(pageKey, data) {
     if (!pageKey || !data || !data.milestones || !Array.isArray(data.milestones.phases)) return false;
-    return data.milestones.phases.some((ph, idx) => {
+    const phases = data.milestones.phases;
+    return phases.some((ph, idx) => {
       if (!ph || ph.enabled === false) return false;
-      return resolveClientPhasePageKey(ph, idx) === pageKey && ph.status === 'DONE';
+      return resolveClientPhasePageKey(ph, idx, phases.length) === pageKey && ph.status === 'DONE';
     });
   }
 
@@ -205,24 +208,37 @@
 
   function getVisibleClientMilestones(data) {
     const ms = (data && data.milestones && typeof data.milestones === 'object') ? data.milestones : { phases: C.DEFAULT_MILESTONES_SEED };
-    const rawPhases = (Array.isArray(ms.phases) && ms.phases.length) ? ms.phases : C.DEFAULT_MILESTONES_SEED;
+    const srcPhases = (Array.isArray(ms.phases) && ms.phases.length) ? ms.phases : C.DEFAULT_MILESTONES_SEED;
     const activePages = (data && data.active_pages) || {};
+    const rawPhases = srcPhases.map((ph, idx) => Object.assign({}, ph, {
+      page_key: resolveClientPhasePageKey(ph, idx, srcPhases.length)
+    }));
+    if (activePages.invoice !== false && !rawPhases.some(ph => ph.page_key === 'invoice')) {
+      const propIdx = rawPhases.findIndex(ph => ph.page_key === 'proposal');
+      const insertAt = propIdx !== -1 ? propIdx + 1 : 1;
+      rawPhases.splice(insertAt, 0, {
+        phase: isEn() ? 'Stage 2' : 'Tahap 2',
+        title: isEn() ? 'Billing & Payment (DP / Installment)' : 'Tagihan & Pembayaran (DP / Termin)',
+        status: isClientPageStageDone('invoice', data) ? 'DONE' : 'PENDING',
+        termin_badge: 'DP',
+        target_date: '',
+        notes: isEn() ? 'Invoice settlement according to agreed milestone terms.' : 'Pembayaran tagihan proyek sesuai termin yang disepakati.',
+        page_key: 'invoice',
+        enabled: true
+      });
+    }
 
     const enabledPhases = [];
-    rawPhases.forEach((ph, idx) => {
+    rawPhases.forEach((ph) => {
       if (!ph || ph.enabled === false) return;
-      const linkedKey = resolveClientPhasePageKey(ph, idx);
+      const linkedKey = String(ph.page_key || '').trim().toLowerCase();
       if (linkedKey && activePages[linkedKey] === false) return;
-      const isPortalDone = linkedKey
-        ? (linkedKey === 'proposal'
-            ? (isClientPageStageDone('proposal', data) && (!activePages.invoice || isClientPageStageDone('invoice', data)))
-            : isClientPageStageDone(linkedKey, data))
-        : false;
+      const isPortalDone = linkedKey ? isClientPageStageDone(linkedKey, data) : false;
       const isDone = ph.status === 'DONE' || isPortalDone;
       const isInProgress = !isDone && ph.status === 'IN_PROGRESS';
       enabledPhases.push({
         phase: ph,
-        idx: idx,
+        idx: enabledPhases.length,
         linkedKey: linkedKey,
         isDone: isDone,
         isInProgress: isInProgress

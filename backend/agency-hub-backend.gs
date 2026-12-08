@@ -944,13 +944,14 @@ function defaultMilestones_() {
     },
     phases: [
       { phase: 'Fase 0', title: 'Discovery Brief & Kualifikasi', status: 'DONE', termin_badge: '', target_date: '', notes: 'Permintaan proyek diterima dan disepakati ruang lingkupnya.', page_key: 'kickoff', enabled: true },
-      { phase: 'Fase 1', title: 'Persetujuan Proposal & Pembayaran DP', status: 'IN_PROGRESS', termin_badge: 'DP 50%', target_date: '', notes: 'Tanda tangan Proposal/SOW dan pelunasan termin DP.', page_key: 'proposal', enabled: true },
-      { phase: 'Fase 2', title: 'Pengumpulan Data & Aset Konten', status: 'PENDING', termin_badge: '', target_date: '', notes: 'Pengisian Form Data modular dan unggah materi visual.', page_key: 'data', enabled: true },
-      { phase: 'Fase 3', title: 'Desain UI & Pengembangan Sistem', status: 'PENDING', termin_badge: '', target_date: '', notes: 'Eksekusi desain responsif, struktur halaman, dan fitur utama.', page_key: '', enabled: true },
-      { phase: 'Fase 4', title: 'Review Klien & Change Request', status: 'PENDING', termin_badge: '', target_date: '', notes: 'Peninjauan hasil staging dan penyesuaian sesuai ruang lingkup.', page_key: 'revisi', enabled: true },
-      { phase: 'Fase 5', title: 'QA / UAT Sign-Off', status: 'PENDING', termin_badge: '', target_date: '', notes: 'Pengujian skenario fungsional dan tampilan bersama klien.', page_key: 'uat', enabled: true },
-      { phase: 'Fase 6', title: 'Pelunasan & Cutover Go-Live', status: 'PENDING', termin_badge: 'Pelunasan', target_date: '', notes: 'Pelunasan akhir, konfigurasi domain produksi, dan publikasi.', page_key: 'golive', enabled: true },
-      { phase: 'Fase 7', title: 'BAST Serah Terima & Masa Garansi SLA', status: 'PENDING', termin_badge: '', target_date: '', notes: 'Penandatanganan BAST dan aktivasi dukungan garansi.', page_key: 'bast', enabled: true }
+      { phase: 'Fase 1', title: 'Persetujuan Proposal & SOW', status: 'IN_PROGRESS', termin_badge: '', target_date: '', notes: 'Tanda tangan Proposal/SOW dan konfirmasi ruang lingkup.', page_key: 'proposal', enabled: true },
+      { phase: 'Fase 2', title: 'Tagihan & Pembayaran (DP / Termin)', status: 'PENDING', termin_badge: 'DP 50%', target_date: '', notes: 'Pelunasan termin DP dan tagihan proyek sesuai kesepakatan.', page_key: 'invoice', enabled: true },
+      { phase: 'Fase 3', title: 'Pengumpulan Data & Aset Konten', status: 'PENDING', termin_badge: '', target_date: '', notes: 'Pengisian Form Data modular dan unggah materi visual.', page_key: 'data', enabled: true },
+      { phase: 'Fase 4', title: 'Desain UI & Pengembangan Sistem', status: 'PENDING', termin_badge: '', target_date: '', notes: 'Eksekusi desain responsif, struktur halaman, dan fitur utama.', page_key: '', enabled: true },
+      { phase: 'Fase 5', title: 'Review Klien & Change Request', status: 'PENDING', termin_badge: '', target_date: '', notes: 'Peninjauan hasil staging dan penyesuaian sesuai ruang lingkup.', page_key: 'revisi', enabled: true },
+      { phase: 'Fase 6', title: 'QA / UAT Sign-Off', status: 'PENDING', termin_badge: '', target_date: '', notes: 'Pengujian skenario fungsional dan tampilan bersama klien.', page_key: 'uat', enabled: true },
+      { phase: 'Fase 7', title: 'Pelunasan & Cutover Go-Live', status: 'PENDING', termin_badge: 'Pelunasan', target_date: '', notes: 'Pelunasan akhir, konfigurasi domain produksi, dan publikasi.', page_key: 'golive', enabled: true },
+      { phase: 'Fase 8', title: 'BAST Serah Terima & Masa Garansi SLA', status: 'PENDING', termin_badge: '', target_date: '', notes: 'Penandatanganan BAST dan aktivasi dukungan garansi.', page_key: 'bast', enabled: true }
     ]
   };
 }
@@ -4478,16 +4479,18 @@ function handleAdminSaveProject_(body) {
   return out;
 }
 
-const DEFAULT_PHASE_LINK_KEYS_ = ['kickoff', 'proposal', 'data', '', 'revisi', 'uat', 'golive', 'bast'];
+const DEFAULT_PHASE_LINK_KEYS_ = ['kickoff', 'proposal', 'invoice', 'data', '', 'revisi', 'uat', 'golive', 'bast'];
+const LEGACY_8_PHASE_LINK_KEYS_ = ['kickoff', 'proposal', 'data', '', 'revisi', 'uat', 'golive', 'bast'];
 
 function syncMilestoneStatusForPage_(milestonesObj, pageKey, nextStatus, advanceNext) {
   if (!milestonesObj || !Array.isArray(milestonesObj.phases) || !pageKey) return false;
+  const fallbackKeys = milestonesObj.phases.length <= 8 ? LEGACY_8_PHASE_LINK_KEYS_ : DEFAULT_PHASE_LINK_KEYS_;
   let changed = false;
   let matchedIdx = -1;
   for (let i = 0; i < milestonesObj.phases.length; i++) {
     const ph = milestonesObj.phases[i];
     if (!ph || typeof ph !== 'object') continue;
-    const pk = String(ph.page_key !== undefined ? (ph.page_key || '') : (DEFAULT_PHASE_LINK_KEYS_[i] || '')).trim().toLowerCase();
+    const pk = String(ph.page_key !== undefined ? (ph.page_key || '') : (fallbackKeys[i] || '')).trim().toLowerCase();
     if (pk === pageKey) {
       if (nextStatus && ph.status !== nextStatus) {
         if (nextStatus === 'IN_PROGRESS' || ph.status !== 'DONE') {

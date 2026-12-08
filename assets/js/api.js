@@ -2079,8 +2079,10 @@
       if (idx !== -1) db.invoices[idx] = record;
       else db.invoices.unshift(record);
       if (status === 'PAID' && db.projects[pid] && db.projects[pid].milestones && Array.isArray(db.projects[pid].milestones.phases)) {
-        const msDef = ['kickoff', 'proposal', 'data', '', 'revisi', 'uat', 'golive', 'bast'];
         const phases = db.projects[pid].milestones.phases;
+        const msDef = phases.length <= 8
+          ? ['kickoff', 'proposal', 'data', '', 'revisi', 'uat', 'golive', 'bast']
+          : ['kickoff', 'proposal', 'invoice', 'data', '', 'revisi', 'uat', 'golive', 'bast'];
         for (let i = 0; i < phases.length; i++) {
           const ph = phases[i];
           if (!ph) continue;
@@ -2152,7 +2154,10 @@
         }
       }
       if (proj.milestones && Array.isArray(proj.milestones.phases)) {
-        const msDef = ['kickoff', 'proposal', 'data', '', 'revisi', 'uat', 'golive', 'bast'];
+        const phases = proj.milestones.phases;
+        const msDef = phases.length <= 8
+          ? ['kickoff', 'proposal', 'data', '', 'revisi', 'uat', 'golive', 'bast']
+          : ['kickoff', 'proposal', 'invoice', 'data', '', 'revisi', 'uat', 'golive', 'bast'];
         for (let i = 0; i < proj.milestones.phases.length; i++) {
           const ph = proj.milestones.phases[i];
           if (!ph) continue;

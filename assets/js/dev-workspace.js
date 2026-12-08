@@ -36,7 +36,8 @@
     training: { phase: 'Tahap Pelatihan', title: 'Sesi Pelatihan Admin Klien', termin_badge: '', notes: 'Pendampingan penggunaan panel admin agar tim Anda siap memperbarui konten mandiri.' },
     maintenance: { phase: 'Tahap Pemeliharaan', title: 'Audit, Dukungan & Pemeliharaan', termin_badge: '', notes: 'Pemeriksaan kecepatan, keamanan HTTPS, pencadangan berkala, dan dukungan pasca rilis.' }
   };
-  const DEFAULT_DEV_PHASE_PAGE_KEYS = ['kickoff', 'proposal', 'data', '', 'revisi', 'uat', 'golive', 'bast'];
+  const DEFAULT_DEV_PHASE_PAGE_KEYS = ['kickoff', 'proposal', 'invoice', 'data', '', 'revisi', 'uat', 'golive', 'bast'];
+  const LEGACY_8_DEV_PHASE_KEYS = ['kickoff', 'proposal', 'data', '', 'revisi', 'uat', 'golive', 'bast'];
   let draggedMilestoneIndex = -1;
   let draggedBpBlockIndex = -1;
 
@@ -1653,8 +1654,10 @@
     const urls = ms.urls || {};
     const ap = proj.active_pages || {};
     Api.HubState.devPageItems = buildDevPageItemsFromProject(proj);
-    Api.HubState.devMilestones = (Array.isArray(ms.phases) && ms.phases.length ? ms.phases : C.DEFAULT_MILESTONES_SEED).map((x, idx) => {
-      const pk = x && x.page_key !== undefined ? String(x.page_key || '').trim().toLowerCase() : (DEFAULT_DEV_PHASE_PAGE_KEYS[idx] || '');
+    const rawPhases = (Array.isArray(ms.phases) && ms.phases.length ? ms.phases : C.DEFAULT_MILESTONES_SEED);
+    const fallbackMap = rawPhases.length <= 8 ? LEGACY_8_DEV_PHASE_KEYS : DEFAULT_DEV_PHASE_PAGE_KEYS;
+    Api.HubState.devMilestones = rawPhases.map((x, idx) => {
+      const pk = x && x.page_key !== undefined ? String(x.page_key || '').trim().toLowerCase() : (fallbackMap[idx] || '');
       const effEnabled = x && x.enabled !== undefined
         ? Boolean(x.enabled !== false && (!pk || ap[pk] !== false))
         : (!pk || ap[pk] !== false);
@@ -1663,6 +1666,21 @@
         enabled: effEnabled
       });
     });
+    if (ap.invoice !== false && !Api.HubState.devMilestones.some(x => x.page_key === 'invoice')) {
+      const propIdx = Api.HubState.devMilestones.findIndex(x => x.page_key === 'proposal');
+      const insertAt = propIdx !== -1 ? propIdx + 1 : 1;
+      Api.HubState.devMilestones.splice(insertAt, 0, {
+        phase: 'Tahap ' + (insertAt + 1),
+        title: 'Tagihan & Pembayaran (DP / Termin)',
+        status: 'PENDING',
+        termin_badge: 'DP 50%',
+        target_date: '',
+        notes: 'Pembayaran uang muka (DP) dan termin tagihan proyek sesuai kesepakatan.',
+        page_key: 'invoice',
+        enabled: ap.invoice !== false
+      });
+      syncDevMilestoneNumbers();
+    }
 
     document.getElementById('ms-url-design').value = urls.design || '';
     document.getElementById('ms-url-staging').value = urls.staging || '';

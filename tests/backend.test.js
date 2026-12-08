@@ -2163,5 +2163,77 @@ test('67. Unified Tab 3 adminSaveMilestones updates milestones, page_order, acti
   assert.strictEqual(prjUnified.milestones.phases[2].page_key, 'custom_wireframe_unified');
 });
 
-assert(passed >= 67, 'At least 67 backend tests must execute');
+test('68. Default milestones include invoice phase right after proposal and syncMilestoneStatusForPage_ handles 9-phase and legacy 8-phase projects', () => {
+  const created = callPost({
+    action: 'adminSaveProject',
+    adminToken,
+    project: {
+      project_id: 'PRJ-INV-PHASE',
+      client_name: 'Invoice Stage Client',
+      access_pin: '112233',
+      commercial: {
+        package_price: 'Rp 3.000.000',
+        price_agreed: true,
+        price_agreed_at: '2026-12-08T10:00:00Z'
+      }
+    }
+  });
+  assert.strictEqual(created.ok, true);
+  const ovCreated = callPost({ action: 'adminGetOverview', adminToken });
+  const prjCreated = ovCreated.projects.find(p => p.project_id === 'PRJ-INV-PHASE');
+  assert(prjCreated, 'New project PRJ-INV-PHASE must exist');
+  assert.strictEqual(prjCreated.milestones.phases.length, 9);
+  assert.strictEqual(prjCreated.milestones.phases[1].page_key, 'proposal');
+  assert.strictEqual(prjCreated.milestones.phases[2].page_key, 'invoice');
+  assert.strictEqual(prjCreated.milestones.phases[2].enabled, true);
+
+  const paid = callPost({
+    action: 'adminSaveInvoice',
+    adminToken,
+    invoice: {
+      project_id: 'PRJ-INV-PHASE',
+      title: 'DP 50%',
+      status: 'PAID',
+      items: [{ description: 'Termin DP', qty: 1, unit_price: 1500000 }]
+    }
+  });
+  assert.strictEqual(paid.ok, true);
+  const ov = callPost({ action: 'adminGetOverview', adminToken });
+  const prj9 = ov.projects.find(p => p.project_id === 'PRJ-INV-PHASE');
+  assert.strictEqual(prj9.milestones.phases[2].status, 'DONE');
+
+  // Legacy 8-phase project fallback mapping (index 3 -> revisi, index 4 -> data)
+  const legacyMs = callPost({
+    action: 'adminSaveMilestones',
+    adminToken,
+    projectId: 'PRJ-E2E-FLOW',
+    milestones: {
+      phases: [
+        { phase: 'Tahap 0', title: 'Kickoff', status: 'DONE' },
+        { phase: 'Tahap 1', title: 'Proposal', status: 'DONE' },
+        { phase: 'Tahap 2', title: 'Data & Materi', status: 'IN_PROGRESS' },
+        { phase: 'Tahap 3', title: 'Build', status: 'PENDING' },
+        { phase: 'Tahap 4', title: 'Revisi', status: 'PENDING' },
+        { phase: 'Tahap 5', title: 'UAT', status: 'PENDING' },
+        { phase: 'Tahap 6', title: 'Go-Live', status: 'PENDING' },
+        { phase: 'Tahap 7', title: 'BAST', status: 'PENDING' }
+      ]
+    }
+  });
+  assert.strictEqual(legacyMs.ok, true);
+  const revLegacy = callPost({
+    action: 'adminSetPageReview',
+    adminToken,
+    projectId: 'PRJ-E2E-FLOW',
+    pageKey: 'uat',
+    reviewStatus: 'APPROVED',
+    note: 'Legacy 8-phase UAT ok'
+  });
+  assert.strictEqual(revLegacy.ok, true);
+  const ovLegacy = callPost({ action: 'adminGetOverview', adminToken });
+  const prj8 = ovLegacy.projects.find(p => p.project_id === 'PRJ-E2E-FLOW');
+  assert.strictEqual(prj8.milestones.phases[5].status, 'DONE');
+});
+
+assert(passed >= 68, 'At least 68 backend tests must execute');
 console.log('ALL_' + passed + '_BACKEND_TESTS: PASSED');

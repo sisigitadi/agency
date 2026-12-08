@@ -17,9 +17,9 @@ window.AgencyHubConfig = {
   PAGES: [
     { key: 'kickoff', label: '1. Progres & Panduan', desc: 'Tahapan pengerjaan proyek serta tautan pratinjau dan website resmi.' },
     { key: 'proposal', label: '2. Proposal & Kesepakatan', desc: 'Rincian pekerjaan, nilai investasi, dan tanda tangan persetujuan.' },
-    { key: 'revisi', label: '3. Permintaan Perubahan', desc: 'Peninjauan hasil pekerjaan serta pengajuan tambah, kurang, atau revisi.' },
+    { key: 'invoice', label: '3. Tagihan & Pembayaran', desc: 'Rincian tagihan bertahap, cetak PDF, dan unggah bukti transfer.' },
     { key: 'data', label: '4. Pengisian Data & Materi', desc: 'Pengumpulan profil usaha, konten, domain, dan unggah aset ke Google Drive.' },
-    { key: 'invoice', label: '5. Tagihan & Pembayaran', desc: 'Rincian tagihan bertahap, cetak PDF, dan unggah bukti transfer.' },
+    { key: 'revisi', label: '5. Permintaan Perubahan', desc: 'Peninjauan hasil pekerjaan serta pengajuan tambah, kurang, atau revisi.' },
     { key: 'uat', label: '6. Uji Coba & Persetujuan', desc: 'Pemeriksaan tampilan dan uji fungsi pratinjau sebelum peluncuran.' },
     { key: 'golive', label: '7. Persiapan Peluncuran', desc: 'Daftar periksa kesiapan domain, keamanan HTTPS, dan peluncuran.' },
     { key: 'bast', label: '8. Serah Terima & Garansi', desc: 'Berita Acara Serah Terima hasil proyek, akses penuh, dan masa garansi.' }
@@ -105,13 +105,14 @@ window.AgencyHubConfig = {
 
   DEFAULT_MILESTONES_SEED: [
     { phase: 'Tahap 0', title: 'Pengajuan Kebutuhan & Diskusi Awal', status: 'DONE', termin_badge: '', target_date: '', notes: 'Permintaan proyek diterima dan ruang lingkup awal ditetapkan.', page_key: 'kickoff', enabled: true },
-    { phase: 'Tahap 1', title: 'Persetujuan Proposal & Uang Muka (DP)', status: 'IN_PROGRESS', termin_badge: 'DP 50%', target_date: '', notes: 'Tanda tangan Proposal/Kesepakatan dan pembayaran tagihan DP.', page_key: 'proposal', enabled: true },
-    { phase: 'Tahap 2', title: 'Pengumpulan Data & Materi Konten', status: 'PENDING', termin_badge: '', target_date: '', notes: 'Pengisian data profil usaha dan unggah materi visual.', page_key: 'data', enabled: true },
-    { phase: 'Tahap 3', title: 'Perancangan Tampilan & Pembuatan Sistem', status: 'PENDING', termin_badge: '', target_date: '', notes: 'Pembuatan desain responsif, susunan halaman, dan fitur utama.', page_key: '', enabled: true },
-    { phase: 'Tahap 4', title: 'Peninjauan Klien & Penyesuaian', status: 'PENDING', termin_badge: '', target_date: '', notes: 'Peninjauan hasil pratinjau dan penyesuaian sesuai kesepakatan.', page_key: 'revisi', enabled: true },
-    { phase: 'Tahap 5', title: 'Uji Coba & Persetujuan Hasil', status: 'PENDING', termin_badge: '', target_date: '', notes: 'Pemeriksaan fungsi dan tampilan bersama perwakilan klien.', page_key: 'uat', enabled: true },
-    { phase: 'Tahap 6', title: 'Pelunasan & Peluncuran Website', status: 'PENDING', termin_badge: 'Pelunasan', target_date: '', notes: 'Pelunasan akhir, pengaturan domain resmi, dan peluncuran.', page_key: 'golive', enabled: true },
-    { phase: 'Tahap 7', title: 'Serah Terima Resmi & Masa Garansi', status: 'PENDING', termin_badge: '', target_date: '', notes: 'Penandatanganan Berita Acara Serah Terima dan aktivasi masa garansi.', page_key: 'bast', enabled: true }
+    { phase: 'Tahap 1', title: 'Persetujuan Proposal & Kesepakatan Kerja', status: 'IN_PROGRESS', termin_badge: '', target_date: '', notes: 'Tanda tangan Proposal/Kesepakatan dan konfirmasi ruang lingkup.', page_key: 'proposal', enabled: true },
+    { phase: 'Tahap 2', title: 'Tagihan & Pembayaran (DP / Termin)', status: 'PENDING', termin_badge: 'DP 50%', target_date: '', notes: 'Pembayaran uang muka (DP) dan termin tagihan proyek sesuai kesepakatan.', page_key: 'invoice', enabled: true },
+    { phase: 'Tahap 3', title: 'Pengumpulan Data & Materi Konten', status: 'PENDING', termin_badge: '', target_date: '', notes: 'Pengisian data profil usaha dan unggah materi visual.', page_key: 'data', enabled: true },
+    { phase: 'Tahap 4', title: 'Perancangan Tampilan & Pembuatan Sistem', status: 'PENDING', termin_badge: '', target_date: '', notes: 'Pembuatan desain responsif, susunan halaman, dan fitur utama.', page_key: '', enabled: true },
+    { phase: 'Tahap 5', title: 'Peninjauan Klien & Penyesuaian', status: 'PENDING', termin_badge: '', target_date: '', notes: 'Peninjauan hasil pratinjau dan penyesuaian sesuai kesepakatan.', page_key: 'revisi', enabled: true },
+    { phase: 'Tahap 6', title: 'Uji Coba & Persetujuan Hasil', status: 'PENDING', termin_badge: '', target_date: '', notes: 'Pemeriksaan fungsi dan tampilan bersama perwakilan klien.', page_key: 'uat', enabled: true },
+    { phase: 'Tahap 7', title: 'Pelunasan & Peluncuran Website', status: 'PENDING', termin_badge: 'Pelunasan', target_date: '', notes: 'Pelunasan akhir, pengaturan domain resmi, dan peluncuran.', page_key: 'golive', enabled: true },
+    { phase: 'Tahap 8', title: 'Serah Terima Resmi & Masa Garansi', status: 'PENDING', termin_badge: '', target_date: '', notes: 'Penandatanganan Berita Acara Serah Terima dan aktivasi masa garansi.', page_key: 'bast', enabled: true }
   ],
 
   DEFAULT_BLUEPRINTS: [
