@@ -32,19 +32,20 @@ Repository memakai workflow `.github/workflows/deploy-pages.yml` yang otomatis m
 1. Pastikan branch `main` sudah di-push ke `https://github.com/sisigitadi/agency` (workflow sudah menyertakan `enablement: true` untuk mencoba mengaktifkan Pages otomatis).
 2. Jika diminta aktivasi manual di halaman repository GitHub, buka **Settings > Pages** lalu pada **Build and deployment > Source** pilih **GitHub Actions**.
 3. Tunggu workflow **Deploy Agency Hub Portal to GitHub Pages** selesai (hijau).
-4. Situs akan live di: `https://sisigitadi.github.io/agency/`
+4. Untuk custom domain `agency.sigitadi.id`: pastikan CNAME record sudah mengarah ke `sisigitadi.github.io`, file `CNAME` ada di root repository (sudah disertakan di `_site/CNAME`), lalu buka **Settings > Pages > Custom domain**, isi `agency.sigitadi.id` dan klik **Save** (aktifkan **Enforce HTTPS** setelah sertifikat SSL siap).
+5. Situs akan live di: `https://agency.sigitadi.id/`
 
 ---
 
 ## 4. Konfigurasi Awal Setelah Live
 
-1. Buka `https://sisigitadi.github.io/agency/?admin=1` (tautan ke Workspace Pengembang tidak ditampilkan di halaman klien maupun halaman permintaan awal).
+1. Buka `https://agency.sigitadi.id/?developer` (tautan ke Workspace Pengembang tidak ditampilkan di halaman klien maupun halaman permintaan awal).
 2. Jika belum pernah diatur, modal login otomatis menampilkan formulir **Atur Password Pengembang** (minimal 10 karakter), kolom opsional **Nama Studio**, dan kolom opsional **Email Pengembang Penerima Form Calon Klien** (dapat diisi 1 sampai 5 alamat email dipisahkan koma).
 3. Masuk ke Workspace Pengembang lalu buka **Tab 7. Pengaturan & GAS** untuk melengkapi:
    - Nama Studio, Tagline, dan Nomor WhatsApp resmi.
    - **Link atau ID Google Sheets Database** (`https://docs.google.com/spreadsheets/d/1lhNvGJajzoDgKyyUM8AGN9Nsoy60wmiT-lyVogHW3zk/edit?gid=0#gid=0` sebagai default fallback) dan **Link atau ID Folder Root Google Drive** (keduanya menerima link penuh maupun ID mentah dan otomatis menginisialisasi tab jika berpindah Sheet, tanpa perlu mengubah kode).
    - **Email Pengembang Penerima Form Calon Klien** (`ADMIN_EMAIL`, mendukung 1 hingga 5 email dipisahkan koma; kiriman Stage 0 langsung masuk ke inbox tersebut dengan `replyTo` otomatis ke email prospek), info rekening bank transfer, serta opsional Token Bot Telegram / Passcode Stage 0.
-4. Untuk setiap proyek klien, salin tautan berformat `?p=<access_token>` beserta PIN klien (tautan lama `?project=PRJ-...` sudah dinonaktifkan).
+4. Untuk setiap proyek klien, salin tautan berformat `?<slug-nama-klien-brand>` beserta PIN klien secara terpisah (tautan lama `?project=PRJ-...` sudah dinonaktifkan).
 
 ---
 

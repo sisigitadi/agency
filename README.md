@@ -2,7 +2,7 @@
 
 Aplikasi portal agensi mandiri tanpa build step (*zero-cost serverless*) untuk mengawal siklus proyek klien dari **Permintaan Awal (Stage 0 Lead Brief)** hingga **Berita Acara Serah Terima (BAST & SLA)**.
 
-- **Live Frontend (GitHub Pages)**: `https://sisigitadi.github.io/agency/`
+- **Live Frontend (Custom Domain)**: `https://agency.sigitadi.id/` (GitHub Pages: `https://sisigitadi.github.io/agency/`)
 - **Repository**: `https://github.com/sisigitadi/agency`
 
 ---
@@ -39,10 +39,10 @@ Aplikasi portal agensi mandiri tanpa build step (*zero-cost serverless*) untuk m
 
 ## Alur Akses, Pengujian Lokal & Keamanan
 
-- **Halaman Permintaan Proyek Umum (Stage 0)**: `?mode=request` atau `/`
-- **Link Undangan Privat Prospek**: `?invite=<invite_token>` (token acak satu kali pakai)
-- **Portal Klien Proyek**: `?p=<access_token>` (token acak dengan PIN klien wajib)
-- **Masuk Workspace Pengembang**: Buka langsung melalui parameter URL `?admin=1` (tautan pengembang tidak ditampilkan di halaman prospek maupun halaman klien).
+- **Halaman Permintaan Proyek Umum (Stage 0)**: `?new` (atau `?mode=request` / `/`)
+- **Link Undangan Privat Prospek**: `?invite=<invite_token>&pin=<invite_pin>` (token acak satu kali pakai + PIN 6 digit)
+- **Portal Klien Proyek**: `?<slug-nama-klien-brand>` (atau `?p=<access_token>`) dengan PIN klien diisi manual di gerbang PIN
+- **Masuk Workspace Pengembang**: Buka langsung melalui parameter URL `?developer` (kompatibel mundur `?admin=1`; tautan pengembang tidak ditampilkan di halaman prospek maupun halaman klien).
   - Pada kunjungan pertama sebelum password diatur, modal login otomatis menampilkan formulir **Atur Password Pengembang** (minimal 10 karakter), kolom opsional **Nama Studio**, dan kolom opsional **Email Pengembang Penerima Form Calon Klien** (maks. 5 email dipisahkan koma).
   - Jika lupa password, terkunci setelah 5 kali percobaan gagal (lockout 15 menit), atau salah mengarahkan target Sheet, buka Google Sheet database dan gunakan menu **Agency Hub Portal > Reset Lockout Login Admin**, **Reset Password Admin**, atau **Reset Target Spreadsheet ke Sheet Aktif**.
 - **Pengujian Lokal**:
