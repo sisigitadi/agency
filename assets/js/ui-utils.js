@@ -756,6 +756,36 @@
   let activeOgClientBrand = '';
   const PREBUILT_CLIENT_OG_SLUGS = { 'nusantara-arch-studio': true };
 
+  function stripOrderPrefix(text) {
+    return String(text || '').replace(/^\s*\d+\.\s*/, '').trim();
+  }
+
+  function renumberPhaseLabel(rawPhase, seqNum, defaultPrefix) {
+    const raw = String(rawPhase || '').trim();
+    const num = Number(seqNum);
+    if (!raw) return (defaultPrefix || 'Tahap') + ' ' + num;
+    const prefixNum = raw.match(/^(Tahap|Fase|Stage|Phase|Langkah|Step)\s+\d+(.*)$/i);
+    if (prefixNum) {
+      return prefixNum[1] + ' ' + num + (prefixNum[2] || '');
+    }
+    const prefixWord = raw.match(/^(Tahap|Fase|Stage|Phase|Langkah|Step)\s+(.+)$/i);
+    if (prefixWord) {
+      const rest = prefixWord[2].trim();
+      if (/^(Tambahan|Kustom|Baru|Custom|Extra)$/i.test(rest)) {
+        return prefixWord[1] + ' ' + num;
+      }
+      return prefixWord[1] + ' ' + num + ' - ' + rest;
+    }
+    const numDot = raw.match(/^\d+\.\s*(.*)$/);
+    if (numDot) {
+      return numDot[1] ? (num + '. ' + numDot[1]) : String(num);
+    }
+    if (/^\d+$/.test(raw)) {
+      return String(num);
+    }
+    return num + '. ' + raw;
+  }
+
   function formatSlugToBrand(rawSlug) {
     const clean = String(rawSlug || '').trim();
     if (!clean || /^[a-f0-9]{16,}$/i.test(clean) || /^prj[-_]/i.test(clean)) return '';
@@ -1449,6 +1479,8 @@
     refreshSyncBadgeLang,
     updateModeOgMeta,
     formatSlugToBrand,
+    stripOrderPrefix,
+    renumberPhaseLabel,
     applyStudioBranding,
     getDefaultPaymentTerms,
     renderPaymentTermsHtml,

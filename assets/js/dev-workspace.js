@@ -138,6 +138,7 @@
     const items = Array.isArray(Api.HubState.devPageItems) ? Api.HubState.devPageItems : [];
     togglesWrap.innerHTML = items.map((item, idx) => {
       const shareUrl = (!item.isCustom && proj && (proj.access_token || proj.client_name)) ? buildClientPortalUrl(proj, item.key) : '';
+      const displayTitle = (idx + 1) + '. ' + U.stripOrderPrefix(item.title);
       return '<div class="switch-row stage-sortable" draggable="true" data-stage-idx="' + idx + '" data-stage-key="' + U.escapeHtml(item.key) + '">' +
         '<div style="display:flex; align-items:flex-start; gap:10px; flex:1 1 230px; min-width:0;">' +
           '<div class="stage-lead-controls">' +
@@ -146,7 +147,7 @@
           '</div>' +
           '<div style="min-width:0;">' +
             '<div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">' +
-              '<strong>' + U.escapeHtml(item.title) + '</strong>' +
+              '<strong>' + U.escapeHtml(displayTitle) + '</strong>' +
               (item.isCustom ? '<span class="badge badge-neutral">' + U.escapeHtml(isEn() ? 'Custom Stage' : 'Tambahan') + '</span>' : '') +
             '</div>' +
             (item.desc ? '<div class="hint">' + U.escapeHtml(item.desc) + '</div>' : '') +
@@ -158,7 +159,7 @@
             '<button type="button" class="btn btn-sm stage-move-btn" data-stage-move="1" data-stage-idx="' + idx + '" title="Geser turun" aria-label="Geser turun"' + (idx === items.length - 1 ? ' disabled' : '') + '>&#x2193;</button>' +
           '</div>' +
           (shareUrl ? '<a href="' + U.escapeHtml(shareUrl) + '" target="_blank" rel="noopener noreferrer" class="btn btn-sm">Buka Link</a>' : '') +
-          (shareUrl ? '<button type="button" class="btn btn-sm" data-copy-url="' + U.escapeHtml(shareUrl) + '" data-copy-lbl="Link ' + U.escapeHtml(item.title) + '">Salin Link</button>' : '') +
+          (shareUrl ? '<button type="button" class="btn btn-sm" data-copy-url="' + U.escapeHtml(shareUrl) + '" data-copy-lbl="Link ' + U.escapeHtml(displayTitle) + '">Salin Link</button>' : '') +
           (item.isCustom
             ? ('<label class="check-label" for="adm-custom-done-' + U.escapeHtml(item.key) + '" style="min-width:105px;">' +
                 '<input type="checkbox" id="adm-custom-done-' + U.escapeHtml(item.key) + '" data-adm-custom-done="' + U.escapeHtml(item.key) + '"' + (item.done ? ' checked' : '') + '>' +
@@ -256,7 +257,7 @@
           '</div>' +
           '<div style="min-width:0;">' +
             '<div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">' +
-              '<strong>' + U.escapeHtml(item.title) + '</strong>' +
+              '<strong>' + U.escapeHtml((idx + 1) + '. ' + U.stripOrderPrefix(item.title)) + '</strong>' +
               (item.isCustom ? '<span class="badge badge-neutral">' + U.escapeHtml(isEn() ? 'Custom' : 'Tambahan') + '</span>' : '') +
             '</div>' +
             (item.desc ? '<div class="hint">' + U.escapeHtml(item.desc) + '</div>' : '') +
@@ -1470,12 +1471,24 @@
     if (typeof U.initDatePickers === 'function') U.initDatePickers(msEditor);
   }
 
+  function syncDevMilestoneNumbers() {
+    const items = Api.HubState.devMilestones;
+    if (!Array.isArray(items) || !items.length) return;
+    const hasZero = items.some(x => /^\s*(?:tahap|fase|stage|phase|langkah|step)?\s*0(?:\b|$)/i.test(String((x && x.phase) || '')));
+    const baseNum = hasZero ? 0 : 1;
+    const fallbackWord = isEn() ? 'Stage' : 'Tahap';
+    items.forEach((ph, idx) => {
+      ph.phase = U.renumberPhaseLabel(ph.phase, baseNum + idx, fallbackWord);
+    });
+  }
+
   function moveDevMilestoneItem(fromIdx, toIdx) {
     const items = Api.HubState.devMilestones;
     if (!Array.isArray(items)) return;
     if (fromIdx < 0 || fromIdx >= items.length || toIdx < 0 || toIdx >= items.length || fromIdx === toIdx) return;
     const moved = items.splice(fromIdx, 1)[0];
     items.splice(toIdx, 0, moved);
+    syncDevMilestoneNumbers();
     const pid = document.getElementById('adm-project-select') ? document.getElementById('adm-project-select').value : '';
     const ov = Api.HubState.adminOverview || {};
     const proj = (ov.projects || []).find(p => p.project_id === pid) || null;
@@ -2016,7 +2029,7 @@
             '<span class="stage-order-num">#' + (idx + 1) + '</span>' +
           '</div>' +
           '<div style="min-width:0;">' +
-            '<strong>' + U.escapeHtml(item.title) + '</strong>' +
+            '<strong>' + U.escapeHtml((idx + 1) + '. ' + U.stripOrderPrefix(item.title)) + '</strong>' +
             (item.desc ? '<div class="hint">' + U.escapeHtml(item.desc) + '</div>' : '') +
           '</div>' +
         '</div>' +
@@ -3804,6 +3817,7 @@
         const idx = Number(delBtn.getAttribute('data-ms-delete'));
         if (!isNaN(idx) && Array.isArray(Api.HubState.devMilestones) && Api.HubState.devMilestones.length > 1) {
           Api.HubState.devMilestones.splice(idx, 1);
+          syncDevMilestoneNumbers();
           const pid = document.getElementById('adm-project-select').value;
           const ov = Api.HubState.adminOverview || {};
           const proj = (ov.projects || []).find(p => p.project_id === pid) || null;
@@ -3901,6 +3915,7 @@
           page_key: ''
         });
         Api.HubState.devMilestones = list;
+        syncDevMilestoneNumbers();
         if (pEl) pEl.value = '';
         if (tEl) tEl.value = '';
         if (bEl) bEl.value = '';

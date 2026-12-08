@@ -22,17 +22,38 @@
     return list.find(x => x && x.key === pageKey) || null;
   }
 
+  function getStageDisplayNum(pageKey, data) {
+    const src = data || Api.HubState.portalData;
+    if (!src) return 0;
+    const vis = getVisibleClientPages(src);
+    const vIdx = vis.findIndex(x => x.key === pageKey);
+    if (vIdx !== -1) return vIdx + 1;
+    const act = getOrderedClientStages(src).filter(x => x.active === true);
+    const aIdx = act.findIndex(x => x.key === pageKey);
+    if (aIdx !== -1) return aIdx + 1;
+    return 0;
+  }
+
   function getPageLabel(pageKey, data) {
     const custom = findCustomStage(pageKey, data);
-    if (custom) return custom.title || pageKey;
     const p = C.PAGES.find(x => x.key === pageKey);
-    return t('page.' + pageKey + '.label', (p && p.label) || pageKey);
+    const raw = custom
+      ? (custom.title || pageKey)
+      : t('page.' + pageKey + '.label', (p && p.label) || pageKey);
+    const stripped = U.stripOrderPrefix ? U.stripOrderPrefix(raw) : raw;
+    const num = getStageDisplayNum(pageKey, data);
+    return num > 0 ? (num + '. ' + stripped) : raw;
   }
 
   function getPageShortLabel(pageKey, data) {
     const custom = findCustomStage(pageKey, data);
-    if (custom) return custom.title || pageKey;
-    return t('page.' + pageKey + '.short', getPageLabel(pageKey, data));
+    const p = C.PAGES.find(x => x.key === pageKey);
+    const raw = custom
+      ? (custom.title || pageKey)
+      : t('page.' + pageKey + '.short', (p && p.label) || pageKey);
+    const stripped = U.stripOrderPrefix ? U.stripOrderPrefix(raw) : raw;
+    const num = getStageDisplayNum(pageKey, data);
+    return num > 0 ? (num + '. ' + stripped) : raw;
   }
 
   const sigModes = { proposal: 'draw', revisi: 'draw', uat: 'draw', bast: 'draw' };
@@ -412,13 +433,17 @@
     };
 
     const msVis = getVisibleClientMilestones(data);
+    const hasZeroMs = msVis.visible.some(item => /^\s*(?:tahap|fase|stage|phase|langkah|step)?\s*0(?:\b|$)/i.test(String((item.phase && item.phase.phase) || '')));
+    const baseMsNum = hasZeroMs ? 0 : 1;
+    const fallbackMsWord = isEn() ? 'Stage' : 'Tahap';
     const msHtml = msVis.visible.length
-      ? msVis.visible.map(item => {
+      ? msVis.visible.map((item, vIdx) => {
           const ph = item.phase;
           const effStatus = item.isDone ? 'DONE' : (ph.status === 'IN_PROGRESS' ? 'IN_PROGRESS' : 'PENDING');
+          const phaseText = U.renumberPhaseLabel ? U.renumberPhaseLabel(ph.phase, baseMsNum + vIdx, fallbackMsWord) : (ph.phase || '');
           return '<div class="ms-step">' +
             '<div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px;">' +
-              '<div><strong>' + U.escapeHtml(ph.phase) + '</strong> : ' + U.escapeHtml(ph.title) + '</div>' +
+              '<div><strong>' + U.escapeHtml(phaseText) + '</strong> : ' + U.escapeHtml(ph.title) + '</div>' +
               '<div class="actions-row">' +
                 (ph.termin_badge ? '<span class="badge badge-dark">' + U.escapeHtml(ph.termin_badge) + '</span>' : '') +
                 statusBadge(effStatus) +
@@ -550,6 +575,20 @@
       formEl.querySelectorAll('[data-modular-block]').forEach(el => {
         const bid = el.getAttribute('data-modular-block');
         el.classList.toggle('hidden', activeBlocks.indexOf(bid) === -1);
+      });
+      let visBlockNum = 0;
+      formEl.querySelectorAll('[data-modular-block]').forEach(el => {
+        const headEl = el.querySelector(':scope > h2, :scope > summary');
+        if (!headEl) return;
+        if (!headEl.dataset.origTitle) {
+          headEl.dataset.origTitle = U.stripOrderPrefix ? U.stripOrderPrefix(headEl.textContent) : headEl.textContent.trim();
+        }
+        if (!el.classList.contains('hidden')) {
+          visBlockNum += 1;
+          headEl.textContent = visBlockNum + '. ' + headEl.dataset.origTitle;
+        } else {
+          headEl.textContent = headEl.dataset.origTitle;
+        }
       });
     }
 
@@ -1958,7 +1997,7 @@
         const descEl = document.getElementById('custom-stage-desc');
         const badgeEl = document.getElementById('custom-stage-badge');
         const bodyEl = document.getElementById('custom-stage-body');
-        if (titleEl) titleEl.textContent = stageMeta.title || pageKey;
+        if (titleEl) titleEl.textContent = getPageLabel(pageKey, data);
         if (descEl) descEl.textContent = stageMeta.desc || (isEn() ? 'Additional project stage managed by the studio.' : 'Tahapan proyek tambahan yang dikelola oleh tim studio.');
         if (badgeEl) {
           badgeEl.textContent = stageMeta.done ? (isEn() ? 'Completed' : 'Selesai') : (isEn() ? 'In Progress' : 'Sedang Berjalan');
@@ -2939,11 +2978,17 @@
           '</div>' +
           '<div class="summary-box"><h3>' + U.escapeHtml(isEn() ? 'Milestones & Progress' : 'Tahapan & Progres') + '</h3>' +
             '<div class="summary-table-wrap"><table class="summary-table"><colgroup><col style="width:18%"><col style="width:42%"><col style="width:20%"><col style="width:20%"></colgroup><thead><tr><th>' + U.escapeHtml(lblPhase) + '</th><th>' + U.escapeHtml(lblTitle) + '</th><th>' + U.escapeHtml(lblTarget) + '</th><th>Status</th></tr></thead><tbody>' +
-            summaryMilestones.map(item => {
-              const p = item.phase;
-              const effSt = item.isDone ? 'DONE' : (p.status === 'IN_PROGRESS' ? 'IN_PROGRESS' : 'PENDING');
-              return '<tr><td data-label="' + U.escapeHtml(lblPhase) + '">' + U.escapeHtml(p.phase || '-') + '</td><td data-label="' + U.escapeHtml(lblTitle) + '">' + U.escapeHtml(p.title || '-') + '</td><td data-label="' + U.escapeHtml(lblTarget) + '">' + U.escapeHtml(U.formatDateDisplay(p.target_date, '-')) + '</td><td data-label="Status">' + U.escapeHtml(U.translateStatusLabel(effSt)) + '</td></tr>';
-            }).join('') +
+            ((() => {
+              const hasZeroSum = summaryMilestones.some(item => /^\s*(?:tahap|fase|stage|phase|langkah|step)?\s*0(?:\b|$)/i.test(String((item.phase && item.phase.phase) || '')));
+              const baseSumNum = hasZeroSum ? 0 : 1;
+              const sumWord = isEn() ? 'Stage' : 'Tahap';
+              return summaryMilestones.map((item, sIdx) => {
+                const p = item.phase;
+                const effSt = item.isDone ? 'DONE' : (p.status === 'IN_PROGRESS' ? 'IN_PROGRESS' : 'PENDING');
+                const phaseDisp = U.renumberPhaseLabel ? U.renumberPhaseLabel(p.phase, baseSumNum + sIdx, sumWord) : (p.phase || '-');
+                return '<tr><td data-label="' + U.escapeHtml(lblPhase) + '">' + U.escapeHtml(phaseDisp) + '</td><td data-label="' + U.escapeHtml(lblTitle) + '">' + U.escapeHtml(p.title || '-') + '</td><td data-label="' + U.escapeHtml(lblTarget) + '">' + U.escapeHtml(U.formatDateDisplay(p.target_date, '-')) + '</td><td data-label="Status">' + U.escapeHtml(U.translateStatusLabel(effSt)) + '</td></tr>';
+              }).join('');
+            })()) +
             '</tbody></table></div></div>' +
           (notes.length ? '<div class="summary-box"><h3>' + U.escapeHtml(isEn() ? 'Studio Field Notes' : 'Catatan Lapangan Studio') + '</h3><ul>' +
             notes.map(n => '<li><strong>[' + U.escapeHtml(n.tag || 'CATATAN') + ']</strong> ' + U.escapeHtml(n.text || '') + ' <small>(' + U.escapeHtml(n.author || 'Studio') + ' | ' + U.escapeHtml(n.created_at || '-') + ')</small></li>').join('') +
