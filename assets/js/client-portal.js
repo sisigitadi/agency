@@ -255,13 +255,23 @@
     }
 
     const enabledPhases = [];
+    const clientInvs = Array.isArray(data && data.invoices) ? data.invoices : [];
     rawPhases.forEach((ph) => {
       if (!ph || ph.enabled === false) return;
       const linkedKey = String(ph.page_key || '').trim().toLowerCase();
       if (linkedKey && activePages[linkedKey] === false) return;
-      const isPortalDone = linkedKey ? isClientPageStageDone(linkedKey, data) : false;
-      const isDone = ph.status === 'DONE' || isPortalDone;
-      const isInProgress = !isDone && ph.status === 'IN_PROGRESS';
+      const phInvNo = String(ph.invoice_no || '').trim().toUpperCase();
+      const matchedInv = phInvNo ? clientInvs.find(x => String(x.invoice_no || '').trim().toUpperCase() === phInvNo) : null;
+      let isDone = false;
+      let isInProgress = false;
+      if (matchedInv) {
+        isDone = matchedInv.status === 'PAID' || ph.status === 'DONE';
+        isInProgress = !isDone && (ph.status === 'IN_PROGRESS' || matchedInv.status === 'UNPAID' || matchedInv.status === 'OVERDUE' || matchedInv.status === 'VERIFYING');
+      } else {
+        const isPortalDone = linkedKey ? isClientPageStageDone(linkedKey, data) : false;
+        isDone = ph.status === 'DONE' || isPortalDone;
+        isInProgress = !isDone && ph.status === 'IN_PROGRESS';
+      }
       enabledPhases.push({
         phase: ph,
         idx: enabledPhases.length,
@@ -537,16 +547,20 @@
     const hasZeroMs = msVis.visible.some(item => /^\s*(?:tahap|fase|stage|phase|langkah|step)?\s*0(?:\b|$)/i.test(String((item.phase && item.phase.phase) || '')));
     const baseMsNum = hasZeroMs ? 0 : 1;
     const fallbackMsWord = isEn() ? 'Stage' : 'Tahap';
+    const activePages = (data && data.active_pages) || {};
     const msHtml = msVis.visible.length
       ? msVis.visible.map((item, vIdx) => {
           const ph = item.phase;
-          const effStatus = item.isDone ? 'DONE' : (ph.status === 'IN_PROGRESS' ? 'IN_PROGRESS' : 'PENDING');
+          const effStatus = item.isDone ? 'DONE' : (item.isInProgress ? 'IN_PROGRESS' : 'PENDING');
           const phaseText = U.renumberPhaseLabel ? U.renumberPhaseLabel(ph.phase, baseMsNum + vIdx, fallbackMsWord) : (ph.phase || '');
+          const phInvNo = String(ph.invoice_no || '').trim().toUpperCase();
+          const showInvBtn = Boolean(phInvNo && activePages.invoice !== false);
           return '<div class="ms-step">' +
             '<div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px;">' +
               '<div><strong>' + U.escapeHtml(phaseText) + '</strong> : ' + U.escapeHtml(ph.title) + '</div>' +
               '<div class="actions-row">' +
                 (ph.termin_badge ? '<span class="badge badge-dark">' + U.escapeHtml(ph.termin_badge) + '</span>' : '') +
+                (showInvBtn ? '<button type="button" class="btn btn-sm" data-open-inv-stage="' + U.escapeHtml(phInvNo) + '">' + U.escapeHtml(isEn() ? 'Open Invoice' : 'Lihat Tagihan') + '</button>' : '') +
                 statusBadge(effStatus) +
               '</div>' +
             '</div>' +
@@ -3046,6 +3060,12 @@
         if (invBtn) {
           Api.HubState.selectedInvoiceNo = invBtn.getAttribute('data-select-client-inv');
           renderClientInvoices(Api.HubState.portalData);
+          return;
+        }
+        const openStageInvBtn = e.target.closest('[data-open-inv-stage]');
+        if (openStageInvBtn) {
+          Api.HubState.selectedInvoiceNo = openStageInvBtn.getAttribute('data-open-inv-stage');
+          switchPortalPage('invoice');
           return;
         }
         const showAllInvBtn = e.target.closest('[data-inv-show-all]');

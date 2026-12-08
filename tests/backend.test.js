@@ -2433,7 +2433,10 @@ test('71. Submitting proposal automatically sets commercial.price_agreed across 
   });
   const ovMidMt = callPost({ action: 'adminGetOverview', adminToken });
   const prjMidMt = ovMidMt.projects.find(p => p.project_id === 'PRJ-MULTI-TERM');
-  assert.strictEqual(prjMidMt.milestones.phases[2].status, 'IN_PROGRESS');
+  const dpPhaseMid = prjMidMt.milestones.phases.find(ph => ph.invoice_no === invDpMt.invoice_no);
+  const plPhaseMid = prjMidMt.milestones.phases.find(ph => ph.invoice_no === invPlMt.invoice_no);
+  assert(dpPhaseMid && dpPhaseMid.status === 'DONE', 'Paid DP stage card should become DONE');
+  assert(plPhaseMid && plPhaseMid.status === 'IN_PROGRESS', 'Unpaid Pelunasan stage card should stay IN_PROGRESS');
   assert.strictEqual(prjMidMt.milestones.phases[3].status, 'IN_PROGRESS');
 
   callPost({
@@ -2443,8 +2446,100 @@ test('71. Submitting proposal automatically sets commercial.price_agreed across 
   });
   const ovEndMt = callPost({ action: 'adminGetOverview', adminToken });
   const prjEndMt = ovEndMt.projects.find(p => p.project_id === 'PRJ-MULTI-TERM');
-  assert.strictEqual(prjEndMt.milestones.phases[2].status, 'DONE');
+  const plPhaseEnd = prjEndMt.milestones.phases.find(ph => ph.invoice_no === invPlMt.invoice_no);
+  assert(plPhaseEnd && plPhaseEnd.status === 'DONE', 'Paid Pelunasan stage card should become DONE');
 });
 
-assert(passed >= 71, 'At least 71 backend tests must execute');
+test('72. Creating, updating, paying, and deleting invoices automatically syncs dedicated stage cards without manual custom stages', () => {
+  const mkAuto = callPost({
+    action: 'adminSaveProject',
+    adminToken,
+    project: {
+      project_id: 'PRJ-AUTO-STAGE',
+      client_name: 'Auto Stage Sync Co',
+      access_pin: '246810',
+      commercial: { package_price: 'Rp 10.000.000', dp_percent: 'DP 50% / Progres 30% / Pelunasan 20%', price_agreed: true },
+      active_pages: { kickoff: true, proposal: true, invoice: true, data: true, revisi: true, uat: true, golive: true, bast: true }
+    }
+  });
+  assert.strictEqual(mkAuto.ok, true);
+
+  const invDp = callPost({
+    action: 'adminSaveInvoice',
+    adminToken,
+    invoice: { project_id: 'PRJ-AUTO-STAGE', term_code: 'DP50', title: 'Termin DP 50%', due_date: '2026-12-12', status: 'UNPAID', items: [{ description: 'DP 50%', qty: 1, unit_price: 5000000 }] }
+  });
+  const invMid = callPost({
+    action: 'adminSaveInvoice',
+    adminToken,
+    invoice: { project_id: 'PRJ-AUTO-STAGE', term_code: 'T30', title: 'Termin Progres 30%', due_date: '2026-12-18', status: 'UNPAID', items: [{ description: 'Progres 30%', qty: 1, unit_price: 3000000 }] }
+  });
+  const invPl = callPost({
+    action: 'adminSaveInvoice',
+    adminToken,
+    invoice: { project_id: 'PRJ-AUTO-STAGE', term_code: 'PL20', title: 'Termin Pelunasan Akhir', due_date: '2026-12-25', status: 'DRAFT', items: [{ description: 'Pelunasan 20%', qty: 1, unit_price: 2000000 }] }
+  });
+  assert(invDp.ok && invMid.ok && invPl.ok);
+
+  let ov = callPost({ action: 'adminGetOverview', adminToken });
+  let prj = ov.projects.find(p => p.project_id === 'PRJ-AUTO-STAGE');
+  let phases = prj.milestones.phases;
+  // Total = 9 defaults + 2 added terms = 11 phases, zero custom_stages required
+  assert.strictEqual(phases.length, 11);
+  assert.strictEqual((prj.project_config.custom_stages || []).length, 0);
+  const dpIdx = phases.findIndex(p => p.invoice_no === invDp.invoice_no);
+  const midIdx = phases.findIndex(p => p.invoice_no === invMid.invoice_no);
+  const plIdx = phases.findIndex(p => p.invoice_no === invPl.invoice_no);
+  const goIdx = phases.findIndex(p => p.page_key === 'golive');
+  assert.strictEqual(dpIdx, 2);
+  assert(midIdx > 2 && midIdx < plIdx, 'Progress invoice card should sit between DP and Pelunasan');
+  assert.strictEqual(plIdx, goIdx - 1, 'Pelunasan invoice card should sit right before Go-Live');
+  assert.strictEqual(phases[dpIdx].termin_badge, 'DP 50%');
+  assert.strictEqual(phases[dpIdx].target_date, '2026-12-12');
+  assert.strictEqual(phases[dpIdx].enabled, true);
+  assert.strictEqual(phases[plIdx].enabled, false, 'DRAFT invoice card starts hidden until published');
+
+  // Publishing DRAFT invoice enables its stage card automatically
+  const pubPl = callPost({
+    action: 'adminSaveInvoice',
+    adminToken,
+    invoice: { invoice_no: invPl.invoice_no, project_id: 'PRJ-AUTO-STAGE', title: 'Termin Pelunasan Akhir', status: 'UNPAID', items: [{ description: 'Pelunasan 20%', qty: 1, unit_price: 2000000 }] }
+  });
+  assert.strictEqual(pubPl.ok, true);
+  ov = callPost({ action: 'adminGetOverview', adminToken });
+  prj = ov.projects.find(p => p.project_id === 'PRJ-AUTO-STAGE');
+  const publishedPl = prj.milestones.phases.find(p => p.invoice_no === invPl.invoice_no);
+  assert.strictEqual(publishedPl.enabled, true);
+  assert.strictEqual(publishedPl.status, 'IN_PROGRESS');
+
+  // Client submits proof -> stage stays IN_PROGRESS
+  const cli = callPost({ action: 'verifyClientPin', accessToken: mkAuto.access_token, pin: '246810' });
+  const proofRes = callPost({
+    action: 'submitInvoicePayment',
+    clientToken: cli.clientToken,
+    invoiceNo: invDp.invoice_no,
+    paymentProofUrl: 'https://example.com/proof-dp.jpg',
+    clientNote: 'Transfer DP 50%'
+  });
+  assert.strictEqual(proofRes.ok, true);
+  assert.strictEqual(proofRes.status, 'VERIFYING');
+
+  // Deleting extra invoice removes its card; deleting last invoice restores generic placeholder
+  callPost({ action: 'adminDeleteInvoice', adminToken, invoiceNo: invMid.invoice_no });
+  callPost({ action: 'adminDeleteInvoice', adminToken, invoiceNo: invPl.invoice_no });
+  ov = callPost({ action: 'adminGetOverview', adminToken });
+  prj = ov.projects.find(p => p.project_id === 'PRJ-AUTO-STAGE');
+  assert.strictEqual(prj.milestones.phases.length, 9);
+  assert.strictEqual(prj.milestones.phases.some(p => p.invoice_no === invMid.invoice_no), false);
+
+  callPost({ action: 'adminDeleteInvoice', adminToken, invoiceNo: invDp.invoice_no });
+  ov = callPost({ action: 'adminGetOverview', adminToken });
+  prj = ov.projects.find(p => p.project_id === 'PRJ-AUTO-STAGE');
+  assert.strictEqual(prj.milestones.phases.length, 9);
+  const restored = prj.milestones.phases[2];
+  assert.strictEqual(restored.page_key, 'invoice');
+  assert(!restored.invoice_no, 'Deleting final invoice must restore unclaimed placeholder');
+});
+
+assert(passed >= 72, 'At least 72 backend tests must execute');
 console.log('ALL_' + passed + '_BACKEND_TESTS: PASSED');

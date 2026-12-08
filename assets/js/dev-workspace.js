@@ -165,6 +165,7 @@
       if (it && it.key) itemByKey[it.key] = Object.assign({}, it);
     });
 
+    const multiKeyFlags = {};
     msList.forEach(ph => {
       if (!ph) return;
       const pk = String(ph.page_key || '').trim().toLowerCase();
@@ -189,9 +190,14 @@
           itemByKey[pk].done = ph.status === 'DONE';
         }
       } else if (activePages[pk] !== undefined) {
-        activePages[pk] = shown;
-        if (itemByKey[pk]) itemByKey[pk].active = shown;
+        if (!multiKeyFlags[pk]) multiKeyFlags[pk] = [];
+        multiKeyFlags[pk].push(shown);
       }
+    });
+    Object.keys(multiKeyFlags).forEach(pk => {
+      const anyShown = multiKeyFlags[pk].some(Boolean);
+      activePages[pk] = anyShown;
+      if (itemByKey[pk]) itemByKey[pk].active = anyShown;
     });
 
     const seenOrder = {};
@@ -1594,7 +1600,10 @@
       const linkedMeta = linkedKey ? pageChoices.find(x => x.key === linkedKey) : null;
       const isCustomBilling = Boolean(linkedMeta && linkedMeta.isCustom && linkedMeta.stage_type === 'invoice');
       const revSt = (linkedKey && proj && proj.review_status && proj.review_status[linkedKey]) ? proj.review_status[linkedKey].status : '';
-      const shareUrl = (linkedKey && proj && (proj.access_token || proj.client_name)) ? buildClientPortalUrl(proj, linkedKey) : '';
+      const invTagNo = String(ph.invoice_no || '').trim().toUpperCase();
+      const shareUrl = (linkedKey && proj && (proj.access_token || proj.client_name))
+        ? buildClientPortalUrl(proj, linkedKey, invTagNo ? { invoice: invTagNo } : {})
+        : '';
       const statusCls = ph.status === 'DONE' ? 'is-done' : (ph.status === 'IN_PROGRESS' ? 'is-progress' : '');
 
       const metaParts = [];
@@ -1603,7 +1612,8 @@
       } else {
         metaParts.push(isEn() ? 'Timeline only' : 'Info linimasa');
       }
-      if (ph.termin_badge) metaParts.push(ph.termin_badge);
+      if (invTagNo) metaParts.push(invTagNo);
+      if (ph.termin_badge && String(ph.termin_badge).toUpperCase() !== invTagNo) metaParts.push(ph.termin_badge);
       if (ph.target_date) metaParts.push(U.formatDdMmYyyy(ph.target_date));
 
       let detailsHtml = '';
@@ -1631,7 +1641,6 @@
               (shareUrl ? '<a href="' + U.escapeHtml(shareUrl) + '" target="_blank" rel="noopener noreferrer" class="btn btn-sm">' + U.escapeHtml(isEn() ? 'Open Tab' : 'Buka Link Tab') + '</a>' : '') +
               (shareUrl ? '<button type="button" class="btn btn-sm" data-copy-url="' + U.escapeHtml(shareUrl) + '" data-copy-lbl="Link ' + U.escapeHtml((linkedMeta && linkedMeta.shortTitle) || ph.title) + '">' + U.escapeHtml(isEn() ? 'Copy Link' : 'Salin Link Tab') + '</button>' : '') +
             '</div>' +
-            (list.length > 1 ? '<button type="button" class="btn btn-sm btn-danger" data-ms-delete="' + idx + '">' + U.escapeHtml(isEn() ? 'Remove Stage' : 'Hapus Tahapan') + '</button>' : '') +
           '</div>' +
         '</div>';
       }
@@ -1644,6 +1653,7 @@
             '<div class="ms-row-info">' +
               '<div class="ms-row-titleline">' +
                 '<strong>' + U.escapeHtml(ph.title || ph.phase || ('Tahap ' + (idx + 1))) + '</strong>' +
+                (invTagNo ? '<span class="badge badge-neutral">' + U.escapeHtml(invTagNo) + '</span>' : '') +
                 (linkedKey && linkedKey.startsWith('custom_') ? '<span class="badge badge-neutral">' + U.escapeHtml(isCustomBilling ? (isEn() ? 'Custom Invoice' : 'Invoice Kustom') : (isEn() ? 'Custom' : 'Kustom')) + '</span>' : '') +
                 (revSt === 'APPROVED' ? '<span class="badge badge-ok">' + U.escapeHtml(U.translateStatusLabel('APPROVED')) + '</span>' : '') +
               '</div>' +
@@ -1663,6 +1673,7 @@
               '<button type="button" class="btn btn-sm stage-move-btn" data-ms-move="1" data-ms-idx="' + idx + '" title="Geser turun" aria-label="Geser turun"' + (idx === list.length - 1 ? ' disabled' : '') + '>&#x2193;</button>' +
             '</div>' +
             '<button type="button" class="btn btn-sm" data-ms-toggle-edit="' + idx + '" aria-expanded="' + (isExpanded ? 'true' : 'false') + '">' + U.escapeHtml(isExpanded ? (isEn() ? 'Close' : 'Tutup') : 'Edit') + '</button>' +
+            '<button type="button" class="btn btn-sm btn-danger" data-ms-delete="' + idx + '" title="' + U.escapeHtml(isEn() ? 'Delete Stage' : 'Hapus Tahapan') + '" aria-label="' + U.escapeHtml((isEn() ? 'Delete ' : 'Hapus ') + (ph.title || '')) + '"' + (list.length <= 1 ? ' disabled' : '') + '>' + U.escapeHtml(isEn() ? 'Delete' : 'Hapus') + '</button>' +
           '</div>' +
         '</div>' +
         detailsHtml +
@@ -4052,7 +4063,9 @@
         if (pk && Array.isArray(Api.HubState.devPageItems)) {
           const matchedItem = Api.HubState.devPageItems.find(x => x.key === pk);
           if (matchedItem) {
-            if (key === 'enabled') matchedItem.active = Boolean(curPh.enabled !== false);
+            if (key === 'enabled') {
+              matchedItem.active = Api.HubState.devMilestones.some(m => m && String(m.page_key || '').trim().toLowerCase() === pk && m.enabled !== false);
+            }
             if (key === 'status' && matchedItem.isCustom) matchedItem.done = (curPh.status === 'DONE');
           }
         }
@@ -4128,8 +4141,13 @@
         if (!isNaN(idx) && Array.isArray(Api.HubState.devMilestones) && Api.HubState.devMilestones.length > 1) {
           const removed = Api.HubState.devMilestones.splice(idx, 1)[0];
           const remPk = removed && String(removed.page_key || '').trim().toLowerCase();
-          if (remPk && remPk.startsWith('custom_') && !Api.HubState.devMilestones.some(x => String(x.page_key || '').toLowerCase() === remPk)) {
-            Api.HubState.devPageItems = (Api.HubState.devPageItems || []).filter(x => x.key !== remPk);
+          if (remPk && !Api.HubState.devMilestones.some(x => String(x.page_key || '').trim().toLowerCase() === remPk)) {
+            if (remPk.startsWith('custom_')) {
+              Api.HubState.devPageItems = (Api.HubState.devPageItems || []).filter(x => x.key !== remPk);
+            } else if (Array.isArray(Api.HubState.devPageItems)) {
+              const unlinkedItem = Api.HubState.devPageItems.find(x => x.key === remPk);
+              if (unlinkedItem) unlinkedItem.active = false;
+            }
           }
           expandedDevMilestoneIdx = -1;
           syncDevMilestoneNumbers();

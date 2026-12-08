@@ -780,6 +780,198 @@
     };
   }
 
+  function renumberMockMilestones(phases) {
+    if (!Array.isArray(phases) || !phases.length) return;
+    const hasZero = phases.some(x => /^\s*(?:tahap|fase|stage|phase|langkah|step)?\s*0(?:\b|$)/i.test(String((x && x.phase) || '')));
+    const baseNum = hasZero ? 0 : 1;
+    phases.forEach((ph, i) => {
+      if (!ph || typeof ph !== 'object') return;
+      const raw = String(ph.phase || '').trim();
+      const num = baseNum + i;
+      const prefixNum = raw.match(/^(Tahap|Fase|Stage|Phase|Langkah|Step)\s+\d+(.*)$/i);
+      if (prefixNum) {
+        ph.phase = prefixNum[1] + ' ' + num + (prefixNum[2] || '');
+      } else if (/^Fase\b/i.test(raw)) {
+        ph.phase = 'Fase ' + num;
+      } else {
+        ph.phase = 'Tahap ' + num;
+      }
+    });
+  }
+
+  function deriveMockInvoiceStageMeta(inv, termCodeInput) {
+    const no = String((inv && inv.invoice_no) || '').trim().toUpperCase();
+    const title = String((inv && inv.title) || '').trim();
+    const low = title.toLowerCase();
+    let code = String(termCodeInput || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+    if (!code) {
+      const mNo = no.match(/-([A-Z]{1,3}\d{0,3})$/);
+      if (mNo) code = mNo[1];
+    }
+    const isDp = /^DP\d*$/.test(code) || /\b(dp|uang muka|down payment)\b/.test(low);
+    const isPelunasan = /^PL\d*$/.test(code) || /(pelunasan|sisa tagihan|final settlement|final balance|lunas)/.test(low);
+    const isProgres = (/^T\d+$/.test(code) && code !== 'T100') || /(progres|progress|tahap\s*\d|termin\s*[2-9])/.test(low);
+    let badge = '';
+    const dpMatch = code.match(/^DP(\d+)$/);
+    const plMatch = code.match(/^PL(\d+)$/);
+    const tMatch = code.match(/^T(\d+)$/);
+    if (dpMatch) badge = 'DP ' + dpMatch[1] + '%';
+    else if (code === 'DP' || isDp) badge = 'DP';
+    else if (plMatch) badge = 'Pelunasan ' + plMatch[1] + '%';
+    else if (code === 'PL' || isPelunasan) badge = 'Pelunasan';
+    else if (code === 'T100') badge = 'Penuh 100%';
+    else if (tMatch) badge = 'Termin ' + tMatch[1] + '%';
+    else if (isProgres) badge = 'Termin Progres';
+    else if (no) badge = no;
+    return { isDp, isPelunasan, isProgres, badge };
+  }
+
+  function syncMockInvoiceToMilestones(project, invRecord, opts) {
+    if (!project || !invRecord || !invRecord.invoice_no) return null;
+    const o = opts || {};
+    const invNo = String(invRecord.invoice_no).trim().toUpperCase();
+    const st = String(invRecord.status || 'UNPAID').trim().toUpperCase();
+    const targetStatus = st === 'PAID'
+      ? 'DONE'
+      : ((st === 'UNPAID' || st === 'OVERDUE' || st === 'VERIFYING') ? 'IN_PROGRESS' : 'PENDING');
+    const shouldEnable = (st !== 'DRAFT' && st !== 'VOID');
+
+    if (!project.milestones || !Array.isArray(project.milestones.phases) || !project.milestones.phases.length) {
+      project.milestones = { urls: { design: '', staging: '', live: '', admin: '' }, phases: JSON.parse(JSON.stringify(C.DEFAULT_MILESTONES_SEED || [])) };
+    }
+    const phases = project.milestones.phases;
+    const msDef = phases.length <= 8
+      ? ['kickoff', 'proposal', 'data', '', 'revisi', 'uat', 'golive', 'bast']
+      : ['kickoff', 'proposal', 'invoice', 'data', '', 'revisi', 'uat', 'golive', 'bast'];
+    const getKey = (ph, i) => String((ph && ph.page_key !== undefined) ? (ph.page_key || '') : (msDef[i] || '')).trim().toLowerCase();
+
+    let targetIdx = phases.findIndex(ph => ph && String(ph.invoice_no || '').trim().toUpperCase() === invNo);
+    let claimedPlaceholder = false;
+    if (targetIdx === -1 && st !== 'VOID') {
+      targetIdx = phases.findIndex((ph, i) => getKey(ph, i) === 'invoice' && !String((ph && ph.invoice_no) || '').trim());
+      if (targetIdx !== -1) claimedPlaceholder = true;
+    }
+
+    const meta = deriveMockInvoiceStageMeta(invRecord, o.term_code);
+    const amtText = Number(invRecord.grand_total) > 0 ? (' (' + U.formatIdr(invRecord.grand_total, { forceIdr: true }) + ')') : '';
+    const cleanTitle = String(invRecord.title || ('Tagihan ' + invNo)).trim().slice(0, 120);
+
+    if (targetIdx !== -1) {
+      const ph = phases[targetIdx];
+      ph.invoice_no = invNo;
+      if (!ph.page_key) ph.page_key = 'invoice';
+      ph.title = cleanTitle;
+      if (meta.badge) ph.termin_badge = meta.badge;
+      if (invRecord.due_date) ph.target_date = invRecord.due_date;
+      if (claimedPlaceholder || !ph.notes || /^Tagihan resmi INV-/i.test(String(ph.notes))) {
+        ph.notes = 'Tagihan resmi ' + invNo + amtText + '.';
+      }
+      ph.status = targetStatus;
+      if (!o.preserveExistingEnabled || ph.enabled === undefined) {
+        ph.enabled = shouldEnable;
+      }
+    } else if (st !== 'VOID') {
+      let insertAt = phases.length;
+      if (meta.isPelunasan) {
+        const goIdx = phases.findIndex((p, i) => getKey(p, i) === 'golive');
+        const bastIdx = phases.findIndex((p, i) => getKey(p, i) === 'bast');
+        if (goIdx !== -1) insertAt = goIdx;
+        else if (bastIdx !== -1) insertAt = bastIdx;
+      } else if (meta.isProgres) {
+        const revIdx = phases.findIndex((p, i) => getKey(p, i) === 'revisi');
+        const uatIdx = phases.findIndex((p, i) => getKey(p, i) === 'uat');
+        if (revIdx !== -1) insertAt = revIdx;
+        else if (uatIdx !== -1) insertAt = uatIdx;
+      } else {
+        let lastInvIdx = -1;
+        phases.forEach((p, i) => { if (getKey(p, i) === 'invoice') lastInvIdx = i; });
+        if (lastInvIdx !== -1) insertAt = lastInvIdx + 1;
+        else {
+          const propIdx = phases.findIndex((p, i) => getKey(p, i) === 'proposal');
+          if (propIdx !== -1) insertAt = propIdx + 1;
+        }
+      }
+      phases.splice(insertAt, 0, {
+        phase: 'Tahap ' + (insertAt + 1),
+        title: cleanTitle,
+        status: targetStatus,
+        termin_badge: meta.badge || invNo,
+        target_date: invRecord.due_date || '',
+        notes: 'Tagihan resmi ' + invNo + amtText + '.',
+        page_key: 'invoice',
+        invoice_no: invNo,
+        enabled: shouldEnable
+      });
+      targetIdx = insertAt;
+    }
+
+    if (st === 'PAID' && targetIdx !== -1) {
+      phases[targetIdx].status = 'DONE';
+      for (let j = targetIdx + 1; j < phases.length; j++) {
+        if (!phases[j] || phases[j].enabled === false) continue;
+        if (phases[j].status === 'PENDING') phases[j].status = 'IN_PROGRESS';
+        break;
+      }
+    }
+
+    const customStages = (project.project_config && Array.isArray(project.project_config.custom_stages)) ? project.project_config.custom_stages : [];
+    if (st === 'PAID' && customStages.length) {
+      const paidNeedle = (String(invRecord.title || '') + ' ' + String(o.term_code || '')).toLowerCase();
+      customStages.forEach(cst => {
+        if (!cst || !cst.key || inferMockCustomStageType(cst) !== 'invoice') return;
+        const linkedPh = phases.find(ph => ph && String(ph.page_key || '').trim().toLowerCase() === cst.key);
+        const badgeHint = linkedPh ? String(linkedPh.termin_badge || '').trim().toLowerCase() : '';
+        const stTitle = String(cst.title || '').trim().toLowerCase();
+        if ((badgeHint && paidNeedle.indexOf(badgeHint) !== -1) || (paidNeedle.indexOf('pelunasan') !== -1 && (stTitle.indexOf('pelunasan') !== -1 || badgeHint.indexOf('pelunasan') !== -1))) {
+          const cIdx = phases.findIndex(ph => ph && String(ph.page_key || '').trim().toLowerCase() === cst.key);
+          if (cIdx !== -1) {
+            phases[cIdx].status = 'DONE';
+            for (let j = cIdx + 1; j < phases.length; j++) {
+              if (phases[j] && phases[j].enabled !== false && phases[j].status === 'PENDING') { phases[j].status = 'IN_PROGRESS'; break; }
+            }
+          }
+        }
+      });
+    }
+
+    renumberMockMilestones(phases);
+    if (shouldEnable) {
+      project.active_pages = Object.assign({}, project.active_pages || {}, { invoice: true });
+    }
+    return project.milestones;
+  }
+
+  function removeMockInvoiceFromMilestones(project, invNo) {
+    if (!project || !project.milestones || !Array.isArray(project.milestones.phases) || !invNo) return;
+    const targetNo = String(invNo).trim().toUpperCase();
+    const phases = project.milestones.phases;
+    const idx = phases.findIndex(ph => ph && String(ph.invoice_no || '').trim().toUpperCase() === targetNo);
+    if (idx === -1) return;
+    const msDef = phases.length <= 8
+      ? ['kickoff', 'proposal', 'data', '', 'revisi', 'uat', 'golive', 'bast']
+      : ['kickoff', 'proposal', 'invoice', 'data', '', 'revisi', 'uat', 'golive', 'bast'];
+    const remainingInvCount = phases.filter((ph, i) => {
+      if (i === idx || !ph) return false;
+      const pk = String(ph.page_key !== undefined ? (ph.page_key || '') : (msDef[i] || '')).trim().toLowerCase();
+      return pk === 'invoice';
+    }).length;
+    if (remainingInvCount > 0) {
+      phases.splice(idx, 1);
+      renumberMockMilestones(phases);
+    } else {
+      phases[idx] = {
+        phase: phases[idx].phase || 'Tahap 2',
+        title: 'Tagihan & Pembayaran (DP / Termin)',
+        status: 'PENDING',
+        termin_badge: 'DP 50%',
+        target_date: '',
+        notes: 'Pembayaran uang muka (DP) dan termin tagihan proyek sesuai kesepakatan.',
+        page_key: 'invoice',
+        enabled: phases[idx].enabled !== false
+      };
+    }
+  }
+
   function validateMockUpload(db, payload) {
     let mime = String(payload.mimeType || '').trim().toLowerCase();
     const rawName = String(payload.fileName || 'berkas').trim();
@@ -1504,6 +1696,7 @@
       inv.payment_proof_name = proofName;
       inv.client_note = String(payload.clientNote || '').trim();
       inv.updated_at = now;
+      syncMockInvoiceToMilestones(proj, inv, { term_code: '', preserveExistingEnabled: true });
       bumpMockSyncVersion(db, proj.project_id);
       saveMockDb(db);
       return {
@@ -2100,45 +2293,10 @@
       };
       if (idx !== -1) db.invoices[idx] = record;
       else db.invoices.unshift(record);
-      if (status === 'PAID' && db.projects[pid] && db.projects[pid].milestones && Array.isArray(db.projects[pid].milestones.phases)) {
-        const hasOpenInvoiceLeft = (db.invoices || []).some(invItem =>
-          invItem && invItem.project_id === pid && invItem.invoice_no !== no && ['UNPAID', 'OVERDUE', 'VERIFYING'].indexOf(invItem.status) !== -1
-        );
-        const phases = db.projects[pid].milestones.phases;
-        const msDef = phases.length <= 8
-          ? ['kickoff', 'proposal', 'data', '', 'revisi', 'uat', 'golive', 'bast']
-          : ['kickoff', 'proposal', 'invoice', 'data', '', 'revisi', 'uat', 'golive', 'bast'];
-        const matchAndCompletePhase = (targetPk, nextSt) => {
-          const stVal = nextSt || 'DONE';
-          for (let i = 0; i < phases.length; i++) {
-            const ph = phases[i];
-            if (!ph) continue;
-            const pk = String(ph.page_key !== undefined ? (ph.page_key || '') : (msDef[i] || '')).trim().toLowerCase();
-            if (pk === targetPk) {
-              if (stVal === 'DONE' || ph.status !== 'DONE') ph.status = stVal;
-              for (let j = i + 1; j < phases.length; j++) {
-                if (phases[j] && phases[j].enabled !== false && phases[j].status === 'PENDING') { phases[j].status = 'IN_PROGRESS'; break; }
-              }
-              return true;
-            }
-          }
-          return false;
-        };
-        const syncedBuiltIn = matchAndCompletePhase('invoice', hasOpenInvoiceLeft ? 'IN_PROGRESS' : 'DONE');
-        const customStages = (db.projects[pid].project_config && Array.isArray(db.projects[pid].project_config.custom_stages))
-          ? db.projects[pid].project_config.custom_stages
-          : [];
-        const paidNeedle = (String(record.title || '') + ' ' + String(inv.term_code || '')).toLowerCase();
-        customStages.forEach(st => {
-          if (!st || !st.key || inferMockCustomStageType(st) !== 'invoice') return;
-          const linkedPh = phases.find(ph => ph && String(ph.page_key || '').trim().toLowerCase() === st.key);
-          const badgeHint = linkedPh ? String(linkedPh.termin_badge || '').trim().toLowerCase() : '';
-          const stTitle = String(st.title || '').trim().toLowerCase();
-          if (!syncedBuiltIn || (badgeHint && paidNeedle.indexOf(badgeHint) !== -1) || (paidNeedle.indexOf('pelunasan') !== -1 && (stTitle.indexOf('pelunasan') !== -1 || badgeHint.indexOf('pelunasan') !== -1))) {
-            matchAndCompletePhase(st.key);
-          }
-        });
-      }
+      syncMockInvoiceToMilestones(db.projects[pid], record, {
+        term_code: inv.term_code || '',
+        preserveExistingEnabled: Boolean(existing && (existing.status === status || (status !== 'DRAFT' && status !== 'VOID' && existing.status !== 'DRAFT' && existing.status !== 'VOID')))
+      });
       bumpMockSyncVersion(db, pid);
       saveMockDb(db);
       return { ok: true, backend_version: C.APP_VERSION, invoice_no: no, grand_total: grand, status, email_status: 'MOCK_OK' };
@@ -2150,6 +2308,9 @@
       const before = (db.invoices || []).length;
       db.invoices = (db.invoices || []).filter(x => x.invoice_no !== no);
       if (db.invoices.length === before) return mockErr('NOT_FOUND', 'Invoice tidak ditemukan.');
+      if (targetInv && targetInv.project_id && db.projects[targetInv.project_id]) {
+        removeMockInvoiceFromMilestones(db.projects[targetInv.project_id], no);
+      }
       bumpMockSyncVersion(db, (targetInv && targetInv.project_id) || '__ADMIN_ONLY__');
       saveMockDb(db);
       return { ok: true, backend_version: C.APP_VERSION, deleted: no };
