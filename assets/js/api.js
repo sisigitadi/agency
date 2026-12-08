@@ -705,6 +705,20 @@
     return Boolean(st && String(st.mode || '').toUpperCase() === 'SUBMIT');
   }
 
+  function inferMockCustomStageType(st) {
+    if (!st || typeof st !== 'object') return 'info';
+    const explicit = String(st.stage_type || '').trim().toLowerCase();
+    if (explicit === 'invoice' || explicit === 'info') return explicit;
+    return /\b(tagihan|invoice|pembayaran|pelunasan|termin|billing|payment)\b/i.test(String(st.title || '')) ? 'invoice' : 'info';
+  }
+
+  function hasMockActiveInvoiceStage(proj) {
+    if (!proj || typeof proj !== 'object') return false;
+    if (proj.active_pages && proj.active_pages.invoice === true) return true;
+    const customList = (proj.project_config && Array.isArray(proj.project_config.custom_stages)) ? proj.project_config.custom_stages : [];
+    return customList.some(st => st && st.active !== false && inferMockCustomStageType(st) === 'invoice');
+  }
+
   function buildMockPortalPayload(db, proj, requestedPage, isPreview) {
     const rawStates = {};
     Object.keys(proj.active_pages || {}).forEach(pk => {
@@ -759,7 +773,7 @@
       review_status: proj.review_status || {},
       latest_states: sanitizeMockLatestStates(rawStates),
       assets: sanitizeMockClientAssets(projAssets),
-      invoices: proj.active_pages.invoice === true ? sanitizeMockPortalInvoices(projInvoices) : [],
+      invoices: hasMockActiveInvoiceStage(proj) ? sanitizeMockPortalInvoices(projInvoices) : [],
       developer_bank: parseBankObj(db.settings.DEVELOPER_BANK_JSON),
       max_upload_mb: Math.max(1, Math.min(100, Number(db.settings.MAX_UPLOAD_MB || 100) || 100)),
       updated_at: proj.updated_at || ''
@@ -1448,7 +1462,7 @@
       if (!sess) return mockErr('AUTH_EXPIRED', 'Sesi portal klien telah berakhir.', { authExpired: true });
       const proj = db.projects[sess.rec.project_id];
       if (!proj || !proj.is_portal_active) return mockErr('PORTAL_DISABLED', 'Portal proyek dinonaktifkan.');
-      if (!proj.active_pages || proj.active_pages.invoice !== true) {
+      if (!hasMockActiveInvoiceStage(proj)) {
         return mockErr('VALIDATION', 'Halaman invoice sedang dinonaktifkan oleh pengembang.');
       }
       const invNo = String(payload.invoiceNo || '').trim().toUpperCase();
@@ -1503,7 +1517,7 @@
       if (!sess) return mockErr('AUTH_EXPIRED', 'Sesi portal klien berakhir.', { authExpired: true });
       const proj = db.projects[sess.rec.project_id];
       if (!proj || !proj.is_portal_active) return mockErr('PORTAL_DISABLED', 'Portal proyek dinonaktifkan.');
-      if (!proj.active_pages || proj.active_pages.invoice !== true) return mockErr('VALIDATION', 'Halaman Tagihan & Invoice sedang dinonaktifkan.');
+      if (!hasMockActiveInvoiceStage(proj)) return mockErr('VALIDATION', 'Halaman Tagihan & Invoice sedang dinonaktifkan.');
       const resolvedCom = resolveMockCommercial(proj.commercial, db.settings);
       const digits = String(resolvedCom.package_price || '').replace(/[^\d]/g, '');
       if (!(digits && Number(digits) > 0)) {
@@ -1954,6 +1968,7 @@
           key: String((st && st.key) || ('custom_stage_' + (idx + 1))).trim().toLowerCase(),
           title: String((st && st.title) || ('Tahap Tambahan ' + (idx + 1))).trim(),
           desc: String((st && st.desc) || '').trim(),
+          stage_type: inferMockCustomStageType(st),
           active: st ? st.active !== false : true,
           done: Boolean(st && st.done)
         }));
@@ -2083,18 +2098,35 @@
         const msDef = phases.length <= 8
           ? ['kickoff', 'proposal', 'data', '', 'revisi', 'uat', 'golive', 'bast']
           : ['kickoff', 'proposal', 'invoice', 'data', '', 'revisi', 'uat', 'golive', 'bast'];
-        for (let i = 0; i < phases.length; i++) {
-          const ph = phases[i];
-          if (!ph) continue;
-          const pk = String(ph.page_key !== undefined ? (ph.page_key || '') : (msDef[i] || '')).trim().toLowerCase();
-          if (pk === 'invoice') {
-            ph.status = 'DONE';
-            for (let j = i + 1; j < phases.length; j++) {
-              if (phases[j] && phases[j].enabled !== false && phases[j].status === 'PENDING') { phases[j].status = 'IN_PROGRESS'; break; }
+        const matchAndCompletePhase = (targetPk) => {
+          for (let i = 0; i < phases.length; i++) {
+            const ph = phases[i];
+            if (!ph) continue;
+            const pk = String(ph.page_key !== undefined ? (ph.page_key || '') : (msDef[i] || '')).trim().toLowerCase();
+            if (pk === targetPk) {
+              ph.status = 'DONE';
+              for (let j = i + 1; j < phases.length; j++) {
+                if (phases[j] && phases[j].enabled !== false && phases[j].status === 'PENDING') { phases[j].status = 'IN_PROGRESS'; break; }
+              }
+              return true;
             }
-            break;
           }
-        }
+          return false;
+        };
+        const syncedBuiltIn = matchAndCompletePhase('invoice');
+        const customStages = (db.projects[pid].project_config && Array.isArray(db.projects[pid].project_config.custom_stages))
+          ? db.projects[pid].project_config.custom_stages
+          : [];
+        const paidNeedle = (String(record.title || '') + ' ' + String(inv.term_code || '')).toLowerCase();
+        customStages.forEach(st => {
+          if (!st || !st.key || inferMockCustomStageType(st) !== 'invoice') return;
+          const linkedPh = phases.find(ph => ph && String(ph.page_key || '').trim().toLowerCase() === st.key);
+          const badgeHint = linkedPh ? String(linkedPh.termin_badge || '').trim().toLowerCase() : '';
+          const stTitle = String(st.title || '').trim().toLowerCase();
+          if (!syncedBuiltIn || (badgeHint && paidNeedle.indexOf(badgeHint) !== -1) || (paidNeedle.indexOf('pelunasan') !== -1 && (stTitle.indexOf('pelunasan') !== -1 || badgeHint.indexOf('pelunasan') !== -1))) {
+            matchAndCompletePhase(st.key);
+          }
+        });
       }
       bumpMockSyncVersion(db, pid);
       saveMockDb(db);

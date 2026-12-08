@@ -2283,5 +2283,94 @@ test('69. Enabling Tampil in adminSaveMilestones exposes checked tabs & custom s
   assert.strictEqual(pinVerify.portal.project_config.custom_stages[0].active, true);
 });
 
-assert(passed >= 69, 'At least 69 backend tests must execute');
+test('70. Custom billing stage (stage_type: invoice) exposes full invoices and allows payment proof / confirmation / PAID sync even when built-in invoice tab is disabled', () => {
+  callPost({
+    action: 'adminSaveProject',
+    adminToken,
+    project: {
+      project_id: 'PRJ-CUST-INV',
+      client_name: 'Custom Billing Client',
+      access_pin: '246810',
+      commercial: {
+        package_price: 'Rp 5.000.000',
+        price_agreed: false
+      }
+    }
+  });
+  const saveCust = callPost({
+    action: 'adminSaveMilestones',
+    adminToken,
+    projectId: 'PRJ-CUST-INV',
+    page_order: ['kickoff', 'proposal', 'custom_pelunasan_akhir'],
+    active_pages: { kickoff: true, proposal: true, invoice: false, data: false, revisi: false, uat: false, golive: false, bast: false },
+    custom_stages: [
+      { key: 'custom_pelunasan_akhir', title: 'Pelunasan Akhir Proyek', desc: 'Tagihan pelunasan 50%', stage_type: 'invoice', active: true, done: false }
+    ],
+    milestones: {
+      urls: {},
+      phases: [
+        { phase: 'Tahap 0', title: 'Kickoff', status: 'DONE', page_key: 'kickoff', enabled: true },
+        { phase: 'Tahap 1', title: 'Proposal', status: 'DONE', page_key: 'proposal', enabled: true },
+        { phase: 'Tahap 2', title: 'Pelunasan Akhir Proyek', status: 'IN_PROGRESS', termin_badge: 'Pelunasan', page_key: 'custom_pelunasan_akhir', enabled: true }
+      ]
+    }
+  });
+  assert.strictEqual(saveCust.ok, true);
+  assert.strictEqual(saveCust.project_config.custom_stages[0].stage_type, 'invoice');
+
+  const invCust = callPost({
+    action: 'adminSaveInvoice',
+    adminToken,
+    invoice: {
+      project_id: 'PRJ-CUST-INV',
+      title: 'Tagihan Pelunasan 50%',
+      status: 'UNPAID',
+      items: [{ description: 'Pelunasan Website', qty: 1, unit_price: 2500000 }]
+    }
+  });
+  assert.strictEqual(invCust.ok, true);
+
+  const ovCust = callPost({ action: 'adminGetOverview', adminToken });
+  const prjCust = ovCust.projects.find(p => p.project_id === 'PRJ-CUST-INV');
+  const pinCust = callPost({ action: 'verifyClientPin', accessToken: prjCust.access_token, pin: '246810', includePortal: true });
+  assert.strictEqual(pinCust.ok, true);
+  assert.strictEqual(pinCust.portal.invoices.length, 1);
+  assert.strictEqual(pinCust.portal.invoices[0].invoice_no, invCust.invoice_no);
+
+  const agreeCust = callPost({
+    action: 'confirmClientPriceAgreement',
+    clientToken: pinCust.clientToken,
+    clientName: 'Custom Billing Client'
+  });
+  assert.strictEqual(agreeCust.ok, true);
+  assert.strictEqual(agreeCust.commercial.price_agreed, true);
+
+  const payCust = callPost({
+    action: 'submitInvoicePayment',
+    clientToken: pinCust.clientToken,
+    invoiceNo: invCust.invoice_no,
+    paymentProofUrl: 'https://example.com/bukti-pelunasan.jpg',
+    clientNote: 'Transfer pelunasan via custom billing tab'
+  });
+  assert.strictEqual(payCust.ok, true);
+  assert.strictEqual(payCust.status, 'VERIFYING');
+
+  const paidCust = callPost({
+    action: 'adminSaveInvoice',
+    adminToken,
+    invoice: {
+      invoice_no: invCust.invoice_no,
+      project_id: 'PRJ-CUST-INV',
+      title: 'Tagihan Pelunasan 50%',
+      status: 'PAID',
+      items: [{ description: 'Pelunasan Website', qty: 1, unit_price: 2500000 }]
+    }
+  });
+  assert.strictEqual(paidCust.ok, true);
+  const ovAfterPaid = callPost({ action: 'adminGetOverview', adminToken });
+  const prjAfterPaid = ovAfterPaid.projects.find(p => p.project_id === 'PRJ-CUST-INV');
+  assert.strictEqual(prjAfterPaid.milestones.phases[2].status, 'DONE');
+});
+
+assert(passed >= 70, 'At least 70 backend tests must execute');
 console.log('ALL_' + passed + '_BACKEND_TESTS: PASSED');

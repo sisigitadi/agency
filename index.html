@@ -866,8 +866,8 @@
           <div id="client-invoice-list-card" class="card invoice-list-panel">
             <div class="card-head">
               <div>
-                <h2 data-i18n="inv.title">Tagihan &amp; Invoice Resmi Proyek</h2>
-                <div class="card-sub" data-i18n="inv.sub">Daftar termin pembayaran aktif, rincian rekening tujuan
+                <h2 id="invoice-page-title" data-i18n="inv.title">Tagihan &amp; Invoice Resmi Proyek</h2>
+                <div id="invoice-page-sub" class="card-sub" data-i18n="inv.sub">Daftar termin pembayaran aktif, rincian rekening tujuan
                   transfer, cetak PDF, dan unggah bukti transfer.</div>
               </div>
             </div>
@@ -1924,6 +1924,7 @@
                   <label for="adm-add-ms-preset" data-i18n="dev.ms_add_preset">Template (Opsional)</label>
                   <select id="adm-add-ms-preset">
                     <option value="">-- Isi Manual / Pilih Template --</option>
+                    <option value="invoice">Tagihan &amp; Pembayaran (DP / Termin / Pelunasan)</option>
                     <option value="wireframe">Wireframe &amp; Konsep Desain</option>
                     <option value="development">Pengembangan &amp; Integrasi Fitur</option>
                     <option value="migration">Migrasi Data &amp; Pengisian Konten Awal</option>
@@ -1932,10 +1933,17 @@
                   </select>
                 </div>
                 <div class="field">
-                  <label for="adm-add-ms-title" data-i18n="dev.ms_add_title">Judul Tahapan *</label>
-                  <input type="text" id="adm-add-ms-title" placeholder="Contoh: Review Wireframe &amp; Navigasi">
+                  <label for="adm-add-ms-type" data-i18n="dev.ms_add_type">Jenis Konten Tab Klien</label>
+                  <select id="adm-add-ms-type">
+                    <option value="info">Info Progres (Standar)</option>
+                    <option value="invoice">Tagihan &amp; Pembayaran (Lengkap dgn Invoice)</option>
+                  </select>
                 </div>
-                <div class="field col-span-2">
+                <div class="field">
+                  <label for="adm-add-ms-title" data-i18n="dev.ms_add_title">Judul Tahapan *</label>
+                  <input type="text" id="adm-add-ms-title" placeholder="Contoh: Tagihan Termin 2 / Pelunasan">
+                </div>
+                <div class="field">
                   <label for="adm-add-ms-notes" data-i18n="dev.ms_add_notes">Deskripsi Singkat untuk Klien (Opsional)</label>
                   <input type="text" id="adm-add-ms-notes"
                     placeholder="Penjelasan ringkas progres atau instruksi yang tampil untuk klien.">

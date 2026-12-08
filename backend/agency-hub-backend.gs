@@ -1351,6 +1351,24 @@ function buildProjectConfigFromBlueprint_(bp) {
   };
 }
 
+function normalizeCustomStageType_(st) {
+  if (!st || typeof st !== 'object') return 'info';
+  const explicit = asString_(st.stage_type || '').trim().toLowerCase();
+  if (explicit === 'invoice' || explicit === 'info') return explicit;
+  return /\b(tagihan|invoice|pembayaran|pelunasan|termin|billing|payment)\b/i.test(asString_(st.title || '')) ? 'invoice' : 'info';
+}
+
+function hasActiveInvoiceStage_(project) {
+  if (!project || typeof project !== 'object') return false;
+  if (project.active_pages && project.active_pages.invoice === true) return true;
+  const customStages = (project.project_config && Array.isArray(project.project_config.custom_stages))
+    ? project.project_config.custom_stages
+    : [];
+  return customStages.some(function (st) {
+    return st && st.active !== false && normalizeCustomStageType_(st) === 'invoice';
+  });
+}
+
 function normalizeProjectConfig_(rawJson, fallbackBlueprint) {
   const fallback = buildProjectConfigFromBlueprint_(fallbackBlueprint || getDefaultBlueprintsSeed_()[0]);
   const parsed = parseJsonSafe_(rawJson, null);
@@ -1370,6 +1388,7 @@ function normalizeProjectConfig_(rawJson, fallbackBlueprint) {
           key: rawKey,
           title: sanitizeSingleLine_(st.title || ('Tahap Tambahan ' + (idx + 1)), 120),
           desc: sanitizeSingleLine_(st.desc || '', 500),
+          stage_type: normalizeCustomStageType_(st),
           active: asBool_(st.active, true),
           done: asBool_(st.done, false)
         };
@@ -3118,7 +3137,7 @@ function buildPortalPayload_(settings, project, requestedPage, isPreview) {
   }, true) : latestStates;
 
   const assets = getAssetsForProject_(project.project_id, forClient);
-  const invoices = (isPreview || project.active_pages.invoice === true)
+  const invoices = (isPreview || hasActiveInvoiceStage_(project))
     ? getInvoicesForProject_(project.project_id, false, forClient)
     : [];
 
@@ -3633,7 +3652,7 @@ function handleSubmitInvoicePayment_(body) {
     if (!project || !project.is_portal_active) {
       return errOut_('PORTAL_DISABLED', 'Portal proyek tidak ditemukan atau sedang dinonaktifkan.');
     }
-    if (project.active_pages.invoice !== true) {
+    if (!hasActiveInvoiceStage_(project)) {
       return errOut_('VALIDATION', 'Halaman invoice sedang dinonaktifkan oleh pengembang.');
     }
 
@@ -3724,7 +3743,7 @@ function handleConfirmClientPriceAgreement_(body) {
   const writeRes = withScriptLock_(function () {
     const project = findProjectByAccessToken_(sess.access_token);
     if (!project || !project.is_portal_active) return errOut_('PORTAL_DISABLED', 'Portal proyek dinonaktifkan.');
-    if (project.active_pages.invoice !== true) return errOut_('VALIDATION', 'Halaman Tagihan & Invoice sedang dinonaktifkan.');
+    if (!hasActiveInvoiceStage_(project)) return errOut_('VALIDATION', 'Halaman Tagihan & Invoice sedang dinonaktifkan.');
 
     const resolvedCom = withResolvedStudioCommercial_(project.commercial, settings);
     const digits = String(resolvedCom.package_price || '').replace(/[^\d]/g, '');
@@ -4554,6 +4573,7 @@ function handleAdminSaveMilestones_(body) {
           key: rawKey,
           title: sanitizeSingleLine_(st.title || ('Tahap Tambahan ' + (idx + 1)), 120),
           desc: sanitizeSingleLine_(st.desc || '', 500),
+          stage_type: normalizeCustomStageType_(st),
           active: asBool_(st.active, true),
           done: asBool_(st.done, false)
         };
@@ -4816,7 +4836,24 @@ function handleAdminSaveInvoice_(body) {
     }
     if (status === 'PAID' && project.milestones && Array.isArray(project.milestones.phases)) {
       const nextMs = JSON.parse(JSON.stringify(project.milestones));
-      if (syncMilestoneStatusForPage_(nextMs, 'invoice', 'DONE', true)) {
+      let msChanged = syncMilestoneStatusForPage_(nextMs, 'invoice', 'DONE', true);
+      const customList = (project.project_config && Array.isArray(project.project_config.custom_stages)) ? project.project_config.custom_stages : [];
+      const paidNeedle = (sanitizeSingleLine_(inv.title || '', 160) + ' ' + asString_(inv.term_code || '')).toLowerCase();
+      customList.forEach(function (st) {
+        if (!st || !st.key || normalizeCustomStageType_(st) !== 'invoice') return;
+        const linkedPh = (nextMs.phases || []).find(function (ph) {
+          return ph && String(ph.page_key || '').trim().toLowerCase() === st.key;
+        });
+        const badgeHint = linkedPh ? String(linkedPh.termin_badge || '').trim().toLowerCase() : '';
+        const stTitle = String(st.title || '').trim().toLowerCase();
+        const isFirstMatch = !msChanged;
+        const isBadgeMatch = Boolean(badgeHint && paidNeedle.indexOf(badgeHint) !== -1);
+        const isTitleMatch = Boolean(paidNeedle.indexOf('pelunasan') !== -1 && (stTitle.indexOf('pelunasan') !== -1 || badgeHint.indexOf('pelunasan') !== -1));
+        if (isFirstMatch || isBadgeMatch || isTitleMatch) {
+          if (syncMilestoneStatusForPage_(nextMs, st.key, 'DONE', true)) msChanged = true;
+        }
+      });
+      if (msChanged) {
         const projSheet = ensureSheet_(ss, PORTAL_SHEETS.PROJECTS, HEADERS_PROJECTS);
         const pCol = getHeaderColMap_(projSheet, HEADERS_PROJECTS);
         projSheet.getRange(project.rowIndex, colIdx_(pCol, 'milestones_json', COL_AH_PROJECTS.MILESTONES_JSON) + 1).setValue(JSON.stringify(nextMs));

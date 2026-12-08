@@ -16,6 +16,37 @@
     return I18n && typeof I18n.getLang === 'function' && I18n.getLang() === 'en';
   }
 
+  function isCustomInvoiceStage(stageMeta) {
+    if (!stageMeta || !stageMeta.isCustom) return false;
+    const explicit = String(stageMeta.stage_type || '').trim().toLowerCase();
+    if (explicit === 'invoice') return true;
+    if (explicit === 'info') return false;
+    return /\b(tagihan|invoice|pembayaran|pelunasan|termin|billing|payment)\b/i.test(String(stageMeta.title || ''));
+  }
+
+  function findMatchingInvoiceNoForStage(pageKey, stageMeta, data) {
+    const allInvs = Array.isArray(data && data.invoices) ? data.invoices.filter(x => x.status !== 'DRAFT') : [];
+    if (!allInvs.length) return '';
+    const phases = (data && data.milestones && Array.isArray(data.milestones.phases)) ? data.milestones.phases : [];
+    const linkedPh = phases.find(ph => ph && String(ph.page_key || '').trim().toLowerCase() === pageKey);
+    const badgeHint = linkedPh ? String(linkedPh.termin_badge || '').trim().toLowerCase() : '';
+    const titleHint = String((stageMeta && stageMeta.title) || '').trim().toLowerCase();
+    if (badgeHint) {
+      const byBadge = allInvs.find(inv => (String(inv.title || '') + ' ' + String(inv.term_code || '') + ' ' + String(inv.invoice_no || '')).toLowerCase().indexOf(badgeHint) !== -1);
+      if (byBadge) return byBadge.invoice_no;
+    }
+    const keywords = ['pelunasan', 'termin 2', 'termin 3', 'termin 4', 'tahap 2', 'tahap 3', 'dp', 'final'];
+    for (let i = 0; i < keywords.length; i++) {
+      const kw = keywords[i];
+      if (titleHint.indexOf(kw) !== -1) {
+        const byKw = allInvs.find(inv => (String(inv.title || '') + ' ' + String(inv.term_code || '') + ' ' + String(inv.invoice_no || '')).toLowerCase().indexOf(kw) !== -1);
+        if (byKw) return byKw.invoice_no;
+      }
+    }
+    const unpaidFirst = allInvs.find(inv => inv.status === 'UNPAID' || inv.status === 'OVERDUE' || inv.status === 'VERIFYING');
+    return unpaidFirst ? unpaidFirst.invoice_no : allInvs[0].invoice_no;
+  }
+
   function findCustomStage(pageKey, data) {
     const src = data || Api.HubState.portalData || {};
     const list = (src.project_config && Array.isArray(src.project_config.custom_stages)) ? src.project_config.custom_stages : [];
@@ -78,7 +109,8 @@
     const customMap = {};
     customList.forEach(st => {
       if (!st || !st.key) return;
-      customMap[st.key] = Object.assign({ isCustom: true }, st);
+      const inferredType = String(st.stage_type || '').trim().toLowerCase() || (/\b(tagihan|invoice|pembayaran|pelunasan|termin|billing|payment)\b/i.test(String(st.title || '')) ? 'invoice' : 'info');
+      customMap[st.key] = Object.assign({ isCustom: true }, st, { stage_type: inferredType });
     });
     const builtinMap = {};
     C.PAGES.forEach(pg => {
@@ -141,7 +173,11 @@
     if (stRev === 'REVISION_NEEDED') return false;
 
     const custom = findCustomStage(pageKey, data);
-    if (custom) return Boolean(custom.done) || isLinkedMilestoneDone(pageKey, data);
+    if (custom) {
+      if (custom.done || isLinkedMilestoneDone(pageKey, data)) return true;
+      if (isCustomInvoiceStage(custom)) return isClientPageStageDone('invoice', data);
+      return false;
+    }
     if (stRev === 'APPROVED') return true;
     if (isLinkedMilestoneDone(pageKey, data)) return true;
     if (pageKey === 'kickoff') return true;
@@ -1643,6 +1679,24 @@
         const p = visiblePages[i];
         if (p.key === 'kickoff' || p.key === 'revisi') continue;
         if (p.isCustom) {
+          if (isCustomInvoiceStage(p)) {
+            if (!isAgreed && numericPrice > 0) {
+              targetPage = p.key;
+              message = isEn() ? 'Next step: Confirm the agreed package price/fee in ' + getPageLabel(p.key) + '.' : 'Langkah berikut: Konfirmasikan kesepakatan harga/biaya proyek di ' + getPageLabel(p.key) + '.';
+              break;
+            }
+            if (invoices.some(inv => inv.status !== 'PAID' && inv.status !== 'VERIFYING')) {
+              targetPage = p.key;
+              message = t('next.invoice', 'Langkah berikut: Selesaikan pembayaran tagihan yang aktif agar pengerjaan berlanjut.');
+              break;
+            }
+            if (invoices.some(inv => inv.status === 'VERIFYING') && !isClientPageStageDone(p.key, data)) {
+              targetPage = p.key;
+              message = isEn() ? 'Payment proof received and is being verified by the studio.' : 'Bukti pembayaran telah dikirim dan sedang diverifikasi oleh tim studio.';
+              break;
+            }
+            continue;
+          }
           if (!isClientPageStageDone(p.key, data)) {
             targetPage = p.key;
             message = isEn()
@@ -1779,7 +1833,8 @@
       const isActive = Api.HubState.currentPage === p.key;
       const lbl = getPageLabel(p.key, data);
       const shortLbl = getPageShortLabel(p.key, data);
-      const ctrlId = p.isCustom ? 'page-custom-stage' : ('page-' + p.key);
+      const isInvoiceNav = p.key === 'invoice' || (p.isCustom && isCustomInvoiceStage(p));
+      const ctrlId = (p.isCustom && !isInvoiceNav) ? 'page-custom-stage' : ('page-' + (isInvoiceNav ? 'invoice' : p.key));
       return '<button type="button" role="tab" tabindex="' + (isActive ? '0' : '-1') + '" aria-selected="' + (isActive ? 'true' : 'false') + '" aria-controls="' + ctrlId + '" class="nav-tab' + (isActive ? ' active' : '') + '" data-nav-page="' + p.key + '">' +
         '<span class="tab-dot ' + dotCls + '" aria-hidden="true"></span>' +
         '<span class="nav-tab-short">' + U.escapeHtml(shortLbl) + '</span>' +
@@ -2096,14 +2151,28 @@
     Api.HubState.currentPage = pageKey;
     updateClientFirstStageChromeVisibility(data);
     const isCustom = Boolean(stageMeta && stageMeta.isCustom);
+    const isCustomInv = isCustom && isCustomInvoiceStage(stageMeta);
     C.PAGES.forEach(p => {
       const sec = document.getElementById('page-' + p.key);
-      if (sec) sec.classList.toggle('hidden', isCustom || p.key !== pageKey);
+      if (sec) sec.classList.toggle('hidden', isCustomInv ? (p.key !== 'invoice') : (isCustom || p.key !== pageKey));
     });
+    const invTitleEl = document.getElementById('invoice-page-title');
+    const invSubEl = document.getElementById('invoice-page-sub');
+    if (isCustomInv && stageMeta) {
+      if (invTitleEl) invTitleEl.textContent = getPageLabel(pageKey, data);
+      if (invSubEl) invSubEl.textContent = stageMeta.desc || t('inv.sub', 'Daftar termin pembayaran aktif, rincian rekening tujuan transfer, cetak PDF, dan unggah bukti transfer.');
+      const matchedInvNo = findMatchingInvoiceNoForStage(pageKey, stageMeta, data);
+      if (matchedInvNo) Api.HubState.selectedInvoiceNo = matchedInvNo;
+      renderClientInvoices(data);
+    } else if (pageKey === 'invoice') {
+      if (invTitleEl) invTitleEl.textContent = t('inv.title', 'Tagihan & Invoice Resmi Proyek');
+      if (invSubEl) invSubEl.textContent = t('inv.sub', 'Daftar termin pembayaran aktif, rincian rekening tujuan transfer, cetak PDF, dan unggah bukti transfer.');
+      renderClientInvoices(data);
+    }
     const customSec = document.getElementById('page-custom-stage');
     if (customSec) {
-      customSec.classList.toggle('hidden', !isCustom);
-      if (isCustom && stageMeta) {
+      customSec.classList.toggle('hidden', !isCustom || isCustomInv);
+      if (isCustom && !isCustomInv && stageMeta) {
         const titleEl = document.getElementById('custom-stage-title');
         const descEl = document.getElementById('custom-stage-desc');
         const badgeEl = document.getElementById('custom-stage-badge');
@@ -3279,6 +3348,13 @@
       renderClientAssetsList();
       renderClientStudioContactBar(d);
       renderClientInvoices(d);
+      const curMeta = getOrderedClientStages(d).find(x => x.key === Api.HubState.currentPage);
+      if (curMeta && curMeta.isCustom && isCustomInvoiceStage(curMeta)) {
+        const invTitleEl = document.getElementById('invoice-page-title');
+        const invSubEl = document.getElementById('invoice-page-sub');
+        if (invTitleEl) invTitleEl.textContent = getPageLabel(curMeta.key, d);
+        if (invSubEl) invSubEl.textContent = curMeta.desc || t('inv.sub', 'Daftar termin pembayaran aktif, rincian rekening tujuan transfer, cetak PDF, dan unggah bukti transfer.');
+      }
       updateDataProgress();
       renderClientNextActionBar(d);
     };

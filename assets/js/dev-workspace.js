@@ -30,12 +30,20 @@
   const DEV_SYNC_COOLDOWN_MS = 5000;
 
   const MILESTONE_PRESETS = {
-    wireframe: { phase: 'Tahap Desain', title: 'Wireframe & Konsep Desain', termin_badge: '', notes: 'Tinjau tata letak, struktur navigasi, dan arahan visual sebelum implementasi penuh.' },
-    development: { phase: 'Tahap Teknis', title: 'Pengembangan & Integrasi Fitur', termin_badge: '', notes: 'Pembangunan alur data, integrasi API, dan fitur inti sesuai kesepakatan.' },
-    migration: { phase: 'Tahap Konten', title: 'Migrasi Data & Pengisian Konten Awal', termin_badge: '', notes: 'Pemindahan konten katalog, artikel, dan materi awal ke dalam sistem.' },
-    training: { phase: 'Tahap Pelatihan', title: 'Sesi Pelatihan Admin Klien', termin_badge: '', notes: 'Pendampingan penggunaan panel admin agar tim Anda siap memperbarui konten mandiri.' },
-    maintenance: { phase: 'Tahap Pemeliharaan', title: 'Audit, Dukungan & Pemeliharaan', termin_badge: '', notes: 'Pemeriksaan kecepatan, keamanan HTTPS, pencadangan berkala, dan dukungan pasca rilis.' }
+    invoice: { phase: 'Tahap Tagihan', title: 'Tagihan & Pembayaran (Termin / Pelunasan)', termin_badge: 'Termin 2', stage_type: 'invoice', notes: 'Pembayaran tagihan proyek dan unggah bukti transfer sesuai invoice.' },
+    wireframe: { phase: 'Tahap Desain', title: 'Wireframe & Konsep Desain', termin_badge: '', stage_type: 'info', notes: 'Tinjau tata letak, struktur navigasi, dan arahan visual sebelum implementasi penuh.' },
+    development: { phase: 'Tahap Teknis', title: 'Pengembangan & Integrasi Fitur', termin_badge: '', stage_type: 'info', notes: 'Pembangunan alur data, integrasi API, dan fitur inti sesuai kesepakatan.' },
+    migration: { phase: 'Tahap Konten', title: 'Migrasi Data & Pengisian Konten Awal', termin_badge: '', stage_type: 'info', notes: 'Pemindahan konten katalog, artikel, dan materi awal ke dalam sistem.' },
+    training: { phase: 'Tahap Pelatihan', title: 'Sesi Pelatihan Admin Klien', termin_badge: '', stage_type: 'info', notes: 'Pendampingan penggunaan panel admin agar tim Anda siap memperbarui konten mandiri.' },
+    maintenance: { phase: 'Tahap Pemeliharaan', title: 'Audit, Dukungan & Pemeliharaan', termin_badge: '', stage_type: 'info', notes: 'Pemeriksaan kecepatan, keamanan HTTPS, pencadangan berkala, dan dukungan pasca rilis.' }
   };
+
+  function inferCustomStageType(st) {
+    if (!st || typeof st !== 'object') return 'info';
+    const explicit = String(st.stage_type || '').trim().toLowerCase();
+    if (explicit === 'invoice' || explicit === 'info') return explicit;
+    return /\b(tagihan|invoice|pembayaran|pelunasan|termin|billing|payment)\b/i.test(String(st.title || '')) ? 'invoice' : 'info';
+  }
   const DEFAULT_DEV_PHASE_PAGE_KEYS = ['kickoff', 'proposal', 'invoice', 'data', '', 'revisi', 'uat', 'golive', 'bast'];
   const LEGACY_8_DEV_PHASE_KEYS = ['kickoff', 'proposal', 'data', '', 'revisi', 'uat', 'golive', 'bast'];
   let draggedMilestoneIndex = -1;
@@ -68,6 +76,7 @@
         isCustom: true,
         title: String(st.title || ('Tahap Tambahan ' + (idx + 1))).trim(),
         desc: String(st.desc || '').trim(),
+        stage_type: inferCustomStageType(st),
         active: st.active !== false,
         done: Boolean(st.done)
       };
@@ -163,10 +172,19 @@
       const shown = ph.enabled !== false;
       if (pk.startsWith('custom_')) {
         if (!itemByKey[pk]) {
-          itemByKey[pk] = { key: pk, isCustom: true, title: ph.title || pk, desc: ph.notes || '', active: shown, done: ph.status === 'DONE' };
+          itemByKey[pk] = {
+            key: pk,
+            isCustom: true,
+            title: ph.title || pk,
+            desc: ph.notes || '',
+            stage_type: inferCustomStageType(ph),
+            active: shown,
+            done: ph.status === 'DONE'
+          };
         } else {
           itemByKey[pk].title = ph.title || itemByKey[pk].title;
           itemByKey[pk].desc = ph.notes !== undefined ? ph.notes : itemByKey[pk].desc;
+          itemByKey[pk].stage_type = inferCustomStageType(itemByKey[pk]);
           itemByKey[pk].active = shown;
           itemByKey[pk].done = ph.status === 'DONE';
         }
@@ -200,6 +218,7 @@
           key: it.key,
           title: it.title,
           desc: it.desc || '',
+          stage_type: inferCustomStageType(it),
           active: Boolean(it.active),
           done: Boolean(it.done)
         });
@@ -1561,6 +1580,7 @@
       key: it.key,
       label: (i + 1) + '. ' + U.stripOrderPrefix(it.title) + (it.isCustom ? ' (' + (isEn() ? 'Custom' : 'Kustom') + ')' : ''),
       shortTitle: U.stripOrderPrefix(it.title),
+      stage_type: it.isCustom ? inferCustomStageType(it) : 'builtin',
       isCustom: Boolean(it.isCustom)
     }));
     const linkedSet = new Set();
@@ -1571,13 +1591,14 @@
       const isEnabled = ph.enabled !== false;
       const isExpanded = (idx === expandedDevMilestoneIdx);
       const linkedMeta = linkedKey ? pageChoices.find(x => x.key === linkedKey) : null;
+      const isCustomBilling = Boolean(linkedMeta && linkedMeta.isCustom && linkedMeta.stage_type === 'invoice');
       const revSt = (linkedKey && proj && proj.review_status && proj.review_status[linkedKey]) ? proj.review_status[linkedKey].status : '';
       const shareUrl = (linkedKey && proj && (proj.access_token || proj.client_name)) ? buildClientPortalUrl(proj, linkedKey) : '';
       const statusCls = ph.status === 'DONE' ? 'is-done' : (ph.status === 'IN_PROGRESS' ? 'is-progress' : '');
 
       const metaParts = [];
       if (linkedMeta) {
-        metaParts.push((isEn() ? 'Tab: ' : 'Tab: ') + linkedMeta.shortTitle);
+        metaParts.push('Tab: ' + linkedMeta.shortTitle + (isCustomBilling ? ' (Invoice)' : ''));
       } else {
         metaParts.push(isEn() ? 'Timeline only' : 'Info linimasa');
       }
@@ -1588,13 +1609,20 @@
       if (isExpanded) {
         const pageSelectOpts = '<option value="">' + U.escapeHtml(isEn() ? '(Timeline info only / internal studio)' : '(Hanya info linimasa / internal studio)') + '</option>' +
           pageChoices.map(ch => '<option value="' + U.escapeHtml(ch.key) + '"' + (linkedKey === ch.key ? ' selected' : '') + '>' + U.escapeHtml(ch.label) + '</option>').join('');
+        const customTypeField = (linkedKey && linkedKey.startsWith('custom_'))
+          ? '<div class="field"><label for="ms-st-' + idx + '">' + U.escapeHtml(isEn() ? 'Client Tab Content Type' : 'Jenis Konten Tab Klien') + '</label>' +
+              '<select id="ms-st-' + idx + '" data-ms-idx="' + idx + '" data-ms-stage-type="' + U.escapeHtml(linkedKey) + '">' +
+                '<option value="info"' + (!isCustomBilling ? ' selected' : '') + '>' + U.escapeHtml(isEn() ? 'Progress Info (Standard)' : 'Info Progres (Standar)') + '</option>' +
+                '<option value="invoice"' + (isCustomBilling ? ' selected' : '') + '>' + U.escapeHtml(isEn() ? 'Billing & Payment (Full Invoice Module)' : 'Tagihan & Pembayaran (Lengkap dgn Invoice)') + '</option>' +
+              '</select></div>'
+          : '';
         detailsHtml = '<div class="ms-row-details">' +
           '<div class="grid-3">' +
             '<div class="field"><label for="ms-t-' + idx + '">' + U.escapeHtml(isEn() ? 'Stage Title' : 'Judul Tahapan') + '</label><input id="ms-t-' + idx + '" type="text" value="' + U.escapeHtml(ph.title || '') + '" data-ms-idx="' + idx + '" data-ms-key="title"></div>' +
-            '<div class="field"><label for="ms-p-' + idx + '">' + U.escapeHtml(isEn() ? 'Stage Label' : 'Label Tahap') + '</label><input id="ms-p-' + idx + '" type="text" value="' + U.escapeHtml(ph.phase || '') + '" data-ms-idx="' + idx + '" data-ms-key="phase"></div>' +
             '<div class="field"><label for="ms-b-' + idx + '">' + U.escapeHtml(isEn() ? 'Milestone Tag' : 'Label Termin') + '</label><input id="ms-b-' + idx + '" type="text" value="' + U.escapeHtml(ph.termin_badge || '') + '" data-ms-idx="' + idx + '" data-ms-key="termin_badge"></div>' +
             '<div class="field"><label for="ms-d-' + idx + '">' + U.escapeHtml(isEn() ? 'Target Date' : 'Tanggal Target') + '</label><input id="ms-d-' + idx + '" type="text" data-date-picker="1" placeholder="DD/MM/YYYY" maxlength="10" inputmode="numeric" autocomplete="off" value="' + U.escapeHtml(U.formatDdMmYyyy(ph.target_date)) + '" data-ms-idx="' + idx + '" data-ms-key="target_date"></div>' +
-            '<div class="field col-span-2"><label for="ms-pk-' + idx + '">' + U.escapeHtml(isEn() ? 'Linked Portal Page' : 'Tautan Halaman Portal') + '</label><select id="ms-pk-' + idx + '" data-ms-idx="' + idx + '" data-ms-key="page_key">' + pageSelectOpts + '</select></div>' +
+            '<div class="field ' + (customTypeField ? 'col-span-2' : 'col-span-3') + '"><label for="ms-pk-' + idx + '">' + U.escapeHtml(isEn() ? 'Linked Portal Page' : 'Tautan Halaman Portal') + '</label><select id="ms-pk-' + idx + '" data-ms-idx="' + idx + '" data-ms-key="page_key">' + pageSelectOpts + '</select></div>' +
+            customTypeField +
             '<div class="field col-span-3"><label for="ms-n-' + idx + '">' + U.escapeHtml(isEn() ? 'Notes / Client Description' : 'Catatan / Deskripsi Klien') + '</label><input id="ms-n-' + idx + '" type="text" value="' + U.escapeHtml(ph.notes || '') + '" data-ms-idx="' + idx + '" data-ms-key="notes"></div>' +
           '</div>' +
           '<div class="ms-row-details-foot">' +
@@ -1615,7 +1643,7 @@
             '<div class="ms-row-info">' +
               '<div class="ms-row-titleline">' +
                 '<strong>' + U.escapeHtml(ph.title || ph.phase || ('Tahap ' + (idx + 1))) + '</strong>' +
-                (linkedKey && linkedKey.startsWith('custom_') ? '<span class="badge badge-neutral">' + U.escapeHtml(isEn() ? 'Custom' : 'Kustom') + '</span>' : '') +
+                (linkedKey && linkedKey.startsWith('custom_') ? '<span class="badge badge-neutral">' + U.escapeHtml(isCustomBilling ? (isEn() ? 'Custom Invoice' : 'Invoice Kustom') : (isEn() ? 'Custom' : 'Kustom')) + '</span>' : '') +
                 (revSt === 'APPROVED' ? '<span class="badge badge-ok">' + U.escapeHtml(U.translateStatusLabel('APPROVED')) + '</span>' : '') +
               '</div>' +
               '<div class="ms-row-meta">' + U.escapeHtml(metaParts.join(' · ')) + (!isEnabled ? ' · <em>' + U.escapeHtml(isEn() ? 'Hidden from client' : 'Disembunyikan') + '</em>' : '') + '</div>' +
@@ -3955,6 +3983,17 @@
       }
     });
     msEditorEl.addEventListener('change', (e) => {
+      const stageTypeKey = e.target.getAttribute('data-ms-stage-type');
+      if (stageTypeKey) {
+        const pidSt = document.getElementById('adm-project-select') ? document.getElementById('adm-project-select').value : '';
+        if (pidSt) devMilestonesDirtyPid = pidSt;
+        const itemSt = (Api.HubState.devPageItems || []).find(x => x.key === stageTypeKey);
+        if (itemSt) itemSt.stage_type = e.target.value === 'invoice' ? 'invoice' : 'info';
+        const ovSt = Api.HubState.adminOverview || {};
+        const projSt = (ovSt.projects || []).find(p => p.project_id === pidSt) || null;
+        renderDevMilestonesEditor(projSt);
+        return;
+      }
       const idx = e.target.getAttribute('data-ms-idx');
       const key = e.target.getAttribute('data-ms-key');
       if (idx !== null && Api.HubState.devMilestones[idx]) {
@@ -4104,6 +4143,19 @@
     });
 
     const msPresetEl = document.getElementById('adm-add-ms-preset');
+    const msTypeEl = document.getElementById('adm-add-ms-type');
+    const msAddTitleEl = document.getElementById('adm-add-ms-title');
+    if (msTypeEl) {
+      msTypeEl.addEventListener('change', () => {
+        msTypeEl.dataset.userPicked = '1';
+      });
+    }
+    if (msAddTitleEl && msTypeEl) {
+      msAddTitleEl.addEventListener('input', () => {
+        if (msTypeEl.dataset.userPicked === '1') return;
+        msTypeEl.value = /\b(tagihan|invoice|pembayaran|pelunasan|termin|dp|billing|payment)\b/i.test(msAddTitleEl.value) ? 'invoice' : 'info';
+      });
+    }
     if (msPresetEl) {
       msPresetEl.addEventListener('change', () => {
         const preset = MILESTONE_PRESETS[msPresetEl.value];
@@ -4112,6 +4164,10 @@
         const nEl = document.getElementById('adm-add-ms-notes');
         if (tEl) tEl.value = preset.title;
         if (nEl) nEl.value = preset.notes || '';
+        if (msTypeEl) {
+          msTypeEl.value = preset.stage_type || 'info';
+          delete msTypeEl.dataset.userPicked;
+        }
       });
     }
     const addMsBtn = document.getElementById('btn-adm-add-milestone');
@@ -4134,6 +4190,10 @@
         const notesVal = nEl ? nEl.value.trim() : '';
         const isShown = enEl ? Boolean(enEl.checked) : true;
         const createPortalTab = tabEl ? Boolean(tabEl.checked) : true;
+        const presetObj = presetEl && MILESTONE_PRESETS[presetEl.value] ? MILESTONE_PRESETS[presetEl.value] : null;
+        const stageTypeVal = msTypeEl
+          ? (msTypeEl.value === 'invoice' ? 'invoice' : 'info')
+          : inferCustomStageType({ title: title });
         const list = Array.isArray(Api.HubState.devMilestones) ? Api.HubState.devMilestones : [];
         const pageItems = Array.isArray(Api.HubState.devPageItems) ? Api.HubState.devPageItems : [];
         let pageKeyVal = '';
@@ -4150,6 +4210,7 @@
             isCustom: true,
             title: title,
             desc: notesVal,
+            stage_type: stageTypeVal,
             active: isShown,
             done: false
           });
@@ -4161,7 +4222,7 @@
           phase: phaseLabel,
           title: title,
           status: 'PENDING',
-          termin_badge: '',
+          termin_badge: (presetObj && presetObj.termin_badge) ? presetObj.termin_badge : '',
           target_date: '',
           notes: notesVal,
           enabled: isShown,
@@ -4174,6 +4235,10 @@
         if (tEl) tEl.value = '';
         if (nEl) nEl.value = '';
         if (presetEl) presetEl.value = '';
+        if (msTypeEl) {
+          msTypeEl.value = 'info';
+          delete msTypeEl.dataset.userPicked;
+        }
         if (enEl) enEl.checked = true;
         if (tabEl) tabEl.checked = true;
         if (addBoxEl) addBoxEl.open = false;
