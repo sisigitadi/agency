@@ -2835,5 +2835,30 @@ test('75. Backend adminSaveMilestones & adminSetPageReview keep custom_stages.do
   assert.strictEqual(propAfterRev.status, 'IN_PROGRESS', 'proposal milestone reverts to IN_PROGRESS when REVISION_NEEDED');
 });
 
-assert(passed >= 75, 'At least 75 backend tests must execute');
+test('76. Developer Mode PWA manifest, service worker, icons, and GitHub Pages workflow consistency', () => {
+  const rootDir = path.join(__dirname, '..');
+  const devManifest = JSON.parse(fs.readFileSync(path.join(rootDir, 'manifest-dev.webmanifest'), 'utf8'));
+  assert.strictEqual(devManifest.id, './?developer=1');
+  assert.strictEqual(devManifest.start_url, './?developer=1');
+  assert.strictEqual(devManifest.scope, './');
+  assert.strictEqual(devManifest.display, 'standalone');
+  assert(Array.isArray(devManifest.icons) && devManifest.icons.length >= 2, 'Developer manifest defines PWA icons');
+  devManifest.icons.forEach((ic) => {
+    assert(fs.existsSync(path.join(rootDir, ic.src)), 'Icon asset exists: ' + ic.src);
+  });
+  assert(Array.isArray(devManifest.shortcuts) && devManifest.shortcuts.length >= 3, 'Developer manifest defines OS shortcuts');
+
+  const swSrc = fs.readFileSync(path.join(rootDir, 'sw.js'), 'utf8');
+  new vm.Script(swSrc, { filename: 'sw.js' });
+  const indexHtml = fs.readFileSync(path.join(rootDir, 'index.html'), 'utf8');
+  assert(indexHtml.includes('manifest-dev.webmanifest'), 'index.html switches to manifest-dev.webmanifest for developer mode');
+  assert(indexHtml.includes('btn-dev-install-pwa'), 'index.html renders Developer PWA install button');
+  assert(swSrc.includes('manifest-dev.webmanifest'), 'sw.js precaches manifest-dev.webmanifest');
+  assert(swSrc.includes('dev-icon-192.png'), 'sw.js precaches dev icon');
+
+  const verMatch = indexHtml.match(/assets\/styles\.css\?v=([A-Za-z0-9]+)/);
+  assert(verMatch && swSrc.includes(verMatch[1]), 'sw.js cache version stays synced with index.html asset cache buster');
+});
+
+assert(passed >= 76, 'At least 76 backend tests must execute');
 console.log('ALL_' + passed + '_BACKEND_TESTS: PASSED');

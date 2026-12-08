@@ -30,13 +30,13 @@ jobs:
       - name: Run backend VM tests & JS syntax checks
         run: |
           node tests/backend.test.js
-          for f in assets/js/*.js; do node --check "$f"; done
-          node -e "JSON.parse(require('fs').readFileSync('manifest.webmanifest','utf8'))"
+          for f in assets/js/*.js sw.js; do node --check "$f"; done
+          node -e "JSON.parse(require('fs').readFileSync('manifest.webmanifest','utf8')); JSON.parse(require('fs').readFileSync('manifest-dev.webmanifest','utf8'))"
 
       - name: Prepare static site artifact
         run: |
           mkdir -p _site
-          cp index.html manifest.webmanifest CNAME _site/
+          cp index.html manifest.webmanifest manifest-dev.webmanifest sw.js CNAME _site/
           cp -r assets _site/assets
           if [ -d dev ]; then cp -r dev _site/dev; fi
           if [ -d client ]; then cp -r client _site/client; fi

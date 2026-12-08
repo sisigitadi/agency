@@ -5,6 +5,85 @@
 (function (global) {
   const U = global.AgencyHubUtils;
   const Api = global.AgencyHubApi;
+  const I18n = global.AgencyHubI18n;
+  const VALID_DEV_TABS = new Set(['dev-leads', 'dev-projects', 'dev-milestones', 'dev-invoices', 'dev-submissions', 'dev-blueprints', 'dev-settings']);
+  let deferredPwaPrompt = null;
+
+  function isStandalonePwa() {
+    try {
+      return Boolean(
+        (global.matchMedia && global.matchMedia('(display-mode: standalone)').matches) ||
+        (global.navigator && global.navigator.standalone === true)
+      );
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function isCurrentDevUrl() {
+    try {
+      const qs = new URLSearchParams(window.location.search);
+      const m = (qs.get('mode') || '').trim().toLowerCase();
+      return qs.has('developer') || qs.get('admin') === '1' || m === 'dev' || m === 'developer';
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function ensureDevManifestActive() {
+    try {
+      const el = document.getElementById('app-manifest-link');
+      if (el && el.getAttribute('href') !== 'manifest-dev.webmanifest') {
+        el.setAttribute('href', 'manifest-dev.webmanifest');
+      }
+      const fav = document.getElementById('app-favicon');
+      if (fav) fav.setAttribute('href', 'assets/img/dev-icon-192.png');
+      const aic = document.getElementById('app-apple-icon');
+      if (aic) aic.setAttribute('href', 'assets/img/dev-icon-192.png');
+    } catch (e) { }
+  }
+
+  function refreshDevPwaInstallUi() {
+    const installed = isStandalonePwa();
+    const inDev = Boolean((Api && Api.HubState && Api.HubState.isDeveloperMode) || isCurrentDevUrl());
+    const headerBtn = document.getElementById('btn-dev-install-pwa');
+    if (headerBtn) {
+      headerBtn.classList.toggle('hidden', installed || !(Api && Api.HubState && Api.HubState.isDeveloperMode));
+    }
+    const loginWrap = document.getElementById('dev-login-pwa-wrap');
+    if (loginWrap) {
+      loginWrap.classList.toggle('hidden', installed || !inDev);
+    }
+  }
+
+  async function promptDevPwaInstall() {
+    if (isStandalonePwa()) return;
+    ensureDevManifestActive();
+    if (deferredPwaPrompt && typeof deferredPwaPrompt.prompt === 'function') {
+      try {
+        await deferredPwaPrompt.prompt();
+        const choice = await deferredPwaPrompt.userChoice;
+        if (choice && choice.outcome === 'accepted') {
+          deferredPwaPrompt = null;
+          refreshDevPwaInstallUi();
+          return;
+        }
+      } catch (e) { }
+    }
+    if (U && typeof U.openModalAccessible === 'function') {
+      U.openModalAccessible('dev-pwa-guide-modal', 'btn-close-dev-pwa-guide');
+    }
+  }
+
+  function registerServiceWorker() {
+    try {
+      if (!('serviceWorker' in navigator)) return;
+      const proto = window.location.protocol;
+      const host = window.location.hostname;
+      if (proto !== 'https:' && host !== 'localhost' && host !== '127.0.0.1') return;
+      navigator.serviceWorker.register('./sw.js', { scope: './' }).catch(() => { });
+    } catch (e) { }
+  }
 
   function extractAccessTokenFromInput(raw) {
     const val = String(raw || '').trim();
@@ -63,7 +142,11 @@
     const pinParam = (qs.get('pin') || '').trim();
     const modeParam = (qs.get('mode') || '').trim().toLowerCase();
     const pageParam = (qs.get('page') || '').trim().toLowerCase();
+    const tabParam = (qs.get('tab') || '').trim();
     const isDevMode = qs.has('developer') || qs.get('admin') === '1' || modeParam === 'dev' || modeParam === 'developer';
+    if (isDevMode && VALID_DEV_TABS.has(tabParam)) {
+      Api.HubState.activeDevTab = tabParam;
+    }
 
     const portalLookupKey = pParam || clientSlugParam;
     if (portalLookupKey && !inviteParam) {
@@ -193,10 +276,28 @@
     }, true);
 
     routeApp(false);
+    registerServiceWorker();
+    global.addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault();
+      deferredPwaPrompt = e;
+      refreshDevPwaInstallUi();
+    });
+    global.addEventListener('appinstalled', () => {
+      deferredPwaPrompt = null;
+      refreshDevPwaInstallUi();
+      if (U && typeof U.showToast === 'function') {
+        const msg = (I18n && typeof I18n.t === 'function') ? I18n.t('pwa.installed_toast', 'Aplikasi Mode Pengembang berhasil dipasang.') : 'Aplikasi Mode Pengembang berhasil dipasang.';
+        U.showToast(msg);
+      }
+    });
+    refreshDevPwaInstallUi();
   });
 
   global.AgencyHubApp = {
     routeApp,
-    extractAccessTokenFromInput
+    extractAccessTokenFromInput,
+    promptDevPwaInstall,
+    refreshDevPwaInstallUi,
+    isStandalonePwa
   };
 })(window);

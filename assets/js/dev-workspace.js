@@ -591,6 +591,9 @@
     });
 
     showAuthModalMode(true);
+    if (global.AgencyHubApp && typeof global.AgencyHubApp.refreshDevPwaInstallUi === 'function') {
+      global.AgencyHubApp.refreshDevPwaInstallUi();
+    }
     U.openModalAccessible('dev-login-modal', 'admin-pin-input');
 
     try {
@@ -722,6 +725,9 @@
     document.getElementById('dev-preview-return-bar').classList.add('hidden');
     document.getElementById('developer-workspace-view').classList.remove('hidden');
     if (U && typeof U.updateModeOgMeta === 'function') U.updateModeOgMeta('dev');
+    if (global.AgencyHubApp && typeof global.AgencyHubApp.refreshDevPwaInstallUi === 'function') {
+      global.AgencyHubApp.refreshDevPwaInstallUi();
+    }
     U.setSyncBadge(Api.HubState.isLiveApi ? 'sync.connected' : 'sync.local', Api.HubState.isLiveApi ? 'sync-live' : 'sync-local');
     switchDevTab(Api.HubState.activeDevTab || 'dev-leads');
     startDevAutoSync();
@@ -2666,6 +2672,26 @@
 
     document.getElementById('btn-dev-preview-client').addEventListener('click', previewAsClient);
     document.getElementById('btn-return-dev-workspace').addEventListener('click', returnToDeveloperWorkspace);
+    const devInstallBtn = document.getElementById('btn-dev-install-pwa');
+    if (devInstallBtn) {
+      devInstallBtn.addEventListener('click', () => {
+        if (global.AgencyHubApp && typeof global.AgencyHubApp.promptDevPwaInstall === 'function') {
+          global.AgencyHubApp.promptDevPwaInstall();
+        }
+      });
+    }
+    const devLoginInstallBtn = document.getElementById('btn-dev-login-install-pwa');
+    if (devLoginInstallBtn) {
+      devLoginInstallBtn.addEventListener('click', () => {
+        if (global.AgencyHubApp && typeof global.AgencyHubApp.promptDevPwaInstall === 'function') {
+          global.AgencyHubApp.promptDevPwaInstall();
+        }
+      });
+    }
+    const closePwaGuideBtn = document.getElementById('btn-close-dev-pwa-guide');
+    if (closePwaGuideBtn) {
+      closePwaGuideBtn.addEventListener('click', () => U.closeModalAccessible('dev-pwa-guide-modal'));
+    }
     document.getElementById('btn-dev-logout').addEventListener('click', exitDeveloperWorkspace);
     document.getElementById('btn-dev-refresh').addEventListener('click', async function () {
       await U.withButtonLock(this, 'Memuat...', async () => {

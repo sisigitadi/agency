@@ -1,0 +1,60 @@
+{
+  "id": "./?developer=1",
+  "name": "Agency Hub Developer",
+  "short_name": "Dev Studio",
+  "description": "Workspace Mode Pengembang Agency Hub Studio untuk mengelola antrean permintaan, proyek, progres tahapan, invoice, dan tinjauan klien.",
+  "lang": "id",
+  "start_url": "./?developer=1",
+  "scope": "./",
+  "display": "standalone",
+  "display_override": ["window-controls-overlay", "standalone"],
+  "orientation": "any",
+  "background_color": "#FAF6EC",
+  "theme_color": "#C49A6C",
+  "icons": [
+    {
+      "src": "assets/img/dev-icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "assets/img/dev-icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "assets/img/dev-icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "1. Antrean Permintaan",
+      "short_name": "Permintaan",
+      "url": "./?developer=1&tab=dev-leads",
+      "icons": [{ "src": "assets/img/dev-icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "2. Daftar Proyek",
+      "short_name": "Proyek",
+      "url": "./?developer=1&tab=dev-projects",
+      "icons": [{ "src": "assets/img/dev-icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "3. Progres Tahapan",
+      "short_name": "Progres",
+      "url": "./?developer=1&tab=dev-milestones",
+      "icons": [{ "src": "assets/img/dev-icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "4. Kelola Invoice",
+      "short_name": "Invoice",
+      "url": "./?developer=1&tab=dev-invoices",
+      "icons": [{ "src": "assets/img/dev-icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    }
+  ]
+}
