@@ -121,206 +121,18 @@
     renderDevPageToggles(proj);
   }
 
+  const MILESTONE_PRESETS = {
+    wireframe: { phase: 'Tahap Desain', title: 'Riset & Wireframe UI/UX', termin_badge: '', notes: 'Pembuatan struktur tata letak, navigasi, dan konsep visual untuk ditinjau klien.' },
+    backend_api: { phase: 'Tahap Teknis', title: 'Pengembangan Backend & API', termin_badge: '', notes: 'Pembangunan alur data, integrasi API, dan logika sistem inti.' },
+    content_migration: { phase: 'Tahap Konten', title: 'Migrasi Data & Konten Awal', termin_badge: '', notes: 'Pengisian konten katalog, artikel, dan materi awal ke dalam sistem.' },
+    training: { phase: 'Tahap Pelatihan', title: 'Pelatihan Tim Admin Klien', termin_badge: '', notes: 'Pendampingan penggunaan panel admin dan cara memperbarui konten secara mandiri.' },
+    perf_audit: { phase: 'Tahap Optimasi', title: 'Audit Kecepatan & Keamanan', termin_badge: '', notes: 'Pemeriksaan performa muat halaman, sertifikat HTTPS, dan konfigurasi keamanan.' }
+  };
+  const DEFAULT_DEV_PHASE_PAGE_KEYS = ['kickoff', 'proposal', 'data', '', 'revisi', 'uat', 'golive', 'bast'];
+  let draggedMilestoneIndex = -1;
+  let draggedBpBlockIndex = -1;
+
   function renderDevPageToggles(proj) {
-    const scopeGridEl = document.getElementById('adm-scope-fields-grid');
-    if (scopeGridEl) {
-      refreshScopeFieldNumbers();
-      scopeGridEl.addEventListener('click', (e) => {
-        const moveBtn = e.target.closest('[data-scope-move]');
-        if (moveBtn) {
-          const card = moveBtn.closest('.scope-field-card');
-          if (!card) return;
-          const fid = card.getAttribute('data-scope-field-id');
-          const delta = Number(moveBtn.getAttribute('data-scope-move'));
-          moveScopeFieldCard(fid, delta, false);
-          return;
-        }
-        const appendBtn = e.target.closest('[data-scope-append]');
-        if (appendBtn) {
-          const taId = appendBtn.getAttribute('data-scope-append');
-          const ta = document.getElementById(taId);
-          if (!ta) return;
-          const cur = ta.value.replace(/\s+$/, '');
-          const count = cur ? cur.split(/\r?\n/).length : 0;
-          const nextNum = String(count + 1).padStart(2, '0');
-          const sample = taId === 'adm-cfg-deliverables'
-            ? ('MOD-' + nextNum + ' | ')
-            : (taId === 'adm-cfg-uat' ? ('UAT-' + nextNum + ' | ') : '');
-          ta.value = cur ? (cur + '\n' + sample) : sample;
-          ta.focus();
-          if (typeof ta.setSelectionRange === 'function') {
-            const len = ta.value.length;
-            ta.setSelectionRange(len, len);
-          }
-        }
-      });
-      scopeGridEl.addEventListener('dragstart', (e) => {
-        const card = e.target.closest('.scope-field-card');
-        if (!card || e.target.tagName === 'TEXTAREA') {
-          if (e.target && e.target.tagName === 'TEXTAREA') e.preventDefault();
-          return;
-        }
-        draggedScopeFieldId = card.getAttribute('data-scope-field-id') || '';
-        card.classList.add('is-dragging');
-        if (e.dataTransfer) {
-          e.dataTransfer.effectAllowed = 'move';
-          e.dataTransfer.setData('text/plain', draggedScopeFieldId);
-        }
-      });
-      scopeGridEl.addEventListener('dragover', (e) => {
-        const card = e.target.closest('.scope-field-card');
-        if (!card || !draggedScopeFieldId) return;
-        e.preventDefault();
-        if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
-        const cards = Array.from(scopeGridEl.querySelectorAll('.scope-field-card'));
-        const fromIdx = cards.findIndex(c => c.getAttribute('data-scope-field-id') === draggedScopeFieldId);
-        const toIdx = cards.indexOf(card);
-        cards.forEach(c => c.classList.remove('drag-over-above', 'drag-over-below'));
-        if (toIdx !== -1 && toIdx !== fromIdx) {
-          card.classList.add(toIdx < fromIdx ? 'drag-over-above' : 'drag-over-below');
-        }
-      });
-      scopeGridEl.addEventListener('dragleave', (e) => {
-        const card = e.target.closest('.scope-field-card');
-        if (card) card.classList.remove('drag-over-above', 'drag-over-below');
-      });
-      scopeGridEl.addEventListener('drop', (e) => {
-        const card = e.target.closest('.scope-field-card');
-        if (!card || !draggedScopeFieldId) return;
-        e.preventDefault();
-        const cards = Array.from(scopeGridEl.querySelectorAll('.scope-field-card'));
-        const toIdx = cards.indexOf(card);
-        const fid = draggedScopeFieldId;
-        draggedScopeFieldId = '';
-        cards.forEach(c => c.classList.remove('is-dragging', 'drag-over-above', 'drag-over-below'));
-        if (toIdx !== -1 && fid) moveScopeFieldCard(fid, toIdx, true);
-      });
-      scopeGridEl.addEventListener('dragend', () => {
-        draggedScopeFieldId = '';
-        scopeGridEl.querySelectorAll('.scope-field-card').forEach(c => c.classList.remove('is-dragging', 'drag-over-above', 'drag-over-below'));
-      });
-    }
-
-    const dbWrap = document.getElementById('adm-cfg-data-blocks');
-    if (dbWrap) {
-      dbWrap.addEventListener('change', (e) => {
-        const key = e.target.getAttribute('data-adm-cfg-block');
-        if (!key) return;
-        const lbl = document.querySelector('[data-adm-db-label="' + key + '"]');
-        if (lbl) lbl.textContent = e.target.checked ? 'Aktif' : 'Nonaktif';
-        const match = (Api.HubState.devDataBlocks || []).find(x => x.key === key);
-        if (match) match.active = Boolean(e.target.checked);
-      });
-      dbWrap.addEventListener('click', (e) => {
-        const moveBtn = e.target.closest('[data-db-move]');
-        if (moveBtn) {
-          const idx = Number(moveBtn.getAttribute('data-db-idx'));
-          const delta = Number(moveBtn.getAttribute('data-db-move'));
-          moveDevDataBlock(idx, idx + delta);
-          return;
-        }
-        const delBtn = e.target.closest('[data-adm-db-delete]');
-        if (delBtn) {
-          const delKey = delBtn.getAttribute('data-adm-db-delete');
-          Api.HubState.devDataBlocks = (Api.HubState.devDataBlocks || []).filter(x => x.key !== delKey);
-          renderDevDataBlocks();
-        }
-      });
-      dbWrap.addEventListener('dragstart', (e) => {
-        const row = e.target.closest('.stage-sortable');
-        if (!row) return;
-        draggedDataBlockIndex = Number(row.getAttribute('data-db-idx'));
-        row.classList.add('is-dragging');
-        if (e.dataTransfer) {
-          e.dataTransfer.effectAllowed = 'move';
-          e.dataTransfer.setData('text/plain', String(draggedDataBlockIndex));
-        }
-      });
-      dbWrap.addEventListener('dragover', (e) => {
-        const row = e.target.closest('.stage-sortable');
-        if (!row || draggedDataBlockIndex < 0) return;
-        e.preventDefault();
-        if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
-        const targetIdx = Number(row.getAttribute('data-db-idx'));
-        dbWrap.querySelectorAll('.stage-sortable').forEach(r => r.classList.remove('drag-over-above', 'drag-over-below'));
-        if (targetIdx !== draggedDataBlockIndex) {
-          row.classList.add(targetIdx < draggedDataBlockIndex ? 'drag-over-above' : 'drag-over-below');
-        }
-      });
-      dbWrap.addEventListener('dragleave', (e) => {
-        const row = e.target.closest('.stage-sortable');
-        if (row) row.classList.remove('drag-over-above', 'drag-over-below');
-      });
-      dbWrap.addEventListener('drop', (e) => {
-        const row = e.target.closest('.stage-sortable');
-        if (!row || draggedDataBlockIndex < 0) return;
-        e.preventDefault();
-        const targetIdx = Number(row.getAttribute('data-db-idx'));
-        const fromIdx = draggedDataBlockIndex;
-        draggedDataBlockIndex = -1;
-        dbWrap.querySelectorAll('.stage-sortable').forEach(r => r.classList.remove('is-dragging', 'drag-over-above', 'drag-over-below'));
-        if (!isNaN(fromIdx) && !isNaN(targetIdx) && fromIdx !== targetIdx) {
-          moveDevDataBlock(fromIdx, targetIdx);
-        }
-      });
-      dbWrap.addEventListener('dragend', () => {
-        draggedDataBlockIndex = -1;
-        dbWrap.querySelectorAll('.stage-sortable').forEach(r => r.classList.remove('is-dragging', 'drag-over-above', 'drag-over-below'));
-      });
-    }
-
-    const dbPresetEl = document.getElementById('adm-add-db-preset');
-    if (dbPresetEl) {
-      dbPresetEl.addEventListener('change', () => {
-        const preset = CUSTOM_DATA_BLOCK_PRESETS[dbPresetEl.value];
-        if (!preset) return;
-        const titleEl = document.getElementById('adm-add-db-title');
-        const descEl = document.getElementById('adm-add-db-desc');
-        if (titleEl) titleEl.value = preset.title;
-        if (descEl) descEl.value = preset.desc;
-      });
-    }
-    const addDbBtn = document.getElementById('btn-adm-add-custom-data-block');
-    if (addDbBtn) {
-      addDbBtn.addEventListener('click', () => {
-        const pid = document.getElementById('adm-project-select').value;
-        if (!pid) { U.showToast('Pilih atau buat proyek terlebih dahulu.'); return; }
-        const titleEl = document.getElementById('adm-add-db-title');
-        const descEl = document.getElementById('adm-add-db-desc');
-        const actEl = document.getElementById('adm-add-db-active');
-        const presetEl = document.getElementById('adm-add-db-preset');
-        const title = titleEl ? titleEl.value.trim() : '';
-        const desc = descEl ? descEl.value.trim() : '';
-        if (!title) {
-          U.showToast('Masukkan judul bagian formulir data terlebih dahulu.');
-          if (titleEl) titleEl.focus();
-          return;
-        }
-        const items = Array.isArray(Api.HubState.devDataBlocks) ? Api.HubState.devDataBlocks : buildDevDataBlocksFromProject(null);
-        const baseSlug = title.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 32) || 'bagian';
-        let key = 'custom_db_' + baseSlug;
-        let suffix = 2;
-        while (items.some(x => x.key === key)) {
-          key = 'custom_db_' + baseSlug + '_' + suffix;
-          suffix++;
-        }
-        items.push({
-          key: key,
-          isCustom: true,
-          title: title,
-          desc: desc,
-          active: actEl ? Boolean(actEl.checked) : true
-        });
-        Api.HubState.devDataBlocks = items;
-        if (titleEl) titleEl.value = '';
-        if (descEl) descEl.value = '';
-        if (presetEl) presetEl.value = '';
-        if (actEl) actEl.checked = true;
-        renderDevDataBlocks();
-        U.showToast('Bagian "' + title + '" ditambahkan ke Formulir Data Klien.');
-      });
-    }
-
     const togglesWrap = document.getElementById('adm-page-toggles');
     if (!togglesWrap) return;
     const items = Array.isArray(Api.HubState.devPageItems) ? Api.HubState.devPageItems : [];
@@ -1612,6 +1424,64 @@
     });
   }
 
+  function renderDevMilestonesEditor(proj) {
+    const msEditor = document.getElementById('adm-milestones-editor');
+    if (!msEditor) return;
+    const list = Array.isArray(Api.HubState.devMilestones) ? Api.HubState.devMilestones : [];
+    const activePages = (proj && proj.active_pages) || {};
+    msEditor.innerHTML = list.map((ph, idx) => {
+      const linkedKey = String(ph.page_key || '').trim();
+      const pageDisabled = Boolean(linkedKey && activePages[linkedKey] === false);
+      const isEnabled = ph.enabled !== false && !pageDisabled;
+      const linkedMeta = linkedKey ? C.PAGES.find(x => x.key === linkedKey) : null;
+      return '<div class="repeat-card ms-sortable-card" draggable="true" data-ms-card-idx="' + idx + '" style="padding:10px 12px; margin-bottom:8px;">' +
+        '<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px;">' +
+          '<div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">' +
+            '<span class="stage-drag-handle" title="Seret untuk memindahkan urutan tahapan" aria-label="Seret untuk memindahkan urutan tahapan">&#x22EE;&#x22EE;</span>' +
+            '<span class="stage-order-num">#' + (idx + 1) + '</span>' +
+            '<strong>' + U.escapeHtml(ph.phase || ('Tahap ' + (idx + 1))) + '</strong>' +
+            (pageDisabled && linkedMeta ? '<span class="badge badge-neutral">' + U.escapeHtml(isEn() ? ('Hidden (Tab "' + linkedMeta.label + '" off)') : ('Nonaktif (Tab "' + linkedMeta.label + '" nonaktif)')) + '</span>' : '') +
+          '</div>' +
+          '<div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">' +
+            '<div class="stage-move-group" role="group" aria-label="Geser urutan tahapan pengerjaan">' +
+              '<button type="button" class="btn btn-sm stage-move-btn" data-ms-move="-1" data-ms-idx="' + idx + '" title="Geser naik" aria-label="Geser naik"' + (idx === 0 ? ' disabled' : '') + '>&#x2191;</button>' +
+              '<button type="button" class="btn btn-sm stage-move-btn" data-ms-move="1" data-ms-idx="' + idx + '" title="Geser turun" aria-label="Geser turun"' + (idx === list.length - 1 ? ' disabled' : '') + '>&#x2193;</button>' +
+            '</div>' +
+            '<label class="check-label" for="ms-en-' + idx + '" style="margin:0; font-size:12.5px;">' +
+              '<input id="ms-en-' + idx + '" type="checkbox" data-ms-idx="' + idx + '" data-ms-key="enabled"' + (isEnabled ? ' checked' : '') + (pageDisabled ? ' disabled' : '') + '>' +
+              '<span>' + U.escapeHtml(isEn() ? 'Show in Client' : 'Tampilkan di Klien') + '</span>' +
+            '</label>' +
+            '<span class="badge ' + (ph.status === 'DONE' ? 'badge-ok' : (ph.status === 'IN_PROGRESS' ? 'badge-warn' : 'badge-neutral')) + '">' + U.escapeHtml(U.translateStatusLabel(ph.status)) + '</span>' +
+            (list.length > 1 ? '<button type="button" class="btn btn-sm btn-danger" data-ms-delete="' + idx + '">' + U.escapeHtml(isEn() ? 'Remove' : 'Hapus') + '</button>' : '') +
+          '</div>' +
+        '</div>' +
+        '<div class="grid-3">' +
+          '<div class="field"><label for="ms-p-' + idx + '">' + U.escapeHtml(isEn() ? 'Stage Label' : 'Label Tahap') + '</label><input id="ms-p-' + idx + '" type="text" value="' + U.escapeHtml(ph.phase || '') + '" data-ms-idx="' + idx + '" data-ms-key="phase"></div>' +
+          '<div class="field"><label for="ms-t-' + idx + '">' + U.escapeHtml(isEn() ? 'Stage Title' : 'Judul Tahapan') + '</label><input id="ms-t-' + idx + '" type="text" value="' + U.escapeHtml(ph.title || '') + '" data-ms-idx="' + idx + '" data-ms-key="title"></div>' +
+          '<div class="field"><label for="ms-s-' + idx + '">' + U.escapeHtml(isEn() ? 'Status' : 'Status') + '</label><select id="ms-s-' + idx + '" data-ms-idx="' + idx + '" data-ms-key="status">' +
+            ['PENDING', 'IN_PROGRESS', 'DONE'].map(st => '<option value="' + st + '"' + (ph.status === st ? ' selected' : '') + '>' + U.escapeHtml(U.translateStatusLabel(st)) + '</option>').join('') +
+          '</select></div>' +
+          '<div class="field"><label for="ms-b-' + idx + '">' + U.escapeHtml(isEn() ? 'Milestone Tag' : 'Label Termin') + '</label><input id="ms-b-' + idx + '" type="text" value="' + U.escapeHtml(ph.termin_badge || '') + '" data-ms-idx="' + idx + '" data-ms-key="termin_badge"></div>' +
+          '<div class="field"><label for="ms-d-' + idx + '">' + U.escapeHtml(isEn() ? 'Target Date' : 'Tanggal Target') + '</label><input id="ms-d-' + idx + '" type="text" data-date-picker="1" placeholder="DD/MM/YYYY" maxlength="10" inputmode="numeric" autocomplete="off" value="' + U.escapeHtml(U.formatDdMmYyyy(ph.target_date)) + '" data-ms-idx="' + idx + '" data-ms-key="target_date"></div>' +
+          '<div class="field"><label for="ms-n-' + idx + '">' + U.escapeHtml(isEn() ? 'Notes' : 'Catatan') + '</label><input id="ms-n-' + idx + '" type="text" value="' + U.escapeHtml(ph.notes || '') + '" data-ms-idx="' + idx + '" data-ms-key="notes"></div>' +
+        '</div>' +
+      '</div>';
+    }).join('');
+    if (typeof U.initDatePickers === 'function') U.initDatePickers(msEditor);
+  }
+
+  function moveDevMilestoneItem(fromIdx, toIdx) {
+    const items = Api.HubState.devMilestones;
+    if (!Array.isArray(items)) return;
+    if (fromIdx < 0 || fromIdx >= items.length || toIdx < 0 || toIdx >= items.length || fromIdx === toIdx) return;
+    const moved = items.splice(fromIdx, 1)[0];
+    items.splice(toIdx, 0, moved);
+    const pid = document.getElementById('adm-project-select') ? document.getElementById('adm-project-select').value : '';
+    const ov = Api.HubState.adminOverview || {};
+    const proj = (ov.projects || []).find(p => p.project_id === pid) || null;
+    renderDevMilestonesEditor(proj);
+  }
+
   function populateDevMilestonesForm(projectId) {
     const ov = Api.HubState.adminOverview;
     if (!ov) return;
@@ -1623,6 +1493,7 @@
         const el = document.getElementById(id);
         if (el) el.value = '';
       });
+      Api.HubState.devMilestones = [];
       const ed = document.getElementById('adm-milestones-editor');
       if (ed) ed.innerHTML = '<div class="hint">' + (isEn() ? 'Select a client project in Tab 2 first.' : 'Pilih klien / proyek terlebih dahulu pada Tab 2 Proyek.') + '</div>';
       return;
@@ -1630,47 +1501,18 @@
     if (msLbl) msLbl.textContent = proj.client_name || proj.project_id;
     const ms = proj.milestones || { urls: {}, phases: C.DEFAULT_MILESTONES_SEED };
     const urls = ms.urls || {};
-    Api.HubState.devMilestones = (Array.isArray(ms.phases) && ms.phases.length ? ms.phases : C.DEFAULT_MILESTONES_SEED).map(x => Object.assign({}, x));
+    Api.HubState.devMilestones = (Array.isArray(ms.phases) && ms.phases.length ? ms.phases : C.DEFAULT_MILESTONES_SEED).map((x, idx) =>
+      Object.assign({}, x, {
+        page_key: x && x.page_key !== undefined ? String(x.page_key || '') : (DEFAULT_DEV_PHASE_PAGE_KEYS[idx] || '')
+      })
+    );
 
     document.getElementById('ms-url-design').value = urls.design || '';
     document.getElementById('ms-url-staging').value = urls.staging || '';
     document.getElementById('ms-url-live').value = urls.live || '';
     document.getElementById('ms-url-admin').value = urls.admin || '';
 
-    const DEFAULT_DEV_PHASE_PAGE_KEYS = ['kickoff', 'proposal', 'data', '', 'revisi', 'uat', 'golive', 'bast'];
-    const activePages = proj.active_pages || {};
-    const msEditor = document.getElementById('adm-milestones-editor');
-    msEditor.innerHTML = Api.HubState.devMilestones.map((ph, idx) => {
-      const linkedKey = String(ph.page_key || DEFAULT_DEV_PHASE_PAGE_KEYS[idx] || '').trim();
-      const pageDisabled = Boolean(linkedKey && activePages[linkedKey] === false);
-      const isEnabled = ph.enabled !== false && !pageDisabled;
-      const linkedMeta = linkedKey ? C.PAGES.find(x => x.key === linkedKey) : null;
-      return '<div class="repeat-card" style="padding:10px 12px; margin-bottom:8px;">' +
-        '<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px;">' +
-          '<div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">' +
-            '<strong>' + U.escapeHtml(ph.phase) + '</strong>' +
-            (pageDisabled && linkedMeta ? '<span class="badge badge-neutral">' + U.escapeHtml(isEn() ? ('Hidden (Tab "' + linkedMeta.label + '" off)') : ('Nonaktif (Tab "' + linkedMeta.label + '" nonaktif)')) + '</span>' : '') +
-          '</div>' +
-          '<div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">' +
-            '<label class="check-label" for="ms-en-' + idx + '" style="margin:0; font-size:12.5px;">' +
-              '<input id="ms-en-' + idx + '" type="checkbox" data-ms-idx="' + idx + '" data-ms-key="enabled"' + (isEnabled ? ' checked' : '') + (pageDisabled ? ' disabled' : '') + '>' +
-              '<span>' + U.escapeHtml(isEn() ? 'Show in Client' : 'Tampilkan di Klien') + '</span>' +
-            '</label>' +
-            '<span class="badge ' + (ph.status === 'DONE' ? 'badge-ok' : (ph.status === 'IN_PROGRESS' ? 'badge-warn' : 'badge-neutral')) + '">' + U.escapeHtml(U.translateStatusLabel(ph.status)) + '</span>' +
-          '</div>' +
-        '</div>' +
-        '<div class="grid-3">' +
-          '<div class="field"><label for="ms-t-' + idx + '">' + U.escapeHtml(isEn() ? 'Stage Title' : 'Judul Tahapan') + '</label><input id="ms-t-' + idx + '" type="text" value="' + U.escapeHtml(ph.title) + '" data-ms-idx="' + idx + '" data-ms-key="title"></div>' +
-          '<div class="field"><label for="ms-s-' + idx + '">' + U.escapeHtml(isEn() ? 'Status' : 'Status') + '</label><select id="ms-s-' + idx + '" data-ms-idx="' + idx + '" data-ms-key="status">' +
-            ['PENDING', 'IN_PROGRESS', 'DONE'].map(st => '<option value="' + st + '"' + (ph.status === st ? ' selected' : '') + '>' + U.escapeHtml(U.translateStatusLabel(st)) + '</option>').join('') +
-          '</select></div>' +
-          '<div class="field"><label for="ms-b-' + idx + '">' + U.escapeHtml(isEn() ? 'Milestone Tag' : 'Label Termin') + '</label><input id="ms-b-' + idx + '" type="text" value="' + U.escapeHtml(ph.termin_badge || '') + '" data-ms-idx="' + idx + '" data-ms-key="termin_badge"></div>' +
-          '<div class="field"><label for="ms-d-' + idx + '">' + U.escapeHtml(isEn() ? 'Target Date' : 'Tanggal Target') + '</label><input id="ms-d-' + idx + '" type="text" data-date-picker="1" placeholder="DD/MM/YYYY" maxlength="10" inputmode="numeric" autocomplete="off" value="' + U.escapeHtml(U.formatDdMmYyyy(ph.target_date)) + '" data-ms-idx="' + idx + '" data-ms-key="target_date"></div>' +
-          '<div class="field col-span-2"><label for="ms-n-' + idx + '">' + U.escapeHtml(isEn() ? 'Notes' : 'Catatan') + '</label><input id="ms-n-' + idx + '" type="text" value="' + U.escapeHtml(ph.notes || '') + '" data-ms-idx="' + idx + '" data-ms-key="notes"></div>' +
-        '</div>' +
-      '</div>';
-    }).join('');
-    if (typeof U.initDatePickers === 'function') U.initDatePickers(msEditor);
+    renderDevMilestonesEditor(proj);
   }
 
   function prefillInvoiceBuilderBank(bankDef) {
@@ -2145,6 +1987,62 @@
     }).join('');
   }
 
+  function buildBpDataBlockItems(activeKeys) {
+    const active = Array.isArray(activeKeys) ? activeKeys : ['brand_identity', 'visual_assets'];
+    const map = {};
+    C.DATA_BLOCK_CATALOG.forEach(b => {
+      map[b.id] = { key: b.id, title: b.title, desc: b.desc || '', active: active.indexOf(b.id) !== -1 };
+    });
+    const seen = {};
+    const items = [];
+    active.forEach(k => {
+      if (map[k] && !seen[k]) { items.push(map[k]); seen[k] = true; }
+    });
+    C.DATA_BLOCK_CATALOG.forEach(b => {
+      if (!seen[b.id]) { items.push(map[b.id]); seen[b.id] = true; }
+    });
+    return items;
+  }
+
+  function renderBlueprintDataBlocks() {
+    const wrap = document.getElementById('bp-data-blocks');
+    if (!wrap) return;
+    const items = Array.isArray(Api.HubState.bpDataBlocks) ? Api.HubState.bpDataBlocks : [];
+    wrap.innerHTML = items.map((item, idx) =>
+      '<div class="switch-row stage-sortable" draggable="true" data-bp-idx="' + idx + '" data-bp-key="' + U.escapeHtml(item.key) + '">' +
+        '<div style="display:flex; align-items:flex-start; gap:10px; flex:1 1 220px; min-width:0;">' +
+          '<div class="stage-lead-controls">' +
+            '<span class="stage-drag-handle" title="Seret untuk memindahkan urutan" aria-label="Seret untuk memindahkan urutan">&#x22EE;&#x22EE;</span>' +
+            '<span class="stage-order-num">#' + (idx + 1) + '</span>' +
+          '</div>' +
+          '<div style="min-width:0;">' +
+            '<strong>' + U.escapeHtml(item.title) + '</strong>' +
+            (item.desc ? '<div class="hint">' + U.escapeHtml(item.desc) + '</div>' : '') +
+          '</div>' +
+        '</div>' +
+        '<div class="actions-row">' +
+          '<div class="stage-move-group" role="group" aria-label="Geser urutan bagian blueprint">' +
+            '<button type="button" class="btn btn-sm stage-move-btn" data-bp-move="-1" data-bp-idx="' + idx + '" title="Geser naik" aria-label="Geser naik"' + (idx === 0 ? ' disabled' : '') + '>&#x2191;</button>' +
+            '<button type="button" class="btn btn-sm stage-move-btn" data-bp-move="1" data-bp-idx="' + idx + '" title="Geser turun" aria-label="Geser turun"' + (idx === items.length - 1 ? ' disabled' : '') + '>&#x2193;</button>' +
+          '</div>' +
+          '<label class="check-label" for="bp-blk-' + U.escapeHtml(item.key) + '" style="min-width:118px;">' +
+            '<input type="checkbox" id="bp-blk-' + U.escapeHtml(item.key) + '" data-bp-block="' + U.escapeHtml(item.key) + '"' + (item.active ? ' checked' : '') + '>' +
+            '<span data-bp-db-label="' + U.escapeHtml(item.key) + '">' + (item.active ? 'Aktif' : 'Nonaktif') + '</span>' +
+          '</label>' +
+        '</div>' +
+      '</div>'
+    ).join('');
+  }
+
+  function moveBpDataBlock(fromIdx, toIdx) {
+    const items = Api.HubState.bpDataBlocks;
+    if (!Array.isArray(items)) return;
+    if (fromIdx < 0 || fromIdx >= items.length || toIdx < 0 || toIdx >= items.length || fromIdx === toIdx) return;
+    const moved = items.splice(fromIdx, 1)[0];
+    items.splice(toIdx, 0, moved);
+    renderBlueprintDataBlocks();
+  }
+
   function populateBlueprintEditor(bpId) {
     const ov = Api.HubState.adminOverview || {};
     const list = ov.blueprints || C.DEFAULT_BLUEPRINTS;
@@ -2165,12 +2063,8 @@
     document.getElementById('bp-golive').value = (chk.golive || []).join('\n');
     document.getElementById('bp-bast').value = (chk.bast || []).join('\n');
     const blocks = Array.isArray(bp.data_blocks) ? bp.data_blocks : ['brand_identity', 'visual_assets'];
-    document.getElementById('bp-data-blocks').innerHTML = C.DATA_BLOCK_CATALOG.map(b =>
-      '<label class="check-label" for="bp-blk-' + b.id + '">' +
-        '<input type="checkbox" id="bp-blk-' + b.id + '" data-bp-block="' + b.id + '"' + (blocks.indexOf(b.id) !== -1 ? ' checked' : '') + '>' +
-        '<span>' + U.escapeHtml(b.title) + '</span>' +
-      '</label>'
-    ).join('');
+    Api.HubState.bpDataBlocks = buildBpDataBlockItems(blocks);
+    renderBlueprintDataBlocks();
 
     const delBtn = document.getElementById('btn-bp-delete');
     if (delBtn) {
@@ -2226,12 +2120,8 @@
     document.getElementById('bp-uat').value = (o.uat || []).join('\n');
     document.getElementById('bp-golive').value = (o.golive || []).join('\n');
     document.getElementById('bp-bast').value = (o.bast || []).join('\n');
-    document.getElementById('bp-data-blocks').innerHTML = C.DATA_BLOCK_CATALOG.map(b =>
-      '<label class="check-label" for="bp-blk-' + b.id + '">' +
-        '<input type="checkbox" id="bp-blk-' + b.id + '" data-bp-block="' + b.id + '"' + (blocks.indexOf(b.id) !== -1 ? ' checked' : '') + '>' +
-        '<span>' + U.escapeHtml(b.title) + '</span>' +
-      '</label>'
-    ).join('');
+    Api.HubState.bpDataBlocks = buildBpDataBlockItems(blocks);
+    renderBlueprintDataBlocks();
     const delBtn = document.getElementById('btn-bp-delete');
     if (delBtn) delBtn.disabled = true;
   }
@@ -3529,10 +3419,27 @@
       document.getElementById('adm-cfg-bast').value = (chk.bast || []).join('\n');
       const blocks = Array.isArray(bp.data_blocks) ? bp.data_blocks : ['brand_identity', 'visual_assets'];
       const curDbItems = Array.isArray(Api.HubState.devDataBlocks) ? Api.HubState.devDataBlocks : buildDevDataBlocksFromProject(null);
-      curDbItems.forEach(item => {
-        item.active = item.isCustom ? item.active : blocks.indexOf(item.key) !== -1;
+      const customKeep = curDbItems.filter(x => x.isCustom);
+      const byKey = {};
+      curDbItems.forEach(item => { byKey[item.key] = item; });
+      const reordered = [];
+      const seenBp = {};
+      blocks.forEach(k => {
+        if (byKey[k] && !seenBp[k]) {
+          byKey[k].active = true;
+          reordered.push(byKey[k]);
+          seenBp[k] = true;
+        }
       });
-      Api.HubState.devDataBlocks = curDbItems;
+      curDbItems.forEach(item => {
+        if (!seenBp[item.key] && !item.isCustom) {
+          item.active = false;
+          reordered.push(item);
+          seenBp[item.key] = true;
+        }
+      });
+      customKeep.forEach(item => reordered.push(item));
+      Api.HubState.devDataBlocks = reordered;
       renderDevDataBlocks();
       U.showToast('Template ' + bp.name + ' diterapkan ke form proyek. Klik Simpan Pengaturan Proyek.');
     });
@@ -3867,14 +3774,15 @@
       });
     }
 
-    document.getElementById('adm-milestones-editor').addEventListener('input', (e) => {
+    const msEditorEl = document.getElementById('adm-milestones-editor');
+    msEditorEl.addEventListener('input', (e) => {
       const idx = e.target.getAttribute('data-ms-idx');
       const key = e.target.getAttribute('data-ms-key');
       if (idx !== null && Api.HubState.devMilestones[idx]) {
         Api.HubState.devMilestones[idx][key] = key === 'target_date' ? U.toDateInputIso(e.target.value) : e.target.value;
       }
     });
-    document.getElementById('adm-milestones-editor').addEventListener('change', (e) => {
+    msEditorEl.addEventListener('change', (e) => {
       const idx = e.target.getAttribute('data-ms-idx');
       const key = e.target.getAttribute('data-ms-key');
       if (idx !== null && Api.HubState.devMilestones[idx]) {
@@ -3883,6 +3791,187 @@
           : (key === 'enabled' ? Boolean(e.target.checked) : e.target.value);
       }
     });
+    msEditorEl.addEventListener('click', (e) => {
+      const moveBtn = e.target.closest('[data-ms-move]');
+      if (moveBtn) {
+        const idx = Number(moveBtn.getAttribute('data-ms-idx'));
+        const delta = Number(moveBtn.getAttribute('data-ms-move'));
+        moveDevMilestoneItem(idx, idx + delta);
+        return;
+      }
+      const delBtn = e.target.closest('[data-ms-delete]');
+      if (delBtn) {
+        const idx = Number(delBtn.getAttribute('data-ms-delete'));
+        if (!isNaN(idx) && Array.isArray(Api.HubState.devMilestones) && Api.HubState.devMilestones.length > 1) {
+          Api.HubState.devMilestones.splice(idx, 1);
+          const pid = document.getElementById('adm-project-select').value;
+          const ov = Api.HubState.adminOverview || {};
+          const proj = (ov.projects || []).find(p => p.project_id === pid) || null;
+          renderDevMilestonesEditor(proj);
+        }
+      }
+    });
+    msEditorEl.addEventListener('dragstart', (e) => {
+      const card = e.target.closest('.ms-sortable-card');
+      const tag = e.target && e.target.tagName;
+      if (!card || tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') {
+        if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') e.preventDefault();
+        return;
+      }
+      draggedMilestoneIndex = Number(card.getAttribute('data-ms-card-idx'));
+      card.classList.add('is-dragging');
+      if (e.dataTransfer) {
+        e.dataTransfer.effectAllowed = 'move';
+        e.dataTransfer.setData('text/plain', String(draggedMilestoneIndex));
+      }
+    });
+    msEditorEl.addEventListener('dragover', (e) => {
+      const card = e.target.closest('.ms-sortable-card');
+      if (!card || draggedMilestoneIndex < 0) return;
+      e.preventDefault();
+      if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+      const targetIdx = Number(card.getAttribute('data-ms-card-idx'));
+      msEditorEl.querySelectorAll('.ms-sortable-card').forEach(c => c.classList.remove('drag-over-above', 'drag-over-below'));
+      if (targetIdx !== draggedMilestoneIndex) {
+        card.classList.add(targetIdx < draggedMilestoneIndex ? 'drag-over-above' : 'drag-over-below');
+      }
+    });
+    msEditorEl.addEventListener('dragleave', (e) => {
+      const card = e.target.closest('.ms-sortable-card');
+      if (card) card.classList.remove('drag-over-above', 'drag-over-below');
+    });
+    msEditorEl.addEventListener('drop', (e) => {
+      const card = e.target.closest('.ms-sortable-card');
+      if (!card || draggedMilestoneIndex < 0) return;
+      e.preventDefault();
+      const targetIdx = Number(card.getAttribute('data-ms-card-idx'));
+      const fromIdx = draggedMilestoneIndex;
+      draggedMilestoneIndex = -1;
+      msEditorEl.querySelectorAll('.ms-sortable-card').forEach(c => c.classList.remove('is-dragging', 'drag-over-above', 'drag-over-below'));
+      if (!isNaN(fromIdx) && !isNaN(targetIdx) && fromIdx !== targetIdx) {
+        moveDevMilestoneItem(fromIdx, targetIdx);
+      }
+    });
+    msEditorEl.addEventListener('dragend', () => {
+      draggedMilestoneIndex = -1;
+      msEditorEl.querySelectorAll('.ms-sortable-card').forEach(c => c.classList.remove('is-dragging', 'drag-over-above', 'drag-over-below'));
+    });
+
+    const msPresetEl = document.getElementById('adm-add-ms-preset');
+    if (msPresetEl) {
+      msPresetEl.addEventListener('change', () => {
+        const preset = MILESTONE_PRESETS[msPresetEl.value];
+        if (!preset) return;
+        const pEl = document.getElementById('adm-add-ms-phase');
+        const tEl = document.getElementById('adm-add-ms-title');
+        const bEl = document.getElementById('adm-add-ms-termin');
+        const nEl = document.getElementById('adm-add-ms-notes');
+        if (pEl) pEl.value = preset.phase;
+        if (tEl) tEl.value = preset.title;
+        if (bEl) bEl.value = preset.termin_badge || '';
+        if (nEl) nEl.value = preset.notes || '';
+      });
+    }
+    const addMsBtn = document.getElementById('btn-adm-add-milestone');
+    if (addMsBtn) {
+      addMsBtn.addEventListener('click', () => {
+        const pid = document.getElementById('adm-project-select').value;
+        if (!pid) { U.showToast('Pilih atau buat proyek terlebih dahulu.'); return; }
+        const pEl = document.getElementById('adm-add-ms-phase');
+        const tEl = document.getElementById('adm-add-ms-title');
+        const bEl = document.getElementById('adm-add-ms-termin');
+        const nEl = document.getElementById('adm-add-ms-notes');
+        const presetEl = document.getElementById('adm-add-ms-preset');
+        const title = tEl ? tEl.value.trim() : '';
+        if (!title) {
+          U.showToast('Masukkan judul tahapan terlebih dahulu.');
+          if (tEl) tEl.focus();
+          return;
+        }
+        const list = Array.isArray(Api.HubState.devMilestones) ? Api.HubState.devMilestones : [];
+        const phaseLabel = (pEl && pEl.value.trim()) || ('Tahap ' + list.length);
+        list.push({
+          phase: phaseLabel,
+          title: title,
+          status: 'PENDING',
+          termin_badge: bEl ? bEl.value.trim() : '',
+          target_date: '',
+          notes: nEl ? nEl.value.trim() : '',
+          enabled: true,
+          page_key: ''
+        });
+        Api.HubState.devMilestones = list;
+        if (pEl) pEl.value = '';
+        if (tEl) tEl.value = '';
+        if (bEl) bEl.value = '';
+        if (nEl) nEl.value = '';
+        if (presetEl) presetEl.value = '';
+        const ov = Api.HubState.adminOverview || {};
+        const proj = (ov.projects || []).find(p => p.project_id === pid) || null;
+        renderDevMilestonesEditor(proj);
+        U.showToast('Tahapan "' + title + '" ditambahkan. Klik Simpan Tahapan untuk menyinkronkan ke Mode Klien.');
+      });
+    }
+
+    const bpDbWrap = document.getElementById('bp-data-blocks');
+    if (bpDbWrap) {
+      bpDbWrap.addEventListener('change', (e) => {
+        const key = e.target.getAttribute('data-bp-block');
+        if (!key) return;
+        const lbl = document.querySelector('[data-bp-db-label="' + key + '"]');
+        if (lbl) lbl.textContent = e.target.checked ? 'Aktif' : 'Nonaktif';
+        const match = (Api.HubState.bpDataBlocks || []).find(x => x.key === key);
+        if (match) match.active = Boolean(e.target.checked);
+      });
+      bpDbWrap.addEventListener('click', (e) => {
+        const moveBtn = e.target.closest('[data-bp-move]');
+        if (!moveBtn) return;
+        const idx = Number(moveBtn.getAttribute('data-bp-idx'));
+        const delta = Number(moveBtn.getAttribute('data-bp-move'));
+        moveBpDataBlock(idx, idx + delta);
+      });
+      bpDbWrap.addEventListener('dragstart', (e) => {
+        const row = e.target.closest('.stage-sortable');
+        if (!row) return;
+        draggedBpBlockIndex = Number(row.getAttribute('data-bp-idx'));
+        row.classList.add('is-dragging');
+        if (e.dataTransfer) {
+          e.dataTransfer.effectAllowed = 'move';
+          e.dataTransfer.setData('text/plain', String(draggedBpBlockIndex));
+        }
+      });
+      bpDbWrap.addEventListener('dragover', (e) => {
+        const row = e.target.closest('.stage-sortable');
+        if (!row || draggedBpBlockIndex < 0) return;
+        e.preventDefault();
+        if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+        const targetIdx = Number(row.getAttribute('data-bp-idx'));
+        bpDbWrap.querySelectorAll('.stage-sortable').forEach(r => r.classList.remove('drag-over-above', 'drag-over-below'));
+        if (targetIdx !== draggedBpBlockIndex) {
+          row.classList.add(targetIdx < draggedBpBlockIndex ? 'drag-over-above' : 'drag-over-below');
+        }
+      });
+      bpDbWrap.addEventListener('dragleave', (e) => {
+        const row = e.target.closest('.stage-sortable');
+        if (row) row.classList.remove('drag-over-above', 'drag-over-below');
+      });
+      bpDbWrap.addEventListener('drop', (e) => {
+        const row = e.target.closest('.stage-sortable');
+        if (!row || draggedBpBlockIndex < 0) return;
+        e.preventDefault();
+        const targetIdx = Number(row.getAttribute('data-bp-idx'));
+        const fromIdx = draggedBpBlockIndex;
+        draggedBpBlockIndex = -1;
+        bpDbWrap.querySelectorAll('.stage-sortable').forEach(r => r.classList.remove('is-dragging', 'drag-over-above', 'drag-over-below'));
+        if (!isNaN(fromIdx) && !isNaN(targetIdx) && fromIdx !== targetIdx) {
+          moveBpDataBlock(fromIdx, targetIdx);
+        }
+      });
+      bpDbWrap.addEventListener('dragend', () => {
+        draggedBpBlockIndex = -1;
+        bpDbWrap.querySelectorAll('.stage-sortable').forEach(r => r.classList.remove('is-dragging', 'drag-over-above', 'drag-over-below'));
+      });
+    }
     document.getElementById('btn-save-milestones').addEventListener('click', async function () {
       const pid = document.getElementById('adm-project-select').value;
       if (!pid) { U.showToast('Pilih atau buat proyek terlebih dahulu.'); return; }

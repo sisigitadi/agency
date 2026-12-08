@@ -1385,6 +1385,41 @@
             <div class="field"><label for="ms-url-admin" data-i18n="dev.ms_url_admin">Tautan Halaman Pengelola (Admin)</label><input type="url" id="ms-url-admin" placeholder="https://..."></div>
           </div>
           <div id="adm-milestones-editor"></div>
+          <div id="adm-add-ms-box" class="add-stage-panel" style="margin-top:12px; margin-bottom:0;">
+            <strong class="field-label" style="display:block; margin-bottom:8px;">Tambah Pilihan Tahapan Pengerjaan</strong>
+            <div class="grid-3" style="margin-bottom:10px;">
+              <div class="field">
+                <label for="adm-add-ms-preset">Template Tahapan (Opsional)</label>
+                <select id="adm-add-ms-preset">
+                  <option value="">-- Isi Manual / Pilih Template --</option>
+                  <option value="wireframe">Riset &amp; Wireframe UI/UX</option>
+                  <option value="backend_api">Pengembangan Backend &amp; API</option>
+                  <option value="content_migration">Migrasi Data &amp; Konten Awal</option>
+                  <option value="training">Pelatihan Tim Admin Klien</option>
+                  <option value="perf_audit">Audit Kecepatan &amp; Keamanan</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="adm-add-ms-phase">Label Tahap</label>
+                <input type="text" id="adm-add-ms-phase" placeholder="Contoh: Tahap Tambahan">
+              </div>
+              <div class="field">
+                <label for="adm-add-ms-title">Judul Tahapan *</label>
+                <input type="text" id="adm-add-ms-title" placeholder="Contoh: Review Wireframe &amp; Navigasi">
+              </div>
+              <div class="field">
+                <label for="adm-add-ms-termin">Label Termin (Opsional)</label>
+                <input type="text" id="adm-add-ms-termin" placeholder="Contoh: Termin 2">
+              </div>
+              <div class="field col-span-2">
+                <label for="adm-add-ms-notes">Catatan Tahapan (Opsional)</label>
+                <input type="text" id="adm-add-ms-notes" placeholder="Penjelasan ringkas progres atau materi pada tahap ini">
+              </div>
+            </div>
+            <div class="actions-row" style="justify-content:flex-end;">
+              <button type="button" class="btn btn-sm btn-dark" id="btn-adm-add-milestone">+ Tambah Tahapan</button>
+            </div>
+          </div>
           <div class="actions-row" style="justify-content:flex-end; margin-top:12px;">
             <button type="button" class="btn btn-primary" id="btn-save-milestones" data-i18n="dev.save_milestones">Simpan Tahapan</button>
           </div>
@@ -1552,8 +1587,9 @@
             <div class="field"><label for="bp-bast" data-i18n="dev.bp_bast">Daftar Periksa Serah Terima Bawaan</label><textarea id="bp-bast"></textarea></div>
           </div>
           <div class="card-subtle" style="margin-bottom:14px;">
-            <strong class="field-label" style="display:block; margin-bottom:6px;" data-i18n="dev.bp_data_blocks">Bagian Formulir Data Klien untuk Template Ini:</strong>
-            <div id="bp-data-blocks" class="grid-3"></div>
+            <strong class="field-label" style="display:block; margin-bottom:4px;" data-i18n="dev.bp_data_blocks">Bagian Formulir Data Klien untuk Template Ini:</strong>
+            <div class="hint" style="margin-bottom:10px;">Seret ikon garis atau klik Naik/Turun untuk mengatur urutan bagian formulir bawaan template.</div>
+            <div id="bp-data-blocks"></div>
           </div>
           <div class="actions-row" style="justify-content:flex-end;">
             <button type="button" class="btn btn-primary" id="btn-save-blueprint" data-i18n="dev.save_blueprint">Simpan Template</button>

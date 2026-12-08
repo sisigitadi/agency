@@ -1389,6 +1389,24 @@ input:focus, select:focus, textarea:focus {
   flex-wrap: wrap;
 }
 
+.repeat-card.ms-sortable-card {
+  transition: transform 140ms ease, box-shadow 140ms ease, opacity 140ms ease, border-color 140ms ease;
+}
+
+.repeat-card.ms-sortable-card.is-dragging {
+  opacity: 0.45;
+  border-style: dashed;
+  border-color: var(--accent);
+}
+
+.repeat-card.ms-sortable-card.drag-over-above {
+  box-shadow: inset 0 3px 0 var(--accent);
+}
+
+.repeat-card.ms-sortable-card.drag-over-below {
+  box-shadow: inset 0 -3px 0 var(--accent);
+}
+
 /* Tabel dengan reflow mobile & tablet */
 .table-wrap { width: 100%; overflow-x: auto; }
 

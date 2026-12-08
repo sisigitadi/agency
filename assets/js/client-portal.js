@@ -160,7 +160,7 @@
     const enabledPhases = [];
     rawPhases.forEach((ph, idx) => {
       if (!ph || ph.enabled === false) return;
-      const linkedKey = String(ph.page_key || DEFAULT_PHASE_PAGE_KEYS[idx] || '').trim();
+      const linkedKey = String(ph.page_key !== undefined ? (ph.page_key || '') : (DEFAULT_PHASE_PAGE_KEYS[idx] || '')).trim();
       if (linkedKey && activePages[linkedKey] === false) return;
       const isPortalDone = linkedKey
         ? (linkedKey === 'proposal'
@@ -478,6 +478,21 @@
     document.getElementById('prop-scope-out-list').innerHTML = outScope.length
       ? outScope.map(x => '<li>' + U.escapeHtml(x) + '</li>').join('')
       : '<li>Pekerjaan di luar kesepakatan tertulis Proposal ini.</li>';
+
+    const scopeGrid = document.querySelector('#page-proposal .scope-grid');
+    if (scopeGrid && Array.isArray(cfg.scope_field_order)) {
+      const inBox = document.getElementById('prop-scope-in-list') && document.getElementById('prop-scope-in-list').closest('.card-subtle');
+      const outBox = document.getElementById('prop-scope-out-list') && document.getElementById('prop-scope-out-list').closest('.card-subtle');
+      const idxIn = cfg.scope_field_order.indexOf('adm-cfg-in-scope');
+      const idxOut = cfg.scope_field_order.indexOf('adm-cfg-out-scope');
+      if (inBox && outBox && idxOut !== -1 && (idxIn === -1 || idxOut < idxIn)) {
+        scopeGrid.appendChild(outBox);
+        scopeGrid.appendChild(inBox);
+      } else if (inBox && outBox) {
+        scopeGrid.appendChild(inBox);
+        scopeGrid.appendChild(outBox);
+      }
+    }
 
     document.getElementById('rev-baseline-tbody').innerHTML = deliverables.length
       ? deliverables.map(f =>
