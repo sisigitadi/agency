@@ -2094,6 +2094,49 @@ input:focus, select:focus, textarea:focus {
 .print-doc-header { display: none; }
 #dev-print-invoice-host { display: none; }
 
+/* Ringkasan Proyek Modal */
+.summary-meta-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  margin-top: 6px;
+  font-size: 12.5px;
+  color: var(--ink-soft);
+}
+.summary-modal-sheet {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.summary-box {
+  background: var(--paper);
+  border: 1.5px solid var(--ink);
+  padding: 14px 16px;
+}
+.summary-box h3 {
+  font-family: Jost, sans-serif;
+  font-size: 14px;
+  margin: 0 0 8px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.summary-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.summary-table th,
+.summary-table td {
+  border: 1px solid var(--line);
+  padding: 7px 9px;
+  text-align: left;
+}
+.summary-table th {
+  background: rgba(196, 154, 108, 0.2);
+  font-family: Jost, sans-serif;
+  font-size: 12px;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     transition-duration: 0.01ms !important;
@@ -2137,4 +2180,19 @@ input:focus, select:focus, textarea:focus {
   body.printing-invoice #page-invoice .invoice-pay-panel { display: none !important; }
   body.printing-dev-invoice > :not(#dev-print-invoice-host) { display: none !important; }
   body.printing-dev-invoice #dev-print-invoice-host { display: block !important; padding: 12px; }
+  body.printing-summary > :not(#project-summary-modal) { display: none !important; }
+  body.printing-summary #project-summary-modal {
+    display: block !important;
+    position: static !important;
+    background: #FFFFFF !important;
+    padding: 0 !important;
+  }
+  body.printing-summary #project-summary-modal .modal-panel {
+    max-width: none !important;
+    max-height: none !important;
+    overflow: visible !important;
+    border: 0 !important;
+    box-shadow: none !important;
+    padding: 0 !important;
+  }
 }

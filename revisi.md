@@ -2,11 +2,21 @@
 
 **Status Saat Ini:** **Tidak ada revisi tertunda.**
 
-Seluruh item revisi hingga **`R-065`** sudah diterapkan, diverifikasi (`ALL_54_BACKEND_TESTS: PASSED`, `node --check`, DOM ID check, label `for` check, CSS brace check, pemeriksaan 538 kunci i18n `ID`/`EN`, dan pengecekan bebas em dash), dan disinkronkan ke Zona Bawah [prd.md](prd.md) serta [CHANGELOG.md](CHANGELOG.md).
+Seluruh item revisi hingga **`R-066`** sudah diterapkan, diverifikasi (`ALL_55_BACKEND_TESTS: PASSED`, `node --check`, DOM ID check, label `for` check, CSS brace check, pemeriksaan kunci i18n `ID`/`EN`, dan pengecekan bebas em dash), dan disinkronkan ke Zona Bawah [prd.md](prd.md) serta [CHANGELOG.md](CHANGELOG.md).
 
 ---
 
-## Ringkasan Log Eksekusi Terbaru (`R-065`)
+## Ringkasan Log Eksekusi Terbaru (`R-066`)
+
+- **`R-066` (Header Bersih Tanpa Kode Proyek, Akses Link+PIN Satu Kalimat, Modal Ringkasan PDF + Versi/Update, & Percepatan Portal Klien)**:
+  - **Header Pengembang & Klien Berbasis Nama Klien/Brand (`index.html`, `assets/js/dev-workspace.js`, `assets/js/client-portal.js`, `assets/js/ui-utils.js`)**: Menyembunyikan `#dev-hdr-project-pill` sebelum pengembang memilih proyek; saat proyek aktif dipilih atau dibuka klien, header menampilkan `KLIEN: <Nama Brand / Klien>` alih-alih kode `PRJ-...`; menambahkan tampilan tagline studio `#hdr-agency-tagline` pada header mode klien; serta menghapus tombol `Buka Portal` / `Ganti Proyek` dari header mode klien.
+  - **Tampilan Tautan Privat, PIN Acak, & Kalimat Siap Kirim (`index.html`, `assets/js/dev-workspace.js`)**: Menyajikan `#adm-client-access-card` di Tab 2 agar pengembang dapat melihat & menyalin tautan privat (`#adm-portal-link-display`), PIN acak (`#adm-generated-pin-display`), serta kalimat lengkap akses portal+PIN (`#adm-access-one-liner`) lengkap dengan tombol **Salin Kalimat** dan **Kirim via WhatsApp**.
+  - **Modal Lihat Ringkasan + Unduh PDF + Versi & Tanggal Update (`index.html`, `assets/js/ui-utils.js`, `assets/js/client-portal.js`, `assets/js/dev-workspace.js`, `assets/styles.css`)**: Mengubah tombol ringkasan di Mode Klien dan Mode Pengembang menjadi **Lihat Ringkasan** (`#project-summary-modal`) yang menampilkan versi aplikasi/sinkronisasi, tanggal update progres terakhir (`computeLatestProgressDate`), pratinjau ringkasan HTML, tombol **Unduh PDF** (`body.printing-summary`), dan unduh `.html`.
+  - **Percepatan Pembukaan Mode Klien (`backend/agency-hub-backend.gs`, `assets/js/api.js`, `assets/js/client-portal.js`, `index.html`, `tests/backend.test.js`)**: Menggabungkan payload portal langsung dalam respons `verifyClientPin` (`includePortal: true`) agar buka portal hanya 1 kali request jaringan, menambahkan cache cepat `sessionStorage` (*stale-while-revalidate*) untuk sesi klien dan metadata (`client_name` pada `getPortalMeta`), serta menambah `preconnect` ke `script.google.com` (`ALL_55_BACKEND_TESTS: PASSED`).
+
+## Log Eksekusi Sebelumnya
+
+- **`R-065`**: Header pengembang serba-ikon, toggle bahasa tunggal `ID <-> EN`, upload multi-format 100 MB, hapus proyek, Invoice Builder termin + saldo, serta paritas penuh `i18n` (`ALL_54_BACKEND_TESTS: PASSED`).
 
 - **`R-065` (Audit UI Mobile & Header Serba-Ikon, Upload Multi-Format 100 MB, Termin Invoice & Ringkasan Saldo, Hapus Proyek, & Translasi Penuh `ID <-> EN`)**:
   - **Header Klien, Header Dev Ikon-Saja, Toggle Bahasa Bergantian, & 7 Tab Ringkas (`index.html`, `assets/styles.css`, `assets/js/i18n.js`)**: Menambahkan lencana `Mode Klien` (`.client-mode-pill`) pada header Stage 0 dan Portal Klien; mengubah tombol aksi header pengembang (`#btn-dev-preview-client`, `#btn-dev-refresh`, `#btn-dev-logout`) menjadi ikon SVG tanpa teks (`.btn-icon-only`); mengganti sakelar `ID | EN` menjadi satu tombol toggle bergantian (`[data-toggle-lang="1"]`); serta menyederhanakan 7 tab Workspace Pengembang (`1. Permintaan` s.d. `7. Pengaturan`) agar ringkas di desktop dan mobile.

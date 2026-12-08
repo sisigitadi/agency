@@ -33,6 +33,8 @@
   let devSyncInFlight = false;
   let lastDevSyncCheckAt = 0;
   let devSyncListenersBound = false;
+  let devExplicitProjectId = '';
+  const sessionPlainPins = {};
 
   function buildUrl(paramsObj) {
     const base = window.location.origin + window.location.pathname;
@@ -255,6 +257,13 @@
     Api.HubState.adminOverview = null;
     Api.HubState.adminSyncVersion = '';
     Api.HubState.passcode = '';
+    devExplicitProjectId = '';
+    Object.keys(sessionPlainPins).forEach(k => { delete sessionPlainPins[k]; });
+    const devPill = document.getElementById('dev-hdr-project-pill');
+    if (devPill) {
+      devPill.textContent = '';
+      devPill.classList.add('hidden');
+    }
     document.getElementById('developer-workspace-view').classList.add('hidden');
     document.getElementById('dev-preview-return-bar').classList.add('hidden');
     if (global.AgencyHubApp && typeof global.AgencyHubApp.routeApp === 'function') {
@@ -409,7 +418,26 @@
   }
 
   function formatProjectOptionLabel(p) {
-    return (p.is_archived ? '[ARSIP] ' : '') + p.project_id + ' - ' + (p.client_name || 'Tanpa Nama');
+    return (p.is_archived ? '[ARSIP] ' : '') + (p.client_name || (isEn() ? 'Unnamed Client' : 'Tanpa Nama')) + ' (' + p.project_id + ')';
+  }
+
+  function updateDevHeaderClientPill(projectId) {
+    const pill = document.getElementById('dev-hdr-project-pill');
+    if (!pill) return;
+    if (!projectId || !devExplicitProjectId) {
+      pill.textContent = '';
+      pill.classList.add('hidden');
+      return;
+    }
+    const ov = Api.HubState.adminOverview || {};
+    const proj = (ov.projects || []).find(p => p.project_id === projectId);
+    if (!proj) {
+      pill.textContent = '';
+      pill.classList.add('hidden');
+      return;
+    }
+    pill.textContent = (isEn() ? 'CLIENT: ' : 'KLIEN: ') + (proj.client_name || proj.project_id || '-');
+    pill.classList.remove('hidden');
   }
 
   function refreshAdminProjectSelect(preferredPid) {
@@ -418,24 +446,32 @@
     const filtered = getFilteredAdminProjects(allProjects);
     const sel = document.getElementById('adm-project-select');
     if (!sel) return '';
-    const prevSel = preferredPid || sel.value || Api.HubState.projectId;
+    if (preferredPid && filtered.some(p => p.project_id === preferredPid)) {
+      devExplicitProjectId = preferredPid;
+    } else if (devExplicitProjectId && !filtered.some(p => p.project_id === devExplicitProjectId)) {
+      devExplicitProjectId = '';
+    }
     const filterMode = (document.getElementById('adm-proj-filter') && document.getElementById('adm-proj-filter').value) || 'ACTIVE';
-    const emptyLabel = filterMode === 'ARCHIVED' ? 'Belum ada proyek diarsipkan' : 'Belum ada proyek';
+    const placeholderLabel = isEn() ? '-- Select Client / Project --' : '-- Pilih Klien / Proyek --';
+    const emptyLabel = filterMode === 'ARCHIVED'
+      ? (isEn() ? 'No archived projects yet' : 'Belum ada proyek diarsipkan')
+      : (isEn() ? 'No projects yet' : 'Belum ada proyek');
     sel.innerHTML = filtered.length
-      ? filtered.map(p => '<option value="' + U.escapeHtml(p.project_id) + '">' + U.escapeHtml(formatProjectOptionLabel(p)) + '</option>').join('')
-      : '<option value="">' + emptyLabel + '</option>';
-    if (filtered.some(p => p.project_id === prevSel)) sel.value = prevSel;
-    const activePid = sel.value || (filtered[0] ? filtered[0].project_id : '');
-    const pill = document.getElementById('dev-hdr-project-pill');
-    if (pill) pill.textContent = 'PROYEK: ' + (activePid || '-');
-    return activePid;
+      ? ('<option value="">' + U.escapeHtml(placeholderLabel) + '</option>' +
+        filtered.map(p => '<option value="' + U.escapeHtml(p.project_id) + '">' + U.escapeHtml(formatProjectOptionLabel(p)) + '</option>').join(''))
+      : '<option value="">' + U.escapeHtml(emptyLabel) + '</option>';
+    sel.value = devExplicitProjectId || '';
+    updateDevHeaderClientPill(sel.value);
+    return sel.value || '';
   }
 
   function syncProjectDropdowns(pid) {
+    if (pid) devExplicitProjectId = pid;
     ['adm-project-select', 'inv-b-project', 'inv-filter-project', 'sub-filter-project'].forEach(id => {
       const el = document.getElementById(id);
       if (el && Array.from(el.options).some(o => o.value === pid)) el.value = pid;
     });
+    updateDevHeaderClientPill(pid);
   }
 
   function renderQueueSummary() {
@@ -452,17 +488,58 @@
     if (sEl) sEl.textContent = String(subCount);
   }
 
-  function showGeneratedClientPin(pinValue) {
-    const box = document.getElementById('adm-generated-pin-box');
-    const valEl = document.getElementById('adm-generated-pin-value');
-    if (!box || !valEl) return;
-    if (!pinValue) {
-      box.classList.add('hidden');
-      valEl.textContent = '';
+  function buildClientAccessOneLiner(proj, portalUrl, pinVal) {
+    const clientName = (proj && proj.client_name) || (isEn() ? 'Client' : 'Bapak/Ibu');
+    if (isEn()) {
+      return 'Hello ' + clientName + ', please open your private project portal via this link ' + portalUrl +
+        (pinVal ? (' using access PIN: ' + pinVal + '.') : ' using your project access PIN.');
+    }
+    return 'Halo ' + clientName + ', silakan buka portal proyek Anda melalui tautan privat berikut: ' + portalUrl +
+      (pinVal ? (' dengan PIN akses: ' + pinVal + '.') : ' menggunakan PIN akses proyek Anda.');
+  }
+
+  function renderClientAccessCard(proj) {
+    const card = document.getElementById('adm-client-access-card');
+    if (!card) return;
+    if (!proj) {
+      card.classList.add('hidden');
       return;
     }
-    valEl.textContent = String(pinValue);
-    box.classList.remove('hidden');
+    card.classList.remove('hidden');
+    const linkEl = document.getElementById('adm-portal-link-display');
+    const pinEl = document.getElementById('adm-generated-pin-display');
+    const copyPinBtn = document.getElementById('btn-copy-generated-pin');
+    const oneLinerEl = document.getElementById('adm-access-one-liner');
+    const waLinkEl = document.getElementById('btn-send-client-wa-link');
+
+    const portalUrl = proj.access_token ? buildUrl({ p: proj.access_token }) : '';
+    const pinVal = sessionPlainPins[proj.project_id] || '';
+    const oneLiner = portalUrl ? buildClientAccessOneLiner(proj, portalUrl, pinVal) : '';
+
+    if (linkEl) linkEl.value = portalUrl;
+    if (pinEl) pinEl.value = pinVal;
+    if (copyPinBtn) copyPinBtn.disabled = !pinVal;
+    if (oneLinerEl) oneLinerEl.value = oneLiner;
+
+    if (waLinkEl) {
+      const ov = Api.HubState.adminOverview || {};
+      const srcLead = proj.source_request_id
+        ? (ov.leads || []).find(l => l.request_id === proj.source_request_id)
+        : null;
+      const waRaw = (srcLead && srcLead.client_wa) ? String(srcLead.client_wa).replace(/[^\d]/g, '') : '';
+      const targetWa = waRaw.startsWith('0') ? ('62' + waRaw.slice(1)) : waRaw;
+      waLinkEl.href = oneLiner
+        ? ('https://wa.me/' + targetWa + '?text=' + encodeURIComponent(oneLiner))
+        : '#';
+    }
+  }
+
+  function showGeneratedClientPin(pinValue, projectId) {
+    const ov = Api.HubState.adminOverview || {};
+    const pid = projectId || (document.getElementById('adm-project-select') && document.getElementById('adm-project-select').value) || '';
+    if (pid && pinValue) sessionPlainPins[pid] = String(pinValue);
+    const proj = pid ? (ov.projects || []).find(p => p.project_id === pid) : null;
+    if (proj) renderClientAccessCard(proj);
   }
 
   function renderDeveloperWorkspace(opts) {
@@ -510,7 +587,7 @@
     const allOptsHtml = projects.length
       ? projects.map(p => '<option value="' + U.escapeHtml(p.project_id) + '">' + U.escapeHtml(formatProjectOptionLabel(p)) + '</option>').join('')
       : '<option value="">Belum ada proyek</option>';
-    const activePid = refreshAdminProjectSelect((sel && sel.value) || Api.HubState.projectId);
+    const activePid = refreshAdminProjectSelect(devExplicitProjectId || (sel && sel.value) || '');
 
     const invProj = document.getElementById('inv-b-project');
     const prevInvProj = invProj.value || activePid || (projects[0] ? projects[0].project_id : '');
@@ -532,7 +609,7 @@
       subFiltPage.innerHTML = '<option value="">Semua Dokumen</option>' + C.PAGES.map(p => '<option value="' + p.key + '">' + U.escapeHtml(p.label) + '</option>').join('');
     }
 
-    if (activePid && !preserveForms) {
+    if (!preserveForms) {
       populateAdminProjectForm(activePid);
       populateDevMilestonesForm(activePid);
     }
@@ -712,14 +789,23 @@
     const archBtn = document.getElementById('btn-toggle-archive-project');
     const delProjBtn = document.getElementById('btn-delete-project');
     const expBtn = document.getElementById('btn-export-project-bundle');
-    const proj = (ov.projects || []).find(p => p.project_id === projectId);
+    const proj = projectId ? (ov.projects || []).find(p => p.project_id === projectId) : null;
     if (!proj) {
+      updateDevHeaderClientPill('');
+      renderClientAccessCard(null);
       if (archBtn) { archBtn.disabled = true; archBtn.textContent = isEn() ? 'Archive Project' : 'Arsipkan Proyek'; }
       if (delProjBtn) delProjBtn.disabled = true;
       if (expBtn) expBtn.disabled = true;
+      ['adm-client-name', 'adm-client-email', 'adm-client-pin', 'adm-sow-number', 'adm-package-price', 'adm-dp-percent', 'adm-timeline', 'adm-dev-name', 'adm-dev-contact', 'adm-payment-terms'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.value = '';
+      });
       renderDevMarginNotes('');
       return;
     }
+    devExplicitProjectId = proj.project_id;
+    updateDevHeaderClientPill(proj.project_id);
+    renderClientAccessCard(proj);
     if (archBtn) {
       archBtn.disabled = false;
       archBtn.textContent = proj.is_archived
@@ -729,7 +815,6 @@
     }
     if (delProjBtn) delProjBtn.disabled = false;
     if (expBtn) expBtn.disabled = false;
-    document.getElementById('dev-hdr-project-pill').textContent = 'PROYEK: ' + proj.project_id;
     document.getElementById('adm-client-name').value = proj.client_name || '';
     document.getElementById('adm-client-email').value = proj.client_email || '';
     document.getElementById('adm-client-pin').value = '';
@@ -810,9 +895,19 @@
   function populateDevMilestonesForm(projectId) {
     const ov = Api.HubState.adminOverview;
     if (!ov) return;
-    const proj = (ov.projects || []).find(p => p.project_id === projectId);
-    if (!proj) return;
-    document.getElementById('ms-proj-label').textContent = proj.project_id;
+    const msLbl = document.getElementById('ms-proj-label');
+    const proj = projectId ? (ov.projects || []).find(p => p.project_id === projectId) : null;
+    if (!proj) {
+      if (msLbl) msLbl.textContent = '-';
+      ['ms-url-design', 'ms-url-staging', 'ms-url-live', 'ms-url-admin'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.value = '';
+      });
+      const ed = document.getElementById('adm-milestones-editor');
+      if (ed) ed.innerHTML = '<div class="hint">' + (isEn() ? 'Select a client project in Tab 2 first.' : 'Pilih klien / proyek terlebih dahulu pada Tab 2 Proyek.') + '</div>';
+      return;
+    }
+    if (msLbl) msLbl.textContent = proj.client_name || proj.project_id;
     const ms = proj.milestones || { urls: {}, phases: C.DEFAULT_MILESTONES_SEED };
     const urls = ms.urls || {};
     Api.HubState.devMilestones = (Array.isArray(ms.phases) && ms.phases.length ? ms.phases : C.DEFAULT_MILESTONES_SEED).map(x => Object.assign({}, x));
@@ -1618,6 +1713,7 @@
       const jumpBtn = e.target.closest('[data-jump-project]');
       if (jumpBtn) {
         const jumpPid = jumpBtn.getAttribute('data-jump-project');
+        devExplicitProjectId = jumpPid;
         syncProjectDropdowns(jumpPid);
         populateAdminProjectForm(jumpPid);
         populateDevMilestonesForm(jumpPid);
@@ -2033,6 +2129,8 @@
           }, 'POST');
           if (checkAuthExpiredResponse(res)) return;
           if (res && res.ok) {
+            if (res.generated_client_pin) sessionPlainPins[res.project_id] = String(res.generated_client_pin);
+            devExplicitProjectId = res.project_id;
             U.closeModalAccessible('convert-lead-modal');
             await loadAdminOverview();
             syncProjectDropdowns(res.project_id);
@@ -2041,7 +2139,7 @@
             renderDevInvoicesTable();
             renderDevSubmissionsTable();
             switchDevTab('dev-projects');
-            showGeneratedClientPin(res.generated_client_pin || '');
+            showGeneratedClientPin(res.generated_client_pin || '', res.project_id);
             if (res.drive_warning) {
               U.showToast('Proyek dibuat, namun ada catatan Drive: ' + res.drive_warning);
             } else {
@@ -2054,7 +2152,7 @@
 
     document.getElementById('adm-project-select').addEventListener('change', (e) => {
       const pid = e.target.value;
-      showGeneratedClientPin('');
+      devExplicitProjectId = pid || '';
       syncProjectDropdowns(pid);
       populateAdminProjectForm(pid);
       populateDevMilestonesForm(pid);
@@ -2134,6 +2232,8 @@
                 }, 'POST');
                 if (checkAuthExpiredResponse(res)) return;
                 if (res && res.ok) {
+                  delete sessionPlainPins[pid];
+                  if (devExplicitProjectId === pid) devExplicitProjectId = '';
                   await loadAdminOverview();
                   const nextPid = refreshAdminProjectSelect('');
                   populateAdminProjectForm(nextPid);
@@ -2196,7 +2296,7 @@
         const pid = document.getElementById('adm-project-select').value;
         const ov = Api.HubState.adminOverview || {};
         const proj = (ov.projects || []).find(p => p.project_id === pid);
-        if (!proj) { U.showToast('Pilih proyek terlebih dahulu.'); return; }
+        if (!proj) { U.showToast(isEn() ? 'Select a project first.' : 'Pilih proyek terlebih dahulu.'); return; }
         const com = proj.commercial || {};
         const s = ov.settings || {};
         const agencyName = s.AGENCY_NAME || C.DEFAULT_AGENCY_NAME;
@@ -2206,50 +2306,61 @@
         const invs = (ov.invoices || []).filter(i => i.project_id === pid);
         const subs = (ov.submissions || []).filter(sb => sb.project_id === pid);
         const assets = (ov.assets || []).filter(a => a.project_id === pid);
-        const html = '<!DOCTYPE html><html lang="id"><head><meta charset="utf-8">' +
-          '<title>' + U.escapeHtml(proj.project_id + ' - Dossier Proyek Lengkap') + '</title>' +
-          '<style>body{font-family:Inter,Arial,sans-serif;background:#FAF6EC;color:#2E2B26;padding:28px;max-width:960px;margin:0 auto;line-height:1.5;}' +
-          'h1,h2{margin:0 0 10px;} .box{background:#FFFFFF;border:1px solid #CBB99B;border-radius:10px;padding:16px 20px;margin-bottom:16px;}' +
-          'table{width:100%;border-collapse:collapse;margin-top:8px;} th,td{border:1px solid #D9CBB2;padding:8px 10px;text-align:left;font-size:13px;}' +
-          'th{background:#F3EBDB;} .badge{display:inline-block;padding:2px 8px;border:1px solid #CBB99B;border-radius:999px;font-size:11px;font-weight:700;background:#F3EBDB;}' +
-          '@media print{body{background:#FFFFFF;padding:0;}}</style></head><body>' +
-          '<div class="box"><h1>' + U.escapeHtml(agencyName) + ' - Dossier Proyek</h1>' +
-          '<div><strong>' + U.escapeHtml(proj.project_id) + '</strong> | Klien: ' + U.escapeHtml(proj.client_name || '-') + ' (' + U.escapeHtml(proj.client_email || '-') + ')</div>' +
-          '<div>Blueprint: <code>' + U.escapeHtml(proj.blueprint_id || '-') + '</code> | SOW: ' + U.escapeHtml(com.sow_number || '-') + ' | Harga: ' + U.escapeHtml(U.formatPriceDisplay(com.package_price)) + ' | Termin: ' + U.escapeHtml(com.dp_percent || '-') + '</div>' +
-          (proj.is_archived ? '<div style="margin-top:6px;"><span class="badge">ARSIP PROYEK SELESAI (' + U.escapeHtml(proj.archived_at || '-') + ')</span></div>' : '') +
+        const lastUpdated = U.computeLatestProgressDate([
+          proj.updated_at,
+          proj.archived_at,
+          ...phases.map(p => p.target_date),
+          ...notes.map(n => n.created_at),
+          ...subs.map(sb => sb.submitted_at),
+          ...invs.map(i => i.updated_at)
+        ]);
+        const bodyHtml =
+          '<div class="summary-box">' +
+            '<div><strong>' + U.escapeHtml(proj.client_name || '-') + '</strong> (' + U.escapeHtml(proj.project_id) + ') | ' + U.escapeHtml(proj.client_email || '-') + '</div>' +
+            '<div>Template: <code>' + U.escapeHtml(proj.blueprint_id || '-') + '</code> | SOW: ' + U.escapeHtml(com.sow_number || '-') + ' | ' + U.escapeHtml(isEn() ? 'Price:' : 'Harga:') + ' ' + U.escapeHtml(U.formatPriceDisplay(com.package_price)) + ' | Termin: ' + U.escapeHtml(com.dp_percent || '-') + '</div>' +
+            (proj.is_archived ? '<div style="margin-top:6px;"><span class="badge">' + U.escapeHtml(isEn() ? 'ARCHIVED' : 'ARSIP SELESAI') + ' (' + U.escapeHtml(proj.archived_at || '-') + ')</span></div>' : '') +
           '</div>' +
-          '<div class="box"><h2>1. Milestones & Progress (' + phases.length + ')</h2><table><thead><tr><th>Tahap</th><th>Judul</th><th>Target</th><th>Termin</th><th>Status</th></tr></thead><tbody>' +
-          phases.map(ph => '<tr><td>' + U.escapeHtml(ph.phase || '-') + '</td><td>' + U.escapeHtml(ph.title || '-') + '</td><td>' + U.escapeHtml(ph.target_date || '-') + '</td><td>' + U.escapeHtml(ph.termin_badge || '-') + '</td><td>' + U.escapeHtml(U.translateStatusLabel(ph.status)) + '</td></tr>').join('') +
-          '</tbody></table></div>' +
-          '<div class="box"><h2>2. Catatan Lapangan (Margin Notes: ' + notes.length + ')</h2>' +
-          (notes.length
-            ? '<ul>' + notes.map(n => '<li><strong>[' + U.escapeHtml(n.tag || 'CATATAN') + ']</strong> ' + U.escapeHtml(n.text || '') + ' <small>(' + U.escapeHtml(n.author || 'Studio') + ' | ' + U.escapeHtml(n.created_at || '-') + ')</small></li>').join('') + '</ul>'
-            : '<p>Belum ada catatan lapangan.</p>') +
+          '<div class="summary-box"><h3>1. ' + U.escapeHtml(isEn() ? 'Milestones & Progress' : 'Tahapan & Progres') + ' (' + phases.length + ')</h3>' +
+            '<table class="summary-table"><thead><tr><th>' + U.escapeHtml(isEn() ? 'Phase' : 'Tahap') + '</th><th>' + U.escapeHtml(isEn() ? 'Title' : 'Judul') + '</th><th>Target</th><th>Termin</th><th>Status</th></tr></thead><tbody>' +
+            phases.map(ph => '<tr><td>' + U.escapeHtml(ph.phase || '-') + '</td><td>' + U.escapeHtml(ph.title || '-') + '</td><td>' + U.escapeHtml(ph.target_date || '-') + '</td><td>' + U.escapeHtml(ph.termin_badge || '-') + '</td><td>' + U.escapeHtml(U.translateStatusLabel(ph.status)) + '</td></tr>').join('') +
+            '</tbody></table></div>' +
+          '<div class="summary-box"><h3>2. ' + U.escapeHtml(isEn() ? 'Field Notes' : 'Catatan Lapangan') + ' (' + notes.length + ')</h3>' +
+            (notes.length
+              ? '<ul>' + notes.map(n => '<li><strong>[' + U.escapeHtml(n.tag || 'CATATAN') + ']</strong> ' + U.escapeHtml(n.text || '') + ' <small>(' + U.escapeHtml(n.author || 'Studio') + ' | ' + U.escapeHtml(n.created_at || '-') + ')</small></li>').join('') + '</ul>'
+              : '<p>' + U.escapeHtml(isEn() ? 'No field notes yet.' : 'Belum ada catatan lapangan.') + '</p>') +
           '</div>' +
-          '<div class="box"><h2>3. Riwayat Tagihan Invoice (' + invs.length + ')</h2>' +
-          (invs.length
-            ? '<table><thead><tr><th>No. Invoice</th><th>Judul</th><th>Jatuh Tempo</th><th>Rincian Item</th><th>Total</th><th>Status</th><th>Keterangan</th></tr></thead><tbody>' +
-              invs.map(inv => {
-                const itList = Array.isArray(inv.items) ? inv.items.map(it => it.description + ' (' + it.qty + 'x ' + U.formatIdr(it.unit_price) + ')').join('; ') : '';
-                return '<tr><td>' + U.escapeHtml(inv.invoice_no) + '</td><td>' + U.escapeHtml(inv.title) + '</td><td>' + U.escapeHtml(inv.due_date || '-') + '</td><td>' + U.escapeHtml(itList || '-') + '</td><td>' + U.escapeHtml(U.formatIdr(inv.grand_total)) + '</td><td>' + U.escapeHtml(U.translateStatusLabel(inv.status)) + '</td><td>' + U.escapeHtml(inv.admin_note || '-') + '</td></tr>';
-              }).join('') +
-              '</tbody></table>'
-            : '<p>Belum ada tagihan.</p>') +
+          '<div class="summary-box"><h3>3. ' + U.escapeHtml(isEn() ? 'Invoices' : 'Riwayat Tagihan Invoice') + ' (' + invs.length + ')</h3>' +
+            (invs.length
+              ? '<table class="summary-table"><thead><tr><th>No. Invoice</th><th>' + U.escapeHtml(isEn() ? 'Title' : 'Judul') + '</th><th>' + U.escapeHtml(isEn() ? 'Due' : 'Jatuh Tempo') + '</th><th>' + U.escapeHtml(isEn() ? 'Items' : 'Rincian Item') + '</th><th>Total</th><th>Status</th><th>' + U.escapeHtml(isEn() ? 'Notes' : 'Keterangan') + '</th></tr></thead><tbody>' +
+                invs.map(inv => {
+                  const itList = Array.isArray(inv.items) ? inv.items.map(it => it.description + ' (' + it.qty + 'x ' + U.formatIdr(it.unit_price) + ')').join('; ') : '';
+                  return '<tr><td>' + U.escapeHtml(inv.invoice_no) + '</td><td>' + U.escapeHtml(inv.title) + '</td><td>' + U.escapeHtml(inv.due_date || '-') + '</td><td>' + U.escapeHtml(itList || '-') + '</td><td>' + U.escapeHtml(U.formatIdr(inv.grand_total)) + '</td><td>' + U.escapeHtml(U.translateStatusLabel(inv.status)) + '</td><td>' + U.escapeHtml(inv.admin_note || '-') + '</td></tr>';
+                }).join('') +
+                '</tbody></table>'
+              : '<p>' + U.escapeHtml(isEn() ? 'No invoices yet.' : 'Belum ada tagihan.') + '</p>') +
           '</div>' +
-          '<div class="box"><h2>4. Kiriman Dokumen Klien (' + subs.length + ')</h2>' +
-          (subs.length
-            ? '<table><thead><tr><th>ID</th><th>Halaman</th><th>Mode / Review</th><th>Waktu</th><th>Ringkasan</th></tr></thead><tbody>' +
-              subs.map(sb => '<tr><td>' + U.escapeHtml(sb.submission_id) + '</td><td>' + U.escapeHtml(sb.page_key) + '</td><td>' + U.escapeHtml(sb.review_status || sb.mode || '-') + '</td><td>' + U.escapeHtml(sb.submitted_at || '-') + '</td><td>' + U.escapeHtml(sb.summary_text || '-') + '</td></tr>').join('') +
-              '</tbody></table>'
-            : '<p>Belum ada kiriman dokumen.</p>') +
+          '<div class="summary-box"><h3>4. ' + U.escapeHtml(isEn() ? 'Client Submissions' : 'Kiriman Dokumen Klien') + ' (' + subs.length + ')</h3>' +
+            (subs.length
+              ? '<table class="summary-table"><thead><tr><th>ID</th><th>' + U.escapeHtml(isEn() ? 'Page' : 'Halaman') + '</th><th>Status</th><th>' + U.escapeHtml(isEn() ? 'Updated' : 'Waktu') + '</th><th>' + U.escapeHtml(isEn() ? 'Summary' : 'Ringkasan') + '</th></tr></thead><tbody>' +
+                subs.map(sb => '<tr><td>' + U.escapeHtml(sb.submission_id) + '</td><td>' + U.escapeHtml(sb.page_key) + '</td><td>' + U.escapeHtml(U.translateStatusLabel(sb.review_status || sb.mode || '-')) + '</td><td>' + U.escapeHtml(sb.submitted_at || '-') + '</td><td>' + U.escapeHtml(sb.summary_text || '-') + '</td></tr>').join('') +
+                '</tbody></table>'
+              : '<p>' + U.escapeHtml(isEn() ? 'No submissions yet.' : 'Belum ada kiriman dokumen.') + '</p>') +
           '</div>' +
-          '<div class="box"><h2>5. Berkas & Aset Drive (' + assets.length + ')</h2>' +
-          (assets.length
-            ? '<ul>' + assets.map(a => '<li>[' + U.escapeHtml(U.translateAssetCategory(a.category)) + '] ' + U.escapeHtml(a.file_name || '-') + ' (' + U.escapeHtml(a.uploaded_at || '-') + ')</li>').join('') + '</ul>'
-            : '<p>Belum ada berkas terunggah.</p>') +
-          '</div></body></html>';
-        U.downloadTextFile(proj.project_id + '-dossier-lengkap.html', 'text/html;charset=utf-8;', html);
-        U.showToast('Dossier proyek ' + proj.project_id + ' diunduh (.html).');
+          '<div class="summary-box"><h3>5. ' + U.escapeHtml(isEn() ? 'Drive Assets' : 'Berkas & Aset Drive') + ' (' + assets.length + ')</h3>' +
+            (assets.length
+              ? '<ul>' + assets.map(a => '<li>[' + U.escapeHtml(U.translateAssetCategory(a.category)) + '] ' + U.escapeHtml(a.file_name || '-') + ' (' + U.escapeHtml(a.uploaded_at || '-') + ')</li>').join('') + '</ul>'
+              : '<p>' + U.escapeHtml(isEn() ? 'No assets uploaded yet.' : 'Belum ada berkas terunggah.') + '</p>') +
+          '</div>';
+        U.openProjectSummaryModal({
+          agencyName,
+          clientName: proj.client_name || '-',
+          projectId: proj.project_id,
+          backendVersion: ov.backend_version || C.APP_VERSION,
+          syncVersion: Api.HubState.adminSyncVersion || '',
+          lastUpdated,
+          fileSlug: proj.project_id,
+          bodyHtml
+        });
       });
     }
 
@@ -2351,6 +2462,8 @@
           }, 'POST');
           if (checkAuthExpiredResponse(res)) return;
           if (res && res.ok) {
+            if (res.generated_client_pin) sessionPlainPins[res.project_id] = String(res.generated_client_pin);
+            devExplicitProjectId = res.project_id;
             rawInput.value = '';
             await loadAdminOverview();
             syncProjectDropdowns(res.project_id);
@@ -2358,7 +2471,7 @@
             populateDevMilestonesForm(res.project_id);
             renderDevInvoicesTable();
             renderDevSubmissionsTable();
-            showGeneratedClientPin(res.generated_client_pin || '');
+            showGeneratedClientPin(res.generated_client_pin || '', res.project_id);
             U.showToast('Proyek ' + res.project_id + ' berhasil dibuat.');
           } else U.showToast((res && res.error) ? res.error : 'Gagal membuat proyek.');
         } catch (err) { U.showToast('Kendala koneksi: ' + err.message); }
@@ -2368,8 +2481,10 @@
     const copyGenPinBtn = document.getElementById('btn-copy-generated-pin');
     if (copyGenPinBtn) {
       copyGenPinBtn.addEventListener('click', () => {
-        const pinVal = document.getElementById('adm-generated-pin-value').textContent.trim();
-        if (pinVal) U.copyText(pinVal, 'PIN Klien');
+        const pinEl = document.getElementById('adm-generated-pin-display');
+        const pinVal = (pinEl && pinEl.value.trim()) || '';
+        if (pinVal) U.copyText(pinVal, isEn() ? 'Client PIN' : 'PIN Klien');
+        else U.showToast(isEn() ? 'Click Reset Random PIN to generate a visible PIN.' : 'Klik Reset PIN Acak untuk membuat PIN baru.');
       });
     }
 
@@ -2403,9 +2518,10 @@
                 if (checkAuthExpiredResponse(res)) return;
                 if (res && res.ok) {
                   if (customPinInput) customPinInput.value = '';
-                  showGeneratedClientPin(res.generated_client_pin || '');
+                  if (res.generated_client_pin) sessionPlainPins[pid] = String(res.generated_client_pin);
                   await loadAdminOverview({ preserveForms: true });
                   populateAdminProjectForm(pid);
+                  showGeneratedClientPin(res.generated_client_pin || '', pid);
                   U.showToast('PIN klien baru berhasil dibuat. Segera salin dan kirim ke klien.');
                 } else {
                   U.showToast((res && res.error) ? res.error : 'Gagal mereset PIN klien.');
@@ -2494,9 +2610,10 @@
           if (checkAuthExpiredResponse(res)) return;
           if (res && res.ok) {
             if (pinInput) pinInput.value = '';
-            showGeneratedClientPin(res.generated_client_pin || '');
+            if (res.generated_client_pin || newClientPin) sessionPlainPins[pid] = String(res.generated_client_pin || newClientPin);
             await loadAdminOverview({ preserveForms: true });
             populateAdminProjectForm(pid);
+            showGeneratedClientPin(res.generated_client_pin || newClientPin || '', pid);
             const savedProj = ((Api.HubState.adminOverview && Api.HubState.adminOverview.projects) || []).find(p => p.project_id === pid);
             const persistedPages = res.active_pages || (savedProj && savedProj.active_pages) || {};
             const mismatch = C.PAGES.map(p => p.key).filter(k => Boolean(persistedPages[k]) !== Boolean(activePages[k]));
@@ -2538,13 +2655,11 @@
           U.showToast(isEn() ? 'Project access link not ready yet.' : 'Token akses proyek belum tersedia.');
           return;
         }
+        const oneLinerEl = document.getElementById('adm-access-one-liner');
         const url = buildUrl({ p: proj.access_token });
-        const pinVal = (document.getElementById('adm-generated-pin-value') && document.getElementById('adm-generated-pin-value').textContent.trim()) || '';
-        const clientName = proj.client_name || (isEn() ? 'Client' : 'Bapak/Ibu');
-        const msg = isEn()
-          ? ('Hello ' + clientName + ', here is your private project portal for ' + pid + ':\n' + url + (pinVal ? ('\nAccess PIN: ' + pinVal) : '\nUse your project access PIN to sign in.'))
-          : ('Halo ' + clientName + ', berikut tautan portal privat proyek ' + pid + ':\n' + url + (pinVal ? ('\nPIN Akses: ' + pinVal) : '\nSilakan masuk menggunakan PIN proyek Anda.'));
-        U.copyText(msg, isEn() ? 'WhatsApp Portal Invite' : 'Pesan Akses WhatsApp Klien');
+        const pinVal = sessionPlainPins[pid] || '';
+        const msg = (oneLinerEl && oneLinerEl.value.trim()) || buildClientAccessOneLiner(proj, url, pinVal);
+        U.copyText(msg, isEn() ? 'Access Message' : 'Kalimat Akses Klien');
       });
     }
 
@@ -3080,8 +3195,10 @@
       renderInvoiceBuilderItems();
       const invProjEl = document.getElementById('inv-b-project');
       renderInvoiceProjectBalance(invProjEl ? invProjEl.value : '');
+      refreshAdminProjectSelect(devExplicitProjectId);
       const admProjEl = document.getElementById('adm-project-select');
-      if (admProjEl && admProjEl.value) populateAdminProjectForm(admProjEl.value);
+      populateAdminProjectForm(admProjEl ? admProjEl.value : '');
+      populateDevMilestonesForm(admProjEl ? admProjEl.value : '');
       if (Api.HubState.adminOverview) {
         renderQueueSummary();
         renderLeadsAndInvitesTables();

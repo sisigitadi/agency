@@ -32,6 +32,44 @@
   let clientSyncListenersBound = false;
   let pendingPortalSyncPayload = null;
 
+  function getClientBrandDisplayName(data) {
+    if (!data || typeof data !== 'object') return '';
+    const ls = data.latest_states || {};
+    const dataBrand = ls.data && ls.data.payload && String(ls.data.payload.BRAND_NAME || '').trim();
+    const propComp = ls.proposal && ls.proposal.payload && String(ls.proposal.payload.company || '').trim();
+    return dataBrand || propComp || String(data.client_name || '').trim() || '';
+  }
+
+  function updateClientHeaderPill(name) {
+    const pill = document.getElementById('hdr-project-pill');
+    if (!pill) return;
+    const clean = String(name || '').trim();
+    if (!clean) {
+      pill.textContent = '';
+      pill.classList.add('hidden');
+      return;
+    }
+    pill.textContent = (isEn() ? 'CLIENT: ' : 'KLIEN: ') + clean;
+    pill.classList.remove('hidden');
+  }
+
+  function readSessionCache(prefix, key) {
+    if (!key) return null;
+    try {
+      const raw = sessionStorage.getItem(prefix + key);
+      return raw ? JSON.parse(raw) : null;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function writeSessionCache(prefix, key, val) {
+    if (!key) return;
+    try {
+      sessionStorage.setItem(prefix + key, JSON.stringify(val));
+    } catch (e) { }
+  }
+
   function getClientDraftKey(projectId, pageKey) {
     return 'agency_hub_draft_' + (projectId || Api.HubState.projectId) + '_' + pageKey;
   }
@@ -1436,7 +1474,7 @@
       }
     }
     const btnLookup = document.getElementById('btn-gate-open-lookup');
-    if (btnLookup) btnLookup.classList.toggle('hidden', o.hideLookup === true);
+    if (btnLookup) btnLookup.classList.toggle('hidden', o.showLookup !== true);
   }
 
   function switchPortalPage(pageKey) {
@@ -1592,7 +1630,11 @@
     lastClientSyncCheckAt = Date.now();
     pendingPortalSyncPayload = null;
     showPortalSyncBanner(false);
-    document.getElementById('hdr-project-pill').textContent = 'PROYEK: ' + Api.HubState.projectId;
+    if (Api.HubState.accessToken && !res.preview) {
+      writeSessionCache('agency_hub_portal_cache_v1_', Api.HubState.accessToken, res);
+    }
+    const brandDisplay = getClientBrandDisplayName(res);
+    updateClientHeaderPill(brandDisplay);
     U.applyStudioBranding(res.agency_name, res.agency_tagline);
     U.setSyncBadge(
       res.preview ? 'sync.preview' : (Api.HubState.isLiveApi ? 'sync.connected' : 'sync.local'),
@@ -1638,7 +1680,9 @@
 
     if (res.preview || Api.HubState.isPreviewingClient) {
       stopClientAutoSync();
-      document.getElementById('dev-preview-pid').textContent = Api.HubState.projectId;
+      document.getElementById('dev-preview-pid').textContent = brandDisplay
+        ? (brandDisplay + ' (' + Api.HubState.projectId + ')')
+        : Api.HubState.projectId;
       document.getElementById('dev-preview-return-bar').classList.remove('hidden');
       applyPreviewReadOnlyState(true);
     } else {
@@ -1678,7 +1722,7 @@
       if (pidEl) pidEl.textContent = Api.HubState.projectId || '-';
     }
 
-    document.getElementById('hdr-project-pill').textContent = 'PROYEK: ' + (Api.HubState.projectId || '-');
+    updateClientHeaderPill('');
     document.getElementById('portal-loading-skeleton').classList.remove('hidden');
     document.getElementById('portal-error-banner').classList.add('hidden');
     document.getElementById('portal-pages-wrap').classList.add('hidden');
@@ -1752,6 +1796,29 @@
     try {
       const existingToken = Api.getClientToken(Api.HubState.accessToken);
       if (existingToken) {
+        const cachedPortal = readSessionCache('agency_hub_portal_cache_v1_', Api.HubState.accessToken);
+        if (cachedPortal && cachedPortal.ok) {
+          document.getElementById('portal-loading-skeleton').classList.add('hidden');
+          renderPortalPayload(cachedPortal);
+          // Revalidasi diam-diam di latar belakang
+          Api.apiCall('getPortalState', {
+            clientToken: existingToken,
+            page: Api.HubState.requestedPage
+          }, 'POST').then(fresh => {
+            if (fresh && fresh.ok) {
+              if (!Api.HubState.portalData || fresh.sync_version !== Api.HubState.portalData.sync_version) {
+                applyPortalSyncPayload(fresh, { manual: false });
+              } else {
+                writeSessionCache('agency_hub_portal_cache_v1_', Api.HubState.accessToken, fresh);
+              }
+            } else if (fresh && fresh.authExpired) {
+              Api.setClientToken(Api.HubState.accessToken, '');
+              try { sessionStorage.removeItem('agency_hub_portal_cache_v1_' + Api.HubState.accessToken); } catch (e) { }
+              loadPortal();
+            }
+          }).catch(() => { });
+          return;
+        }
         const res = await Api.apiCall('getPortalState', {
           clientToken: existingToken,
           page: Api.HubState.requestedPage
@@ -1763,6 +1830,7 @@
         }
         if (res && res.authExpired) {
           Api.setClientToken(Api.HubState.accessToken, '');
+          try { sessionStorage.removeItem('agency_hub_portal_cache_v1_' + Api.HubState.accessToken); } catch (e) { }
         } else {
           document.getElementById('portal-loading-skeleton').classList.add('hidden');
           document.getElementById('portal-nav-tabs').innerHTML = '';
@@ -1770,29 +1838,41 @@
           showGateLocked(
             'error',
             (res && res.notFound) ? 'Proyek Tidak Ditemukan' : 'Portal Proyek Dinonaktifkan',
-            (res && res.error) ? res.error : 'Akses portal sedang ditutup.',
-            { hideLookup: false }
+            (res && res.error) ? res.error : 'Akses portal sedang ditutup.'
           );
           return;
         }
       }
 
+      const cachedMeta = readSessionCache('agency_hub_meta_cache_v1_', Api.HubState.accessToken);
+      if (cachedMeta && cachedMeta.ok) {
+        updateClientHeaderPill(cachedMeta.client_name || '');
+        U.applyStudioBranding(cachedMeta.agency_name, cachedMeta.agency_tagline);
+        document.getElementById('portal-loading-skeleton').classList.add('hidden');
+        document.getElementById('portal-nav-tabs').innerHTML = '';
+        document.getElementById('gate-client-pin').classList.remove('hidden');
+        const pinInp = document.getElementById('input-client-pin');
+        if (pinInp) setTimeout(() => pinInp.focus(), 20);
+      }
+
       const meta = await Api.apiCall('getPortalMeta', { accessToken: Api.HubState.accessToken }, 'POST');
       document.getElementById('portal-loading-skeleton').classList.add('hidden');
       if (!meta || !meta.ok) {
+        try { sessionStorage.removeItem('agency_hub_meta_cache_v1_' + Api.HubState.accessToken); } catch (e) { }
         document.getElementById('portal-nav-tabs').innerHTML = '';
+        updateClientHeaderPill('');
         U.applyStudioBranding(meta && meta.agency_name, meta && meta.agency_tagline);
         showGateLocked(
           'error',
           (meta && meta.notFound) ? 'Proyek Tidak Ditemukan' : 'Portal Proyek Dinonaktifkan',
-          (meta && meta.error) ? meta.error : 'Akses portal sedang ditutup.',
-          { hideLookup: false }
+          (meta && meta.error) ? meta.error : 'Akses portal sedang ditutup.'
         );
         return;
       }
 
+      writeSessionCache('agency_hub_meta_cache_v1_', Api.HubState.accessToken, meta);
       Api.HubState.projectId = meta.project_id || Api.HubState.projectId;
-      document.getElementById('hdr-project-pill').textContent = 'PROYEK: ' + (Api.HubState.projectId || '-');
+      updateClientHeaderPill(meta.client_name || '');
       U.applyStudioBranding(meta.agency_name, meta.agency_tagline);
       U.setSyncBadge(Api.HubState.isLiveApi ? 'sync.locked' : 'sync.local', Api.HubState.isLiveApi ? 'sync-live' : 'sync-local');
 
@@ -1928,15 +2008,16 @@
           try {
             const res = await Api.apiCall('verifyClientPin', {
               accessToken: Api.HubState.accessToken,
-              clientPin: pin
+              clientPin: pin,
+              includePortal: true,
+              page: Api.HubState.requestedPage
             }, 'POST');
             if (!res || !res.ok) {
               if (res && (res.notFound || res.portalDisabled)) {
                 showGateLocked(
                   'error',
                   res.notFound ? 'Proyek Tidak Ditemukan' : 'Portal Proyek Dinonaktifkan',
-                  res.error || 'Akses portal sedang ditutup.',
-                  { hideLookup: false }
+                  res.error || 'Akses portal sedang ditutup.'
                 );
                 return;
               }
@@ -1948,7 +2029,13 @@
             }
             if (pinInput) pinInput.value = '';
             Api.setClientToken(Api.HubState.accessToken, res.clientToken || '');
-            await loadPortal();
+            if (res.portal && res.portal.ok) {
+              document.getElementById('portal-loading-skeleton').classList.add('hidden');
+              document.getElementById('gate-client-pin').classList.add('hidden');
+              renderPortalPayload(res.portal);
+            } else {
+              await loadPortal();
+            }
           } catch (err) {
             if (pinErr) {
               pinErr.textContent = 'Gagal memverifikasi PIN: ' + err.message;
@@ -2274,43 +2361,56 @@
         const assets = Array.isArray(d.assets) ? d.assets : [];
         const states = d.latest_states || {};
         const revMap = d.review_status || {};
-        const html = '<!DOCTYPE html><html lang="' + (isEn() ? 'en' : 'id') + '"><head><meta charset="utf-8">' +
-          '<title>' + U.escapeHtml((d.project_id || 'PROYEK') + ' - Ringkasan Proyek') + '</title>' +
-          '<style>body{font-family:Inter,Arial,sans-serif;background:#FAF6EC;color:#2E2B26;padding:28px;max-width:920px;margin:0 auto;line-height:1.5;}' +
-          'h1,h2{margin:0 0 10px;} .box{background:#FFFFFF;border:1px solid #CBB99B;border-radius:10px;padding:16px 20px;margin-bottom:16px;}' +
-          'table{width:100%;border-collapse:collapse;margin-top:8px;} th,td{border:1px solid #D9CBB2;padding:8px 10px;text-align:left;font-size:13px;}' +
-          'th{background:#F3EBDB;} .badge{display:inline-block;padding:2px 8px;border:1px solid #CBB99B;border-radius:999px;font-size:11px;font-weight:700;background:#F3EBDB;}' +
-          '@media print{body{background:#FFFFFF;padding:0;}}</style></head><body>' +
-          '<div class="box"><h1>' + U.escapeHtml(d.agency_name || C.DEFAULT_AGENCY_NAME) + '</h1>' +
-          '<div><strong>' + U.escapeHtml(d.project_id || '') + '</strong> | ' + U.escapeHtml(d.client_name || '-') + ' (' + U.escapeHtml(d.client_email || '-') + ')</div>' +
-          '<div>SOW: ' + U.escapeHtml(com.sow_number || '-') + ' | Nilai Paket: ' + U.escapeHtml(U.formatPriceDisplay(com.package_price)) + ' | Termin: ' + U.escapeHtml(com.dp_percent || '-') + '</div>' +
-          (d.is_archived ? '<div style="margin-top:6px;"><span class="badge">ARSIP PROYEK SELESAI (' + U.escapeHtml(d.archived_at || '-') + ')</span></div>' : '') +
+        const brandName = getClientBrandDisplayName(d) || d.client_name || '-';
+        const lastUpdated = U.computeLatestProgressDate([
+          d.updated_at,
+          d.archived_at,
+          ...phases.map(p => p.target_date),
+          ...notes.map(n => n.created_at),
+          ...Object.keys(states).map(k => states[k] && states[k].updated_at),
+          ...invs.map(i => i.updated_at)
+        ]);
+        const bodyHtml =
+          '<div class="summary-box">' +
+            '<div><strong>' + U.escapeHtml(brandName) + '</strong> (' + U.escapeHtml(d.project_id || '') + ') | ' + U.escapeHtml(d.client_email || '-') + '</div>' +
+            '<div>SOW: ' + U.escapeHtml(com.sow_number || '-') + ' | ' + U.escapeHtml(isEn() ? 'Package Value:' : 'Nilai Paket:') + ' ' + U.escapeHtml(U.formatPriceDisplay(com.package_price)) + ' | Termin: ' + U.escapeHtml(com.dp_percent || '-') + '</div>' +
+            (d.is_archived ? '<div style="margin-top:6px;"><span class="badge">' + U.escapeHtml(isEn() ? 'ARCHIVED' : 'ARSIP SELESAI') + ' (' + U.escapeHtml(d.archived_at || '-') + ')</span></div>' : '') +
           '</div>' +
-          '<div class="box"><h2>Tahapan & Progress (Milestones)</h2><table><thead><tr><th>Tahap</th><th>Judul</th><th>Target</th><th>Status</th></tr></thead><tbody>' +
-          phases.map(p => '<tr><td>' + U.escapeHtml(p.phase || '-') + '</td><td>' + U.escapeHtml(p.title || '-') + '</td><td>' + U.escapeHtml(p.target_date || '-') + '</td><td>' + U.escapeHtml(U.translateStatusLabel(p.status)) + '</td></tr>').join('') +
-          '</tbody></table></div>' +
-          (notes.length ? '<div class="box"><h2>Catatan Lapangan Studio (Margin Notes)</h2><ul>' +
+          '<div class="summary-box"><h3>' + U.escapeHtml(isEn() ? 'Milestones & Progress' : 'Tahapan & Progres') + '</h3>' +
+            '<table class="summary-table"><thead><tr><th>' + U.escapeHtml(isEn() ? 'Phase' : 'Tahap') + '</th><th>' + U.escapeHtml(isEn() ? 'Title' : 'Judul') + '</th><th>' + U.escapeHtml(isEn() ? 'Target' : 'Target') + '</th><th>Status</th></tr></thead><tbody>' +
+            phases.map(p => '<tr><td>' + U.escapeHtml(p.phase || '-') + '</td><td>' + U.escapeHtml(p.title || '-') + '</td><td>' + U.escapeHtml(p.target_date || '-') + '</td><td>' + U.escapeHtml(U.translateStatusLabel(p.status)) + '</td></tr>').join('') +
+            '</tbody></table></div>' +
+          (notes.length ? '<div class="summary-box"><h3>' + U.escapeHtml(isEn() ? 'Studio Field Notes' : 'Catatan Lapangan Studio') + '</h3><ul>' +
             notes.map(n => '<li><strong>[' + U.escapeHtml(n.tag || 'CATATAN') + ']</strong> ' + U.escapeHtml(n.text || '') + ' <small>(' + U.escapeHtml(n.author || 'Studio') + ' | ' + U.escapeHtml(n.created_at || '-') + ')</small></li>').join('') +
-          '</ul></div>' : '') +
-          '<div class="box"><h2>Status Dokumen Klien</h2><table><thead><tr><th>Halaman</th><th>Mode / Review</th><th>Pembaruan</th></tr></thead><tbody>' +
-          C.PAGES.map(pg => {
-            const st = states[pg.key] || {};
-            const rv = (revMap[pg.key] && revMap[pg.key].status) || st.review_status || st.mode || '-';
-            return '<tr><td>' + U.escapeHtml(getPageLabel(pg.key)) + '</td><td>' + U.escapeHtml(String(rv)) + '</td><td>' + U.escapeHtml(st.updated_at || '-') + '</td></tr>';
-          }).join('') +
-          '</tbody></table></div>' +
-          '<div class="box"><h2>Riwayat Tagihan (Invoices)</h2>' +
-          (invs.length
-            ? '<table><thead><tr><th>No. Invoice</th><th>Judul</th><th>Jatuh Tempo</th><th>Total</th><th>Status</th><th>Keterangan</th></tr></thead><tbody>' +
-              invs.map(inv => '<tr><td>' + U.escapeHtml(inv.invoice_no) + '</td><td>' + U.escapeHtml(inv.title) + '</td><td>' + U.escapeHtml(inv.due_date || '-') + '</td><td>' + U.escapeHtml(U.formatIdr(inv.grand_total)) + '</td><td>' + U.escapeHtml(U.translateStatusLabel(inv.status)) + '</td><td>' + U.escapeHtml(inv.admin_note || '-') + '</td></tr>').join('') +
-              '</tbody></table>'
-            : '<p>Belum ada tagihan diterbitkan.</p>') +
+            '</ul></div>' : '') +
+          '<div class="summary-box"><h3>' + U.escapeHtml(isEn() ? 'Client Document Status' : 'Status Dokumen Klien') + '</h3>' +
+            '<table class="summary-table"><thead><tr><th>' + U.escapeHtml(isEn() ? 'Page' : 'Halaman') + '</th><th>Status</th><th>' + U.escapeHtml(isEn() ? 'Updated' : 'Pembaruan') + '</th></tr></thead><tbody>' +
+            C.PAGES.map(pg => {
+              const st = states[pg.key] || {};
+              const rv = (revMap[pg.key] && revMap[pg.key].status) || st.review_status || st.mode || '-';
+              return '<tr><td>' + U.escapeHtml(getPageLabel(pg.key)) + '</td><td>' + U.escapeHtml(U.translateStatusLabel(rv)) + '</td><td>' + U.escapeHtml(st.updated_at || '-') + '</td></tr>';
+            }).join('') +
+            '</tbody></table></div>' +
+          '<div class="summary-box"><h3>' + U.escapeHtml(isEn() ? 'Invoices History' : 'Riwayat Tagihan (Invoices)') + '</h3>' +
+            (invs.length
+              ? '<table class="summary-table"><thead><tr><th>No. Invoice</th><th>' + U.escapeHtml(isEn() ? 'Title' : 'Judul') + '</th><th>' + U.escapeHtml(isEn() ? 'Due' : 'Jatuh Tempo') + '</th><th>Total</th><th>Status</th><th>' + U.escapeHtml(isEn() ? 'Notes' : 'Keterangan') + '</th></tr></thead><tbody>' +
+                invs.map(inv => '<tr><td>' + U.escapeHtml(inv.invoice_no) + '</td><td>' + U.escapeHtml(inv.title) + '</td><td>' + U.escapeHtml(inv.due_date || '-') + '</td><td>' + U.escapeHtml(U.formatIdr(inv.grand_total)) + '</td><td>' + U.escapeHtml(U.translateStatusLabel(inv.status)) + '</td><td>' + U.escapeHtml(inv.admin_note || '-') + '</td></tr>').join('') +
+                '</tbody></table>'
+              : '<p>' + U.escapeHtml(isEn() ? 'No invoices issued yet.' : 'Belum ada tagihan diterbitkan.') + '</p>') +
           '</div>' +
-          '<div class="box"><h2>Berkas & Aset (' + assets.length + ')</h2>' +
-          (assets.length ? '<ul>' + assets.map(a => '<li>[' + U.escapeHtml(U.translateAssetCategory(a.category)) + '] ' + U.escapeHtml(a.file_name || '-') + ' (' + U.escapeHtml(a.uploaded_at || '-') + ')</li>').join('') + '</ul>' : '<p>Belum ada berkas aset.</p>') +
-          '</div></body></html>';
-        U.downloadTextFile((d.project_id || 'proyek') + '-ringkasan-proyek.html', 'text/html;charset=utf-8;', html);
-        U.showToast(isEn() ? 'Project summary exported (.html).' : 'Ringkasan proyek berhasil diunduh (.html).');
+          '<div class="summary-box"><h3>' + U.escapeHtml(isEn() ? 'Files & Assets' : 'Berkas & Aset') + ' (' + assets.length + ')</h3>' +
+            (assets.length ? '<ul>' + assets.map(a => '<li>[' + U.escapeHtml(U.translateAssetCategory(a.category)) + '] ' + U.escapeHtml(a.file_name || '-') + ' (' + U.escapeHtml(a.uploaded_at || '-') + ')</li>').join('') + '</ul>' : '<p>' + U.escapeHtml(isEn() ? 'No assets uploaded yet.' : 'Belum ada berkas aset.') + '</p>') +
+          '</div>';
+        U.openProjectSummaryModal({
+          agencyName: d.agency_name || C.DEFAULT_AGENCY_NAME,
+          clientName: brandName,
+          projectId: d.project_id || '-',
+          backendVersion: d.backend_version || C.APP_VERSION,
+          syncVersion: d.sync_version || '',
+          lastUpdated,
+          fileSlug: d.project_id || 'proyek',
+          bodyHtml
+        });
       });
     }
 
@@ -2413,7 +2513,12 @@
       const clientView = document.getElementById('client-workspace-view');
       if (!clientView || clientView.classList.contains('hidden')) return;
       const d = Api.HubState.portalData;
-      if (!d) return;
+      if (!d) {
+        const cm = readSessionCache('agency_hub_meta_cache_v1_', Api.HubState.accessToken);
+        if (cm && cm.client_name) updateClientHeaderPill(cm.client_name);
+        return;
+      }
+      updateClientHeaderPill(getClientBrandDisplayName(d));
       renderPortalNav();
       renderReviewBanners(d);
       renderClientKickoff(d);

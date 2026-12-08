@@ -1439,5 +1439,27 @@ test('54. adminDeleteProject cascades deletion of project, submissions, invoices
   assert.strictEqual((ov.invoices || []).some(i => i.project_id === 'PRJ-2026-DELTEST'), false);
 });
 
-assert(passed >= 54, 'At least 54 backend tests must execute');
+test('55. getPortalMeta exposes client_name & verifyClientPin includePortal returns full portal in 1 round-trip', () => {
+  const metaRes = callPost({ action: 'getPortalMeta', accessToken: convRes.access_token });
+  assert.strictEqual(metaRes.ok, true);
+  assert.strictEqual(metaRes.client_name, 'PT Berkah Mandiri');
+  assert(typeof metaRes.agency_tagline === 'string');
+
+  ctx.resetAdminLoginLockout();
+  const oneCall = callPost({
+    action: 'verifyClientPin',
+    accessToken: convRes.access_token,
+    clientPin,
+    includePortal: true,
+    page: 'kickoff'
+  });
+  assert.strictEqual(oneCall.ok, true);
+  assert(oneCall.clientToken && oneCall.clientToken.length === 64);
+  assert(oneCall.portal && oneCall.portal.ok === true);
+  assert.strictEqual(oneCall.portal.project_id, convRes.project_id);
+  assert.strictEqual(oneCall.portal.client_name, 'PT Berkah Mandiri');
+  assert(typeof oneCall.portal.updated_at === 'string');
+});
+
+assert(passed >= 55, 'At least 55 backend tests must execute');
 console.log('ALL_' + passed + '_BACKEND_TESTS: PASSED');

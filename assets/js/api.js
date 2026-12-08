@@ -671,7 +671,8 @@
       assets: sanitizeMockClientAssets(projAssets),
       invoices: proj.active_pages.invoice === true ? sanitizeMockPortalInvoices(projInvoices) : [],
       developer_bank: parseBankObj(db.settings.DEVELOPER_BANK_JSON),
-      max_upload_mb: Math.max(1, Math.min(100, Number(db.settings.MAX_UPLOAD_MB || 100) || 100))
+      max_upload_mb: Math.max(1, Math.min(100, Number(db.settings.MAX_UPLOAD_MB || 100) || 100)),
+      updated_at: proj.updated_at || ''
     };
   }
 
@@ -1076,6 +1077,8 @@
         backend_version: C.APP_VERSION,
         requiresClientPin: true,
         project_id: proj.project_id,
+        client_name: proj.client_name,
+        updated_at: proj.updated_at || '',
         agency_name: db.settings.AGENCY_NAME || C.DEFAULT_AGENCY_NAME,
         agency_tagline: db.settings.AGENCY_TAGLINE || C.DEFAULT_AGENCY_TAGLINE
       };
@@ -1104,7 +1107,11 @@
       clearMockLockout(db, lockKey);
       const clientToken = issueMockSession(db, 'client', { project_id: proj.project_id });
       saveMockDb(db);
-      return { ok: true, backend_version: C.APP_VERSION, clientToken, expires_in: 7200, project_id: proj.project_id };
+      const out = { ok: true, backend_version: C.APP_VERSION, clientToken, expires_in: 7200, project_id: proj.project_id };
+      if (payload.includePortal) {
+        out.portal = buildMockPortalPayload(db, proj, payload.page, false);
+      }
+      return out;
     }
 
     if (action === 'getPortalState') {

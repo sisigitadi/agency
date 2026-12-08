@@ -2826,13 +2826,17 @@ function handleGetPortalMeta_(body) {
     backend_version: BACKEND_VERSION,
     requiresClientPin: true,
     project_id: project.project_id,
+    client_name: project.client_name,
+    updated_at: project.updated_at || '',
     agency_name: agencyName,
     agency_tagline: agencyTagline
   };
 }
 
 function handleVerifyClientPin_(body) {
-  return withScriptLock_(function () {
+  let unlockedSettings = null;
+  let unlockedProject = null;
+  const authRes = withScriptLock_(function () {
     const settings = getSettingsMap_();
     const agencyName = sanitizeAgencyName_(settings.AGENCY_NAME);
     const accessToken = String(body.accessToken || '').trim();
@@ -2880,6 +2884,8 @@ function handleVerifyClientPin_(body) {
       access_token: project.access_token
     }), CLIENT_SESSION_TTL_SEC);
 
+    unlockedSettings = settings;
+    unlockedProject = project;
     return {
       ok: true,
       backend_version: BACKEND_VERSION,
@@ -2888,6 +2894,10 @@ function handleVerifyClientPin_(body) {
       project_id: project.project_id
     };
   });
+  if (authRes && authRes.ok && body && body.includePortal && unlockedSettings && unlockedProject) {
+    authRes.portal = buildPortalPayload_(unlockedSettings, unlockedProject, body.page || '', false);
+  }
+  return authRes;
 }
 
 function buildPortalPayload_(settings, project, requestedPage, isPreview) {
@@ -2945,7 +2955,8 @@ function buildPortalPayload_(settings, project, requestedPage, isPreview) {
     assets: assets,
     invoices: invoices,
     developer_bank: parseJsonSafe_(settings.DEVELOPER_BANK_JSON, defaultDeveloperBank_()),
-    max_upload_mb: getClampedMaxUploadMb_(settings)
+    max_upload_mb: getClampedMaxUploadMb_(settings),
+    updated_at: project.updated_at || ''
   };
 }
 

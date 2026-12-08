@@ -10,6 +10,8 @@
   <link rel="apple-touch-icon" href="assets/img/logo-192.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="dns-prefetch" href="https://script.google.com">
+  <link rel="preconnect" href="https://script.google.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Jost:wght@400;500;600;700&family=Source+Serif+4:opsz,wght@8..60,400;8..60,600&family=IBM+Plex+Mono:wght@400;500&family=Caveat:wght@500;600&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="assets/styles.css">
 </head>
@@ -48,12 +50,6 @@
             </svg>
             <span class="lang-toggle-code">ID</span>
           </button>
-          <button type="button" class="btn btn-sm" data-open-client-lookup="1">
-            <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-              <path d="M9.5 3.5h3v3M12.5 3.5L7 9M6.5 4.5H4a1.5 1.5 0 0 0-1.5 1.5v6A1.5 1.5 0 0 0 4 13.5h6a1.5 1.5 0 0 0 1.5-1.5V9.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
-            </svg>
-            <span data-i18n="hdr.has_link">Buka Portal</span>
-          </button>
         </div>
       </div>
     </header>
@@ -72,7 +68,6 @@
         <p id="intake-gate-desc" class="card-sub" style="margin:0 0 16px;" data-i18n="intake.gate_desc">Hubungi studio untuk mendapatkan tautan undangan khusus proyek Anda.</p>
         <div class="actions-row">
           <button type="button" class="btn btn-primary hidden" id="btn-retry-intake" data-i18n="intake.retry">Coba Muat Ulang</button>
-          <button type="button" class="btn btn-dark" data-open-client-lookup="1" data-i18n="intake.open_existing">Buka Portal Proyek Eksisting</button>
         </div>
       </div>
 
@@ -202,9 +197,14 @@
       <div class="header-inner">
         <div class="brand-block">
           <img class="brand-logo" src="assets/img/logo-192.png" alt="" width="40" height="40">
-          <span class="brand-mark" id="hdr-agency-name" data-agency-name="1" aria-busy="true"></span>
-          <span class="client-mode-pill" data-i18n="hdr.client_badge">Mode Klien</span>
-          <span class="project-pill" id="hdr-project-pill">PROYEK: -</span>
+          <div>
+            <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+              <span class="brand-mark" id="hdr-agency-name" data-agency-name="1" aria-busy="true"></span>
+              <span class="client-mode-pill" data-i18n="hdr.client_badge">Mode Klien</span>
+              <span class="project-pill hidden" id="hdr-project-pill">KLIEN: -</span>
+            </div>
+            <div class="hint" id="hdr-agency-tagline" aria-busy="true"></div>
+          </div>
         </div>
         <div class="header-tools">
           <span id="hdr-sync-badge" class="sync-badge sync-icon-badge sync-local" role="status" data-i18n-aria="sync.local" aria-label="Mode simulasi lokal"></span>
@@ -214,12 +214,6 @@
               <path d="M2.2 8h11.6M8 1.75c1.8 1.9 2.7 4 2.7 6.25s-.9 4.35-2.7 6.25M8 1.75c-1.8 1.9-2.7 4-2.7 6.25s.9 4.35 2.7 6.25" stroke="currentColor" stroke-width="1.2"/>
             </svg>
             <span class="lang-toggle-code">ID</span>
-          </button>
-          <button type="button" class="btn btn-sm" data-open-client-lookup="1">
-            <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-              <path d="M2.5 5.5h9l-2-2m4 7h-9l2 2" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
-            </svg>
-            <span data-i18n="hdr.switch_link">Ganti Proyek</span>
           </button>
         </div>
       </div>
@@ -297,7 +291,7 @@
                 <div class="card-sub" data-i18n="kickoff.sub">Pantau status Fase 0 sampai Fase 7 serta buka tautan pratinjau desain, server uji, maupun situs produksi.</div>
               </div>
               <div class="actions-row">
-                <button type="button" class="btn btn-sm" id="btn-client-export-bundle" data-i18n="bundle.download">Unduh Ringkasan (.html)</button>
+                <button type="button" class="btn btn-sm" id="btn-client-export-bundle" data-i18n="bundle.view">Lihat Ringkasan</button>
                 <span class="badge badge-ok" id="portal-kickoff-status-badge">Portal Aktif</span>
               </div>
             </div>
@@ -825,7 +819,7 @@
             </svg>
             <span data-i18n="hdr.dev_badge">Mode Pengembang</span>
           </span>
-          <span class="project-pill" id="dev-hdr-project-pill">PROYEK: -</span>
+          <span class="project-pill hidden" id="dev-hdr-project-pill"></span>
         </div>
         <div class="header-tools">
           <span id="dev-sync-badge" class="sync-badge sync-icon-badge sync-local" role="status" data-i18n-aria="sync.local" aria-label="Mode simulasi lokal"></span>
@@ -986,7 +980,7 @@
                 <option value="ARCHIVED" data-i18n="dev.proj_archived">Arsip Selesai</option>
                 <option value="ALL" data-i18n="dev.proj_all">Semua Proyek</option>
               </select>
-              <button type="button" class="btn btn-sm" id="btn-export-project-bundle" data-i18n="bundle.download">Unduh Ringkasan (.html)</button>
+              <button type="button" class="btn btn-sm" id="btn-export-project-bundle" data-i18n="bundle.view">Lihat Ringkasan</button>
             </div>
           </div>
           <div class="grid-3" style="margin-bottom:16px;">
@@ -1012,17 +1006,38 @@
             <div class="field" style="justify-content:flex-end;"><label class="check-label" for="adm-portal-active"><input type="checkbox" id="adm-portal-active"><span data-i18n="dev.portal_active_chk">Portal Klien Aktif</span></label></div>
           </div>
 
-          <div class="actions-row" style="margin-bottom:12px;">
-            <button type="button" class="btn btn-sm" id="btn-reset-client-pin" data-i18n="dev.reset_pin_btn">Reset PIN Acak</button>
-            <button type="button" class="btn btn-sm" id="btn-copy-full-portal" data-i18n="dev.copy_portal_btn">Salin Tautan Privat</button>
-            <button type="button" class="btn btn-sm btn-dark" id="btn-copy-client-wa-invite" data-i18n="dev.copy_wa_invite">Salin Pesan Akses ke WhatsApp Klien</button>
-            <button type="button" class="btn btn-sm" id="btn-toggle-archive-project" data-i18n="dev.archive_project">Arsipkan Proyek</button>
-            <button type="button" class="btn btn-sm btn-danger" id="btn-delete-project" data-i18n="dev.delete_project">Hapus Proyek</button>
-          </div>
-          <div id="adm-generated-pin-box" class="alert alert-ok hidden" role="status">
-            <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px;">
-              <div><strong data-i18n="dev.pin_once_lbl">PIN Akses Klien (Tampil Satu Kali):</strong> <code id="adm-generated-pin-value" class="tabular-nums"></code></div>
-              <button type="button" class="btn btn-sm" id="btn-copy-generated-pin" data-i18n="dev.copy_pin_btn">Salin PIN</button>
+          <div id="adm-client-access-card" class="card-subtle hidden" style="margin-bottom:12px;">
+            <div style="font-weight:700; font-size:13px; text-transform:uppercase; letter-spacing:0.04em; margin-bottom:10px;" data-i18n="dev.access_card_title">Akses Portal Privat &amp; PIN Klien</div>
+            <div class="grid-2" style="margin-bottom:10px;">
+              <div class="field">
+                <label for="adm-portal-link-display" data-i18n="dev.access_link_lbl">1. Tautan Portal Privat</label>
+                <div class="actions-row input-action-row">
+                  <input type="text" id="adm-portal-link-display" readonly>
+                  <button type="button" class="btn btn-sm" id="btn-copy-full-portal" data-i18n="dev.copy_portal_btn">Salin Link</button>
+                </div>
+              </div>
+              <div class="field">
+                <label for="adm-generated-pin-display" data-i18n="dev.access_pin_lbl">2. PIN Akses Acak Klien</label>
+                <div class="actions-row input-action-row">
+                  <input type="text" id="adm-generated-pin-display" class="tabular-nums" readonly data-i18n-placeholder="dev.pin_hidden_ph" placeholder="Klik Reset PIN Acak untuk melihat PIN">
+                  <button type="button" class="btn btn-sm" id="btn-copy-generated-pin" data-i18n="dev.copy_pin_btn">Salin PIN</button>
+                  <button type="button" class="btn btn-sm" id="btn-reset-client-pin" data-i18n="dev.reset_pin_btn">Reset PIN Acak</button>
+                </div>
+              </div>
+            </div>
+            <div class="field" style="margin-bottom:10px;">
+              <label for="adm-access-one-liner" data-i18n="dev.access_sentence_lbl">3. Kalimat Pengiriman Akses (Siap Kirim ke Klien)</label>
+              <textarea id="adm-access-one-liner" rows="2" readonly></textarea>
+            </div>
+            <div class="actions-row" style="justify-content:space-between; align-items:center;">
+              <div class="actions-row">
+                <button type="button" class="btn btn-sm btn-dark" id="btn-copy-client-wa-invite" data-i18n="dev.copy_wa_invite">Salin Kalimat</button>
+                <a id="btn-send-client-wa-link" href="#" target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-primary" data-i18n="dev.send_wa_btn">Kirim via WhatsApp</a>
+              </div>
+              <div class="actions-row">
+                <button type="button" class="btn btn-sm" id="btn-toggle-archive-project" data-i18n="dev.archive_project">Arsipkan Proyek</button>
+                <button type="button" class="btn btn-sm btn-danger" id="btn-delete-project" data-i18n="dev.delete_project">Hapus Proyek</button>
+              </div>
             </div>
           </div>
         </div>
@@ -1490,6 +1505,23 @@
       <div class="actions-row" style="justify-content:flex-end;">
         <button type="button" class="btn btn-primary" id="btn-select-manual-copy" data-i18n="common.select_all">Pilih Semua Teks</button>
       </div>
+    </div>
+  </div>
+
+  <div id="project-summary-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="project-summary-title">
+    <div class="modal-panel">
+      <div class="card-head no-print">
+        <div>
+          <h2 id="project-summary-title" data-i18n="bundle.modal_title">Ringkasan Progres Proyek</h2>
+          <div class="summary-meta-strip" id="project-summary-meta"></div>
+        </div>
+        <div class="actions-row">
+          <button type="button" class="btn btn-sm btn-primary" id="btn-summary-download-pdf" data-i18n="bundle.download_pdf">Unduh PDF</button>
+          <button type="button" class="btn btn-sm" id="btn-summary-download-html" data-i18n="bundle.download_html">Unduh .html</button>
+          <button type="button" class="btn btn-sm" id="btn-close-summary-modal" data-i18n="common.close">Tutup</button>
+        </div>
+      </div>
+      <div id="project-summary-sheet" class="summary-modal-sheet"></div>
     </div>
   </div>
 

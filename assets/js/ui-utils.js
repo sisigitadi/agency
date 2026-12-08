@@ -677,15 +677,113 @@
         el.removeAttribute('aria-busy');
       }
     });
-    const tagEl = document.getElementById('intake-hdr-tagline');
-    if (tagEl) {
-      tagEl.textContent = tagline;
-      tagEl.removeAttribute('aria-busy');
-    }
+    ['intake-hdr-tagline', 'hdr-agency-tagline'].forEach(id => {
+      const tagEl = document.getElementById(id);
+      if (tagEl) {
+        tagEl.textContent = tagline;
+        tagEl.removeAttribute('aria-busy');
+      }
+    });
     document.title = name + ' | ' + tr('app.title_suffix', 'Permintaan Proyek & Portal Klien');
     document.querySelectorAll('.brand-logo').forEach(img => {
       if (img.hasAttribute('data-brand-alt')) img.setAttribute('alt', name);
     });
+  }
+
+  let currentSummaryExport = { fileName: 'ringkasan-proyek.html', html: '' };
+
+  function computeLatestProgressDate(sources) {
+    const candidates = [];
+    (sources || []).forEach(v => {
+      const s = String(v || '').trim();
+      if (s && s !== '-') candidates.push(s);
+    });
+    if (!candidates.length) return '-';
+    let best = candidates[0];
+    let bestMs = Date.parse(best.replace(' WIB', '')) || 0;
+    for (let i = 1; i < candidates.length; i++) {
+      const raw = candidates[i];
+      const ms = Date.parse(raw.replace(' WIB', '')) || 0;
+      if (ms > bestMs || (ms === bestMs && raw > best)) {
+        best = raw;
+        bestMs = ms;
+      }
+    }
+    return best;
+  }
+
+  function openProjectSummaryModal(opts) {
+    const o = opts || {};
+    const titleEl = document.getElementById('project-summary-title');
+    const metaEl = document.getElementById('project-summary-meta');
+    const sheetEl = document.getElementById('project-summary-sheet');
+    if (!sheetEl) return;
+
+    const isEnLang = global.AgencyHubI18n && typeof global.AgencyHubI18n.getLang === 'function' && global.AgencyHubI18n.getLang() === 'en';
+    const agencyName = o.agencyName || (global.AgencyHubConfig && global.AgencyHubConfig.DEFAULT_AGENCY_NAME) || 'Agency Hub Studio';
+    const clientName = o.clientName || '-';
+    const projectCode = o.projectId || '-';
+    const versionText = (o.backendVersion ? ('v' + String(o.backendVersion).replace(/^v/i, '')) : 'v2.0.0') +
+      (o.syncVersion ? (' (Rev. #' + String(o.syncVersion) + ')') : '');
+    const lastUpdated = o.lastUpdated || '-';
+
+    if (titleEl) {
+      titleEl.textContent = isEnLang
+        ? ('Project Progress Summary - ' + clientName)
+        : ('Ringkasan Progres Proyek - ' + clientName);
+    }
+    if (metaEl) {
+      metaEl.innerHTML =
+        '<span><strong>' + escapeHtml(isEnLang ? 'Client:' : 'Klien:') + '</strong> ' + escapeHtml(clientName) + ' (' + escapeHtml(projectCode) + ')</span>' +
+        '<span><strong>' + escapeHtml(isEnLang ? 'Version:' : 'Versi:') + '</strong> <code>' + escapeHtml(versionText) + '</code></span>' +
+        '<span><strong>' + escapeHtml(isEnLang ? 'Last Progress Update:' : 'Update Progres Terakhir:') + '</strong> ' + escapeHtml(lastUpdated) + '</span>';
+    }
+
+    sheetEl.innerHTML = o.bodyHtml || '';
+    const standaloneHtml = '<!DOCTYPE html><html lang="' + (isEnLang ? 'en' : 'id') + '"><head><meta charset="utf-8">' +
+      '<title>' + escapeHtml(clientName + ' - ' + (isEnLang ? 'Project Summary' : 'Ringkasan Proyek')) + '</title>' +
+      '<style>body{font-family:Inter,Arial,sans-serif;background:#FAF6EC;color:#1B1712;padding:28px;max-width:960px;margin:0 auto;line-height:1.5;}' +
+      'h1,h2{margin:0 0 10px;} .box{background:#FFFFFF;border:1px solid #CBB99B;padding:16px 20px;margin-bottom:16px;}' +
+      'table{width:100%;border-collapse:collapse;margin-top:8px;} th,td{border:1px solid #D9CBB2;padding:8px 10px;text-align:left;font-size:13px;}' +
+      'th{background:#F3EBDB;} .badge{display:inline-block;padding:2px 8px;border:1px solid #CBB99B;font-size:11px;font-weight:700;background:#F3EBDB;}' +
+      '@media print{body{background:#FFFFFF;padding:0;}}</style></head><body>' +
+      '<div class="box"><h1>' + escapeHtml(agencyName) + '</h1>' +
+      '<div><strong>' + escapeHtml(isEnLang ? 'Version:' : 'Versi:') + '</strong> ' + escapeHtml(versionText) +
+      ' | <strong>' + escapeHtml(isEnLang ? 'Last Progress Update:' : 'Update Progres Terakhir:') + '</strong> ' + escapeHtml(lastUpdated) + '</div></div>' +
+      (o.bodyHtml || '') +
+      '</body></html>';
+
+    currentSummaryExport = {
+      fileName: (o.fileSlug || projectCode || 'ringkasan-proyek') + '-ringkasan.html',
+      html: standaloneHtml
+    };
+
+    const btnPdf = document.getElementById('btn-summary-download-pdf');
+    if (btnPdf && !btnPdf.dataset.bound) {
+      btnPdf.dataset.bound = '1';
+      btnPdf.addEventListener('click', () => {
+        const cleanup = () => document.body.classList.remove('printing-summary');
+        window.addEventListener('afterprint', cleanup, { once: true });
+        document.body.classList.add('printing-summary');
+        window.print();
+        setTimeout(cleanup, 1200);
+      });
+    }
+    const btnHtml = document.getElementById('btn-summary-download-html');
+    if (btnHtml && !btnHtml.dataset.bound) {
+      btnHtml.dataset.bound = '1';
+      btnHtml.addEventListener('click', () => {
+        downloadTextFile(currentSummaryExport.fileName, 'text/html;charset=utf-8;', currentSummaryExport.html);
+        showToast(isEnLang ? 'HTML summary downloaded.' : 'Ringkasan (.html) diunduh.');
+      });
+    }
+    const btnClose = document.getElementById('btn-close-summary-modal');
+    if (btnClose && !btnClose.dataset.bound) {
+      btnClose.dataset.bound = '1';
+      btnClose.addEventListener('click', () => closeModalAccessible('project-summary-modal'));
+    }
+
+    openModalAccessible('project-summary-modal', 'btn-summary-download-pdf');
   }
 
   global.AgencyHubUtils = {
@@ -720,6 +818,8 @@
     getTopModalId,
     setSyncBadge,
     refreshSyncBadgeLang,
-    applyStudioBranding
+    applyStudioBranding,
+    computeLatestProgressDate,
+    openProjectSummaryModal
   };
 })(window);
