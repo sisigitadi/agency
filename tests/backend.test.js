@@ -1850,5 +1850,184 @@ test('63. PDP guard hides developer WhatsApp & uses official email until client 
   assert.strictEqual(appState.agency_email, 'official@studio.id');
 });
 
-assert(passed >= 63, 'At least 63 backend tests must execute');
+test('64. Finalized/approved proposal locks client resubmission & developer offer edits until REVISION_NEEDED', () => {
+  const mk = callPost({
+    action: 'adminSaveProject',
+    adminToken,
+    project: {
+      project_id: 'PRJ-PROP-LOCK',
+      client_name: 'Lock Proposal Co',
+      access_pin: '667788',
+      commercial: {
+        sow_number: 'SOW/LOCK/01',
+        package_price: 'Rp 10.000.000',
+        dp_percent: 'DP 50% / Pelunasan 50%',
+        timeline_note: '14 Hari Kerja',
+        payment_terms: 'Sesuai SOW'
+      },
+      active_pages: { kickoff: true, proposal: true, data: true, invoice: true, uat: false },
+      project_config: {
+        in_scope: ['Halaman Profil', 'Formulir Kontak'],
+        out_scope: ['Aplikasi Mobile'],
+        deliverables: [{ code: 'MOD-01', name: 'Website Utama' }],
+        data_blocks: ['brand_identity', 'visual_assets']
+      }
+    }
+  });
+  assert.strictEqual(mk.ok, true);
+
+  const cli = callPost({ action: 'verifyClientPin', accessToken: mk.access_token, clientPin: '667788' });
+  assert.strictEqual(cli.ok, true);
+
+  const subFinal = callPost({
+    action: 'saveSubmission',
+    clientToken: cli.clientToken,
+    pageKey: 'proposal',
+    mode: 'SUBMIT',
+    clientName: 'Lock Proposal Co',
+    payload: { agreed: true, signatureMode: 'type', signatureTypedName: 'Direktur Lock' }
+  });
+  assert.strictEqual(subFinal.ok, true);
+
+  // Immediately locked after SUBMIT: client cannot re-save DRAFT or re-SUBMIT
+  const reDraft = callPost({
+    action: 'saveSubmission',
+    clientToken: cli.clientToken,
+    pageKey: 'proposal',
+    mode: 'DRAFT',
+    payload: { agreed: false }
+  });
+  assert.strictEqual(reDraft.ok, false);
+  assert.strictEqual(reDraft.error_code, 'VALIDATION');
+
+  const reSub = callPost({
+    action: 'saveSubmission',
+    clientToken: cli.clientToken,
+    pageKey: 'proposal',
+    mode: 'SUBMIT',
+    payload: { agreed: true, notes: 'ubah lagi' }
+  });
+  assert.strictEqual(reSub.ok, false);
+
+  // Overview & Portal expose proposal_finalized = true
+  const ovLocked = callPost({ action: 'adminGetOverview', adminToken });
+  const prjLocked = ovLocked.projects.find(p => p.project_id === 'PRJ-PROP-LOCK');
+  assert.strictEqual(prjLocked.proposal_finalized, true);
+  assert(ovLocked.backend_rev);
+  const portLocked = callPost({ action: 'getPortalState', clientToken: cli.clientToken, page: 'proposal' });
+  assert.strictEqual(portLocked.proposal_finalized, true);
+
+  // Developer cannot mutate locked commercial price or proposal in_scope
+  const badPriceEdit = callPost({
+    action: 'adminSaveProject',
+    adminToken,
+    project: {
+      project_id: 'PRJ-PROP-LOCK',
+      commercial: Object.assign({}, prjLocked.commercial, { package_price: 'Rp 99.000.000' })
+    }
+  });
+  assert.strictEqual(badPriceEdit.ok, false);
+  assert.strictEqual(badPriceEdit.error_code, 'VALIDATION');
+
+  const badScopeEdit = callPost({
+    action: 'adminSaveProject',
+    adminToken,
+    project: {
+      project_id: 'PRJ-PROP-LOCK',
+      project_config: Object.assign({}, prjLocked.project_config, { in_scope: ['Diubah Sepihak'] })
+    }
+  });
+  assert.strictEqual(badScopeEdit.ok, false);
+  assert.strictEqual(badScopeEdit.error_code, 'VALIDATION');
+
+  // Developer CAN still toggle downstream pages & stage order without touching proposal offer
+  const okStageSave = callPost({
+    action: 'adminSaveProject',
+    adminToken,
+    project: {
+      project_id: 'PRJ-PROP-LOCK',
+      active_pages: Object.assign({}, prjLocked.active_pages, { uat: true }),
+      project_config: Object.assign({}, prjLocked.project_config, {
+        page_order: ['proposal', 'kickoff', 'invoice', 'data', 'uat', 'revisi', 'golive', 'bast']
+      })
+    }
+  });
+  assert.strictEqual(okStageSave.ok, true);
+  assert.deepStrictEqual(okStageSave.project_config.page_order.slice(0, 3), ['proposal', 'kickoff', 'invoice']);
+
+  // Reopen as REVISION_NEEDED -> unlocks both client & developer
+  const revOpen = callPost({
+    action: 'adminSetPageReview',
+    adminToken,
+    projectId: 'PRJ-PROP-LOCK',
+    pageKey: 'proposal',
+    submissionId: subFinal.submission_id,
+    reviewStatus: 'REVISION_NEEDED',
+    reviewNote: 'Buka untuk penyesuaian harga'
+  });
+  assert.strictEqual(revOpen.ok, true);
+
+  const okEditDuringRev = callPost({
+    action: 'adminSaveProject',
+    adminToken,
+    project: {
+      project_id: 'PRJ-PROP-LOCK',
+      commercial: Object.assign({}, prjLocked.commercial, { package_price: 'Rp 11.500.000' })
+    }
+  });
+  assert.strictEqual(okEditDuringRev.ok, true);
+});
+
+test('65. Shifted page_order, custom_stages, scope_field_order, data_block_order, and milestones persist across save & overview reload', () => {
+  const mkOrd = callPost({
+    action: 'adminSaveProject',
+    adminToken,
+    project: {
+      project_id: 'PRJ-ORDER-01',
+      client_name: 'Order Check Studio',
+      access_pin: '113355',
+      active_pages: { kickoff: true, proposal: true, revisi: true, data: true, invoice: true, uat: true, golive: false, bast: false },
+      project_config: {
+        in_scope: ['Item A'],
+        out_scope: ['Item B'],
+        deliverables: [{ code: 'D-01', name: 'Mod A' }],
+        data_blocks: ['visual_assets', 'brand_identity'],
+        page_order: ['proposal', 'custom_wireframe', 'kickoff', 'data', 'invoice', 'uat', 'revisi', 'golive', 'bast'],
+        custom_stages: [{ key: 'custom_wireframe', title: 'Wireframe Awal', desc: 'Konsep UI', active: true, done: false }],
+        scope_field_order: ['adm-cfg-out-scope', 'adm-cfg-in-scope', 'adm-cfg-uat', 'adm-cfg-deliverables', 'adm-cfg-golive', 'adm-cfg-bast'],
+        data_block_order: ['visual_assets', 'brand_identity', 'custom_db_sosmed', 'domain_hosting', 'sitemap_pages', 'copy_services', 'seo_tracking'],
+        custom_data_blocks: [{ key: 'custom_db_sosmed', title: 'Akun Sosial Media', desc: 'IG/TikTok', active: true }]
+      }
+    }
+  });
+  assert.strictEqual(mkOrd.ok, true);
+  assert(mkOrd.backend_rev);
+  assert.deepStrictEqual(mkOrd.project_config.page_order.slice(0, 3), ['proposal', 'custom_wireframe', 'kickoff']);
+  assert.deepStrictEqual(mkOrd.project_config.scope_field_order.slice(0, 2), ['adm-cfg-out-scope', 'adm-cfg-in-scope']);
+  assert.deepStrictEqual(mkOrd.project_config.data_block_order.slice(0, 3), ['visual_assets', 'brand_identity', 'custom_db_sosmed']);
+
+  const shiftedPhases = [
+    { phase: 'Tahap 0', title: 'Proposal Lebih Dulu', status: 'IN_PROGRESS', page_key: 'proposal', enabled: true },
+    { phase: 'Tahap 1', title: 'Kickoff Setelahnya', status: 'DONE', page_key: 'kickoff', enabled: true }
+  ];
+  const msRes = callPost({
+    action: 'adminSaveMilestones',
+    adminToken,
+    projectId: 'PRJ-ORDER-01',
+    milestones: { urls: { staging: 'https://staging.example.com' }, phases: shiftedPhases }
+  });
+  assert.strictEqual(msRes.ok, true);
+  assert(msRes.backend_rev);
+
+  const ov = callPost({ action: 'adminGetOverview', adminToken });
+  const reloaded = ov.projects.find(p => p.project_id === 'PRJ-ORDER-01');
+  assert.deepStrictEqual(reloaded.project_config.page_order.slice(0, 3), ['proposal', 'custom_wireframe', 'kickoff']);
+  assert.strictEqual(reloaded.project_config.custom_stages[0].key, 'custom_wireframe');
+  assert.deepStrictEqual(reloaded.project_config.scope_field_order.slice(0, 2), ['adm-cfg-out-scope', 'adm-cfg-in-scope']);
+  assert.deepStrictEqual(reloaded.project_config.data_block_order.slice(0, 3), ['visual_assets', 'brand_identity', 'custom_db_sosmed']);
+  assert.strictEqual(reloaded.milestones.phases[0].title, 'Proposal Lebih Dulu');
+  assert.strictEqual(reloaded.milestones.phases[1].title, 'Kickoff Setelahnya');
+});
+
+assert(passed >= 65, 'At least 65 backend tests must execute');
 console.log('ALL_' + passed + '_BACKEND_TESTS: PASSED');

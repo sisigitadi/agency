@@ -350,6 +350,65 @@
     }
   }
 
+  function isProposalFinalLocked(data) {
+    const d = data || Api.HubState.portalData;
+    if (!d || typeof d !== 'object') return false;
+    const rev = d.review_status && d.review_status.proposal;
+    const revSt = rev ? String(rev.status || '').trim().toUpperCase() : '';
+    if (revSt === 'APPROVED') return true;
+    if (revSt === 'REVISION_NEEDED') return false;
+    if (d.proposal_finalized === true) return true;
+    const st = d.latest_states && d.latest_states.proposal;
+    return Boolean(st && String(st.mode || '').toUpperCase() === 'SUBMIT');
+  }
+
+  function applyProposalLockState(data) {
+    const d = data || Api.HubState.portalData;
+    const pageEl = document.getElementById('page-proposal');
+    if (!pageEl) return;
+    const propFinalLocked = isProposalFinalLocked(d);
+    const hardReadOnly = Boolean(propFinalLocked || isPreviewMode() || isArchivedMode());
+
+    const banner = document.getElementById('proposal-lock-banner');
+    if (banner) {
+      if (propFinalLocked) {
+        banner.classList.remove('hidden');
+        banner.textContent = isEn()
+          ? 'This Proposal & Statement of Work has been approved and submitted final. Form fields and signature are locked and cannot be re-entered unless reopened for revision by the developer.'
+          : 'Proposal & Kesepakatan Kerja ini sudah disetujui dan dikirim final. Formulir isian, persetujuan, dan tanda tangan terkunci serta tidak dapat diisi kembali kecuali status review dibuka ke Perlu Revisi oleh pengembang.';
+      } else {
+        banner.classList.add('hidden');
+        banner.textContent = '';
+      }
+    }
+
+    [
+      'prop-company',
+      'prop-pic-name',
+      'prop-pic-role',
+      'prop-email',
+      'prop-wa',
+      'prop-address',
+      'prop-notes',
+      'prop-agree-check',
+      'sig-type-name-proposal',
+      'sig-type-agree-proposal'
+    ].forEach(id => {
+      const el = document.getElementById(id);
+      if (el) el.disabled = hardReadOnly;
+    });
+
+    const sigCanvas = document.getElementById('sig-proposal');
+    if (sigCanvas) {
+      sigCanvas.style.pointerEvents = hardReadOnly ? 'none' : 'auto';
+      sigCanvas.setAttribute('aria-disabled', hardReadOnly ? 'true' : 'false');
+    }
+
+    pageEl.querySelectorAll('[data-clear-sig="proposal"], [data-sig-mode][data-sig-key="proposal"], [data-sig-resign="proposal"], [data-clear-local-draft="proposal"], [data-save-draft="proposal"], [data-submit-final="proposal"]').forEach(el => {
+      el.disabled = hardReadOnly;
+    });
+  }
+
   function applyPreviewReadOnlyState(readonly) {
     const wrap = document.getElementById('portal-pages-wrap');
     if (!wrap) return;
@@ -1188,7 +1247,11 @@
         badge.className = 'badge ' + (st.mode === 'SUBMIT' ? 'badge-ok' : 'badge-warn');
       }
       const serverTs = parseServerTimestampMs(st.updated_at);
-      const useLocal = Boolean(localDraft && localDraft.payload && localDraft.savedTs > serverTs);
+      const isLockedProposal = p.key === 'proposal' && isProposalFinalLocked(Api.HubState.portalData);
+      if (isLockedProposal) {
+        try { sessionStorage.removeItem(getClientDraftKey(Api.HubState.projectId, 'proposal')); } catch (e) { }
+      }
+      const useLocal = Boolean(!isLockedProposal && localDraft && localDraft.payload && localDraft.savedTs > serverTs);
       if (useLocal) {
         applyPagePayloadByKey(p.key, localDraft.payload);
         if (meta) meta.textContent = 'Draf di browser ini dipulihkan (pembaruan server: ' + (st.updated_at || '-') + ').';
@@ -1788,7 +1851,11 @@
         badge.className = 'badge ' + (st.mode === 'SUBMIT' ? 'badge-ok' : 'badge-warn');
       }
       const serverTs = parseServerTimestampMs(st.updated_at);
-      const useLocal = Boolean(localDraft && localDraft.payload && localDraft.savedTs > serverTs);
+      const isLockedProposal = p.key === 'proposal' && isProposalFinalLocked(Api.HubState.portalData);
+      if (isLockedProposal) {
+        try { sessionStorage.removeItem(getClientDraftKey(Api.HubState.projectId, 'proposal')); } catch (e) { }
+      }
+      const useLocal = Boolean(!isLockedProposal && localDraft && localDraft.payload && localDraft.savedTs > serverTs);
       const pad = Api.HubState.sigPads && Api.HubState.sigPads[p.key];
       const hasUnsavedCanvas = Boolean(pad && pad.hasNewStroke && !(savedDriveSig[p.key] && savedDriveSig[p.key].stored));
       const serverChanged = !prevSt || prevSt.updated_at !== st.updated_at || prevSt.mode !== st.mode;
@@ -2035,11 +2102,23 @@
       const upBtn = document.getElementById('btn-upload-client-asset');
       if (upBtn) upBtn.disabled = disabled;
     }
+    if (pageKey === 'proposal') {
+      applyProposalLockState(Api.HubState.portalData);
+    }
   }
 
   async function submitPageAction(pageKey, mode, triggerBtn) {
     if (isPreviewMode()) {
       U.showToast('Mode pratinjau pengembang bersifat hanya-baca.');
+      return;
+    }
+    if (pageKey === 'proposal' && isProposalFinalLocked(Api.HubState.portalData)) {
+      const lockMsg = isEn()
+        ? 'Proposal has already been approved and submitted final and cannot be filled again.'
+        : 'Proposal sudah disetujui dan dikirim final sehingga tidak dapat diisi atau dikirim kembali.';
+      setPageFormError('proposal', lockMsg);
+      U.showToast(lockMsg);
+      applyProposalLockState(Api.HubState.portalData);
       return;
     }
     const pageEl = document.getElementById('page-' + pageKey);
@@ -2121,6 +2200,9 @@
           if (res.proposal_agreed_for_contact !== undefined) {
             Api.HubState.portalData.proposal_agreed_for_contact = Boolean(res.proposal_agreed_for_contact);
           }
+          if (pageKey === 'proposal' && mode === 'SUBMIT') {
+            Api.HubState.portalData.proposal_finalized = true;
+          }
           if (res.agency_email !== undefined) Api.HubState.portalData.agency_email = res.agency_email;
           if (res.agency_whatsapp !== undefined) Api.HubState.portalData.agency_whatsapp = res.agency_whatsapp;
           if (res.developer_contact !== undefined) {
@@ -2150,6 +2232,7 @@
       });
     } finally {
       setPageActionButtonsDisabled(pageKey, false);
+      if (pageKey === 'proposal') applyProposalLockState(Api.HubState.portalData);
     }
   }
 
@@ -2221,9 +2304,11 @@
         : Api.HubState.projectId;
       document.getElementById('dev-preview-return-bar').classList.remove('hidden');
       applyPreviewReadOnlyState(true);
+      applyProposalLockState(res);
     } else {
       document.getElementById('dev-preview-return-bar').classList.add('hidden');
       applyPreviewReadOnlyState(Boolean(res.is_archived));
+      applyProposalLockState(res);
       startClientAutoSync();
     }
   }
@@ -2447,6 +2532,7 @@
   let pageDraftTimer = null;
   function schedulePageDraftAutosave(pageKey) {
     if (isPreviewMode()) return;
+    if (pageKey === 'proposal' && isProposalFinalLocked(Api.HubState.portalData)) return;
     clearTimeout(pageDraftTimer);
     pageDraftTimer = setTimeout(() => {
       try {
@@ -2664,6 +2750,7 @@
         if (modeBtn) {
           if (isPreviewMode()) return;
           const k = modeBtn.getAttribute('data-sig-key');
+          if (k === 'proposal' && isProposalFinalLocked(Api.HubState.portalData)) return;
           const m = modeBtn.getAttribute('data-sig-mode');
           if (k && (m === 'draw' || m === 'type')) {
             savedDriveSig[k] = null;
@@ -2677,6 +2764,7 @@
         if (resignBtn) {
           if (isPreviewMode()) return;
           const k = resignBtn.getAttribute('data-sig-resign');
+          if (k === 'proposal' && isProposalFinalLocked(Api.HubState.portalData)) return;
           if (k) {
             savedDriveSig[k] = null;
             if (Api.HubState.sigPads[k]) Api.HubState.sigPads[k].clear();
@@ -2689,6 +2777,7 @@
         if (clearBtn) {
           if (isPreviewMode()) return;
           const clearKey = clearBtn.getAttribute('data-clear-sig');
+          if (clearKey === 'proposal' && isProposalFinalLocked(Api.HubState.portalData)) return;
           if (clearKey && Api.HubState.sigPads[clearKey]) {
             savedDriveSig[clearKey] = null;
             Api.HubState.sigPads[clearKey].clear();
@@ -2704,7 +2793,9 @@
         const clearDraftBtn = e.target.closest('[data-clear-local-draft]');
         if (clearDraftBtn) {
           if (isPreviewMode()) return;
-          clearPageLocalDraft(clearDraftBtn.getAttribute('data-clear-local-draft'));
+          const dk = clearDraftBtn.getAttribute('data-clear-local-draft');
+          if (dk === 'proposal' && isProposalFinalLocked(Api.HubState.portalData)) return;
+          clearPageLocalDraft(dk);
           return;
         }
         const draftBtn = e.target.closest('[data-save-draft]');

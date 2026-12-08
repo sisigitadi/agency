@@ -5,6 +5,7 @@
  */
 
 const BACKEND_VERSION = '2.0.0';
+const BACKEND_REVISION = '2026-12-08-r72';
 const DEFAULT_AGENCY_NAME = 'Agency Hub Studio';
 const DEFAULT_ROOT_DRIVE_FOLDER_ID = '1VGmPryh-6vOveD7knxisdwwh2QeiIiaY';
 const DEFAULT_SPREADSHEET_ID = '1lhNvGJajzoDgKyyUM8AGN9Nsoy60wmiT-lyVogHW3zk';
@@ -2848,6 +2849,44 @@ function handleSubmitProjectRequest_(body) {
   };
 }
 
+function getLatestPageModeMap_(ss, pageKeyFilter) {
+  const sheet = ss.getSheetByName(PORTAL_SHEETS.LATEST_STATE);
+  const map = {};
+  if (!sheet || sheet.getLastRow() <= 1) return map;
+  const col = getHeaderColMap_(sheet, HEADERS_LATEST);
+  const rows = sheet.getDataRange().getValues();
+  const pidIdx = colIdx_(col, 'project_id', COL_AH_LATEST.PROJECT_ID);
+  const pkIdx = colIdx_(col, 'page_key', COL_AH_LATEST.PAGE_KEY);
+  const modeIdx = colIdx_(col, 'mode', COL_AH_LATEST.MODE);
+  const targetPk = String(pageKeyFilter || '').trim().toLowerCase();
+  for (let i = 1; i < rows.length; i++) {
+    const pk = asString_(rows[i][pkIdx]).trim().toLowerCase();
+    if (targetPk && pk !== targetPk) continue;
+    const pid = normalizeProjectId_(asString_(rows[i][pidIdx]));
+    if (!pid) continue;
+    map[pid] = asString_(rows[i][modeIdx]).trim().toUpperCase();
+  }
+  return map;
+}
+
+function isProposalFinalizedOnServer_(project, latestProposalModeOpt) {
+  if (!project) return false;
+  const rev = (project.review_status && project.review_status.proposal) || {};
+  const revStatus = String(rev.status || '').trim().toUpperCase();
+  if (revStatus === 'APPROVED') return true;
+  if (revStatus === 'REVISION_NEEDED') return false;
+  let mode = latestProposalModeOpt ? String(latestProposalModeOpt).trim().toUpperCase() : '';
+  if (!mode && project.project_id) {
+    const states = getLatestStatesForProject_(project.project_id, null, false);
+    mode = states.proposal ? String(states.proposal.mode || '').trim().toUpperCase() : '';
+  }
+  return mode === 'SUBMIT';
+}
+
+function proposalLockedJsonEqual_(a, b) {
+  return JSON.stringify(a || null) === JSON.stringify(b || null);
+}
+
 /* Client Portal Endpoints */
 
 function getLatestStatesForProject_(projectId, activePages, forClientPortal) {
@@ -2862,7 +2901,7 @@ function getLatestStatesForProject_(projectId, activePages, forClientPortal) {
     const r = rows[i];
     if (normalizeProjectId_(asString_(r[colIdx_(col, 'project_id', COL_AH_LATEST.PROJECT_ID)])) === target) {
       const pageKey = asString_(r[colIdx_(col, 'page_key', COL_AH_LATEST.PAGE_KEY)]).trim();
-      if (activePages && activePages[pageKey] === true) {
+      if (!activePages || activePages[pageKey] === true) {
         const payload = parseJsonSafe_(r[colIdx_(col, 'payload_json', COL_AH_LATEST.PAYLOAD_JSON)], {});
         if (forClientPortal && payload && typeof payload === 'object') {
           if (payload.signatureStoredInDrive || (typeof payload.signatureDataUrl === 'string' && payload.signatureDataUrl.indexOf('http') === 0)) {
@@ -3095,6 +3134,7 @@ function buildPortalPayload_(settings, project, requestedPage, isPreview) {
   return {
     ok: true,
     backend_version: BACKEND_VERSION,
+    backend_rev: BACKEND_REVISION,
     sync_version: getSyncVersion_(project.project_id),
     preview: Boolean(isPreview),
     requiresClientPin: false,
@@ -3108,6 +3148,7 @@ function buildPortalPayload_(settings, project, requestedPage, isPreview) {
     agency_email: resolvePrimaryStudioEmail_(settings),
     agency_whatsapp: canRevealStudioWa ? sanitizeSingleLine_(settings.AGENCY_WHATSAPP || '', 32) : '',
     proposal_agreed_for_contact: canRevealStudioWa,
+    proposal_finalized: isProposalFinalizedOnServer_(project, latestStates.proposal && latestStates.proposal.mode),
     project_id: project.project_id,
     source_request_id: project.source_request_id,
     blueprint_id: project.blueprint_id,
@@ -3221,6 +3262,9 @@ function handleSaveSubmission_(body) {
     return errOut_('VALIDATION', 'Halaman ini sedang dinonaktifkan oleh pengembang.');
   }
   const existingRev = (preProject.review_status && preProject.review_status[pageKey]) || {};
+  if (pageKey === 'proposal' && isProposalFinalizedOnServer_(preProject)) {
+    return errOut_('VALIDATION', 'Proposal sudah disetujui dan dikirim final sehingga tidak dapat diisi atau diubah kembali. Hubungi pengembang bila perlu revisi.');
+  }
   if (SIGN_OFF_PAGES.indexOf(pageKey) !== -1 && String(existingRev.status || '').toUpperCase() === 'APPROVED') {
     return errOut_('VALIDATION', 'Dokumen ini sudah berstatus Disetujui dan terkunci. Hubungi pengembang bila perlu dibuka kembali.');
   }
@@ -3317,6 +3361,9 @@ function handleSaveSubmission_(body) {
     if (project.active_pages[pageKey] !== true) return errOut_('VALIDATION', 'Halaman ini sedang dinonaktifkan oleh pengembang.');
 
     const curRev = (project.review_status && project.review_status[pageKey]) || {};
+    if (pageKey === 'proposal' && isProposalFinalizedOnServer_(project)) {
+      return errOut_('VALIDATION', 'Proposal sudah disetujui dan dikirim final sehingga tidak dapat diisi atau diubah kembali.');
+    }
     if (SIGN_OFF_PAGES.indexOf(pageKey) !== -1 && String(curRev.status || '').toUpperCase() === 'APPROVED') {
       return errOut_('VALIDATION', 'Dokumen ini sudah disetujui dan terkunci.');
     }
@@ -3739,6 +3786,7 @@ function handleAdminOverview_(body) {
   const leads = getAllLeads_();
 
   const projectsSheet = ss.getSheetByName(PORTAL_SHEETS.PROJECTS);
+  const propModeByPid = getLatestPageModeMap_(ss, 'proposal');
   const leadsByReqId = {};
   for (let lIdx = 0; lIdx < leads.length; lIdx++) {
     const ld = leads[lIdx];
@@ -3785,6 +3833,7 @@ function handleAdminOverview_(body) {
         project_config: mapped.project_config,
         milestones: mapped.milestones,
         review_status: mapped.review_status,
+        proposal_finalized: isProposalFinalizedOnServer_(mapped, propModeByPid[mapped.project_id] || ''),
         drive_folder_id: mapped.drive_folder_id,
         updated_at: mapped.updated_at
       });
@@ -3831,6 +3880,7 @@ function handleAdminOverview_(body) {
   return {
     ok: true,
     backend_version: BACKEND_VERSION,
+    backend_rev: BACKEND_REVISION,
     sync_version: getSyncVersion_('admin'),
     spreadsheet_url: ssUrl,
     root_drive_url: 'https://drive.google.com/drive/folders/' + rootDriveId,
@@ -3873,6 +3923,7 @@ function handleAdminGetSyncStatus_(body) {
   return {
     ok: true,
     backend_version: BACKEND_VERSION,
+    backend_rev: BACKEND_REVISION,
     sync_version: getSyncVersion_('admin'),
     server_time: nowWib_()
   };
@@ -4208,7 +4259,13 @@ function handleAdminSaveProject_(body) {
     const col = getHeaderColMap_(sheet, HEADERS_PROJECTS);
     const existing = findProjectRow_(projectId);
     const now = nowWib_();
-    const bpId = normalizeBlueprintId_(p.blueprint_id || (existing && existing.blueprint_id) || '') || 'COMPANY_PROFILE';
+    const proposalLocked = existing ? isProposalFinalizedOnServer_(existing) : false;
+    let bpId = normalizeBlueprintId_(p.blueprint_id || (existing && existing.blueprint_id) || '') || 'COMPANY_PROFILE';
+    const existingBpId = existing ? (normalizeBlueprintId_(existing.blueprint_id || '') || 'COMPANY_PROFILE') : bpId;
+    if (proposalLocked && p.blueprint_id !== undefined && bpId !== existingBpId) {
+      return errOut_('VALIDATION', 'Proposal proyek ini sudah disetujui dan dikirim final, sehingga template layanan & ruang lingkup proposal tidak dapat diubah kembali kecuali status review dibuka ke Perlu Revisi di Tab 5.');
+    }
+    if (proposalLocked) bpId = existingBpId;
     const bp = findBlueprintById_(bpId);
 
     const activePages = normalizeActivePages_(p.active_pages || (existing ? existing.active_pages : null));
@@ -4227,6 +4284,31 @@ function handleAdminSaveProject_(body) {
     let projectConfig = p.project_config !== undefined
       ? normalizeProjectConfig_(p.project_config, bp)
       : (existing ? existing.project_config : buildProjectConfigFromBlueprint_(bp));
+    if (proposalLocked && existing) {
+      const existingComResolved = withResolvedStudioCommercial_(existing.commercial || {}, currentSettings);
+      if (p.commercial !== undefined) {
+        const lockedComKeys = ['sow_number', 'package_price', 'dp_percent', 'timeline_note', 'payment_terms'];
+        for (let k = 0; k < lockedComKeys.length; k++) {
+          const ck = lockedComKeys[k];
+          const prevVal = String(existingComResolved[ck] || '').trim();
+          const nextVal = String(commercial[ck] || '').trim();
+          if (p.commercial[ck] !== undefined && prevVal && nextVal !== prevVal) {
+            return errOut_('VALIDATION', 'Proposal proyek ini sudah disetujui dan dikirim final, sehingga nilai paket & ketentuan proposal tidak dapat diubah kembali kecuali status review dibuka ke Perlu Revisi di Tab 5.');
+          }
+          commercial[ck] = existingComResolved[ck] !== undefined ? existingComResolved[ck] : '';
+        }
+      }
+      if (p.project_config !== undefined && existing.project_config) {
+        if ((p.project_config.in_scope !== undefined && !proposalLockedJsonEqual_(projectConfig.in_scope, existing.project_config.in_scope)) ||
+            (p.project_config.out_scope !== undefined && !proposalLockedJsonEqual_(projectConfig.out_scope, existing.project_config.out_scope)) ||
+            (p.project_config.deliverables !== undefined && !proposalLockedJsonEqual_(projectConfig.deliverables, existing.project_config.deliverables))) {
+          return errOut_('VALIDATION', 'Proposal proyek ini sudah disetujui dan dikirim final, sehingga rincian ruang lingkup proposal tidak dapat diubah kembali kecuali status review dibuka ke Perlu Revisi di Tab 5.');
+        }
+        projectConfig.in_scope = Array.isArray(existing.project_config.in_scope) ? existing.project_config.in_scope.slice() : projectConfig.in_scope;
+        projectConfig.out_scope = Array.isArray(existing.project_config.out_scope) ? existing.project_config.out_scope.slice() : projectConfig.out_scope;
+        projectConfig.deliverables = Array.isArray(existing.project_config.deliverables) ? existing.project_config.deliverables.map(function (d) { return Object.assign({}, d); }) : projectConfig.deliverables;
+      }
+    }
     if (existing && existing.project_config) {
       if (p.project_config === undefined || p.project_config.margin_notes === undefined) {
         projectConfig.margin_notes = Array.isArray(existing.project_config.margin_notes) ? existing.project_config.margin_notes : [];
@@ -4314,6 +4396,7 @@ function handleAdminSaveProject_(body) {
         access_token: accessToken,
         generated_client_pin: generatedPin,
         active_pages: activePages,
+        project_config: projectConfig,
         updated_at: now
       };
     }
@@ -4348,6 +4431,7 @@ function handleAdminSaveProject_(body) {
       access_token: accessToken,
       generated_client_pin: generatedPin,
       active_pages: activePages,
+      project_config: projectConfig,
       updated_at: now
     };
   });
@@ -4381,10 +4465,12 @@ function handleAdminSaveProject_(body) {
   const out = {
     ok: true,
     backend_version: BACKEND_VERSION,
+    backend_rev: BACKEND_REVISION,
     project_id: lockRes.project_id,
     access_token: lockRes.access_token,
     has_access_pin: true,
     active_pages: lockRes.active_pages,
+    project_config: lockRes.project_config,
     updated_at: lockRes.updated_at
   };
   if (lockRes.generated_client_pin) out.generated_client_pin = lockRes.generated_client_pin;
@@ -4426,7 +4512,7 @@ function handleAdminSaveMilestones_(body) {
     sheet.getRange(project.rowIndex, colIdx_(col, 'updated_at', COL_AH_PROJECTS.UPDATED_AT) + 1).setValue(now);
     SpreadsheetApp.flush();
     bumpSyncVersion_(project.project_id);
-    return { ok: true, backend_version: BACKEND_VERSION, project_id: project.project_id, updated_at: now };
+    return { ok: true, backend_version: BACKEND_VERSION, backend_rev: BACKEND_REVISION, project_id: project.project_id, updated_at: now };
   });
 }
 
@@ -4479,7 +4565,7 @@ function handleAdminSaveBlueprint_(body) {
     }
     SpreadsheetApp.flush();
     bumpSyncVersion_('__ADMIN_ONLY__');
-    return { ok: true, backend_version: BACKEND_VERSION, blueprint_id: bpId, updated_at: now };
+    return { ok: true, backend_version: BACKEND_VERSION, backend_rev: BACKEND_REVISION, blueprint_id: bpId, updated_at: now };
   });
 }
 

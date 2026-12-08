@@ -695,6 +695,16 @@
     return false;
   }
 
+  function isMockProposalFinalized(db, proj) {
+    if (!proj || typeof proj !== 'object') return false;
+    const rev = proj.review_status || {};
+    const propRevStatus = rev.proposal ? String(rev.proposal.status || '').trim().toUpperCase() : '';
+    if (propRevStatus === 'APPROVED') return true;
+    if (propRevStatus === 'REVISION_NEEDED') return false;
+    const st = db && db.latestStates ? db.latestStates[proj.project_id + '__proposal'] : null;
+    return Boolean(st && String(st.mode || '').toUpperCase() === 'SUBMIT');
+  }
+
   function buildMockPortalPayload(db, proj, requestedPage, isPreview) {
     const rawStates = {};
     Object.keys(proj.active_pages || {}).forEach(pk => {
@@ -720,6 +730,7 @@
     return {
       ok: true,
       backend_version: C.APP_VERSION,
+      backend_rev: '2026-12-08-r72',
       sync_version: getMockSyncVersion(db, proj.project_id),
       preview: Boolean(isPreview),
       page_locked: pageLocked,
@@ -729,6 +740,7 @@
       agency_email: resolveMockPrimaryEmail(db.settings),
       agency_whatsapp: canRevealStudioWa ? (db.settings.AGENCY_WHATSAPP || '') : '',
       proposal_agreed_for_contact: canRevealStudioWa,
+      proposal_finalized: isMockProposalFinalized(db, proj),
       project_id: proj.project_id,
       source_request_id: proj.source_request_id || '',
       blueprint_id: proj.blueprint_id,
@@ -1275,6 +1287,9 @@
       if (proj.project_config && proj.project_config.is_archived) {
         return mockErr('VALIDATION', 'Proyek ini sudah berstatus Arsip Selesai (hanya-baca). Hubungi studio untuk membuka kembali.');
       }
+      if (pageKey === 'proposal' && isMockProposalFinalized(db, proj)) {
+        return mockErr('VALIDATION', 'Proposal sudah disetujui dan dikirim final sehingga tidak dapat diisi atau diubah kembali. Hubungi pengembang bila perlu revisi.');
+      }
       if (SIGNOFF_LOCK_PAGES.indexOf(pageKey) !== -1 && curRev && curRev.status === 'APPROVED') {
         return mockErr('VALIDATION', 'Dokumen ini sudah disetujui (APPROVED) dan tidak dapat diubah lagi.');
       }
@@ -1518,6 +1533,7 @@
       return {
         ok: true,
         backend_version: C.APP_VERSION,
+        backend_rev: '2026-12-08-r72',
         sync_version: getMockSyncVersion(db, 'admin'),
         server_time: now
       };
@@ -1577,6 +1593,7 @@
         p.is_archived = Boolean(p.project_config && p.project_config.is_archived);
         p.archived_at = (p.project_config && p.project_config.archived_at) || '';
         p.margin_notes = (p.project_config && Array.isArray(p.project_config.margin_notes)) ? p.project_config.margin_notes : [];
+        p.proposal_finalized = isMockProposalFinalized(db, db.projects[k]);
         return p;
       });
       const safeSubs = (db.submissions || []).slice(0, 100).map(s => {
@@ -1588,6 +1605,7 @@
       return {
         ok: true,
         backend_version: C.APP_VERSION,
+        backend_rev: '2026-12-08-r72',
         sync_version: getMockSyncVersion(db, 'admin'),
         spreadsheet_url: ssUrl,
         root_drive_url: 'https://drive.google.com/drive/folders/' + rootDriveId,
@@ -1788,7 +1806,13 @@
       const rawPid = String(p.project_id || '').trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
       if (!rawPid) return mockErr('VALIDATION', 'Kode proyek wajib diisi.');
       const prev = db.projects[rawPid] || null;
-      const bp = (db.blueprints || []).find(b => b.blueprint_id === (p.blueprint_id || (prev && prev.blueprint_id) || 'COMPANY_PROFILE')) || db.blueprints[0];
+      const proposalLocked = prev ? isMockProposalFinalized(db, prev) : false;
+      let nextBpId = p.blueprint_id || (prev && prev.blueprint_id) || 'COMPANY_PROFILE';
+      if (proposalLocked && prev && prev.blueprint_id && nextBpId !== prev.blueprint_id) {
+        return mockErr('VALIDATION', 'Proposal proyek ini sudah disetujui dan dikirim final, sehingga template layanan & ruang lingkup proposal tidak dapat diubah kembali kecuali status review dibuka ke Perlu Revisi di Tab 5.');
+      }
+      if (proposalLocked && prev && prev.blueprint_id) nextBpId = prev.blueprint_id;
+      const bp = (db.blueprints || []).find(b => b.blueprint_id === nextBpId) || db.blueprints[0];
       const activePages = p.active_pages || (prev && prev.active_pages) || {
         kickoff: true, proposal: true, revisi: false, data: true, invoice: true, uat: false, golive: false, bast: false
       };
@@ -1851,6 +1875,31 @@
         p.commercial !== undefined ? p.commercial : (prev ? prev.commercial : {}),
         db.settings
       );
+      if (proposalLocked && prev) {
+        const prevCom = resolveMockCommercial(prev.commercial || {}, db.settings);
+        if (p.commercial !== undefined) {
+          const lockedKeys = ['sow_number', 'package_price', 'dp_percent', 'timeline_note', 'payment_terms'];
+          for (let i = 0; i < lockedKeys.length; i++) {
+            const lk = lockedKeys[i];
+            const pv = String(prevCom[lk] || '').trim();
+            const nv = String(resolvedCommercial[lk] || '').trim();
+            if (p.commercial[lk] !== undefined && pv && nv !== pv) {
+              return mockErr('VALIDATION', 'Proposal proyek ini sudah disetujui dan dikirim final, sehingga nilai paket & ketentuan proposal tidak dapat diubah kembali kecuali status review dibuka ke Perlu Revisi di Tab 5.');
+            }
+            resolvedCommercial[lk] = prevCom[lk] !== undefined ? prevCom[lk] : '';
+          }
+        }
+        if (p.project_config !== undefined && prev.project_config) {
+          if ((p.project_config.in_scope !== undefined && JSON.stringify(nextCfg.in_scope || []) !== JSON.stringify(prev.project_config.in_scope || [])) ||
+              (p.project_config.out_scope !== undefined && JSON.stringify(nextCfg.out_scope || []) !== JSON.stringify(prev.project_config.out_scope || [])) ||
+              (p.project_config.deliverables !== undefined && JSON.stringify(nextCfg.deliverables || []) !== JSON.stringify(prev.project_config.deliverables || []))) {
+            return mockErr('VALIDATION', 'Proposal proyek ini sudah disetujui dan dikirim final, sehingga rincian ruang lingkup proposal tidak dapat diubah kembali kecuali status review dibuka ke Perlu Revisi di Tab 5.');
+          }
+          nextCfg.in_scope = Array.isArray(prev.project_config.in_scope) ? prev.project_config.in_scope.slice() : nextCfg.in_scope;
+          nextCfg.out_scope = Array.isArray(prev.project_config.out_scope) ? prev.project_config.out_scope.slice() : nextCfg.out_scope;
+          nextCfg.deliverables = Array.isArray(prev.project_config.deliverables) ? prev.project_config.deliverables.map(x => Object.assign({}, x)) : nextCfg.deliverables;
+        }
+      }
       const nextClientWa = p.client_wa !== undefined
         ? String(p.client_wa || '').trim()
         : (resolvedCommercial.client_wa !== undefined ? String(resolvedCommercial.client_wa || '').trim() : String((prev && prev.client_wa) || '').trim());
@@ -1880,10 +1929,12 @@
       const out = {
         ok: true,
         backend_version: C.APP_VERSION,
+        backend_rev: '2026-12-08-r72',
         project_id: rawPid,
         access_token: accessToken,
         has_access_pin: true,
         active_pages: savedProj.active_pages,
+        project_config: savedProj.project_config,
         updated_at: now
       };
       if (generatedPin) out.generated_client_pin = generatedPin;
@@ -1897,7 +1948,7 @@
       db.projects[pid].updated_at = now;
       bumpMockSyncVersion(db, pid);
       saveMockDb(db);
-      return { ok: true, backend_version: C.APP_VERSION, project_id: pid, updated_at: now };
+      return { ok: true, backend_version: C.APP_VERSION, backend_rev: '2026-12-08-r72', project_id: pid, updated_at: now };
     }
 
     if (action === 'adminSaveBlueprint') {
@@ -1910,7 +1961,7 @@
       else db.blueprints.push(record);
       bumpMockSyncVersion(db, '__ADMIN_ONLY__');
       saveMockDb(db);
-      return { ok: true, backend_version: C.APP_VERSION, blueprint_id: bpId, updated_at: now };
+      return { ok: true, backend_version: C.APP_VERSION, backend_rev: '2026-12-08-r72', blueprint_id: bpId, updated_at: now };
     }
 
     if (action === 'adminDeleteBlueprint') {

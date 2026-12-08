@@ -346,7 +346,60 @@
   let lastDevSyncCheckAt = 0;
   let devSyncListenersBound = false;
   let devExplicitProjectId = '';
+  let devMilestonesDirtyPid = '';
   let pendingInvoiceTermCode = '';
+
+  function isDevProjectProposalLocked(proj, ov) {
+    if (!proj || typeof proj !== 'object') return false;
+    const rev = (proj.review_status && proj.review_status.proposal) || {};
+    const revStatus = String(rev.status || '').trim().toUpperCase();
+    if (revStatus === 'APPROVED') return true;
+    if (revStatus === 'REVISION_NEEDED') return false;
+    if (proj.proposal_finalized === true) return true;
+    const subs = (ov && Array.isArray(ov.submissions)) ? ov.submissions : [];
+    const propSub = subs.find(s => s && s.project_id === proj.project_id && s.page_key === 'proposal' && String(s.mode || '').toUpperCase() === 'SUBMIT');
+    if (propSub && String(propSub.review_status || '').trim().toUpperCase() !== 'REVISION_NEEDED') {
+      return true;
+    }
+    return false;
+  }
+
+  function applyDevProposalLockState(proj, ov) {
+    const locked = Boolean(proj && isDevProjectProposalLocked(proj, ov));
+    const banner = document.getElementById('adm-proposal-lock-banner');
+    if (banner) {
+      if (locked) {
+        banner.classList.remove('hidden');
+        banner.textContent = isEn()
+          ? 'This project Proposal & SOW has been approved and submitted final by the client. Commercial offer details and proposal scope fields are locked and cannot be re-entered unless reopened as Revision Needed in Tab 5.'
+          : 'Proposal & Kesepakatan Kerja proyek ini sudah disetujui dan dikirim final oleh klien. Nilai paket, ketentuan proposal, dan rincian ruang lingkup proposal terkunci agar tidak dapat diisi atau diubah kembali (ubah ke Perlu Revisi di Tab 5 jika perlu membuka ulang).';
+      } else {
+        banner.classList.add('hidden');
+        banner.textContent = '';
+      }
+    }
+    [
+      'adm-sow-number',
+      'adm-package-price',
+      'adm-dp-percent',
+      'adm-timeline',
+      'adm-dev-name',
+      'adm-dev-contact',
+      'adm-payment-terms',
+      'adm-cfg-in-scope',
+      'adm-cfg-out-scope',
+      'adm-cfg-deliverables',
+      'adm-proj-bp',
+      'btn-apply-bp-to-project'
+    ].forEach(id => {
+      const el = document.getElementById(id);
+      if (el) el.disabled = locked;
+    });
+    ['adm-cfg-in-scope', 'adm-cfg-out-scope', 'adm-cfg-deliverables'].forEach(taId => {
+      const btn = document.querySelector('[data-scope-append="' + taId + '"]');
+      if (btn) btn.disabled = locked;
+    });
+  }
   const DEV_SESSION_PINS_KEY = 'agency_hub_dev_pins_v1';
   function loadSessionPins() {
     try {
@@ -1073,7 +1126,7 @@
 
     const banner = document.getElementById('dev-backend-upgrade-banner');
     if (banner) {
-      const needsUpgrade = Api.HubState.isLiveApi && (!ov.backend_version || !Array.isArray(ov.leads));
+      const needsUpgrade = Api.HubState.isLiveApi && (!ov.backend_version || !ov.backend_rev || !Array.isArray(ov.leads));
       banner.classList.toggle('hidden', !needsUpgrade);
     }
 
@@ -1155,6 +1208,7 @@
         : undefined;
       renderClientAccessCard(activeProj, typingWa);
       renderDevMarginNotes(activePid);
+      applyDevProposalLockState(activeProj, ov);
     }
     renderDevInvoicesTable();
     renderDevSubmissionsTable();
@@ -1347,6 +1401,7 @@
         if (el) el.value = '';
       });
       renderDevMarginNotes('');
+      applyDevProposalLockState(null, ov);
       return;
     }
     devExplicitProjectId = proj.project_id;
@@ -1407,6 +1462,7 @@
     renderDevPageToggles(proj);
 
     renderDevMarginNotes(proj.project_id);
+    applyDevProposalLockState(proj, ov);
   }
 
   function parseLinesToDeliverables(raw, prefix) {
@@ -1490,12 +1546,14 @@
     items.splice(toIdx, 0, moved);
     syncDevMilestoneNumbers();
     const pid = document.getElementById('adm-project-select') ? document.getElementById('adm-project-select').value : '';
+    if (pid) devMilestonesDirtyPid = pid;
     const ov = Api.HubState.adminOverview || {};
     const proj = (ov.projects || []).find(p => p.project_id === pid) || null;
     renderDevMilestonesEditor(proj);
   }
 
   function populateDevMilestonesForm(projectId) {
+    devMilestonesDirtyPid = '';
     const ov = Api.HubState.adminOverview;
     if (!ov) return;
     const msLbl = document.getElementById('ms-proj-label');
@@ -2000,14 +2058,18 @@
     }).join('');
   }
 
-  function buildBpDataBlockItems(activeKeys) {
+  function buildBpDataBlockItems(activeKeys, orderKeys) {
     const active = Array.isArray(activeKeys) ? activeKeys : ['brand_identity', 'visual_assets'];
+    const order = Array.isArray(orderKeys) && orderKeys.length ? orderKeys : active;
     const map = {};
     C.DATA_BLOCK_CATALOG.forEach(b => {
       map[b.id] = { key: b.id, title: b.title, desc: b.desc || '', active: active.indexOf(b.id) !== -1 };
     });
     const seen = {};
     const items = [];
+    order.forEach(k => {
+      if (map[k] && !seen[k]) { items.push(map[k]); seen[k] = true; }
+    });
     active.forEach(k => {
       if (map[k] && !seen[k]) { items.push(map[k]); seen[k] = true; }
     });
@@ -2076,7 +2138,8 @@
     document.getElementById('bp-golive').value = (chk.golive || []).join('\n');
     document.getElementById('bp-bast').value = (chk.bast || []).join('\n');
     const blocks = Array.isArray(bp.data_blocks) ? bp.data_blocks : ['brand_identity', 'visual_assets'];
-    Api.HubState.bpDataBlocks = buildBpDataBlockItems(blocks);
+    const blockOrder = (scope && Array.isArray(scope.data_block_order)) ? scope.data_block_order : blocks;
+    Api.HubState.bpDataBlocks = buildBpDataBlockItems(blocks, blockOrder);
     renderBlueprintDataBlocks();
 
     const delBtn = document.getElementById('btn-bp-delete');
@@ -3705,6 +3768,23 @@
         }
       };
       if (newClientPin) projectPayload.access_pin = newClientPin;
+      if (devMilestonesDirtyPid === pid && Array.isArray(Api.HubState.devMilestones) && Api.HubState.devMilestones.length) {
+        const existingMs = existing.milestones || { urls: {} };
+        const existingUrls = existingMs.urls || {};
+        const msUrlDesignEl = document.getElementById('ms-url-design');
+        const msUrlStagingEl = document.getElementById('ms-url-staging');
+        const msUrlLiveEl = document.getElementById('ms-url-live');
+        const msUrlAdminEl = document.getElementById('ms-url-admin');
+        projectPayload.milestones = {
+          urls: {
+            design: msUrlDesignEl ? msUrlDesignEl.value.trim() : (existingUrls.design || ''),
+            staging: msUrlStagingEl ? msUrlStagingEl.value.trim() : (existingUrls.staging || ''),
+            live: msUrlLiveEl ? msUrlLiveEl.value.trim() : (existingUrls.live || ''),
+            admin: msUrlAdminEl ? msUrlAdminEl.value.trim() : (existingUrls.admin || '')
+          },
+          phases: Api.HubState.devMilestones
+        };
+      }
 
       await U.withButtonLock(this, 'Menyimpan...', async () => {
         try {
@@ -3714,20 +3794,35 @@
           }, 'POST');
           if (checkAuthExpiredResponse(res)) return;
           if (res && res.ok) {
+            devMilestonesDirtyPid = '';
             if (pinInput) pinInput.value = '';
             if (res.generated_client_pin || newClientPin) setSessionPin(pid, res.generated_client_pin || newClientPin);
             await loadAdminOverview({ preserveForms: true });
-            populateAdminProjectForm(pid);
-            showGeneratedClientPin(res.generated_client_pin || newClientPin || '', pid);
             const savedProj = ((Api.HubState.adminOverview && Api.HubState.adminOverview.projects) || []).find(p => p.project_id === pid);
             const persistedPages = res.active_pages || (savedProj && savedProj.active_pages) || {};
+            const savedCfg = (res.project_config && typeof res.project_config === 'object')
+              ? res.project_config
+              : ((savedProj && savedProj.project_config) || {});
             const mismatch = C.PAGES.map(p => p.key).filter(k => Boolean(persistedPages[k]) !== Boolean(activePages[k]));
-            if ((Api.HubState.isLiveApi && !res.backend_version) || mismatch.length) {
+            const expectedPageOrder = devItems.map(x => x.key);
+            const savedPageOrder = Array.isArray(savedCfg.page_order) ? savedCfg.page_order : [];
+            const pageOrderMismatch = expectedPageOrder.length > 0 && JSON.stringify(savedPageOrder) !== JSON.stringify(expectedPageOrder);
+            const savedScopeOrder = Array.isArray(savedCfg.scope_field_order) ? savedCfg.scope_field_order : [];
+            const scopeOrderMismatch = scopeFieldOrder.length > 0 && JSON.stringify(savedScopeOrder) !== JSON.stringify(scopeFieldOrder);
+            const expectedDbOrder = dbItems.map(x => x.key);
+            const savedDbOrder = Array.isArray(savedCfg.data_block_order) ? savedCfg.data_block_order : [];
+            const dbOrderMismatch = expectedDbOrder.length > 0 && JSON.stringify(savedDbOrder) !== JSON.stringify(expectedDbOrder);
+            const missingRev = Api.HubState.isLiveApi && !res.backend_rev;
+
+            if ((Api.HubState.isLiveApi && !res.backend_version) || mismatch.length || missingRev || pageOrderMismatch || scopeOrderMismatch || dbOrderMismatch) {
               document.getElementById('dev-backend-upgrade-banner').classList.remove('hidden');
-              U.showToast('PERINGATAN: Status halaman belum tersimpan di server GAS.');
+              U.showToast('PERINGATAN: Backend Apps Script belum diperbarui ke versi terbaru, sehingga perubahan urutan tahapan/blok belum tersimpan di server GAS. Buka Pengaturan GAS & deploy ulang backend/agency-hub-backend.gs.');
             } else {
+              populateAdminProjectForm(pid);
+              if (projectPayload.milestones) populateDevMilestonesForm(pid);
               U.showToast('Pengaturan proyek ' + pid + ' disimpan & terverifikasi.');
             }
+            showGeneratedClientPin(res.generated_client_pin || newClientPin || '', pid);
           } else {
             const msg = (res && res.error) ? res.error : 'Gagal menyimpan proyek.';
             U.renderFormErrorSummary('project-form-error', msg);
@@ -3793,6 +3888,8 @@
       const key = e.target.getAttribute('data-ms-key');
       if (idx !== null && Api.HubState.devMilestones[idx]) {
         Api.HubState.devMilestones[idx][key] = key === 'target_date' ? U.toDateInputIso(e.target.value) : e.target.value;
+        const pid = document.getElementById('adm-project-select') ? document.getElementById('adm-project-select').value : '';
+        if (pid) devMilestonesDirtyPid = pid;
       }
     });
     msEditorEl.addEventListener('change', (e) => {
@@ -3802,6 +3899,8 @@
         Api.HubState.devMilestones[idx][key] = key === 'target_date'
           ? U.toDateInputIso(e.target.value)
           : (key === 'enabled' ? Boolean(e.target.checked) : e.target.value);
+        const pid = document.getElementById('adm-project-select') ? document.getElementById('adm-project-select').value : '';
+        if (pid) devMilestonesDirtyPid = pid;
       }
     });
     msEditorEl.addEventListener('click', (e) => {
@@ -3819,6 +3918,7 @@
           Api.HubState.devMilestones.splice(idx, 1);
           syncDevMilestoneNumbers();
           const pid = document.getElementById('adm-project-select').value;
+          if (pid) devMilestonesDirtyPid = pid;
           const ov = Api.HubState.adminOverview || {};
           const proj = (ov.projects || []).find(p => p.project_id === pid) || null;
           renderDevMilestonesEditor(proj);
@@ -3916,6 +4016,7 @@
         });
         Api.HubState.devMilestones = list;
         syncDevMilestoneNumbers();
+        devMilestonesDirtyPid = pid;
         if (pEl) pEl.value = '';
         if (tEl) tEl.value = '';
         if (bEl) bEl.value = '';
@@ -4006,7 +4107,14 @@
             }
           }, 'POST');
           if (checkAuthExpiredResponse(res)) return;
-          if (res && res.ok) { await loadAdminOverview({ preserveForms: true }); U.showToast('Milestone proyek ' + pid + ' disimpan.'); }
+          if (res && res.ok) {
+            devMilestonesDirtyPid = '';
+            await loadAdminOverview({ preserveForms: true });
+            if (Api.HubState.isLiveApi && !res.backend_rev) {
+              document.getElementById('dev-backend-upgrade-banner').classList.remove('hidden');
+            }
+            U.showToast('Milestone proyek ' + pid + ' disimpan.');
+          }
           else U.showToast((res && res.error) ? res.error : 'Gagal menyimpan milestone.');
         } catch (err) { U.showToast('Kendala koneksi: ' + err.message); }
       });
@@ -4392,7 +4500,8 @@
               scope: {
                 in_scope: document.getElementById('bp-in-scope').value.split(/\r?\n/).map(s => s.trim()).filter(Boolean),
                 out_scope: document.getElementById('bp-out-scope').value.split(/\r?\n/).map(s => s.trim()).filter(Boolean),
-                deliverables: parseLinesToDeliverables(document.getElementById('bp-deliverables').value, 'MOD')
+                deliverables: parseLinesToDeliverables(document.getElementById('bp-deliverables').value, 'MOD'),
+                data_block_order: Array.isArray(Api.HubState.bpDataBlocks) ? Api.HubState.bpDataBlocks.map(x => x.key) : blocks
               },
               data_blocks: blocks.length ? blocks : ['brand_identity', 'visual_assets'],
               checklists: {
