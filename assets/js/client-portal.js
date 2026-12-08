@@ -512,7 +512,7 @@
     if (!inv) { detailWrap.classList.add('hidden'); return; }
     detailWrap.classList.remove('hidden');
 
-    const com = data.commercial || {};
+    const com = U.resolveStudioCommercial(data.commercial, data.agency_name || C.DEFAULT_AGENCY_NAME, data.agency_whatsapp || '');
     const devBank = (data.developer_bank && typeof data.developer_bank === 'object') ? data.developer_bank : {};
     const invBank = (inv.payment_info && typeof inv.payment_info === 'object') ? inv.payment_info : {};
     const bank = {
@@ -1317,7 +1317,7 @@
     showPortalSyncBanner(false);
 
     U.applyStudioBranding(res.agency_name, res.agency_tagline);
-    const com = res.commercial || {};
+    const com = U.resolveStudioCommercial(res.commercial, res.agency_name || C.DEFAULT_AGENCY_NAME, res.agency_whatsapp || '');
     document.getElementById('prop-sow-number').textContent = com.sow_number || ('SOW/' + res.project_id);
     document.getElementById('prop-meta-dev').textContent = com.developer_name || res.agency_name || C.DEFAULT_AGENCY_NAME;
     document.getElementById('prop-meta-price').textContent = U.formatPriceDisplay(com.package_price);
@@ -1692,7 +1692,7 @@
     resetClientFormsForProject();
     renderDynamicProjectConfig(res);
 
-    const com = res.commercial || {};
+    const com = U.resolveStudioCommercial(res.commercial, res.agency_name || C.DEFAULT_AGENCY_NAME, res.agency_whatsapp || '');
     document.getElementById('prop-sow-number').textContent = com.sow_number || ('SOW/' + res.project_id);
     document.getElementById('prop-meta-dev').textContent = com.developer_name || res.agency_name || C.DEFAULT_AGENCY_NAME;
     document.getElementById('prop-meta-price').textContent = U.formatPriceDisplay(com.package_price);

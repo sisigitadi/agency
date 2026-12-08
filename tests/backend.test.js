@@ -1552,5 +1552,55 @@ test('57. Auto invoice numbers include DP/termin code suffixes cleanly', () => {
   assert(/-PL$/.test(plInv.invoice_no), 'Expected PL suffix, got: ' + plInv.invoice_no);
 });
 
-assert(passed >= 57, 'At least 57 backend tests must execute');
+test('58. Updating AGENCY_WHATSAPP in Settings syncs non-overridden project commercial.developer_contact', () => {
+  const newProj = callPost({
+    action: 'adminSaveProject',
+    adminToken,
+    project: {
+      project_id: 'PRJ-WA-GAS',
+      client_name: 'Klien WA Test',
+      commercial: { sow_number: 'SOW/WA/1', developer_contact: '' }
+    }
+  });
+  assert.strictEqual(newProj.ok, true);
+
+  const customProj = callPost({
+    action: 'adminSaveProject',
+    adminToken,
+    project: {
+      project_id: 'PRJ-WA-CUSTOM',
+      client_name: 'Klien WA Custom',
+      commercial: { sow_number: 'SOW/WA/2', developer_contact: '628999777666' }
+    }
+  });
+  assert.strictEqual(customProj.ok, true);
+
+  const updSet = callPost({
+    action: 'adminSaveSettings',
+    adminToken,
+    settings: { AGENCY_WHATSAPP: '6285711112222' }
+  });
+  assert.strictEqual(updSet.ok, true);
+  assert.strictEqual(updSet.studio_wa_synced, true);
+
+  let ov = callPost({ action: 'adminGetOverview', adminToken });
+  let pSync = ov.projects.find(p => p.project_id === 'PRJ-WA-GAS');
+  let pCust = ov.projects.find(p => p.project_id === 'PRJ-WA-CUSTOM');
+  assert.strictEqual(pSync.commercial.developer_contact, '6285711112222');
+  assert.strictEqual(pCust.commercial.developer_contact, '628999777666');
+
+  const updSet2 = callPost({
+    action: 'adminSaveSettings',
+    adminToken,
+    settings: { AGENCY_WHATSAPP: '6285733334444' }
+  });
+  assert.strictEqual(updSet2.ok, true);
+  ov = callPost({ action: 'adminGetOverview', adminToken });
+  pSync = ov.projects.find(p => p.project_id === 'PRJ-WA-GAS');
+  pCust = ov.projects.find(p => p.project_id === 'PRJ-WA-CUSTOM');
+  assert.strictEqual(pSync.commercial.developer_contact, '6285733334444');
+  assert.strictEqual(pCust.commercial.developer_contact, '628999777666');
+});
+
+assert(passed >= 58, 'At least 58 backend tests must execute');
 console.log('ALL_' + passed + '_BACKEND_TESTS: PASSED');

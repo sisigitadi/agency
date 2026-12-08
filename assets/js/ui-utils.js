@@ -926,6 +926,20 @@
     openModalAccessible('project-summary-modal', 'btn-summary-download-pdf');
   }
 
+  function resolveStudioCommercial(com, agencyName, agencyWa) {
+    const out = Object.assign({}, com || {});
+    const studioWa = String(agencyWa || '').trim();
+    const studioName = String(agencyName || '').trim();
+    const curWa = String(out.developer_contact || '').trim();
+    if ((!curWa || (studioWa && studioWa !== '6281234567890' && curWa === '6281234567890')) && studioWa) {
+      out.developer_contact = studioWa;
+    }
+    if (!String(out.developer_name || '').trim() && studioName) {
+      out.developer_name = studioName;
+    }
+    return out;
+  }
+
   global.AgencyHubUtils = {
     escapeHtml,
     sanitizeHttpUrl,
@@ -959,6 +973,7 @@
     setSyncBadge,
     refreshSyncBadgeLang,
     applyStudioBranding,
+    resolveStudioCommercial,
     updateLiveGreetings,
     computeLatestProgressDate,
     runIsolatedPrint,

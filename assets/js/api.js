@@ -654,6 +654,21 @@
     return out;
   }
 
+  function resolveMockCommercial(com, settings) {
+    const out = Object.assign({}, com || {});
+    const s = settings || {};
+    const studioWa = String(s.AGENCY_WHATSAPP || '').trim();
+    const studioName = String(s.AGENCY_NAME || C.DEFAULT_AGENCY_NAME || '').trim();
+    const curWa = String(out.developer_contact || '').trim();
+    if ((!curWa || (studioWa && studioWa !== '6281234567890' && curWa === '6281234567890')) && studioWa) {
+      out.developer_contact = studioWa;
+    }
+    if (!String(out.developer_name || '').trim() && studioName) {
+      out.developer_name = studioName;
+    }
+    return out;
+  }
+
   function buildMockPortalPayload(db, proj, requestedPage, isPreview) {
     const rawStates = {};
     Object.keys(proj.active_pages || {}).forEach(pk => {
@@ -686,7 +701,7 @@
       archived_at: (proj.project_config && proj.project_config.archived_at) || '',
       margin_notes: (proj.project_config && Array.isArray(proj.project_config.margin_notes)) ? proj.project_config.margin_notes : [],
       active_pages: proj.active_pages,
-      commercial: proj.commercial,
+      commercial: resolveMockCommercial(proj.commercial, db.settings),
       project_config: proj.project_config,
       milestones: proj.milestones,
       review_status: proj.review_status || {},
@@ -1465,6 +1480,7 @@
         delete p.access_pin_hash;
         delete p.access_pin_iters;
         p.has_access_pin = true;
+        p.commercial = resolveMockCommercial(p.commercial, db.settings);
         p.is_archived = Boolean(p.project_config && p.project_config.is_archived);
         p.archived_at = (p.project_config && p.project_config.archived_at) || '';
         p.margin_notes = (p.project_config && Array.isArray(p.project_config.margin_notes)) ? p.project_config.margin_notes : [];
@@ -1715,6 +1731,10 @@
         }
       }
 
+      const resolvedCommercial = resolveMockCommercial(
+        p.commercial !== undefined ? p.commercial : (prev ? prev.commercial : {}),
+        db.settings
+      );
       const savedProj = Object.assign({}, prev || {}, p, {
         project_id: rawPid,
         access_token: accessToken,
@@ -1725,6 +1745,7 @@
         access_pin_iters: 200,
         has_access_pin: true,
         active_pages: activePages,
+        commercial: resolvedCommercial,
         project_config: nextCfg,
         milestones: p.milestones || (prev && prev.milestones) || { urls: { staging: '', live: '', design: '', admin: '' }, phases: C.DEFAULT_MILESTONES_SEED },
         review_status: (prev && prev.review_status) || {},
@@ -1922,12 +1943,35 @@
 
     if (action === 'adminSaveSettings') {
       const s = payload.settings || {};
+      const prevWa = String(db.settings.AGENCY_WHATSAPP || '').trim();
+      const prevName = String(db.settings.AGENCY_NAME || C.DEFAULT_AGENCY_NAME).trim();
       if (s.AGENCY_NAME !== undefined) {
         const cleanName = sanitizeAgencyName(s.AGENCY_NAME);
         db.settings.AGENCY_NAME = cleanName || C.DEFAULT_AGENCY_NAME;
       }
       if (s.AGENCY_TAGLINE !== undefined) db.settings.AGENCY_TAGLINE = String(s.AGENCY_TAGLINE).trim();
       if (s.AGENCY_WHATSAPP !== undefined) db.settings.AGENCY_WHATSAPP = String(s.AGENCY_WHATSAPP).trim();
+      if (s.AGENCY_WHATSAPP !== undefined || s.AGENCY_NAME !== undefined) {
+        const nextWa = String(db.settings.AGENCY_WHATSAPP || '').trim();
+        const nextName = String(db.settings.AGENCY_NAME || C.DEFAULT_AGENCY_NAME).trim();
+        Object.keys(db.projects || {}).forEach(pidKey => {
+          const pr = db.projects[pidKey];
+          if (!pr) return;
+          pr.commercial = pr.commercial || {};
+          if (s.AGENCY_WHATSAPP !== undefined) {
+            const curWa = String(pr.commercial.developer_contact || '').trim();
+            if (!curWa || curWa === '6281234567890' || (prevWa && curWa === prevWa)) {
+              pr.commercial.developer_contact = nextWa;
+            }
+          }
+          if (s.AGENCY_NAME !== undefined) {
+            const curName = String(pr.commercial.developer_name || '').trim();
+            if (!curName || curName === C.DEFAULT_AGENCY_NAME || (prevName && curName === prevName)) {
+              pr.commercial.developer_name = nextName;
+            }
+          }
+        });
+      }
       if (s.ROOT_DRIVE_FOLDER_ID !== undefined) {
         const rawD = String(s.ROOT_DRIVE_FOLDER_ID || '').trim();
         if (!rawD) {
@@ -2001,6 +2045,8 @@
         backend_version: C.APP_VERSION,
         saved_at: now,
         agency_name: db.settings.AGENCY_NAME || C.DEFAULT_AGENCY_NAME,
+        agency_whatsapp: db.settings.AGENCY_WHATSAPP || '',
+        studio_wa_synced: true,
         spreadsheet_url: db.settings.SPREADSHEET_URL || 'https://docs.google.com/spreadsheets/d/1lhNvGJajzoDgKyyUM8AGN9Nsoy60wmiT-lyVogHW3zk/edit?gid=0#gid=0'
       };
     }

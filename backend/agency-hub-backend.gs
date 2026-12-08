@@ -1675,6 +1675,21 @@ function findLeadRow_(requestId) {
   return null;
 }
 
+function withResolvedStudioCommercial_(com, settings) {
+  const out = Object.assign({}, com || {});
+  const s = settings || {};
+  const studioWa = sanitizeSingleLine_(s.AGENCY_WHATSAPP || '', 32);
+  const studioName = sanitizeAgencyName_(s.AGENCY_NAME);
+  const curWa = sanitizeSingleLine_(out.developer_contact || '', 32);
+  if ((!curWa || (studioWa && studioWa !== '6281234567890' && curWa === '6281234567890')) && studioWa) {
+    out.developer_contact = studioWa;
+  }
+  if (!sanitizeSingleLine_(out.developer_name || '', 80) && studioName) {
+    out.developer_name = studioName;
+  }
+  return out;
+}
+
 function mapProjectRow_(r, rowIndex, col, bp) {
   const pid = normalizeProjectId_(asString_(r[colIdx_(col, 'project_id', COL_AH_PROJECTS.PROJECT_ID)]));
   const bpId = asString_(r[colIdx_(col, 'blueprint_id', COL_AH_PROJECTS.BLUEPRINT_ID)]).trim() || 'COMPANY_PROFILE';
@@ -3026,7 +3041,7 @@ function buildPortalPayload_(settings, project, requestedPage, isPreview) {
     archived_at: (project.project_config && project.project_config.archived_at) || '',
     margin_notes: (project.project_config && Array.isArray(project.project_config.margin_notes)) ? project.project_config.margin_notes : [],
     active_pages: project.active_pages,
-    commercial: project.commercial,
+    commercial: withResolvedStudioCommercial_(project.commercial, settings),
     project_config: project.project_config,
     milestones: project.milestones,
     review_status: project.review_status,
@@ -3599,7 +3614,7 @@ function handleAdminOverview_(body) {
         archived_at: (mapped.project_config && mapped.project_config.archived_at) || '',
         margin_notes: (mapped.project_config && Array.isArray(mapped.project_config.margin_notes)) ? mapped.project_config.margin_notes : [],
         active_pages: mapped.active_pages,
-        commercial: mapped.commercial,
+        commercial: withResolvedStudioCommercial_(mapped.commercial, settings),
         project_config: mapped.project_config,
         milestones: mapped.milestones,
         review_status: mapped.review_status,
@@ -4023,7 +4038,11 @@ function handleAdminSaveProject_(body) {
     const bp = findBlueprintById_(bpId);
 
     const activePages = normalizeActivePages_(p.active_pages || (existing ? existing.active_pages : null));
-    const commercial = p.commercial !== undefined ? p.commercial : (existing ? existing.commercial : {});
+    const currentSettings = getSettingsMap_();
+    const commercial = withResolvedStudioCommercial_(
+      p.commercial !== undefined ? p.commercial : (existing ? existing.commercial : {}),
+      currentSettings
+    );
     let projectConfig = p.project_config !== undefined
       ? normalizeProjectConfig_(p.project_config, bp)
       : (existing ? existing.project_config : buildProjectConfigFromBlueprint_(bp));
@@ -4773,11 +4792,50 @@ function handleAdminSaveSettings_(body) {
       }
     }
 
+    const prevSettings = getSettingsMap_();
+    const prevWa = sanitizeSingleLine_(prevSettings.AGENCY_WHATSAPP || '', 32);
+    const prevAgencyName = sanitizeAgencyName_(prevSettings.AGENCY_NAME);
+
     const sheet = ensureSheet_(ss, PORTAL_SHEETS.SETTINGS, HEADERS_SETTINGS);
     if (Object.keys(updates).length > 0) {
       setSettingValuesBatch_(sheet, updates);
       SpreadsheetApp.flush();
     }
+
+    if (updates.AGENCY_WHATSAPP !== undefined || updates.AGENCY_NAME !== undefined) {
+      const projSheet = ss.getSheetByName(PORTAL_SHEETS.PROJECTS);
+      if (projSheet && projSheet.getLastRow() > 1) {
+        const pCol = getHeaderColMap_(projSheet, HEADERS_PROJECTS);
+        const comColIdx = colIdx_(pCol, 'commercial_json', COL_AH_PROJECTS.COMMERCIAL_JSON);
+        const updColIdx = colIdx_(pCol, 'updated_at', COL_AH_PROJECTS.UPDATED_AT);
+        const projRows = projSheet.getDataRange().getValues();
+        const syncNow = nowWib_();
+        for (let rIdx = 1; rIdx < projRows.length; rIdx++) {
+          const comObj = parseJsonSafe_(projRows[rIdx][comColIdx], {});
+          let changed = false;
+          if (updates.AGENCY_WHATSAPP !== undefined) {
+            const curWa = sanitizeSingleLine_(comObj.developer_contact || '', 32);
+            if ((!curWa || curWa === '6281234567890' || (prevWa && curWa === prevWa)) && curWa !== updates.AGENCY_WHATSAPP) {
+              comObj.developer_contact = updates.AGENCY_WHATSAPP;
+              changed = true;
+            }
+          }
+          if (updates.AGENCY_NAME !== undefined) {
+            const curName = sanitizeSingleLine_(comObj.developer_name || '', 80);
+            if ((!curName || curName === DEFAULT_AGENCY_NAME || (prevAgencyName && curName === prevAgencyName)) && curName !== updates.AGENCY_NAME) {
+              comObj.developer_name = updates.AGENCY_NAME;
+              changed = true;
+            }
+          }
+          if (changed) {
+            projSheet.getRange(rIdx + 1, comColIdx + 1).setValue(JSON.stringify(comObj));
+            projSheet.getRange(rIdx + 1, updColIdx + 1).setValue(syncNow);
+          }
+        }
+        SpreadsheetApp.flush();
+      }
+    }
+
     const finalSettings = getSettingsMap_();
     bumpSyncVersion_();
     return {
@@ -4785,6 +4843,8 @@ function handleAdminSaveSettings_(body) {
       backend_version: BACKEND_VERSION,
       saved_at: nowWib_(),
       agency_name: sanitizeAgencyName_(finalSettings.AGENCY_NAME),
+      agency_whatsapp: sanitizeSingleLine_(finalSettings.AGENCY_WHATSAPP || '', 32),
+      studio_wa_synced: true,
       spreadsheet_url: getPortalSpreadsheetUrl_(ss)
     };
   });

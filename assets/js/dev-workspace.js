@@ -999,7 +999,12 @@
     document.getElementById('adm-proj-bp').value = proj.blueprint_id || 'COMPANY_PROFILE';
     document.getElementById('adm-portal-active').checked = proj.is_portal_active !== false;
 
-    const com = proj.commercial || {};
+    const ovSettings = (Api.HubState.adminOverview && Api.HubState.adminOverview.settings) || {};
+    const com = U.resolveStudioCommercial(
+      proj.commercial,
+      ovSettings.AGENCY_NAME || C.DEFAULT_AGENCY_NAME,
+      ovSettings.AGENCY_WHATSAPP || ''
+    );
     document.getElementById('adm-sow-number').value = com.sow_number || ('SOW/' + proj.project_id);
     document.getElementById('adm-package-price').value = com.package_price || '';
     document.getElementById('adm-dp-percent').value = com.dp_percent || 'DP 50% / Pelunasan 50%';
@@ -1409,9 +1414,9 @@
     const inv = (ov.invoices || []).find(x => x.invoice_no === invNo);
     if (!inv) { U.showToast('Invoice tidak ditemukan.'); return; }
     const proj = (ov.projects || []).find(p => p.project_id === inv.project_id) || {};
-    const com = proj.commercial || {};
     const s = ov.settings || {};
     const agencyName = s.AGENCY_NAME || C.DEFAULT_AGENCY_NAME;
+    const com = U.resolveStudioCommercial(proj.commercial, agencyName, s.AGENCY_WHATSAPP || '');
     const devBank = getDeveloperBankDefault();
     const pi = inv.payment_info || {};
     const bank = {
@@ -2640,8 +2645,8 @@
                 package_price: bp.default_price || 'Ditentukan Setelah Discovery Brief',
                 dp_percent: bp.default_dp_percent || 'DP 50% / Pelunasan 50%',
                 timeline_note: bp.default_timeline || 'Menyesuaikan Hasil Discovery Brief',
-                developer_name: document.getElementById('adm-agency-name').value || agencyName,
-                developer_contact: document.getElementById('adm-agency-wa').value || ''
+                developer_name: (ov.settings && ov.settings.AGENCY_NAME) || document.getElementById('adm-agency-name').value || agencyName,
+                developer_contact: (ov.settings && ov.settings.AGENCY_WHATSAPP) || document.getElementById('adm-agency-wa').value || ''
               },
               milestones: { urls: {}, phases: JSON.parse(JSON.stringify(C.DEFAULT_MILESTONES_SEED)) }
             }
@@ -2766,6 +2771,9 @@
         }
       };
 
+      const ovSettings = (Api.HubState.adminOverview && Api.HubState.adminOverview.settings) || {};
+      const fallbackDevName = String(ovSettings.AGENCY_NAME || document.getElementById('adm-agency-name').value || C.DEFAULT_AGENCY_NAME).trim();
+      const fallbackDevContact = String(ovSettings.AGENCY_WHATSAPP || document.getElementById('adm-agency-wa').value || '').trim();
       const projectPayload = {
         project_id: pid,
         blueprint_id: document.getElementById('adm-proj-bp').value,
@@ -2779,8 +2787,8 @@
           package_price: document.getElementById('adm-package-price').value.trim(),
           dp_percent: document.getElementById('adm-dp-percent').value.trim(),
           timeline_note: document.getElementById('adm-timeline').value.trim(),
-          developer_name: document.getElementById('adm-dev-name').value.trim(),
-          developer_contact: document.getElementById('adm-dev-contact').value.trim(),
+          developer_name: document.getElementById('adm-dev-name').value.trim() || fallbackDevName,
+          developer_contact: document.getElementById('adm-dev-contact').value.trim() || fallbackDevContact,
           payment_terms: document.getElementById('adm-payment-terms').value.trim(),
           brief_notes: existingCom.brief_notes || ''
         }
@@ -3250,6 +3258,10 @@
       if (newPasscode && !clearPasscode) settingsPayload.PUBLIC_REQUEST_PASSCODE = newPasscode;
       if (newTgToken && !clearTgToken) settingsPayload.TELEGRAM_BOT_TOKEN = newTgToken;
 
+      const prevOverviewSettings = (Api.HubState.adminOverview && Api.HubState.adminOverview.settings) || {};
+      const prevStudioWa = String(prevOverviewSettings.AGENCY_WHATSAPP || '').trim();
+      const prevProjectsSnapshot = ((Api.HubState.adminOverview && Api.HubState.adminOverview.projects) || []).slice();
+
       await U.withButtonLock(this, 'Menyimpan...', async () => {
         try {
           const res = await Api.apiCall('adminSaveSettings', {
@@ -3259,6 +3271,23 @@
           if (checkAuthExpiredResponse(res)) return;
           if (res && res.ok) {
             U.applyStudioBranding(res.agency_name || agencyName, settingsPayload.AGENCY_TAGLINE);
+            const nextWa = String(settingsPayload.AGENCY_WHATSAPP || '').trim();
+            if (!res.studio_wa_synced && nextWa && nextWa !== prevStudioWa) {
+              for (let i = 0; i < prevProjectsSnapshot.length; i++) {
+                const pr = prevProjectsSnapshot[i];
+                const curCom = Object.assign({}, pr.commercial || {});
+                const curWa = String(curCom.developer_contact || '').trim();
+                if (!curWa || curWa === '6281234567890' || (prevStudioWa && curWa === prevStudioWa)) {
+                  curCom.developer_contact = nextWa;
+                  try {
+                    await Api.apiCall('adminSaveProject', {
+                      adminToken: Api.getAdminToken(),
+                      project: { project_id: pr.project_id, commercial: curCom }
+                    }, 'POST');
+                  } catch (e) { }
+                }
+              }
+            }
             await loadAdminOverview();
             U.showToast('Pengaturan studio disimpan.');
           } else U.showToast((res && res.error) ? res.error : 'Gagal menyimpan pengaturan.');
