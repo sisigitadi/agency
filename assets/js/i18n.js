@@ -1431,6 +1431,9 @@
     if (typeof document !== 'undefined' && document.documentElement) {
       document.documentElement.lang = currentLang;
     }
+    if (global.AgencyHubUtils && typeof global.AgencyHubUtils.syncDatePickerLocales === 'function') {
+      global.AgencyHubUtils.syncDatePickerLocales(scope);
+    }
 
     scope.querySelectorAll('[data-i18n]').forEach(el => {
       const k = el.getAttribute('data-i18n');

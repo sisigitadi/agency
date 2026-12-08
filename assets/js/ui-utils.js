@@ -946,7 +946,53 @@
     return m ? m[1] : '';
   }
 
+  function getDeviceDateLocale() {
+    try {
+      const loc = Intl.DateTimeFormat().resolvedOptions().locale;
+      if (loc) return String(loc).trim();
+    } catch (e) { }
+    try {
+      if (typeof navigator !== 'undefined') {
+        const fallback = (Array.isArray(navigator.languages) && navigator.languages[0]) || navigator.language || '';
+        if (fallback) return String(fallback).trim();
+      }
+    } catch (e) { }
+    return '';
+  }
+
+  function syncDatePickerLocales(root) {
+    if (typeof document === 'undefined') return;
+    const scope = root || document;
+    const devLoc = getDeviceDateLocale();
+    if (!devLoc || typeof scope.querySelectorAll !== 'function') return;
+    scope.querySelectorAll('input[type="date"]').forEach(inp => {
+      if (inp.getAttribute('lang') !== devLoc) {
+        inp.setAttribute('lang', devLoc);
+      }
+    });
+  }
+
+  function formatDateDisplay(raw, emptyFallback) {
+    const fallback = emptyFallback !== undefined ? String(emptyFallback) : '-';
+    const s = String(raw || '').trim();
+    if (!s) return fallback;
+    const m = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (!m) return s;
+    const y = Number(m[1]);
+    const mo = Number(m[2]);
+    const day = Number(m[3]);
+    const d = new Date(y, mo - 1, day);
+    if (isNaN(d.getTime())) return s;
+    const fallbackMonths = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+    let out = d.getDate() + ' ' + fallbackMonths[d.getMonth()] + ' ' + d.getFullYear();
+    try {
+      out = d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+    } catch (e) { }
+    return out;
+  }
+
   if (typeof document !== 'undefined') {
+    syncDatePickerLocales(document);
     document.addEventListener('click', (e) => {
       const inp = e.target && e.target.closest && e.target.closest('input[type="date"]');
       if (!inp || inp.disabled || inp.readOnly) return;
@@ -972,6 +1018,9 @@
     formatPriceDisplay,
     addDaysIso,
     toDateInputIso,
+    getDeviceDateLocale,
+    syncDatePickerLocales,
+    formatDateDisplay,
     showToast,
     withButtonLock,
     copyText,

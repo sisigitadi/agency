@@ -918,7 +918,7 @@
         return '<tr>' +
           '<td data-label="Tiket"><code class="tabular-nums">' + U.escapeHtml(l.request_id) + '</code><br><span class="hint">' + U.escapeHtml(l.created_at) + '</span></td>' +
           '<td data-label="Calon Klien"><strong>' + U.escapeHtml(l.client_name) + '</strong>' + (l.company_name ? '<br>' + U.escapeHtml(l.company_name) : '') + '<br><span class="hint">WA: ' + U.escapeHtml(l.client_wa) + '</span></td>' +
-          '<td data-label="Layanan &amp; Anggaran"><strong>' + U.escapeHtml(l.project_type) + '</strong>' + (isCustom ? ' <span class="badge badge-warn">Kustom</span>' : '') + '<br><span class="hint">Target: ' + U.escapeHtml(l.target_deadline || 'Discovery Brief') + (l.budget_range ? (' | ' + U.escapeHtml(l.budget_range)) : '') + '</span></td>' +
+          '<td data-label="Layanan &amp; Anggaran"><strong>' + U.escapeHtml(l.project_type) + '</strong>' + (isCustom ? ' <span class="badge badge-warn">Kustom</span>' : '') + '<br><span class="hint">Target: ' + U.escapeHtml(U.formatDateDisplay(l.target_deadline, 'Discovery Brief')) + (l.budget_range ? (' | ' + U.escapeHtml(l.budget_range)) : '') + '</span></td>' +
           '<td data-label="Ringkasan Kebutuhan"><span class="hint" style="white-space:pre-line;">' + U.escapeHtml((l.brief_summary || '').slice(0, 140)) + '</span></td>' +
           '<td data-label="Status"><span class="badge ' + stCls + '">' + U.escapeHtml(U.translateStatusLabel(l.status)) + '</span>' +
             (l.converted_project_id ? '<br><span class="hint">-&gt; <code>' + U.escapeHtml(l.converted_project_id) + '</code></span>' : '') +
@@ -1126,7 +1126,8 @@
     document.getElementById('ms-url-live').value = urls.live || '';
     document.getElementById('ms-url-admin').value = urls.admin || '';
 
-    document.getElementById('adm-milestones-editor').innerHTML = Api.HubState.devMilestones.map((ph, idx) =>
+    const msEditor = document.getElementById('adm-milestones-editor');
+    msEditor.innerHTML = Api.HubState.devMilestones.map((ph, idx) =>
       '<div class="repeat-card" style="padding:10px 12px; margin-bottom:8px;">' +
         '<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">' +
           '<strong>' + U.escapeHtml(ph.phase) + '</strong>' +
@@ -1143,6 +1144,7 @@
         '</div>' +
       '</div>'
     ).join('');
+    if (typeof U.syncDatePickerLocales === 'function') U.syncDatePickerLocales(msEditor);
   }
 
   function prefillInvoiceBuilderBank(bankDef) {
@@ -1422,7 +1424,7 @@
       return '<tr>' +
         '<td data-label="No. Invoice"><code class="tabular-nums">' + U.escapeHtml(inv.invoice_no) + '</code></td>' +
         '<td data-label="Proyek &amp; Judul"><strong>' + U.escapeHtml(inv.project_id) + '</strong><br>' + U.escapeHtml(inv.title) + '</td>' +
-        '<td data-label="Jatuh Tempo" class="tabular-nums">' + U.escapeHtml(inv.due_date || '-') + getDevInvoiceDueBadgeHtml(inv) + '</td>' +
+        '<td data-label="Jatuh Tempo" class="tabular-nums">' + U.escapeHtml(U.formatDateDisplay(inv.due_date, '-')) + getDevInvoiceDueBadgeHtml(inv) + '</td>' +
         '<td data-label="Total" class="tabular-nums"><strong>' + U.formatIdr(inv.grand_total) + '</strong></td>' +
         '<td data-label="Status"><span class="badge ' + stCls + '">' + U.escapeHtml(U.translateStatusLabel(inv.status)) + '</span></td>' +
         '<td data-label="Bukti">' + proofHtml +
@@ -1483,7 +1485,7 @@
         '</div>' +
         '<div class="grid-2" style="margin-bottom:16px;">' +
           '<div><div class="hint"><strong>Ditagihkan Kepada</strong></div><div><strong>' + U.escapeHtml(proj.client_name || inv.project_id) + '</strong></div><div class="hint">' + U.escapeHtml(proj.client_email || '') + ' | ' + U.escapeHtml(inv.project_id) + '</div></div>' +
-          '<div><div class="hint"><strong>Tagihan</strong></div><div><strong>' + U.escapeHtml(inv.title) + '</strong></div><div class="hint tabular-nums">Terbit: ' + U.escapeHtml(inv.issue_date || '-') + ' | Jatuh Tempo: ' + U.escapeHtml(inv.due_date || '-') + '</div></div>' +
+          '<div><div class="hint"><strong>Tagihan</strong></div><div><strong>' + U.escapeHtml(inv.title) + '</strong></div><div class="hint tabular-nums">Terbit: ' + U.escapeHtml(U.formatDateDisplay(inv.issue_date, '-')) + ' | Jatuh Tempo: ' + U.escapeHtml(U.formatDateDisplay(inv.due_date, '-')) + '</div></div>' +
         '</div>' +
         '<table class="print-table" style="margin-bottom:16px;"><colgroup><col style="width:48%"><col style="width:10%"><col style="width:20%"><col style="width:22%"></colgroup><thead><tr><th>Deskripsi</th><th>Jumlah</th><th>Harga Satuan</th><th>Subtotal</th></tr></thead><tbody>' +
           items.map(it => '<tr><td><strong>' + U.escapeHtml(it.description) + '</strong>' + (it.note ? '<div class="hint" style="margin-top:2px;">' + U.escapeHtml(it.note) + '</div>' : '') + '</td><td class="tabular-nums">' + U.escapeHtml(it.qty) + '</td><td class="tabular-nums">' + U.formatIdr(it.unit_price) + '</td><td class="tabular-nums"><strong>' + U.formatIdr((Number(it.qty) || 0) * (Number(it.unit_price) || 0)) + '</strong></td></tr>').join('') +
@@ -1955,7 +1957,7 @@
           (isCustomReq ? '<div class="alert alert-info" style="margin-bottom:10px;"><strong>Permintaan Layanan Kustom:</strong> Calon klien menuliskan layanan ini secara mandiri. Anda dapat menyimpannya sebagai template baru di Tab 6 bila diperlukan.</div>' : '') +
           '<div class="grid-2" style="margin-bottom:12px;">' +
             '<div class="card-subtle" style="margin:0;"><strong>Nama:</strong> ' + U.escapeHtml(lead.client_name) + '<br><strong>Perusahaan:</strong> ' + U.escapeHtml(lead.company_name || '-') + '<br><strong>WA / Email:</strong> ' + U.escapeHtml(lead.client_wa) + ' / ' + U.escapeHtml(lead.client_email || '-') + '</div>' +
-            '<div class="card-subtle" style="margin:0;"><strong>Layanan:</strong> ' + U.escapeHtml(lead.project_type) + ' (<code>' + U.escapeHtml(lead.blueprint_id) + '</code>)<br><strong>Target:</strong> ' + U.escapeHtml(lead.target_deadline || 'Diskusi Discovery Brief') + '</div>' +
+            '<div class="card-subtle" style="margin:0;"><strong>Layanan:</strong> ' + U.escapeHtml(lead.project_type) + ' (<code>' + U.escapeHtml(lead.blueprint_id) + '</code>)<br><strong>Target:</strong> ' + U.escapeHtml(U.formatDateDisplay(lead.target_deadline, 'Diskusi Discovery Brief')) + '</div>' +
           '</div>' +
           '<div class="card-subtle"><strong>Tujuan &amp; Ringkasan Brief:</strong><div style="white-space:pre-wrap; margin-top:6px;">' + U.escapeHtml(lead.brief_summary) + '</div>' +
             (p.goals ? '<div class="hint" style="margin-top:6px;">Tujuan Bisnis: ' + U.escapeHtml(p.goals) + '</div>' : '') +
@@ -2111,7 +2113,7 @@
         const pi = inv.payment_info || getDeveloperBankDefault();
         const url = buildClientPortalUrl(proj, 'invoice', { invoice: inv.invoice_no });
         const targetWa = normalizeClientWaDigits(getResolvedProjectClientWa(proj, ov));
-        const msg = 'Halo ' + (proj.client_name || inv.project_id) + ',\nBerikut tagihan proyek Anda:\nNo. Invoice: ' + inv.invoice_no + '\nJudul: ' + inv.title + '\nTotal: ' + U.formatIdr(inv.grand_total) + '\nJatuh Tempo: ' + (inv.due_date || '-') + '\nTransfer ke ' + (pi.bank || '-') + ' ' + (pi.account_no || '-') + ' a.n. ' + (pi.holder_name || '-') + '\nDetail & unggah bukti bayar:\n' + url;
+        const msg = 'Halo ' + (proj.client_name || inv.project_id) + ',\nBerikut tagihan proyek Anda:\nNo. Invoice: ' + inv.invoice_no + '\nJudul: ' + inv.title + '\nTotal: ' + U.formatIdr(inv.grand_total) + '\nJatuh Tempo: ' + U.formatDateDisplay(inv.due_date, '-') + '\nTransfer ke ' + (pi.bank || '-') + ' ' + (pi.account_no || '-') + ' a.n. ' + (pi.holder_name || '-') + '\nDetail & unggah bukti bayar:\n' + url;
         const waHref = U.sanitizeHttpUrl('https://wa.me/' + targetWa + '?text=' + encodeURIComponent(msg), false);
         if (waHref) window.open(waHref, '_blank', 'noopener,noreferrer');
         return;
@@ -2546,7 +2548,7 @@
           '</div>' +
           '<div class="summary-box"><h3>1. ' + U.escapeHtml(isEn() ? 'Milestones & Progress' : 'Tahapan & Progres') + ' (' + phases.length + ')</h3>' +
             '<div class="summary-table-wrap"><table class="summary-table"><colgroup><col style="width:16%"><col style="width:36%"><col style="width:16%"><col style="width:14%"><col style="width:18%"></colgroup><thead><tr><th>' + U.escapeHtml(lblPhase) + '</th><th>' + U.escapeHtml(lblTitle) + '</th><th>Target</th><th>Termin</th><th>Status</th></tr></thead><tbody>' +
-            phases.map(ph => '<tr><td data-label="' + U.escapeHtml(lblPhase) + '">' + U.escapeHtml(ph.phase || '-') + '</td><td data-label="' + U.escapeHtml(lblTitle) + '">' + U.escapeHtml(ph.title || '-') + '</td><td data-label="Target">' + U.escapeHtml(ph.target_date || '-') + '</td><td data-label="Termin">' + U.escapeHtml(ph.termin_badge || '-') + '</td><td data-label="Status">' + U.escapeHtml(U.translateStatusLabel(ph.status)) + '</td></tr>').join('') +
+            phases.map(ph => '<tr><td data-label="' + U.escapeHtml(lblPhase) + '">' + U.escapeHtml(ph.phase || '-') + '</td><td data-label="' + U.escapeHtml(lblTitle) + '">' + U.escapeHtml(ph.title || '-') + '</td><td data-label="Target">' + U.escapeHtml(U.formatDateDisplay(ph.target_date, '-')) + '</td><td data-label="Termin">' + U.escapeHtml(ph.termin_badge || '-') + '</td><td data-label="Status">' + U.escapeHtml(U.translateStatusLabel(ph.status)) + '</td></tr>').join('') +
             '</tbody></table></div></div>' +
           '<div class="summary-box"><h3>2. ' + U.escapeHtml(isEn() ? 'Field Notes' : 'Catatan Lapangan') + ' (' + notes.length + ')</h3>' +
             (notes.length
@@ -2558,7 +2560,7 @@
               ? '<div class="summary-table-wrap"><table class="summary-table"><colgroup><col style="width:13%"><col style="width:16%"><col style="width:11%"><col style="width:26%"><col style="width:13%"><col style="width:9%"><col style="width:12%"></colgroup><thead><tr><th>No. Invoice</th><th>' + U.escapeHtml(lblTitle) + '</th><th>' + U.escapeHtml(lblDue) + '</th><th>' + U.escapeHtml(lblItems) + '</th><th>Total</th><th>Status</th><th>' + U.escapeHtml(lblNotes) + '</th></tr></thead><tbody>' +
                 invs.map(inv => {
                   const itList = Array.isArray(inv.items) ? inv.items.map(it => it.description + ' (' + it.qty + 'x ' + U.formatIdr(it.unit_price) + ')').join('; ') : '';
-                  return '<tr><td data-label="No. Invoice">' + U.escapeHtml(inv.invoice_no) + '</td><td data-label="' + U.escapeHtml(lblTitle) + '">' + U.escapeHtml(inv.title) + '</td><td data-label="' + U.escapeHtml(lblDue) + '">' + U.escapeHtml(inv.due_date || '-') + '</td><td data-label="' + U.escapeHtml(lblItems) + '">' + U.escapeHtml(itList || '-') + '</td><td data-label="Total">' + U.escapeHtml(U.formatIdr(inv.grand_total)) + '</td><td data-label="Status">' + U.escapeHtml(U.translateStatusLabel(inv.status)) + '</td><td data-label="' + U.escapeHtml(lblNotes) + '">' + U.escapeHtml(inv.admin_note || '-') + '</td></tr>';
+                  return '<tr><td data-label="No. Invoice">' + U.escapeHtml(inv.invoice_no) + '</td><td data-label="' + U.escapeHtml(lblTitle) + '">' + U.escapeHtml(inv.title) + '</td><td data-label="' + U.escapeHtml(lblDue) + '">' + U.escapeHtml(U.formatDateDisplay(inv.due_date, '-')) + '</td><td data-label="' + U.escapeHtml(lblItems) + '">' + U.escapeHtml(itList || '-') + '</td><td data-label="Total">' + U.escapeHtml(U.formatIdr(inv.grand_total)) + '</td><td data-label="Status">' + U.escapeHtml(U.translateStatusLabel(inv.status)) + '</td><td data-label="' + U.escapeHtml(lblNotes) + '">' + U.escapeHtml(inv.admin_note || '-') + '</td></tr>';
                 }).join('') +
                 '</tbody></table></div>'
               : '<p>' + U.escapeHtml(isEn() ? 'No invoices yet.' : 'Belum ada tagihan.') + '</p>') +

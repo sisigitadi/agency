@@ -239,7 +239,7 @@
         '</div>' +
         ((ph.target_date || ph.notes)
           ? '<div class="hint" style="margin-top:6px;">' +
-              (ph.target_date ? 'Target: <strong>' + U.escapeHtml(ph.target_date) + '</strong> | ' : '') +
+              (ph.target_date ? 'Target: <strong>' + U.escapeHtml(U.formatDateDisplay(ph.target_date, '-')) + '</strong> | ' : '') +
               U.escapeHtml(ph.notes || '') +
             '</div>'
           : '') +
@@ -500,7 +500,7 @@
         return '<tr>' +
           '<td data-label="' + U.escapeHtml(colNo) + '"><code class="tabular-nums">' + U.escapeHtml(inv.invoice_no) + '</code></td>' +
           '<td data-label="' + U.escapeHtml(colTitle) + '">' + U.escapeHtml(inv.title) + '</td>' +
-          '<td data-label="' + U.escapeHtml(colDue) + '" class="tabular-nums">' + U.escapeHtml(inv.due_date || '-') + getInvoiceDueBadgeHtml(inv) + '</td>' +
+          '<td data-label="' + U.escapeHtml(colDue) + '" class="tabular-nums">' + U.escapeHtml(U.formatDateDisplay(inv.due_date, '-')) + getInvoiceDueBadgeHtml(inv) + '</td>' +
           '<td data-label="' + U.escapeHtml(colTotal) + '" class="tabular-nums"><strong>' + U.formatIdr(inv.grand_total) + '</strong></td>' +
           '<td data-label="' + U.escapeHtml(colStatus) + '"><span class="badge ' + stCls + '">' + U.escapeHtml(U.translateStatusLabel(inv.status)) + '</span></td>' +
           '<td data-label="' + U.escapeHtml(colAct) + '"><button type="button" class="btn btn-sm ' + (isSel ? 'btn-dark' : '') + '" data-select-client-inv="' + U.escapeHtml(inv.invoice_no) + '">' + (isSel ? U.escapeHtml(t('inv.opened', 'Sedang Dibuka')) : U.escapeHtml(t('inv.view_detail', 'Lihat Detail'))) + '</button></td>' +
@@ -546,8 +546,8 @@
     document.getElementById('inv-sheet-client-email').textContent = data.client_email || '';
     document.getElementById('inv-sheet-project-id').textContent = (isEn() ? 'Project Code: ' : 'Kode Proyek: ') + data.project_id;
     document.getElementById('inv-sheet-title').textContent = inv.title;
-    document.getElementById('inv-sheet-issue').textContent = inv.issue_date || '-';
-    document.getElementById('inv-sheet-due').textContent = inv.due_date || '-';
+    document.getElementById('inv-sheet-issue').textContent = U.formatDateDisplay(inv.issue_date, '-');
+    document.getElementById('inv-sheet-due').textContent = U.formatDateDisplay(inv.due_date, '-');
 
     const lblDesc = t('inv.col_desc', isEn() ? 'Description' : 'Deskripsi');
     const lblQty = t('inv.col_qty', isEn() ? 'Qty' : 'Jumlah');
@@ -1327,7 +1327,7 @@
     document.getElementById('prop-meta-dev').textContent = com.developer_name || res.agency_name || C.DEFAULT_AGENCY_NAME;
     document.getElementById('prop-meta-price').textContent = U.formatPriceDisplay(com.package_price);
     document.getElementById('prop-meta-dp').textContent = com.dp_percent || 'DP 50% / Pelunasan 50%';
-    document.getElementById('prop-meta-timeline').textContent = com.timeline_note || '7 - 14 Hari Kerja';
+    document.getElementById('prop-meta-timeline').textContent = U.formatDateDisplay(com.timeline_note, '7 - 14 Hari Kerja');
     document.getElementById('prop-payment-terms-text').textContent = com.payment_terms || t('prop.terms_default', 'Pembayaran dilakukan sesuai tahapan resmi pada halaman Tagihan & Pembayaran. Permintaan penambahan fitur besar di luar ruang lingkup akan dicatat melalui formulir Permintaan Perubahan dan disepakati terpisah.');
 
     const configChanged = JSON.stringify(prevData.project_config || {}) !== JSON.stringify(res.project_config || {});
@@ -1706,7 +1706,7 @@
     document.getElementById('prop-meta-dev').textContent = com.developer_name || res.agency_name || C.DEFAULT_AGENCY_NAME;
     document.getElementById('prop-meta-price').textContent = U.formatPriceDisplay(com.package_price);
     document.getElementById('prop-meta-dp').textContent = com.dp_percent || 'DP 50% / Pelunasan 50%';
-    document.getElementById('prop-meta-timeline').textContent = com.timeline_note || '7 - 14 Hari Kerja';
+    document.getElementById('prop-meta-timeline').textContent = U.formatDateDisplay(com.timeline_note, '7 - 14 Hari Kerja');
     document.getElementById('prop-payment-terms-text').textContent = com.payment_terms || t('prop.terms_default', 'Pembayaran dilakukan sesuai tahapan resmi pada halaman Tagihan & Pembayaran. Permintaan penambahan fitur besar di luar ruang lingkup akan dicatat melalui formulir Permintaan Perubahan dan disepakati terpisah.');
 
     prefillClientContactDefaults(res);
@@ -2442,7 +2442,7 @@
           '</div>' +
           '<div class="summary-box"><h3>' + U.escapeHtml(isEn() ? 'Milestones & Progress' : 'Tahapan & Progres') + '</h3>' +
             '<div class="summary-table-wrap"><table class="summary-table"><colgroup><col style="width:18%"><col style="width:42%"><col style="width:20%"><col style="width:20%"></colgroup><thead><tr><th>' + U.escapeHtml(lblPhase) + '</th><th>' + U.escapeHtml(lblTitle) + '</th><th>' + U.escapeHtml(lblTarget) + '</th><th>Status</th></tr></thead><tbody>' +
-            phases.map(p => '<tr><td data-label="' + U.escapeHtml(lblPhase) + '">' + U.escapeHtml(p.phase || '-') + '</td><td data-label="' + U.escapeHtml(lblTitle) + '">' + U.escapeHtml(p.title || '-') + '</td><td data-label="' + U.escapeHtml(lblTarget) + '">' + U.escapeHtml(p.target_date || '-') + '</td><td data-label="Status">' + U.escapeHtml(U.translateStatusLabel(p.status)) + '</td></tr>').join('') +
+            phases.map(p => '<tr><td data-label="' + U.escapeHtml(lblPhase) + '">' + U.escapeHtml(p.phase || '-') + '</td><td data-label="' + U.escapeHtml(lblTitle) + '">' + U.escapeHtml(p.title || '-') + '</td><td data-label="' + U.escapeHtml(lblTarget) + '">' + U.escapeHtml(U.formatDateDisplay(p.target_date, '-')) + '</td><td data-label="Status">' + U.escapeHtml(U.translateStatusLabel(p.status)) + '</td></tr>').join('') +
             '</tbody></table></div></div>' +
           (notes.length ? '<div class="summary-box"><h3>' + U.escapeHtml(isEn() ? 'Studio Field Notes' : 'Catatan Lapangan Studio') + '</h3><ul>' +
             notes.map(n => '<li><strong>[' + U.escapeHtml(n.tag || 'CATATAN') + ']</strong> ' + U.escapeHtml(n.text || '') + ' <small>(' + U.escapeHtml(n.author || 'Studio') + ' | ' + U.escapeHtml(n.created_at || '-') + ')</small></li>').join('') +
@@ -2458,7 +2458,7 @@
           '<div class="summary-box"><h3>' + U.escapeHtml(isEn() ? 'Invoices History' : 'Riwayat Tagihan (Invoices)') + '</h3>' +
             (invs.length
               ? '<div class="summary-table-wrap"><table class="summary-table"><colgroup><col style="width:16%"><col style="width:22%"><col style="width:13%"><col style="width:16%"><col style="width:13%"><col style="width:20%"></colgroup><thead><tr><th>No. Invoice</th><th>' + U.escapeHtml(lblTitle) + '</th><th>' + U.escapeHtml(lblDue) + '</th><th>Total</th><th>Status</th><th>' + U.escapeHtml(lblNotes) + '</th></tr></thead><tbody>' +
-                invs.map(inv => '<tr><td data-label="No. Invoice">' + U.escapeHtml(inv.invoice_no) + '</td><td data-label="' + U.escapeHtml(lblTitle) + '">' + U.escapeHtml(inv.title) + '</td><td data-label="' + U.escapeHtml(lblDue) + '">' + U.escapeHtml(inv.due_date || '-') + '</td><td data-label="Total">' + U.escapeHtml(U.formatIdr(inv.grand_total)) + '</td><td data-label="Status">' + U.escapeHtml(U.translateStatusLabel(inv.status)) + '</td><td data-label="' + U.escapeHtml(lblNotes) + '">' + U.escapeHtml(inv.admin_note || '-') + '</td></tr>').join('') +
+                invs.map(inv => '<tr><td data-label="No. Invoice">' + U.escapeHtml(inv.invoice_no) + '</td><td data-label="' + U.escapeHtml(lblTitle) + '">' + U.escapeHtml(inv.title) + '</td><td data-label="' + U.escapeHtml(lblDue) + '">' + U.escapeHtml(U.formatDateDisplay(inv.due_date, '-')) + '</td><td data-label="Total">' + U.escapeHtml(U.formatIdr(inv.grand_total)) + '</td><td data-label="Status">' + U.escapeHtml(U.translateStatusLabel(inv.status)) + '</td><td data-label="' + U.escapeHtml(lblNotes) + '">' + U.escapeHtml(inv.admin_note || '-') + '</td></tr>').join('') +
                 '</tbody></table></div>'
               : '<p>' + U.escapeHtml(isEn() ? 'No invoices issued yet.' : 'Belum ada tagihan diterbitkan.') + '</p>') +
           '</div>' +
