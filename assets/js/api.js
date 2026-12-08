@@ -720,15 +720,36 @@
     return { ok: true, mimeType: mime, cleanName: rawName.replace(/[\\/:*?"<>|]/g, '_').slice(0, 120) };
   }
 
-  function findMockProjectByAccessToken(db, accessToken) {
-    const tok = String(accessToken || '').trim();
+  function slugifyClientBrand(name) {
+    let s = String(name || '').toLowerCase().trim()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '');
+    if (!s) return '';
+    const reserved = ['new', 'developer', 'admin', 'invite', 'mode', 'p', 'pin', 'client', 'project', 'page', 'lang', 'api'];
+    if (reserved.indexOf(s) !== -1) s += '-client';
+    return s;
+  }
+
+  function findMockProjectByAccessToken(db, accessTokenOrSlug) {
+    const tok = String(accessTokenOrSlug || '').trim();
     if (!tok) return null;
     const keys = Object.keys(db.projects || {});
     for (let i = 0; i < keys.length; i++) {
       const p = db.projects[keys[i]];
       if (p && p.access_token && constantTimeEqual(p.access_token, tok)) return p;
     }
-    return null;
+    if (/^PRJ-/i.test(tok)) return null;
+    const slugTarget = slugifyClientBrand(tok);
+    if (!slugTarget || tok.toLowerCase() !== slugTarget) return null;
+    let fallback = null;
+    for (let i = keys.length - 1; i >= 0; i--) {
+      const p = db.projects[keys[i]];
+      if (p && slugifyClientBrand(p.client_name) === slugTarget) {
+        if (!(p.project_config && p.project_config.is_archived)) return p;
+        if (!fallback) fallback = p;
+      }
+    }
+    return fallback;
   }
 
   function findMockInviteByToken(db, inviteToken) {
@@ -866,6 +887,26 @@
         if (inv.status === 'USED') {
           return mockErr('INVITE_INVALID', 'Link undangan ini sudah digunakan untuk mengirim brief proyek.', { inviteInvalid: true, inviteUsed: true });
         }
+        if (inv.invite_pin && payload.checkInvitePin === true) {
+          const candPin = String(payload.invitePin || payload.pin || '').trim();
+          if (!candPin || !constantTimeEqual(candPin, inv.invite_pin)) {
+            return {
+              ok: true,
+              backend_version: C.APP_VERSION,
+              agency_name: db.settings.AGENCY_NAME || C.DEFAULT_AGENCY_NAME,
+              agency_tagline: db.settings.AGENCY_TAGLINE || C.DEFAULT_AGENCY_TAGLINE,
+              agency_whatsapp: '',
+              public_request_enabled: db.settings.PUBLIC_REQUEST_ENABLED !== false,
+              requires_passcode: false,
+              requires_invite_pin: true,
+              invite_pin_verified: false,
+              pinInvalid: Boolean(candPin),
+              max_upload_mb: Math.max(1, Math.min(100, Number(db.settings.MAX_UPLOAD_MB || 100) || 100)),
+              blueprints: [],
+              invite: null
+            };
+          }
+        }
         return {
           ok: true,
           backend_version: C.APP_VERSION,
@@ -875,6 +916,8 @@
           public_request_enabled: db.settings.PUBLIC_REQUEST_ENABLED !== false,
           requires_passcode: false,
           passcode_verified: true,
+          requires_invite_pin: Boolean(inv.invite_pin),
+          invite_pin_verified: true,
           max_upload_mb: Math.max(1, Math.min(100, Number(db.settings.MAX_UPLOAD_MB || 100) || 100)),
           blueprints: (db.blueprints || []).map(bp => ({
             blueprint_id: bp.blueprint_id,
@@ -1478,9 +1521,12 @@
       const code = nextMockSeq(db.invites, 'invite_code', 'INVREQ');
       const token = randomHex(16);
       const inv = payload.invite || {};
+      const customPin = String(inv.invite_pin || '').replace(/[^\dA-Za-z]/g, '').slice(0, 12);
+      const invitePin = customPin.length >= 4 ? customPin : String(Math.floor(100000 + Math.random() * 900000));
       db.invites.unshift({
         invite_code: code,
         invite_token: token,
+        invite_pin: invitePin,
         prospect_name: String(inv.prospect_name || '').trim(),
         prospect_email: String(inv.prospect_email || '').trim(),
         prospect_wa: String(inv.prospect_wa || '').trim(),
@@ -1492,7 +1538,7 @@
       });
       bumpMockSyncVersion(db, '__ADMIN_ONLY__');
       saveMockDb(db);
-      return { ok: true, backend_version: C.APP_VERSION, invite_code: code, invite_token: token, created_at: now };
+      return { ok: true, backend_version: C.APP_VERSION, invite_code: code, invite_token: token, invite_pin: invitePin, created_at: now };
     }
 
     if (action === 'adminUpdateLeadStatus') {
@@ -2095,6 +2141,7 @@
 
   global.AgencyHubApi = {
     HubState,
+    slugifyClientBrand,
     getApiUrl,
     isValidGasUrl,
     isForcedMockMode,

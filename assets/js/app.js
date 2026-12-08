@@ -22,6 +22,24 @@
     return { token: val, isLegacy: false };
   }
 
+  const RESERVED_QUERY_KEYS = new Set([
+    'new', 'developer', 'admin', 'mode', 'invite', 'p', 'project', 'client',
+    'page', 'lang', 'api', 'pin', 'fbclid', 'gclid', 'utm_source', 'utm_medium', 'utm_campaign'
+  ]);
+
+  function extractClientSlugFromSearch(qs) {
+    const explicitClient = (qs.get('client') || '').trim();
+    if (explicitClient) return explicitClient;
+    for (const [k, v] of qs.entries()) {
+      const lower = String(k || '').trim().toLowerCase();
+      if (!lower || RESERVED_QUERY_KEYS.has(lower)) continue;
+      if (v === '' && /^[a-z0-9][a-z0-9-]{0,120}$/.test(lower)) {
+        return lower;
+      }
+    }
+    return '';
+  }
+
   function routeApp(useReturnRoute) {
     if (useReturnRoute && Api.HubState.returnRoute) {
       const r = Api.HubState.returnRoute;
@@ -29,33 +47,39 @@
         global.AgencyHubClient.loadPortal({
           accessToken: r.accessToken || '',
           legacyProjectId: r.legacyProjectId || '',
-          pageKey: r.pageKey || ''
+          pageKey: r.pageKey || '',
+          pin: r.pin || ''
         });
         return;
       }
-      global.AgencyHubIntake.loadIntakeView(r.inviteToken || '');
+      global.AgencyHubIntake.loadIntakeView(r.inviteToken || '', r.pin || '');
       return;
     }
 
     const qs = new URLSearchParams(window.location.search);
     const pParam = (qs.get('p') || '').trim();
+    const clientSlugParam = extractClientSlugFromSearch(qs);
     const legacyProjectParam = (qs.get('project') || '').trim();
     const inviteParam = (qs.get('invite') || '').trim();
+    const pinParam = (qs.get('pin') || '').trim();
     const modeParam = (qs.get('mode') || '').trim().toLowerCase();
     const pageParam = (qs.get('page') || '').trim().toLowerCase();
+    const isNewMode = qs.has('new') || modeParam === 'new' || modeParam === 'request';
+    const isDevMode = qs.has('developer') || qs.get('admin') === '1';
 
-    if (pParam && modeParam !== 'request') {
-      Api.HubState.returnRoute = { type: 'portal', accessToken: pParam, pageKey: pageParam };
-      global.AgencyHubClient.loadPortal({ accessToken: pParam, pageKey: pageParam });
-    } else if (legacyProjectParam && modeParam !== 'request') {
+    const portalLookupKey = pParam || clientSlugParam;
+    if (portalLookupKey && !isNewMode && !inviteParam) {
+      Api.HubState.returnRoute = { type: 'portal', accessToken: portalLookupKey, pageKey: pageParam, pin: pinParam };
+      global.AgencyHubClient.loadPortal({ accessToken: portalLookupKey, pageKey: pageParam, pin: pinParam });
+    } else if (legacyProjectParam && !isNewMode) {
       Api.HubState.returnRoute = { type: 'portal', legacyProjectId: legacyProjectParam.toUpperCase(), pageKey: pageParam };
       global.AgencyHubClient.loadPortal({ legacyProjectId: legacyProjectParam.toUpperCase(), pageKey: pageParam });
     } else {
-      Api.HubState.returnRoute = { type: 'intake', inviteToken: inviteParam };
-      global.AgencyHubIntake.loadIntakeView(inviteParam);
+      Api.HubState.returnRoute = { type: 'intake', inviteToken: inviteParam, pin: pinParam };
+      global.AgencyHubIntake.loadIntakeView(inviteParam, pinParam);
     }
 
-    if (qs.get('admin') === '1' && global.AgencyHubDev) {
+    if (isDevMode && global.AgencyHubDev) {
       global.AgencyHubDev.openDevLoginModal();
     }
   }

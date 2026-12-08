@@ -2,11 +2,20 @@
 
 **Status Saat Ini:** **Tidak ada revisi tertunda.**
 
-Seluruh item revisi hingga **`R-066`** sudah diterapkan, diverifikasi (`ALL_55_BACKEND_TESTS: PASSED`, `node --check`, DOM ID check, label `for` check, CSS brace check, pemeriksaan kunci i18n `ID`/`EN`, dan pengecekan bebas em dash), dan disinkronkan ke Zona Bawah [prd.md](prd.md) serta [CHANGELOG.md](CHANGELOG.md).
+Seluruh item revisi hingga **`R-067`** sudah diterapkan, diverifikasi (`ALL_56_BACKEND_TESTS: PASSED`, `node --check`, DOM ID check, label `for` check, CSS brace check, pemeriksaan kunci i18n `ID`/`EN`, dan pengecekan bebas em dash), dan disinkronkan ke Zona Bawah [prd.md](prd.md) serta [CHANGELOG.md](CHANGELOG.md).
 
 ---
 
-## Ringkasan Log Eksekusi Terbaru (`R-066`)
+## Ringkasan Log Eksekusi Terbaru (`R-067`)
+
+- **`R-067` (Tautan Pendek `?new` / `?developer` / `?<brand>&pin=`, Undangan Ber-PIN, & Header Versi/Tanggal Cetak PDF di Modal Progres)**:
+  - **Skema URL Mudah Tulis (`assets/js/app.js`, `assets/js/dev-workspace.js`, `assets/js/api.js`, `backend/agency-hub-backend.gs`)**: Mengubah generator & router tautan menjadi `?new` (mode request publik), `?developer` (mode pengembang), `?<nama-klien-brand>&pin=<pin>` (portal klien dengan `slugifyClientBrand_`), serta `?invite=<token>&pin=<invite_pin>` (tautan undangan khusus dengan PIN 6 digit acak) sambil mempertahankan kompatibilitas `?mode=request`, `?admin=1`, `?p=`, dan menolak `PRJ-...` secara ketat.
+  - **Penegakan PIN Undangan & Auto-Unlock Link Ber-PIN (`backend/agency-hub-backend.gs`, `assets/js/api.js`, `assets/js/intake.js`, `assets/js/client-portal.js`, `assets/js/dev-workspace.js`)**: Menambahkan kolom `invite_pin` pada `RequestInvites` (`handleAdminCreateInvite_` & `handleGetRequestConfig_`), prompt PIN undangan otomatis di Stage 0 saat membuka tautan `?invite=` tanpa PIN, auto-verifikasi `pin` dari URL 1 round-trip di `loadPortal()`, serta penyimpanan PIN sementara `sessionStorage` di Workspace Pengembang.
+  - **Modal Ringkasan Progres PDF Tanpa `.html` + Versi & Tanggal Cetak (`index.html`, `assets/js/ui-utils.js`, `assets/styles.css`, `assets/js/i18n.js`, `tests/backend.test.js`)**: Menghapus tombol `#btn-summary-download-html` (`Unduh .html`) dari modal `#project-summary-modal` dan menambahkan blok `.summary-print-head` ke dalam `#project-summary-sheet` agar Versi, Update Progres Terakhir, dan Tanggal Cetak PDF tampil baik di pratinjau modal maupun hasil cetak PDF (`ALL_56_BACKEND_TESTS: PASSED`).
+
+## Log Eksekusi Sebelumnya
+
+- **`R-066`**: Header tanpa kode proyek, kartu akses link+PIN satu kalimat, modal ringkasan PDF, serta percepatan buka portal klien 1 round-trip + cache `sessionStorage` (`ALL_55_BACKEND_TESTS: PASSED`).
 
 - **`R-066` (Header Bersih Tanpa Kode Proyek, Akses Link+PIN Satu Kalimat, Modal Ringkasan PDF + Versi/Update, & Percepatan Portal Klien)**:
   - **Header Pengembang & Klien Berbasis Nama Klien/Brand (`index.html`, `assets/js/dev-workspace.js`, `assets/js/client-portal.js`, `assets/js/ui-utils.js`)**: Menyembunyikan `#dev-hdr-project-pill` sebelum pengembang memilih proyek; saat proyek aktif dipilih atau dibuka klien, header menampilkan `KLIEN: <Nama Brand / Klien>` alih-alih kode `PRJ-...`; menambahkan tampilan tagline studio `#hdr-agency-tagline` pada header mode klien; serta menghapus tombol `Buka Portal` / `Ganti Proyek` dari header mode klien.

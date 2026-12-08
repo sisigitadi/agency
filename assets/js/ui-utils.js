@@ -690,7 +690,20 @@
     });
   }
 
-  let currentSummaryExport = { fileName: 'ringkasan-proyek.html', html: '' };
+  function formatPrintTimestamp(isEnLang) {
+    try {
+      const now = new Date();
+      return now.toLocaleString(isEnLang ? 'en-US' : 'id-ID', {
+        year: 'numeric',
+        month: 'short',
+        day: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit'
+      });
+    } catch (e) {
+      return new Date().toISOString().slice(0, 16).replace('T', ' ');
+    }
+  }
 
   function computeLatestProgressDate(sources) {
     const candidates = [];
@@ -726,6 +739,7 @@
     const versionText = (o.backendVersion ? ('v' + String(o.backendVersion).replace(/^v/i, '')) : 'v2.0.0') +
       (o.syncVersion ? (' (Rev. #' + String(o.syncVersion) + ')') : '');
     const lastUpdated = o.lastUpdated || '-';
+    const printDate = formatPrintTimestamp(isEnLang);
 
     if (titleEl) {
       titleEl.textContent = isEnLang
@@ -736,27 +750,29 @@
       metaEl.innerHTML =
         '<span><strong>' + escapeHtml(isEnLang ? 'Client:' : 'Klien:') + '</strong> ' + escapeHtml(clientName) + ' (' + escapeHtml(projectCode) + ')</span>' +
         '<span><strong>' + escapeHtml(isEnLang ? 'Version:' : 'Versi:') + '</strong> <code>' + escapeHtml(versionText) + '</code></span>' +
-        '<span><strong>' + escapeHtml(isEnLang ? 'Last Progress Update:' : 'Update Progres Terakhir:') + '</strong> ' + escapeHtml(lastUpdated) + '</span>';
+        '<span><strong>' + escapeHtml(isEnLang ? 'Last Progress Update:' : 'Update Progres Terakhir:') + '</strong> ' + escapeHtml(lastUpdated) + '</span>' +
+        '<span><strong>' + escapeHtml(isEnLang ? 'Printed:' : 'Tanggal Cetak:') + '</strong> ' + escapeHtml(printDate) + '</span>';
     }
 
-    sheetEl.innerHTML = o.bodyHtml || '';
-    const standaloneHtml = '<!DOCTYPE html><html lang="' + (isEnLang ? 'en' : 'id') + '"><head><meta charset="utf-8">' +
-      '<title>' + escapeHtml(clientName + ' - ' + (isEnLang ? 'Project Summary' : 'Ringkasan Proyek')) + '</title>' +
-      '<style>body{font-family:Inter,Arial,sans-serif;background:#FAF6EC;color:#1B1712;padding:28px;max-width:960px;margin:0 auto;line-height:1.5;}' +
-      'h1,h2{margin:0 0 10px;} .box{background:#FFFFFF;border:1px solid #CBB99B;padding:16px 20px;margin-bottom:16px;}' +
-      'table{width:100%;border-collapse:collapse;margin-top:8px;} th,td{border:1px solid #D9CBB2;padding:8px 10px;text-align:left;font-size:13px;}' +
-      'th{background:#F3EBDB;} .badge{display:inline-block;padding:2px 8px;border:1px solid #CBB99B;font-size:11px;font-weight:700;background:#F3EBDB;}' +
-      '@media print{body{background:#FFFFFF;padding:0;}}</style></head><body>' +
-      '<div class="box"><h1>' + escapeHtml(agencyName) + '</h1>' +
-      '<div><strong>' + escapeHtml(isEnLang ? 'Version:' : 'Versi:') + '</strong> ' + escapeHtml(versionText) +
-      ' | <strong>' + escapeHtml(isEnLang ? 'Last Progress Update:' : 'Update Progres Terakhir:') + '</strong> ' + escapeHtml(lastUpdated) + '</div></div>' +
-      (o.bodyHtml || '') +
-      '</body></html>';
+    const printHeadHtml =
+      '<div class="summary-box summary-print-head">' +
+        '<div class="summary-print-top">' +
+          '<div>' +
+            '<div class="summary-print-studio">' + escapeHtml(agencyName) + '</div>' +
+            '<h3>' + escapeHtml(isEnLang ? ('Project Progress Summary - ' + clientName) : ('Ringkasan Progres Proyek - ' + clientName)) + '</h3>' +
+          '</div>' +
+          '<div class="summary-print-badges">' +
+            '<span class="badge badge-dark">' + escapeHtml(isEnLang ? 'Version: ' : 'Versi: ') + escapeHtml(versionText) + '</span>' +
+          '</div>' +
+        '</div>' +
+        '<div class="summary-print-meta">' +
+          '<span><strong>' + escapeHtml(isEnLang ? 'Client:' : 'Klien:') + '</strong> ' + escapeHtml(clientName) + ' (' + escapeHtml(projectCode) + ')</span>' +
+          '<span><strong>' + escapeHtml(isEnLang ? 'Last Progress Update:' : 'Update Progres Terakhir:') + '</strong> ' + escapeHtml(lastUpdated) + '</span>' +
+          '<span><strong>' + escapeHtml(isEnLang ? 'PDF Print Date:' : 'Tanggal Cetak PDF:') + '</strong> ' + escapeHtml(printDate) + '</span>' +
+        '</div>' +
+      '</div>';
 
-    currentSummaryExport = {
-      fileName: (o.fileSlug || projectCode || 'ringkasan-proyek') + '-ringkasan.html',
-      html: standaloneHtml
-    };
+    sheetEl.innerHTML = printHeadHtml + (o.bodyHtml || '');
 
     const btnPdf = document.getElementById('btn-summary-download-pdf');
     if (btnPdf && !btnPdf.dataset.bound) {
@@ -767,14 +783,6 @@
         document.body.classList.add('printing-summary');
         window.print();
         setTimeout(cleanup, 1200);
-      });
-    }
-    const btnHtml = document.getElementById('btn-summary-download-html');
-    if (btnHtml && !btnHtml.dataset.bound) {
-      btnHtml.dataset.bound = '1';
-      btnHtml.addEventListener('click', () => {
-        downloadTextFile(currentSummaryExport.fileName, 'text/html;charset=utf-8;', currentSummaryExport.html);
-        showToast(isEnLang ? 'HTML summary downloaded.' : 'Ringkasan (.html) diunduh.');
       });
     }
     const btnClose = document.getElementById('btn-close-summary-modal');

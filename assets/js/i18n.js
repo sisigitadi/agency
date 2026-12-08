@@ -671,8 +671,6 @@
       'bundle.view': 'Lihat Ringkasan',
       'bundle.modal_title': 'Ringkasan Progres Proyek',
       'bundle.download_pdf': 'Unduh PDF',
-      'bundle.download_html': 'Unduh .html',
-      'bundle.download': 'Unduh Ringkasan (.html)',
       'notes.client_title': 'Catatan Lapangan Studio (Margin Notes)',
       'notes.dev_title': 'Catatan Lapangan Proyek (Margin Notes)'
     },
@@ -1342,8 +1340,6 @@
       'bundle.view': 'View Summary',
       'bundle.modal_title': 'Project Progress Summary',
       'bundle.download_pdf': 'Download PDF',
-      'bundle.download_html': 'Download .html',
-      'bundle.download': 'Download Summary (.html)',
       'notes.client_title': 'Studio Field Notes (Margin Notes)',
       'notes.dev_title': 'Project Field Notes (Margin Notes)'
     }

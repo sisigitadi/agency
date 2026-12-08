@@ -176,8 +176,9 @@
     if (retryBtn) retryBtn.classList.toggle('hidden', !showRetry);
   }
 
-  async function loadIntakeView(inviteToken) {
+  async function loadIntakeView(inviteToken, invitePin) {
     Api.HubState.inviteToken = String(inviteToken || '').trim();
+    if (invitePin !== undefined) Api.HubState.invitePin = String(invitePin || '').trim();
     Api.HubState.inviteCode = '';
     document.getElementById('intake-request-view').classList.remove('hidden');
     document.getElementById('client-workspace-view').classList.add('hidden');
@@ -197,6 +198,8 @@
     try {
       const res = await Api.apiCall('getRequestConfig', {
         inviteToken: Api.HubState.inviteToken,
+        invitePin: Api.HubState.invitePin || '',
+        checkInvitePin: Boolean(Api.HubState.inviteToken),
         intakeToken: Api.getIntakeToken()
       }, 'POST');
       document.getElementById('intake-loading').classList.add('hidden');
@@ -224,6 +227,15 @@
           t('intake.gate_temp_closed_desc', 'Silakan hubungi tim pengembang untuk mendapatkan tautan undangan khusus proyek Anda.'),
           false
         );
+        return;
+      }
+
+      if (res.requires_invite_pin && !res.invite_pin_verified) {
+        if (res.pinInvalid) {
+          U.renderFormErrorSummary('intake-passcode-err', isEn() ? 'Incorrect invitation PIN. Please check the PIN shared by the studio.' : 'PIN undangan tidak sesuai. Periksa PIN yang dibagikan tim studio.');
+        }
+        document.getElementById('intake-passcode-box').classList.remove('hidden');
+        document.getElementById('intake-form-card').classList.add('hidden');
         return;
       }
 
@@ -321,8 +333,14 @@
         }
 
         const unlockBtn = document.getElementById('btn-unlock-intake-passcode');
-        await U.withButtonLock(unlockBtn, 'Memverifikasi...', async () => {
+        await U.withButtonLock(unlockBtn, isEn() ? 'Verifying...' : 'Memverifikasi...', async () => {
           try {
+            if (Api.HubState.inviteToken) {
+              Api.HubState.invitePin = code;
+              if (inputEl) inputEl.value = '';
+              await loadIntakeView(Api.HubState.inviteToken, code);
+              return;
+            }
             const res = await Api.apiCall('verifyRequestPasscode', { passcode: code }, 'POST');
             if (!res || !res.ok) {
               U.renderFormErrorSummary('intake-passcode-err', (res && res.error) ? res.error : 'Kode akses formulir tidak sesuai.');

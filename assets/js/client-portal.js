@@ -1844,6 +1844,33 @@
         }
       }
 
+      const urlPin = String(o.pin || '').trim();
+      if (!existingToken && urlPin) {
+        const fastVerify = await Api.apiCall('verifyClientPin', {
+          accessToken: Api.HubState.accessToken,
+          clientPin: urlPin,
+          includePortal: true,
+          page: Api.HubState.requestedPage
+        }, 'POST');
+        if (fastVerify && fastVerify.ok && fastVerify.portal && fastVerify.portal.ok) {
+          Api.setClientToken(Api.HubState.accessToken, fastVerify.clientToken || '');
+          document.getElementById('portal-loading-skeleton').classList.add('hidden');
+          document.getElementById('gate-client-pin').classList.add('hidden');
+          renderPortalPayload(fastVerify.portal);
+          return;
+        }
+        if (fastVerify && (fastVerify.notFound || fastVerify.portalDisabled)) {
+          document.getElementById('portal-loading-skeleton').classList.add('hidden');
+          document.getElementById('portal-nav-tabs').innerHTML = '';
+          showGateLocked(
+            'error',
+            fastVerify.notFound ? 'Proyek Tidak Ditemukan' : 'Portal Proyek Dinonaktifkan',
+            fastVerify.error || 'Akses portal sedang ditutup.'
+          );
+          return;
+        }
+      }
+
       const cachedMeta = readSessionCache('agency_hub_meta_cache_v1_', Api.HubState.accessToken);
       if (cachedMeta && cachedMeta.ok) {
         updateClientHeaderPill(cachedMeta.client_name || '');

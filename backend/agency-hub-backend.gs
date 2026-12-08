@@ -63,7 +63,8 @@ const COL_AH_INVITES = {
   STATUS: 6,
   CREATED_AT: 7,
   USED_AT: 8,
-  INVITE_TOKEN: 9
+  INVITE_TOKEN: 9,
+  INVITE_PIN: 10
 };
 
 const COL_AH_LEADS = {
@@ -178,7 +179,7 @@ const HEADERS_BLUEPRINTS = [
 
 const HEADERS_INVITES = [
   'invite_code', 'prospect_name', 'prospect_email', 'prospect_wa',
-  'preset_blueprint_id', 'custom_note', 'status', 'created_at', 'used_at', 'invite_token'
+  'preset_blueprint_id', 'custom_note', 'status', 'created_at', 'used_at', 'invite_token', 'invite_pin'
 ];
 
 const HEADERS_LEADS = [
@@ -1610,7 +1611,8 @@ function getAllInvites_() {
       status: (asString_(r[colIdx_(col, 'status', COL_AH_INVITES.STATUS)]) || 'OPEN').trim().toUpperCase(),
       created_at: asString_(r[colIdx_(col, 'created_at', COL_AH_INVITES.CREATED_AT)]),
       used_at: asString_(r[colIdx_(col, 'used_at', COL_AH_INVITES.USED_AT)]),
-      invite_token: asString_(r[colIdx_(col, 'invite_token', COL_AH_INVITES.INVITE_TOKEN)]).trim()
+      invite_token: asString_(r[colIdx_(col, 'invite_token', COL_AH_INVITES.INVITE_TOKEN)]).trim(),
+      invite_pin: asString_(r[colIdx_(col, 'invite_pin', COL_AH_INVITES.INVITE_PIN)]).trim()
     });
   }
   return list;
@@ -1718,8 +1720,18 @@ function findProjectRow_(projectId) {
   return null;
 }
 
-function findProjectByAccessToken_(accessToken) {
-  const target = String(accessToken || '').trim();
+function slugifyClientBrand_(name) {
+  let s = String(name || '').toLowerCase().trim()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+  if (!s) return '';
+  const reserved = ['new', 'developer', 'admin', 'invite', 'mode', 'p', 'pin', 'client', 'project', 'page', 'lang', 'api'];
+  if (reserved.indexOf(s) !== -1) s += '-client';
+  return s;
+}
+
+function findProjectByAccessToken_(accessTokenOrSlug) {
+  const target = String(accessTokenOrSlug || '').trim();
   if (!target) return null;
   const ss = getPortalSpreadsheet_();
   const sheet = ss.getSheetByName(PORTAL_SHEETS.PROJECTS);
@@ -1728,6 +1740,10 @@ function findProjectByAccessToken_(accessToken) {
   const rows = sheet.getDataRange().getValues();
   const tokIdx = colIdx_(col, 'access_token', COL_AH_PROJECTS.ACCESS_TOKEN);
   const bpIdx = colIdx_(col, 'blueprint_id', COL_AH_PROJECTS.BLUEPRINT_ID);
+  const nameIdx = colIdx_(col, 'client_name', COL_AH_PROJECTS.CLIENT_NAME);
+  const cfgIdx = colIdx_(col, 'project_config_json', COL_AH_PROJECTS.PROJECT_CONFIG_JSON);
+
+  // First pass: exact random 32-hex access_token match
   for (let i = 1; i < rows.length; i++) {
     const r = rows[i];
     const rowTok = asString_(r[tokIdx]).trim();
@@ -1736,7 +1752,25 @@ function findProjectByAccessToken_(accessToken) {
       return mapProjectRow_(r, i + 1, col, bp);
     }
   }
-  return null;
+
+  // Second pass: readable brand slug match (never match sequential PRJ-... IDs)
+  if (/^PRJ-/i.test(target)) return null;
+  const targetSlug = slugifyClientBrand_(target);
+  if (!targetSlug || target.toLowerCase() !== targetSlug) return null;
+  let fallbackMatch = null;
+  for (let i = rows.length - 1; i >= 1; i--) {
+    const r = rows[i];
+    const cSlug = slugifyClientBrand_(asString_(r[nameIdx]));
+    if (cSlug && cSlug === targetSlug) {
+      const bp = findBlueprintById_(asString_(r[bpIdx]).trim() || 'COMPANY_PROFILE');
+      const mapped = mapProjectRow_(r, i + 1, col, bp);
+      if (!(mapped.project_config && mapped.project_config.is_archived)) {
+        return mapped;
+      }
+      if (!fallbackMatch) fallbackMatch = mapped;
+    }
+  }
+  return fallbackMatch;
 }
 
 function nextMonthlySeqId_(sheet, colIndex, prefixBase) {
@@ -2279,6 +2313,26 @@ function handleGetRequestConfig_(body) {
     if (invite.status !== 'OPEN') {
       return errOut_('INVITE_INVALID', 'Link undangan ini sudah pernah digunakan.', { inviteInvalid: true, inviteUsed: true });
     }
+    if (invite.invite_pin && body && body.checkInvitePin === true) {
+      const candidatePin = String(body.invitePin || body.pin || '').trim();
+      if (!candidatePin || !constantTimeEqual_(candidatePin, invite.invite_pin)) {
+        return {
+          ok: true,
+          backend_version: BACKEND_VERSION,
+          agency_name: agencyName,
+          agency_tagline: agencyTagline,
+          agency_whatsapp: '',
+          public_request_enabled: enabled,
+          requires_passcode: false,
+          requires_invite_pin: true,
+          invite_pin_verified: false,
+          pinInvalid: Boolean(candidatePin),
+          max_upload_mb: maxUploadMb,
+          blueprints: [],
+          invite: null
+        };
+      }
+    }
     const blueprints = getAllBlueprints_().map(function (bp) {
       return {
         blueprint_id: bp.blueprint_id,
@@ -2295,6 +2349,8 @@ function handleGetRequestConfig_(body) {
       public_request_enabled: enabled,
       requires_passcode: false,
       passcode_verified: true,
+      requires_invite_pin: Boolean(invite.invite_pin),
+      invite_pin_verified: true,
       max_upload_mb: maxUploadMb,
       blueprints: blueprints,
       invite: {
@@ -3684,8 +3740,10 @@ function handleAdminCreateInvite_(body) {
     const sheet = ensureSheet_(ss, PORTAL_SHEETS.INVITES, HEADERS_INVITES);
     const code = nextMonthlySeqId_(sheet, COL_AH_INVITES.INVITE_CODE, 'INVREQ');
     const inviteToken = generateRandomHex_(16);
-    const now = nowWib_();
     const inv = body.invite || {};
+    const customInvPin = String(inv.invite_pin || '').replace(/[^\dA-Za-z]/g, '').slice(0, 12);
+    const invitePin = customInvPin.length >= 4 ? customInvPin : generatePinCode_(6);
+    const now = nowWib_();
     sheet.appendRow([
       code,
       sanitizeSheetCell_(sanitizeSingleLine_(inv.prospect_name || '', 120)),
@@ -3696,7 +3754,8 @@ function handleAdminCreateInvite_(body) {
       'OPEN',
       now,
       '',
-      inviteToken
+      inviteToken,
+      invitePin
     ]);
     SpreadsheetApp.flush();
     bumpSyncVersion_('__ADMIN_ONLY__');
@@ -3705,6 +3764,7 @@ function handleAdminCreateInvite_(body) {
       backend_version: BACKEND_VERSION,
       invite_code: code,
       invite_token: inviteToken,
+      invite_pin: invitePin,
       created_at: now
     };
   });

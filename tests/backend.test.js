@@ -1461,5 +1461,68 @@ test('55. getPortalMeta exposes client_name & verifyClientPin includePortal retu
   assert(typeof oneCall.portal.updated_at === 'string');
 });
 
-assert(passed >= 55, 'At least 55 backend tests must execute');
+test('56. Readable brand-slug portal links & invite PIN enforcement work without weakening PRJ rejection', () => {
+  assert.strictEqual(ctx.slugifyClientBrand_('PT Berkah Mandiri'), 'pt-berkah-mandiri');
+
+  const slugMeta = callPost({ action: 'getPortalMeta', accessToken: 'pt-berkah-mandiri' });
+  assert.strictEqual(slugMeta.ok, true);
+  assert.strictEqual(slugMeta.client_name, 'PT Berkah Mandiri');
+
+  const seqReject = callPost({ action: 'getPortalMeta', accessToken: convRes.project_id });
+  assert.strictEqual(seqReject.ok, false);
+
+  ctx.resetAdminLoginLockout();
+  const slugUnlock = callPost({
+    action: 'verifyClientPin',
+    accessToken: 'pt-berkah-mandiri',
+    clientPin,
+    includePortal: true
+  });
+  assert.strictEqual(slugUnlock.ok, true);
+  assert(slugUnlock.portal && slugUnlock.portal.project_id === convRes.project_id);
+
+  const pinInv = callPost({
+    action: 'adminCreateInvite',
+    adminToken,
+    invite: {
+      prospect_name: 'Klien Undangan PIN',
+      prospect_email: 'pin-invite@example.com',
+      preset_blueprint_id: 'COMPANY_PRO'
+    }
+  });
+  assert.strictEqual(pinInv.ok, true);
+  assert(typeof pinInv.invite_pin === 'string' && /^\d{6}$/.test(pinInv.invite_pin));
+
+  const missingPinCfg = callPost({
+    action: 'getRequestConfig',
+    inviteToken: pinInv.invite_token,
+    checkInvitePin: true
+  });
+  assert.strictEqual(missingPinCfg.ok, true);
+  assert.strictEqual(missingPinCfg.requires_invite_pin, true);
+  assert.strictEqual(missingPinCfg.invite_pin_verified, false);
+  assert.strictEqual(missingPinCfg.invite, null);
+
+  const wrongPinCfg = callPost({
+    action: 'getRequestConfig',
+    inviteToken: pinInv.invite_token,
+    invitePin: '000000',
+    checkInvitePin: true
+  });
+  assert.strictEqual(wrongPinCfg.requires_invite_pin, true);
+  assert.strictEqual(wrongPinCfg.invite_pin_verified, false);
+  assert.strictEqual(wrongPinCfg.pinInvalid, true);
+
+  const validPinCfg = callPost({
+    action: 'getRequestConfig',
+    inviteToken: pinInv.invite_token,
+    invitePin: pinInv.invite_pin,
+    checkInvitePin: true
+  });
+  assert.strictEqual(validPinCfg.ok, true);
+  assert.strictEqual(validPinCfg.invite_pin_verified, true);
+  assert(validPinCfg.invite && validPinCfg.invite.invite_code === pinInv.invite_code);
+});
+
+assert(passed >= 56, 'At least 56 backend tests must execute');
 console.log('ALL_' + passed + '_BACKEND_TESTS: PASSED');
