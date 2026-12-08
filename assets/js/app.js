@@ -64,7 +64,7 @@
     const modeParam = (qs.get('mode') || '').trim().toLowerCase();
     const pageParam = (qs.get('page') || '').trim().toLowerCase();
     const isNewMode = qs.has('new') || modeParam === 'new' || modeParam === 'request';
-    const isDevMode = qs.has('developer') || qs.get('admin') === '1';
+    const isDevMode = qs.has('developer') || qs.get('admin') === '1' || modeParam === 'dev' || modeParam === 'developer';
 
     const portalLookupKey = pParam || clientSlugParam;
     if (portalLookupKey && !isNewMode && !inviteParam) {

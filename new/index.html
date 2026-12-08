@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#8B3E2F">
+  <title>Agency Hub Studio | Mode New - Ajukan Permintaan Proyek Baru</title>
+  <meta name="description" content="Kirim brief kebutuhan, target tanggal selesai, anggaran awal, dan lampiran referensi proyek Anda agar segera ditinjau oleh tim studio.">
+  <link rel="canonical" href="https://agency.sigitadi.id/new/">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Agency Hub Studio">
+  <meta property="og:locale" content="id_ID">
+  <meta property="og:url" content="https://agency.sigitadi.id/new/">
+  <meta property="og:title" content="Agency Hub Studio | Mode New - Ajukan Permintaan Proyek Baru">
+  <meta property="og:description" content="Kirim brief kebutuhan, target tanggal selesai, anggaran awal, dan lampiran referensi proyek Anda agar segera ditinjau oleh tim studio.">
+  <meta property="og:image" content="https://agency.sigitadi.id/assets/img/og-new.png">
+  <meta property="og:image:secure_url" content="https://agency.sigitadi.id/assets/img/og-new.png">
+  <meta property="og:image:type" content="image/png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Logo Agency Hub Studio beserta judul dan deskripsi Mode New">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Agency Hub Studio | Mode New - Ajukan Permintaan Proyek Baru">
+  <meta name="twitter:description" content="Kirim brief kebutuhan, target tanggal selesai, anggaran awal, dan lampiran referensi proyek Anda agar segera ditinjau oleh tim studio.">
+  <meta name="twitter:image" content="https://agency.sigitadi.id/assets/img/og-new.png">
+  <meta name="twitter:image:alt" content="Logo Agency Hub Studio beserta judul dan deskripsi Mode New">
+  <link rel="icon" type="image/png" sizes="192x192" href="../assets/img/logo-192.png">
+  <meta http-equiv="refresh" content="0;url=../?new=1">
+  <script>
+    (function () {
+      var dest = new URL('../', window.location.href);
+      var cur = new URLSearchParams(window.location.search);
+      if (!cur.has('new') && cur.get('mode') !== 'new' && cur.get('mode') !== 'request') {
+        cur.set('new', '1');
+      }
+      dest.search = cur.toString();
+      dest.hash = window.location.hash || '';
+      window.location.replace(dest.toString());
+    })();
+  </script>
+  <style>
+    body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: #FAF6F0; color: #1B1712; display: grid; place-items: center; min-height: 100vh; padding: 24px; }
+    .card { max-width: 480px; background: #FFFDF9; border: 2px solid #1B1712; border-radius: 16px; padding: 24px; box-shadow: 6px 6px 0 #8B3E2F; text-align: center; }
+    .card img { width: 72px; height: 72px; border-radius: 14px; border: 2px solid #1B1712; }
+    .card h1 { font-size: 20px; margin: 14px 0 8px; }
+    .card p { font-size: 14px; line-height: 1.5; color: #4A4137; margin: 0 0 18px; }
+    .btn { display: inline-block; padding: 10px 18px; border-radius: 10px; background: #1B1712; color: #FFFDF9; text-decoration: none; font-weight: 600; font-size: 14px; }
+  </style>
+</head>
+<body>
+  <main class="card">
+    <img src="../assets/img/logo-192.png" alt="Logo Agency Hub Studio" width="72" height="72">
+    <h1>Mode New - Ajukan Permintaan Proyek Baru</h1>
+    <p>Kirim brief kebutuhan, target tanggal selesai, anggaran awal, dan lampiran referensi proyek Anda agar segera ditinjau oleh tim studio.</p>
+    <a class="btn" href="../?new=1">Isi Formulir Proyek Baru</a>
+  </main>
+</body>
+</html>

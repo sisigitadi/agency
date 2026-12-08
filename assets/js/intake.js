@@ -186,6 +186,7 @@
     document.getElementById('client-workspace-view').classList.add('hidden');
     document.getElementById('developer-workspace-view').classList.add('hidden');
     document.getElementById('dev-preview-return-bar').classList.add('hidden');
+    if (U && typeof U.updateModeOgMeta === 'function') U.updateModeOgMeta('new');
 
     document.getElementById('intake-loading').classList.remove('hidden');
     document.getElementById('intake-form-card').classList.add('hidden');

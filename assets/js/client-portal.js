@@ -1891,6 +1891,7 @@
     document.getElementById('intake-request-view').classList.add('hidden');
     document.getElementById('developer-workspace-view').classList.add('hidden');
     document.getElementById('client-workspace-view').classList.remove('hidden');
+    if (U && typeof U.updateModeOgMeta === 'function') U.updateModeOgMeta('client');
     document.getElementById('dev-preview-return-bar').classList.toggle('hidden', !Api.HubState.isPreviewingClient);
     if (Api.HubState.isPreviewingClient) {
       const pidEl = document.getElementById('dev-preview-pid');

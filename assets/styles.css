@@ -2750,6 +2750,10 @@ input:focus, select:focus, textarea:focus {
   #gate-client-pin,
   #gate-locked,
   #portal-sync-banner,
+  #client-studio-contact-bar,
+  #client-price-agreement-card,
+  #dev-price-agreement-card,
+  #client-invoice-pay-panel,
   #client-next-action-bar,
   #client-pager-bar {
     display: none !important;
@@ -2881,8 +2885,12 @@ input:focus, select:focus, textarea:focus {
   }
   .table-wrap,
   .summary-table-wrap {
+    display: block !important;
     overflow: visible !important;
     width: 100% !important;
+    max-width: 100% !important;
+    break-inside: auto !important;
+    page-break-inside: auto !important;
   }
   .reflow-table,
   .print-table,
@@ -2892,6 +2900,25 @@ input:focus, select:focus, textarea:focus {
     table-layout: fixed !important;
     border-collapse: collapse !important;
     font-size: 10.5px !important;
+    break-inside: auto !important;
+    page-break-inside: auto !important;
+  }
+  .reflow-table thead,
+  .print-table thead,
+  .summary-table thead {
+    display: table-header-group !important;
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+  }
+  .reflow-table tbody,
+  .print-table tbody,
+  .summary-table tbody {
+    display: table-row-group !important;
+  }
+  .reflow-table tfoot,
+  .print-table tfoot,
+  .summary-table tfoot {
+    display: table-footer-group !important;
   }
   .reflow-table tbody,
   .print-table tbody,
@@ -2918,12 +2945,46 @@ input:focus, select:focus, textarea:focus {
   .print-table tr,
   .summary-table tr {
     display: table-row !important;
-    break-inside: avoid;
-    page-break-inside: avoid;
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+    break-after: auto !important;
     border: 0 !important;
     padding: 0 !important;
     margin: 0 !important;
     background: #FFFFFF !important;
+  }
+  .reflow-table th,
+  .reflow-table td,
+  .print-table th,
+  .print-table td,
+  .summary-table th,
+  .summary-table td {
+    display: table-cell !important;
+    position: static !important;
+    text-align: left !important;
+    vertical-align: top !important;
+    box-sizing: border-box !important;
+    padding: 6px 8px !important;
+    border: 1px solid #C8BFB3 !important;
+    overflow-wrap: anywhere !important;
+    word-break: break-word !important;
+    white-space: normal !important;
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+  }
+  .reflow-table td::before,
+  .summary-table td::before {
+    display: none !important;
+    content: none !important;
+  }
+  .reflow-table td code,
+  .print-table td code,
+  .summary-table td code,
+  .reflow-table td a,
+  .print-table td a,
+  .summary-table td a {
+    overflow-wrap: anywhere !important;
+    word-break: break-all !important;
   }
   .reflow-table th,
   .reflow-table td,
@@ -2951,13 +3012,65 @@ input:focus, select:focus, textarea:focus {
     content: none !important;
   }
 
-  body.printing-proposal #intake-view,
+  body.printing-proposal #intake-request-view,
   body.printing-proposal #developer-workspace-view,
-  body.printing-bast #intake-view,
+  body.printing-bast #intake-request-view,
   body.printing-bast #developer-workspace-view,
-  body.printing-invoice #intake-view,
+  body.printing-invoice #intake-request-view,
   body.printing-invoice #developer-workspace-view {
     display: none !important;
+  }
+  body {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  .portal-main,
+  #portal-pages-wrap,
+  .portal-page,
+  #client-invoice-detail-wrap,
+  .summary-doc,
+  .summary-box,
+  #summary-print-root,
+  #dev-invoice-print-stage {
+    display: block !important;
+    overflow: visible !important;
+    height: auto !important;
+    max-height: none !important;
+    break-inside: auto !important;
+    page-break-inside: auto !important;
+  }
+  .portal-page.hidden {
+    display: none !important;
+  }
+  h1, h2, h3, h4,
+  .card-head,
+  .print-doc-header,
+  .summary-print-head,
+  .prop-terms-title,
+  .summary-box > h3 {
+    break-after: avoid !important;
+    page-break-after: avoid !important;
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+  }
+  .prop-terms-card,
+  .ms-step,
+  .margin-note-item,
+  .commercial-banner,
+  .scope-grid,
+  .scope-grid > div,
+  .invoice-head-row,
+  .invoice-sheet > .grid-2,
+  .invoice-totals-box,
+  .inv-balance-grid,
+  .inv-balance-stat,
+  .summary-kpi-grid,
+  .summary-kpi-card,
+  .sig-saved-chip,
+  .sig-wrap,
+  .alert {
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
   }
   body.printing-proposal .portal-page:not(#page-proposal) { display: none !important; }
   body.printing-bast .portal-page:not(#page-bast) { display: none !important; }
@@ -2996,20 +3109,26 @@ input:focus, select:focus, textarea:focus {
     display: block !important;
     width: 100% !important;
     max-width: 100% !important;
+    overflow: visible !important;
+    height: auto !important;
     border: 0 !important;
     padding: 0 !important;
     margin: 0 !important;
     background: transparent !important;
+    break-inside: auto !important;
+    page-break-inside: auto !important;
   }
   body.printing-summary .summary-box {
     display: block !important;
     width: 100% !important;
     max-width: 100% !important;
+    overflow: visible !important;
     background: #FFFFFF !important;
     padding: 10px 12px !important;
     margin: 0 0 10px !important;
     border: 1.5px solid #1B1712 !important;
-    break-inside: auto;
+    break-inside: auto !important;
+    page-break-inside: auto !important;
   }
   body.printing-summary .summary-box h3 {
     break-after: avoid;

@@ -57,6 +57,18 @@
     } catch (e) {}
   }
 
+  function buildModeShareUrl(modePath, fallbackParams) {
+    try {
+      if (window.location && /^https?:$/i.test(window.location.protocol)) {
+        const baseDir = window.location.pathname.endsWith('/')
+          ? window.location.pathname
+          : window.location.pathname.replace(/[^/]*$/, '');
+        return window.location.origin + baseDir + modePath;
+      }
+    } catch (e) {}
+    return buildUrl(fallbackParams || {});
+  }
+
   function buildUrl(paramsObj) {
     const base = window.location.origin + window.location.pathname;
     const parts = [];
@@ -133,6 +145,7 @@
   }
 
   async function openDevLoginModal(skipTokenCheck) {
+    if (U && typeof U.updateModeOgMeta === 'function') U.updateModeOgMeta('dev');
     const existingToken = !skipTokenCheck && Api.getAdminToken();
     if (existingToken) {
       enterDeveloperWorkspace();
@@ -277,6 +290,7 @@
     document.getElementById('client-workspace-view').classList.add('hidden');
     document.getElementById('dev-preview-return-bar').classList.add('hidden');
     document.getElementById('developer-workspace-view').classList.remove('hidden');
+    if (U && typeof U.updateModeOgMeta === 'function') U.updateModeOgMeta('dev');
     U.setSyncBadge(Api.HubState.isLiveApi ? 'sync.connected' : 'sync.local', Api.HubState.isLiveApi ? 'sync-live' : 'sync-local');
     switchDevTab(Api.HubState.activeDevTab || 'dev-leads');
     startDevAutoSync();
@@ -749,11 +763,12 @@
     const agencyTagline = s.AGENCY_TAGLINE || C.DEFAULT_AGENCY_TAGLINE;
     Api.HubState.agencyName = agencyName;
     Api.HubState.agencyTagline = agencyTagline;
+    if (U && typeof U.updateModeOgMeta === 'function') U.updateModeOgMeta('dev', { agencyName });
     U.applyStudioBranding(agencyName, agencyTagline);
     if (U && typeof U.updateLiveGreetings === 'function') U.updateLiveGreetings({ dev: agencyName });
     renderGlobalDevSearchResults();
 
-    const pubReqUrl = buildUrl({ new: true });
+    const pubReqUrl = buildModeShareUrl('new/', { new: true });
     document.getElementById('adm-public-request-url').value = pubReqUrl;
 
     const bpOptionsHtml = blueprints.map(b =>
