@@ -19,7 +19,7 @@
   const PROTECTED_BLUEPRINTS = [
     'COMPANY_PROFILE',
     'LANDING_PAGE',
-    'ECOMMERCE_ARYASTORE',
+    'ECOMMERCE_STORE',
     'SAAS_PORTAL_APP',
     'BOOKING_CLINIC_JASA',
     'PORTFOLIO_CREATIVE',
@@ -636,10 +636,11 @@
     } else {
       leadsBody.innerHTML = leads.map(l => {
         const stCls = l.status === 'CONVERTED' ? 'badge-ok' : (l.status === 'NEW' ? 'badge-dark' : (l.status === 'ARCHIVED' ? 'badge-neutral' : 'badge-warn'));
+        const isCustom = l.blueprint_id === 'CUSTOM_BLANK' || Boolean(l.payload && l.payload.is_custom_service);
         return '<tr>' +
           '<td data-label="Tiket"><code class="tabular-nums">' + U.escapeHtml(l.request_id) + '</code><br><span class="hint">' + U.escapeHtml(l.created_at) + '</span></td>' +
           '<td data-label="Calon Klien"><strong>' + U.escapeHtml(l.client_name) + '</strong>' + (l.company_name ? '<br>' + U.escapeHtml(l.company_name) : '') + '<br><span class="hint">WA: ' + U.escapeHtml(l.client_wa) + '</span></td>' +
-          '<td data-label="Layanan &amp; Anggaran"><strong>' + U.escapeHtml(l.project_type) + '</strong><br><span class="hint">' + U.escapeHtml(l.budget_range || '-') + ' | Target: ' + U.escapeHtml(l.target_deadline || '-') + '</span></td>' +
+          '<td data-label="Layanan &amp; Anggaran"><strong>' + U.escapeHtml(l.project_type) + '</strong>' + (isCustom ? ' <span class="badge badge-warn">Kustom</span>' : '') + '<br><span class="hint">Target: ' + U.escapeHtml(l.target_deadline || 'Discovery Brief') + (l.budget_range ? (' | ' + U.escapeHtml(l.budget_range)) : '') + '</span></td>' +
           '<td data-label="Ringkasan Kebutuhan"><span class="hint" style="white-space:pre-line;">' + U.escapeHtml((l.brief_summary || '').slice(0, 140)) + '</span></td>' +
           '<td data-label="Status"><span class="badge ' + stCls + '">' + U.escapeHtml(U.translateStatusLabel(l.status)) + '</span>' +
             (l.converted_project_id ? '<br><span class="hint">-&gt; <code>' + U.escapeHtml(l.converted_project_id) + '</code></span>' : '') +
@@ -1200,6 +1201,42 @@
     '</div></div>';
   }
 
+  function sanitizeTemplateIdFromName(rawName, prefix) {
+    const clean = String(rawName || '')
+      .toUpperCase()
+      .replace(/[^A-Z0-9]+/g, '_')
+      .replace(/^_+|_+$/g, '')
+      .slice(0, 32);
+    const pfx = prefix ? (String(prefix).toUpperCase().replace(/[^A-Z0-9_]/g, '') + '_') : '';
+    const candidate = (pfx + (clean || 'KUSTOM_' + Date.now().toString().slice(-4))).replace(/__+/g, '_').slice(0, 40);
+    return candidate || ('CUSTOM_' + Date.now().toString().slice(-6));
+  }
+
+  function populateBlueprintEditorFromDraft(opts) {
+    const o = opts || {};
+    const blocks = Array.isArray(o.data_blocks) && o.data_blocks.length ? o.data_blocks : ['brand_identity', 'domain_hosting', 'sitemap_pages', 'copy_services', 'visual_assets', 'seo_tracking'];
+    document.getElementById('bp-id').value = o.blueprint_id || '';
+    document.getElementById('bp-name').value = o.name || '';
+    document.getElementById('bp-category').value = o.category || 'Kustom';
+    document.getElementById('bp-price').value = o.default_price || 'Ditentukan Setelah Discovery Brief';
+    document.getElementById('bp-dp').value = o.default_dp_percent || 'DP 50% / Pelunasan 50%';
+    document.getElementById('bp-timeline').value = o.default_timeline || 'Menyesuaikan Hasil Discovery Brief';
+    document.getElementById('bp-in-scope').value = (o.in_scope || []).join('\n');
+    document.getElementById('bp-out-scope').value = (o.out_scope || []).join('\n');
+    document.getElementById('bp-deliverables').value = (o.deliverables || []).join('\n');
+    document.getElementById('bp-uat').value = (o.uat || []).join('\n');
+    document.getElementById('bp-golive').value = (o.golive || []).join('\n');
+    document.getElementById('bp-bast').value = (o.bast || []).join('\n');
+    document.getElementById('bp-data-blocks').innerHTML = C.DATA_BLOCK_CATALOG.map(b =>
+      '<label class="check-label" for="bp-blk-' + b.id + '">' +
+        '<input type="checkbox" id="bp-blk-' + b.id + '" data-bp-block="' + b.id + '"' + (blocks.indexOf(b.id) !== -1 ? ' checked' : '') + '>' +
+        '<span>' + U.escapeHtml(b.title) + '</span>' +
+      '</label>'
+    ).join('');
+    const delBtn = document.getElementById('btn-bp-delete');
+    if (delBtn) delBtn.disabled = true;
+  }
+
   function openConvertLeadModal(leadId) {
     const lead = ((Api.HubState.adminOverview && Api.HubState.adminOverview.leads) || []).find(l => l.request_id === leadId);
     if (!lead) return;
@@ -1207,11 +1244,19 @@
     document.getElementById('conv-lead-summary').textContent = lead.request_id + ' | ' + (lead.company_name || lead.client_name) + ' (' + lead.project_type + ')';
     document.getElementById('conv-lead-bp').value = lead.blueprint_id || 'COMPANY_PROFILE';
     const bp = ((Api.HubState.adminOverview && Api.HubState.adminOverview.blueprints) || []).find(b => b.blueprint_id === document.getElementById('conv-lead-bp').value);
-    const defPrice = (bp && bp.default_price) || 'Rp 5.000.000';
+    const defPrice = (bp && bp.default_price) || 'Ditentukan Setelah Discovery Brief';
     const priceInput = document.getElementById('conv-lead-price');
     priceInput.value = defPrice;
     priceInput.dataset.lastAutoPrice = defPrice;
     document.getElementById('conv-lead-custom-pid').value = '';
+    const saveAsTplChk = document.getElementById('conv-save-as-template');
+    const saveAsTplWrap = document.getElementById('conv-new-bp-wrap');
+    const newBpNameEl = document.getElementById('conv-new-bp-name');
+    const newBpIdEl = document.getElementById('conv-new-bp-id');
+    if (saveAsTplChk) saveAsTplChk.checked = false;
+    if (saveAsTplWrap) saveAsTplWrap.classList.add('hidden');
+    if (newBpNameEl) newBpNameEl.value = lead.project_type || '';
+    if (newBpIdEl) newBpIdEl.value = sanitizeTemplateIdFromName(lead.project_type || lead.company_name || 'LAYANAN', 'CUSTOM');
     U.openModalAccessible('convert-lead-modal', 'conv-lead-bp');
   }
 
@@ -1516,11 +1561,14 @@
               : '<span class="badge badge-neutral">' + U.escapeHtml(a.file_name || 'Lampiran') + '</span>') +
           '</li>';
         }).join('');
+        const isCustomReq = lead.blueprint_id === 'CUSTOM_BLANK' || Boolean(p.is_custom_service);
+        Api.HubState.currentInspectLeadObj = lead;
         document.getElementById('lead-detail-meta').textContent = lead.request_id + ' | ' + lead.created_at + ' | Status: ' + lead.status;
         document.getElementById('lead-detail-body').innerHTML =
+          (isCustomReq ? '<div class="alert alert-info" style="margin-bottom:10px;"><strong>Permintaan Layanan Kustom:</strong> Calon klien menuliskan layanan ini secara mandiri. Anda dapat menyimpannya sebagai template baru di Tab 6 bila diperlukan.</div>' : '') +
           '<div class="grid-2" style="margin-bottom:12px;">' +
             '<div class="card-subtle" style="margin:0;"><strong>Nama:</strong> ' + U.escapeHtml(lead.client_name) + '<br><strong>Perusahaan:</strong> ' + U.escapeHtml(lead.company_name || '-') + '<br><strong>WA / Email:</strong> ' + U.escapeHtml(lead.client_wa) + ' / ' + U.escapeHtml(lead.client_email || '-') + '</div>' +
-            '<div class="card-subtle" style="margin:0;"><strong>Layanan:</strong> ' + U.escapeHtml(lead.project_type) + ' (<code>' + U.escapeHtml(lead.blueprint_id) + '</code>)<br><strong>Budget:</strong> ' + U.escapeHtml(lead.budget_range || '-') + '<br><strong>Target:</strong> ' + U.escapeHtml(lead.target_deadline || '-') + '</div>' +
+            '<div class="card-subtle" style="margin:0;"><strong>Layanan:</strong> ' + U.escapeHtml(lead.project_type) + ' (<code>' + U.escapeHtml(lead.blueprint_id) + '</code>)<br><strong>Target:</strong> ' + U.escapeHtml(lead.target_deadline || 'Diskusi Discovery Brief') + '</div>' +
           '</div>' +
           '<div class="card-subtle"><strong>Tujuan &amp; Ringkasan Brief:</strong><div style="white-space:pre-wrap; margin-top:6px;">' + U.escapeHtml(lead.brief_summary) + '</div>' +
             (p.goals ? '<div class="hint" style="margin-top:6px;">Tujuan Bisnis: ' + U.escapeHtml(p.goals) + '</div>' : '') +
@@ -1798,10 +1846,54 @@
       });
     });
 
+    const saveLeadTplBtn = document.getElementById('btn-lead-save-as-template');
+    if (saveLeadTplBtn) {
+      saveLeadTplBtn.addEventListener('click', () => {
+        const lead = Api.HubState.currentInspectLeadObj;
+        if (!lead) return;
+        const p = lead.payload || {};
+        const customBp = C.DEFAULT_BLUEPRINTS.find(b => b.blueprint_id === 'CUSTOM_BLANK') || C.DEFAULT_BLUEPRINTS[0];
+        const customScope = (customBp && customBp.scope) || {};
+        const customChk = (customBp && customBp.checklists) || {};
+        const inScope = [];
+        if (lead.brief_summary) inScope.push(lead.brief_summary);
+        if (p.goals) inScope.push('Tujuan: ' + p.goals);
+        if (!inScope.length && Array.isArray(customScope.in_scope)) inScope.push.apply(inScope, customScope.in_scope);
+        U.closeModalAccessible('lead-detail-modal');
+        populateBlueprintEditorFromDraft({
+          blueprint_id: sanitizeTemplateIdFromName(lead.project_type || lead.company_name || 'LAYANAN', 'CUSTOM'),
+          name: lead.project_type || 'Layanan Kustom Baru',
+          category: 'Kustom',
+          default_price: 'Ditentukan Setelah Discovery Brief',
+          default_dp_percent: 'DP 50% / Pelunasan 50%',
+          default_timeline: 'Menyesuaikan Hasil Discovery Brief',
+          in_scope: inScope,
+          out_scope: customScope.out_scope || [],
+          deliverables: (customScope.deliverables || []).map(d => (d.code ? d.code + ' | ' : '') + d.name),
+          uat: (customChk.uat_cases || []).map(c => (c.id ? c.id + ' | ' : '') + c.label),
+          golive: customChk.golive || [],
+          bast: customChk.bast || [],
+          data_blocks: customBp.data_blocks || []
+        });
+        switchDevTab('dev-blueprints');
+        const bpNameInput = document.getElementById('bp-name');
+        if (bpNameInput) bpNameInput.focus();
+        U.showToast('Detail permintaan disalin ke Editor Template (Tab 6). Periksa lalu klik Simpan Template.');
+      });
+    }
+
+    const convSaveTplChk = document.getElementById('conv-save-as-template');
+    if (convSaveTplChk) {
+      convSaveTplChk.addEventListener('change', () => {
+        const wrap = document.getElementById('conv-new-bp-wrap');
+        if (wrap) wrap.classList.toggle('hidden', !convSaveTplChk.checked);
+      });
+    }
+
     document.getElementById('conv-lead-bp').addEventListener('change', (e) => {
       const bp = ((Api.HubState.adminOverview && Api.HubState.adminOverview.blueprints) || []).find(b => b.blueprint_id === e.target.value);
       const priceInput = document.getElementById('conv-lead-price');
-      const nextPrice = (bp && bp.default_price) || 'Rp 5.000.000';
+      const nextPrice = (bp && bp.default_price) || 'Ditentukan Setelah Discovery Brief';
       const curVal = priceInput.value.trim();
       if (!curVal || curVal === priceInput.dataset.lastAutoPrice) {
         priceInput.value = nextPrice;
@@ -1812,12 +1904,50 @@
     document.getElementById('btn-confirm-convert-lead').addEventListener('click', async function () {
       await U.withButtonLock(this, 'Mengonversi...', async () => {
         try {
+          let targetBpId = document.getElementById('conv-lead-bp').value;
+          const saveTplChk = document.getElementById('conv-save-as-template');
+          if (saveTplChk && saveTplChk.checked) {
+            const newBpName = (document.getElementById('conv-new-bp-name').value || '').trim();
+            const rawBpId = (document.getElementById('conv-new-bp-id').value || '').trim();
+            const newBpId = sanitizeTemplateIdFromName(rawBpId || newBpName || 'KUSTOM', '');
+            if (!newBpName) {
+              U.showToast('Isi nama template baru terlebih dahulu.');
+              return;
+            }
+            const leadObj = ((Api.HubState.adminOverview && Api.HubState.adminOverview.leads) || []).find(l => l.request_id === Api.HubState.convertingLeadId) || {};
+            const baseBp = ((Api.HubState.adminOverview && Api.HubState.adminOverview.blueprints) || []).find(b => b.blueprint_id === targetBpId) || C.DEFAULT_BLUEPRINTS[0];
+            const tplScope = JSON.parse(JSON.stringify(baseBp.scope || {}));
+            if (leadObj.brief_summary) {
+              tplScope.in_scope = [leadObj.brief_summary].concat(Array.isArray(tplScope.in_scope) ? tplScope.in_scope : []);
+            }
+            const tplRes = await Api.apiCall('adminSaveBlueprint', {
+              adminToken: Api.getAdminToken(),
+              blueprint: {
+                blueprint_id: newBpId,
+                name: newBpName,
+                category: 'Kustom',
+                default_price: 'Ditentukan Setelah Discovery Brief',
+                default_dp_percent: baseBp.default_dp_percent || 'DP 50% / Pelunasan 50%',
+                default_timeline: baseBp.default_timeline || 'Menyesuaikan Hasil Discovery Brief',
+                scope: tplScope,
+                data_blocks: baseBp.data_blocks || ['brand_identity', 'domain_hosting', 'sitemap_pages', 'visual_assets'],
+                checklists: JSON.parse(JSON.stringify(baseBp.checklists || {}))
+              }
+            }, 'POST');
+            if (checkAuthExpiredResponse(tplRes)) return;
+            if (!tplRes || !tplRes.ok) {
+              U.showToast((tplRes && tplRes.error) ? tplRes.error : 'Gagal menyimpan template baru.');
+              return;
+            }
+            targetBpId = tplRes.blueprint_id || newBpId;
+          }
+
           const res = await Api.apiCall('adminConvertLeadToProject', {
             adminToken: Api.getAdminToken(),
             requestId: Api.HubState.convertingLeadId,
             options: {
               project_id: document.getElementById('conv-lead-custom-pid').value.trim().toUpperCase(),
-              blueprint_id: document.getElementById('conv-lead-bp').value,
+              blueprint_id: targetBpId,
               package_price: document.getElementById('conv-lead-price').value.trim(),
               active_pages: { kickoff: true, proposal: true, revisi: false, data: true, invoice: true, uat: false, golive: false, bast: false }
             }
@@ -2030,8 +2160,35 @@
       document.querySelectorAll('[data-adm-cfg-block]').forEach(el => {
         el.checked = blocks.indexOf(el.getAttribute('data-adm-cfg-block')) !== -1;
       });
-      U.showToast('Blueprint ' + bp.name + ' diterapkan ke form proyek. Klik Simpan Pengaturan Proyek.');
+      U.showToast('Template ' + bp.name + ' diterapkan ke form proyek. Klik Simpan Pengaturan Proyek.');
     });
+
+    const projToTplBtn = document.getElementById('btn-project-to-template');
+    if (projToTplBtn) {
+      projToTplBtn.addEventListener('click', () => {
+        const clientName = document.getElementById('adm-client-name').value.trim();
+        const blocks = Array.from(document.querySelectorAll('[data-adm-cfg-block]:checked')).map(el => el.getAttribute('data-adm-cfg-block'));
+        populateBlueprintEditorFromDraft({
+          blueprint_id: sanitizeTemplateIdFromName(clientName || 'PAKET_BARU', 'TPL'),
+          name: clientName ? ('Template Layanan (' + clientName + ')') : 'Template Layanan Baru',
+          category: 'Kustom',
+          default_price: 'Ditentukan Setelah Discovery Brief',
+          default_dp_percent: document.getElementById('adm-dp-percent').value.trim() || 'DP 50% / Pelunasan 50%',
+          default_timeline: 'Menyesuaikan Hasil Discovery Brief',
+          in_scope: document.getElementById('adm-cfg-in-scope').value.split(/\r?\n/).map(s => s.trim()).filter(Boolean),
+          out_scope: document.getElementById('adm-cfg-out-scope').value.split(/\r?\n/).map(s => s.trim()).filter(Boolean),
+          deliverables: document.getElementById('adm-cfg-deliverables').value.split(/\r?\n/).map(s => s.trim()).filter(Boolean),
+          uat: document.getElementById('adm-cfg-uat').value.split(/\r?\n/).map(s => s.trim()).filter(Boolean),
+          golive: document.getElementById('adm-cfg-golive').value.split(/\r?\n/).map(s => s.trim()).filter(Boolean),
+          bast: document.getElementById('adm-cfg-bast').value.split(/\r?\n/).map(s => s.trim()).filter(Boolean),
+          data_blocks: blocks
+        });
+        switchDevTab('dev-blueprints');
+        const bpNameInput = document.getElementById('bp-name');
+        if (bpNameInput) bpNameInput.focus();
+        U.showToast('Konfigurasi proyek disalin ke Editor Template (Tab 6). Beri nama lalu klik Simpan Template.');
+      });
+    }
 
     document.getElementById('btn-create-project').addEventListener('click', async function () {
       const projPanel = document.getElementById('dev-panel-projects');
@@ -2065,9 +2222,9 @@
               active_pages: { kickoff: true, proposal: true, revisi: false, data: true, invoice: true, uat: false, golive: false, bast: false },
               commercial: {
                 sow_number: 'SOW/' + rawId + '/' + yearStr,
-                package_price: bp.default_price || 'Rp 5.000.000',
+                package_price: bp.default_price || 'Ditentukan Setelah Discovery Brief',
                 dp_percent: bp.default_dp_percent || 'DP 50% / Pelunasan 50%',
-                timeline_note: bp.default_timeline || '7 - 14 Hari Kerja',
+                timeline_note: bp.default_timeline || 'Menyesuaikan Hasil Discovery Brief',
                 developer_name: document.getElementById('adm-agency-name').value || agencyName,
                 developer_contact: document.getElementById('adm-agency-wa').value || ''
               },
@@ -2507,9 +2664,9 @@
       document.getElementById('bp-id').value = '';
       document.getElementById('bp-name').value = '';
       document.getElementById('bp-category').value = '';
-      document.getElementById('bp-price').value = 'Rp 5.000.000';
+      document.getElementById('bp-price').value = 'Ditentukan Setelah Discovery Brief';
       document.getElementById('bp-dp').value = 'DP 50% / Pelunasan 50%';
-      document.getElementById('bp-timeline').value = '7 - 14 Hari Kerja';
+      document.getElementById('bp-timeline').value = 'Menyesuaikan Hasil Discovery Brief';
       document.getElementById('bp-in-scope').value = '';
       document.getElementById('bp-out-scope').value = '';
       document.getElementById('bp-deliverables').value = '';

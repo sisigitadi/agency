@@ -101,26 +101,34 @@
               <select id="req-blueprint-id"></select>
               <div class="hint" id="req-blueprint-hint"></div>
             </div>
+            <div class="field col-span-2 hidden" id="req-custom-service-wrap">
+              <label for="req-custom-service" data-i18n="intake.custom_service_label">Nama / Jenis Layanan Kustom Anda *</label>
+              <input type="text" id="req-custom-service" data-i18n-placeholder="intake.custom_service_ph" placeholder="Contoh: Sistem Antrean Klinik, Portal Komunitas, Aplikasi Kasir Web">
+            </div>
             <div class="field col-span-2"><label for="req-brief-summary" data-i18n="intake.brief_label">Ceritakan Kebutuhan Proyek Anda *</label><textarea id="req-brief-summary" style="min-height:110px;" data-i18n-placeholder="intake.brief_ph" placeholder="Tuliskan gambaran singkat proyek, halaman/fitur yang diinginkan, atau kendala saat ini..."></textarea></div>
           </div>
 
-          <details id="intake-extra-details" class="card-subtle details-card details-card-featured" style="margin-bottom:0;">
+          <details id="intake-extra-details" class="card-subtle details-card details-card-featured details-clipped" style="margin-bottom:0;">
             <summary class="details-featured-summary">
+              <span class="clip-pull-wire" aria-hidden="true">
+                <svg width="26" height="44" viewBox="0 0 26 44" fill="none">
+                  <path d="M8 14V31C8 35.4 11.6 39 16 39C20.4 39 24 35.4 24 31V9C24 5.7 21.3 3 18 3C14.7 3 12 5.7 12 9V28C12 29.7 13.3 31 15 31C16.7 31 18 29.7 18 28V11" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+                </svg>
+              </span>
               <span class="details-summary-main">
                 <span class="details-badge-row">
-                  <span class="details-pill-tag" data-i18n="intake.extra_pill">OPSIONAL | BISA DIBUKA</span>
-                  <span class="details-field-count" data-i18n="intake.extra_count">Keterangan Tambahan &amp; Lampiran</span>
+                  <span class="details-pill-tag" data-i18n="intake.extra_pill">OPSIONAL</span>
+                  <strong class="details-summary-title" data-i18n="intake.extra_summary">Detail Tambahan &amp; Lampiran</strong>
                 </span>
-                <strong class="details-summary-title" data-i18n="intake.extra_summary">Ingin Melengkapi Keterangan Proyek? Buka Detail Tambahan</strong>
-                <span class="details-summary-cue" data-i18n="intake.extra_cue">Ketuk kartu ini jika Anda ingin menambahkan email, target selesai, contoh website referensi, atau mengunggah berkas brief agar kami dapat menyusun penawaran harga secara akurat.</span>
+                <span class="details-summary-cue" data-i18n="intake.extra_cue">Tarik ke bawah untuk email, target waktu &amp; berkas brief.</span>
               </span>
               <span class="details-toggle-chip" aria-hidden="true">
-                <span class="dt-closed" data-i18n="intake.extra_open_btn">Buka Detail +</span>
-                <span class="dt-open" data-i18n="intake.extra_close_btn">Tutup -</span>
+                <span class="dt-closed" data-i18n="intake.extra_open_btn">Tarik Buka &#8595;</span>
+                <span class="dt-open" data-i18n="intake.extra_close_btn">Tutup &#8593;</span>
               </span>
             </summary>
             <div class="details-card-body">
-              <p class="hint" style="margin:0 0 12px;" data-i18n="intake.extra_hint">Lengkapi kolom opsional berikut bila sudah tersedia agar tim studio lebih cepat memahami detail kebutuhan pekerjaan Anda.</p>
+              <p class="hint" style="margin:0 0 12px;" data-i18n="intake.extra_hint">Kosongkan bila belum ada.</p>
               <div class="grid-2" style="margin-bottom:14px;">
                 <div class="field"><label for="req-client-email" data-i18n="intake.email_label">Email Resmi (untuk salinan proposal)</label><input type="email" id="req-client-email" data-i18n-placeholder="intake.email_ph" placeholder="nama@perusahaan.com"></div>
                 <div class="field"><label for="req-target-deadline" data-i18n="intake.deadline_label">Target Waktu Selesai</label><input type="text" id="req-target-deadline" data-i18n-placeholder="intake.deadline_ph" placeholder="Contoh: Akhir bulan ini / 3 Minggu / Fleksibel"></div>
@@ -171,6 +179,15 @@
 
     <footer class="portal-footer no-print">
       <span data-agency-name="1"></span>
+      <span class="footer-credit">
+        <span>Created with</span>
+        <svg class="heart-beat-icon" width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+          <path d="M8 14.25S1.5 10.1 1.5 5.4A3.4 3.4 0 0 1 8 3.65 3.4 3.4 0 0 1 14.5 5.4c0 4.7-6.5 8.85-6.5 8.85Z"/>
+        </svg>
+        <span>-</span>
+        <a href="https://sigitadi.id/" target="_blank" rel="noopener noreferrer">https://sigitadi.id/</a><sup class="footer-copy">&copy;</sup>
+        <span>2026</span>
+      </span>
       <div class="paper-switch" role="group" aria-label="Pola Kertas">
         <button type="button" class="paper-btn" data-set-paper="ruled" aria-pressed="true" data-i18n="paper.ruled">Bergaris</button>
         <button type="button" class="paper-btn" data-set-paper="dots" aria-pressed="false" data-i18n="paper.dots">Titik</button>
@@ -775,6 +792,15 @@
 
     <footer class="portal-footer no-print">
       <span data-agency-name="1"></span>
+      <span class="footer-credit">
+        <span>Created with</span>
+        <svg class="heart-beat-icon" width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+          <path d="M8 14.25S1.5 10.1 1.5 5.4A3.4 3.4 0 0 1 8 3.65 3.4 3.4 0 0 1 14.5 5.4c0 4.7-6.5 8.85-6.5 8.85Z"/>
+        </svg>
+        <span>-</span>
+        <a href="https://sigitadi.id/" target="_blank" rel="noopener noreferrer">https://sigitadi.id/</a><sup class="footer-copy">&copy;</sup>
+        <span>2026</span>
+      </span>
       <div class="paper-switch" role="group" aria-label="Pola Kertas">
         <button type="button" class="paper-btn" data-set-paper="ruled" aria-pressed="true" data-i18n="paper.ruled">Bergaris</button>
         <button type="button" class="paper-btn" data-set-paper="dots" aria-pressed="false" data-i18n="paper.dots">Titik</button>
@@ -955,7 +981,12 @@
               <input type="password" id="adm-client-pin" placeholder="Kosong = pertahankan PIN saat ini" autocomplete="new-password">
             </div>
             <div class="field"><label for="adm-proj-bp">Paket Layanan Dasar</label><select id="adm-proj-bp"></select></div>
-            <div class="field" style="justify-content:flex-end;"><button type="button" class="btn" id="btn-apply-bp-to-project">Terapkan Template Paket Ini</button></div>
+            <div class="field" style="justify-content:flex-end;">
+              <div class="actions-row">
+                <button type="button" class="btn btn-sm" id="btn-apply-bp-to-project">Terapkan Template</button>
+                <button type="button" class="btn btn-sm" id="btn-project-to-template">Jadikan Template</button>
+              </div>
+            </div>
             <div class="field" style="justify-content:flex-end;"><label class="check-label" for="adm-portal-active"><input type="checkbox" id="adm-portal-active"><span>Portal Klien Aktif</span></label></div>
           </div>
 
@@ -1178,9 +1209,9 @@
             <div class="field"><label for="bp-id">Kode Template (ID) *</label><input type="text" id="bp-id" placeholder="Mis. ECOMMERCE_PRO"></div>
             <div class="field"><label for="bp-name">Nama Layanan *</label><input type="text" id="bp-name" placeholder="Website Toko Online Profesional"></div>
             <div class="field"><label for="bp-category">Kategori</label><input type="text" id="bp-category" placeholder="Toko Online / Web App"></div>
-            <div class="field"><label for="bp-price">Harga Bawaan</label><input type="text" id="bp-price"></div>
+            <div class="field"><label for="bp-price">Acuan Biaya (Setelah Discovery Brief)</label><input type="text" id="bp-price" placeholder="Ditentukan Setelah Discovery Brief"></div>
             <div class="field"><label for="bp-dp">Tahap Pembayaran Bawaan</label><input type="text" id="bp-dp"></div>
-            <div class="field col-span-2"><label for="bp-timeline">Estimasi Waktu Bawaan</label><input type="text" id="bp-timeline"></div>
+            <div class="field col-span-2"><label for="bp-timeline">Acuan Waktu Pengerjaan (Untuk Pengembang)</label><input type="text" id="bp-timeline" placeholder="Menyesuaikan Hasil Discovery Brief"></div>
           </div>
           <div class="grid-2" style="margin-bottom:12px;">
             <div class="field"><label for="bp-in-scope">Pekerjaan Termasuk Bawaan (1 baris = 1 poin)</label><textarea id="bp-in-scope"></textarea></div>
@@ -1284,6 +1315,15 @@
 
     <footer class="portal-footer no-print">
       <span data-agency-name="1"></span>
+      <span class="footer-credit">
+        <span>Created with</span>
+        <svg class="heart-beat-icon" width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+          <path d="M8 14.25S1.5 10.1 1.5 5.4A3.4 3.4 0 0 1 8 3.65 3.4 3.4 0 0 1 14.5 5.4c0 4.7-6.5 8.85-6.5 8.85Z"/>
+        </svg>
+        <span>-</span>
+        <a href="https://sigitadi.id/" target="_blank" rel="noopener noreferrer">https://sigitadi.id/</a><sup class="footer-copy">&copy;</sup>
+        <span>2026</span>
+      </span>
       <div class="paper-switch" role="group" aria-label="Pola Kertas">
         <button type="button" class="paper-btn" data-set-paper="ruled" aria-pressed="true" data-i18n="paper.ruled">Bergaris</button>
         <button type="button" class="paper-btn" data-set-paper="dots" aria-pressed="false" data-i18n="paper.dots">Titik</button>
@@ -1358,6 +1398,7 @@
           <option value="ARCHIVED">Diarsipkan</option>
         </select>
         <div class="actions-row">
+          <button type="button" class="btn btn-sm" id="btn-lead-save-as-template">Jadikan Template</button>
           <button type="button" class="btn btn-dark hidden" id="btn-lead-detail-convert">Jadikan Proyek</button>
           <button type="button" class="btn btn-primary" id="btn-update-lead-status">Perbarui Status</button>
         </div>
@@ -1372,8 +1413,15 @@
         <button type="button" class="btn btn-sm" id="btn-close-convert-lead">Tutup</button>
       </div>
       <div class="field" style="margin-bottom:10px;"><label for="conv-lead-bp">Pilih Template Paket Layanan</label><select id="conv-lead-bp"></select></div>
-      <div class="field" style="margin-bottom:10px;"><label for="conv-lead-price">Nilai Penawaran Awal Paket</label><input type="text" id="conv-lead-price" placeholder="Rp 6.000.000"></div>
-      <div class="field" style="margin-bottom:14px;"><label for="conv-lead-custom-pid">Kode Proyek Khusus (Kosong = Otomatis PRJ-YYYYMM-XXX)</label><input type="text" id="conv-lead-custom-pid" placeholder="Kosong = otomatis"></div>
+      <div class="field" style="margin-bottom:10px;"><label for="conv-lead-price">Nilai Penawaran Awal (Hasil Discovery Brief)</label><input type="text" id="conv-lead-price" placeholder="Kosongkan / mis. Rp 6.000.000"></div>
+      <div class="field" style="margin-bottom:10px;"><label for="conv-lead-custom-pid">Kode Proyek Khusus (Kosong = Otomatis PRJ-YYYYMM-XXX)</label><input type="text" id="conv-lead-custom-pid" placeholder="Kosong = otomatis"></div>
+      <div class="field" style="margin-bottom:14px;">
+        <label class="check-label" for="conv-save-as-template"><input type="checkbox" id="conv-save-as-template"><span>Simpan jenis layanan ini sebagai Template baru (Tab 6)</span></label>
+        <div id="conv-new-bp-wrap" class="card-subtle hidden" style="margin-top:8px; margin-bottom:0;">
+          <div class="field" style="margin-bottom:8px;"><label for="conv-new-bp-name">Nama Template Baru</label><input type="text" id="conv-new-bp-name" placeholder="Mis. Aplikasi Kasir &amp; Stok"></div>
+          <div class="field" style="margin-bottom:0;"><label for="conv-new-bp-id">Kode Template Baru</label><input type="text" id="conv-new-bp-id" placeholder="Mis. KASIR_STOK"></div>
+        </div>
+      </div>
       <button type="button" class="btn btn-primary" id="btn-confirm-convert-lead" style="width:100%;">Buat Ruang Kerja &amp; Folder Drive</button>
     </div>
   </div>

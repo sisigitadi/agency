@@ -417,10 +417,14 @@
       const raw = localStorage.getItem(C.LOCAL_MOCK_KEY);
       if (!raw) return fallback;
       const parsed = JSON.parse(raw);
-      const loadedBps = Array.isArray(parsed.blueprints) && parsed.blueprints.length ? parsed.blueprints.slice() : fallback.blueprints.slice();
+      const rawLoaded = Array.isArray(parsed.blueprints) && parsed.blueprints.length ? parsed.blueprints.slice() : fallback.blueprints.slice();
+      const loadedBps = rawLoaded.filter(b => b.blueprint_id !== 'ECOMMERCE_ARYASTORE');
       C.DEFAULT_BLUEPRINTS.forEach(defBp => {
-        if (!loadedBps.some(b => b.blueprint_id === defBp.blueprint_id)) {
+        const idx = loadedBps.findIndex(b => b.blueprint_id === defBp.blueprint_id);
+        if (idx === -1) {
           loadedBps.push(JSON.parse(JSON.stringify(defBp)));
+        } else if (defBp.blueprint_id) {
+          loadedBps[idx] = JSON.parse(JSON.stringify(defBp));
         }
       });
       return Object.assign({}, fallback, parsed, {
@@ -847,8 +851,7 @@
           blueprints: (db.blueprints || []).map(bp => ({
             blueprint_id: bp.blueprint_id,
             name: bp.name,
-            category: bp.category,
-            default_timeline: bp.default_timeline
+            category: bp.category
           })),
           invite: {
             invite_code: inv.invite_code,
@@ -913,8 +916,7 @@
         blueprints: (db.blueprints || []).map(bp => ({
           blueprint_id: bp.blueprint_id,
           name: bp.name,
-          category: bp.category,
-          default_timeline: bp.default_timeline
+          category: bp.category
         })),
         invite: null
       };
@@ -1526,9 +1528,9 @@
           sow_number: 'SOW/' + pid + '/' + yearStr,
           developer_name: db.settings.AGENCY_NAME || C.DEFAULT_AGENCY_NAME,
           developer_contact: db.settings.AGENCY_WHATSAPP || '',
-          package_price: String(opts.package_price || bp.default_price || 'Rp 5.000.000'),
+          package_price: String(opts.package_price || bp.default_price || 'Ditentukan Setelah Discovery Brief'),
           dp_percent: String(opts.dp_percent || bp.default_dp_percent || 'DP 50% / Pelunasan 50%'),
-          timeline_note: String(opts.timeline_note || lead.target_deadline || bp.default_timeline || '7 - 14 Hari Kerja'),
+          timeline_note: String(opts.timeline_note || lead.target_deadline || bp.default_timeline || 'Menyesuaikan Hasil Discovery Brief'),
           payment_terms: String(opts.payment_terms || ''),
           brief_notes: lead.brief_summary || ''
         },

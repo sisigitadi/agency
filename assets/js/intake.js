@@ -56,6 +56,8 @@
   function renderBlueprintsSelect(blueprints, selectedId) {
     const sel = document.getElementById('req-blueprint-id');
     const hintEl = document.getElementById('req-blueprint-hint');
+    const customWrap = document.getElementById('req-custom-service-wrap');
+    const customInput = document.getElementById('req-custom-service');
     if (!sel) return;
     const list = Array.isArray(blueprints) && blueprints.length ? blueprints : C.DEFAULT_BLUEPRINTS;
     sel.innerHTML = list.map(bp =>
@@ -63,30 +65,44 @@
     ).join('');
     if (selectedId && list.some(b => b.blueprint_id === selectedId)) sel.value = selectedId;
 
-    const updateHint = () => {
-      const cur = list.find(b => b.blueprint_id === sel.value);
-      if (hintEl && cur) {
-        const tl = cur.default_timeline || (isEn() ? 'Depends on scope' : 'Menyesuaikan lingkup');
+    const updateHint = (fromUser) => {
+      if (hintEl) {
         hintEl.textContent = isEn()
-          ? ('Est. timeline: ' + tl + ' | Official pricing is provided after reviewing your complete project details.')
-          : ('Perkiraan waktu pengerjaan: ' + tl + ' | Harga resmi diberikan setelah tim kami meninjau detail kebutuhan lengkap Anda.');
+          ? 'Cost and timeline estimates are prepared after our discovery brief discussion with you.'
+          : 'Biaya dan perkiraan waktu pengerjaan akan diberikan setelah diskusi kebutuhan awal (discovery brief).';
+      }
+      const isCustom = sel.value === 'CUSTOM_BLANK';
+      if (customWrap) customWrap.classList.toggle('hidden', !isCustom);
+      if (customInput) {
+        customInput.required = isCustom;
+        if (isCustom && fromUser === true && !customInput.value.trim()) {
+          setTimeout(() => { try { customInput.focus(); } catch (e) { } }, 40);
+        }
       }
     };
-    sel.onchange = updateHint;
-    updateHint();
+    sel.onchange = () => updateHint(true);
+    updateHint(false);
   }
 
   function collectIntakeFields() {
     const bpSel = document.getElementById('req-blueprint-id');
+    const bpId = bpSel ? bpSel.value : 'COMPANY_PROFILE';
     const optText = bpSel && bpSel.selectedOptions[0] ? bpSel.selectedOptions[0].textContent : '';
+    const customInput = document.getElementById('req-custom-service');
+    const customServiceName = customInput ? customInput.value.trim() : '';
+    const extraType = document.getElementById('req-project-type').value.trim();
     const budgetEl = document.getElementById('req-budget-range');
+    const resolvedType = (bpId === 'CUSTOM_BLANK' && customServiceName)
+      ? customServiceName
+      : (extraType || customServiceName || optText);
     return {
       clientName: document.getElementById('req-client-name').value.trim(),
       companyName: document.getElementById('req-company-name').value.trim(),
       clientEmail: document.getElementById('req-client-email').value.trim(),
       clientWa: document.getElementById('req-client-wa').value.trim(),
-      blueprintId: bpSel ? bpSel.value : 'COMPANY_PROFILE',
-      projectType: document.getElementById('req-project-type').value.trim() || optText,
+      blueprintId: bpId,
+      customServiceName,
+      projectType: resolvedType,
       industry: document.getElementById('req-industry').value.trim(),
       goals: document.getElementById('req-goals').value.trim(),
       briefSummary: document.getElementById('req-brief-summary').value.trim(),
@@ -104,6 +120,7 @@
       'req-company-name': d.companyName,
       'req-client-email': d.clientEmail,
       'req-client-wa': d.clientWa,
+      'req-custom-service': d.customServiceName,
       'req-project-type': d.projectType,
       'req-industry': d.industry,
       'req-goals': d.goals,
@@ -397,6 +414,10 @@
         const el = U.setFieldError('req-client-wa', t('intake.err_wa', 'Nomor WhatsApp aktif wajib diisi.'));
         if (!firstBad) firstBad = el;
       }
+      if (f.blueprintId === 'CUSTOM_BLANK' && !f.customServiceName) {
+        const el = U.setFieldError('req-custom-service', t('intake.err_custom_service', 'Tuliskan jenis layanan kustom yang Anda butuhkan.'));
+        if (!firstBad) firstBad = el;
+      }
       if (!f.briefSummary) {
         const el = U.setFieldError('req-brief-summary', t('intake.err_brief', 'Ringkasan kebutuhan proyek wajib diisi.'));
         if (!firstBad) firstBad = el;
@@ -427,6 +448,8 @@
               briefSummary: f.briefSummary,
               attachments: Api.HubState.intakeAttachments,
               payload: {
+                is_custom_service: f.blueprintId === 'CUSTOM_BLANK',
+                custom_service_name: f.customServiceName,
                 industry: f.industry,
                 goals: f.goals,
                 reference_urls: f.referenceUrls,
@@ -452,8 +475,8 @@
             document.getElementById('intake-success-card').classList.remove('hidden');
             document.getElementById('intake-ticket-id').textContent = res.request_id;
             document.getElementById('intake-ticket-summary').textContent = isEn()
-              ? ('Service: ' + f.projectType + ' | Target: ' + (f.targetDeadline || 'Flexible') + ' | Pricing will be prepared after full review.')
-              : ('Layanan: ' + f.projectType + ' | Target: ' + (f.targetDeadline || 'Fleksibel') + ' | Penawaran harga disiapkan setelah tinjauan kebutuhan.');
+              ? ('Service: ' + f.projectType + ' | Pricing & timeline will be prepared after our discovery brief.')
+              : ('Layanan: ' + f.projectType + ' | Biaya & estimasi waktu akan disiapkan setelah diskusi discovery brief.');
 
             const studioName = res.agency_name || (Api.HubState.requestConfig && Api.HubState.requestConfig.agency_name) || C.DEFAULT_AGENCY_NAME;
             const waBtn = document.getElementById('btn-intake-wa-confirm');
@@ -477,6 +500,8 @@
       clearTimeout(draftTimer);
       try { sessionStorage.removeItem(getIntakeDraftKey()); } catch (e) { }
       document.getElementById('project-request-form').reset();
+      const customWrap = document.getElementById('req-custom-service-wrap');
+      if (customWrap) customWrap.classList.add('hidden');
       Api.HubState.inviteToken = '';
       Api.HubState.inviteCode = '';
       Api.HubState.intakeAttachments = [];
