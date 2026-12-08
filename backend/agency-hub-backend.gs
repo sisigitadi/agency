@@ -1389,6 +1389,7 @@ function normalizeProjectConfig_(rawJson, fallbackBlueprint) {
           title: sanitizeSingleLine_(st.title || ('Tahap Tambahan ' + (idx + 1)), 120),
           desc: sanitizeSingleLine_(st.desc || '', 500),
           stage_type: normalizeCustomStageType_(st),
+          invoice_no: sanitizeSingleLine_(st.invoice_no || '', 40).toUpperCase(),
           active: asBool_(st.active, true),
           done: asBool_(st.done, false)
         };
@@ -4599,6 +4600,16 @@ function deriveInvoiceStageMeta_(inv, termCodeInput) {
   return { isDp: isDp, isPelunasan: isPelunasan, isProgres: isProgres, badge: badge };
 }
 
+function buildCustomInvoiceStageKey_(invNo) {
+  const norm = String(invNo || '').trim().toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
+  if (!norm) return '';
+  return ('custom_inv_' + norm).slice(0, 64);
+}
+
+function buildDefaultStageOrder_() {
+  return ['kickoff', 'proposal', 'invoice', 'data', 'revisi', 'uat', 'golive', 'bast'];
+}
+
 function syncInvoiceToProjectMilestones_(ss, project, invRecord, opts) {
   if (!project || !invRecord || !invRecord.invoice_no) return null;
   const o = opts || {};
@@ -4620,71 +4631,148 @@ function syncInvoiceToProjectMilestones_(ss, project, invRecord, opts) {
     return String(ph.page_key !== undefined ? (ph.page_key || '') : (fallbackKeys[i] || '')).trim().toLowerCase();
   };
 
+  const nextCfg = Object.assign({}, project.project_config || normalizeProjectConfig_('', null));
+  const customStages = Array.isArray(nextCfg.custom_stages) ? nextCfg.custom_stages.map(function (c) { return Object.assign({}, c); }) : [];
+  let pageOrder = Array.isArray(nextCfg.page_order) && nextCfg.page_order.length
+    ? nextCfg.page_order.map(function (k) { return asString_(k).trim().toLowerCase(); }).filter(Boolean)
+    : buildDefaultStageOrder_();
+  customStages.forEach(function (c) {
+    if (c && c.key && pageOrder.indexOf(c.key) === -1) pageOrder.push(c.key);
+  });
+
   let targetIdx = phases.findIndex(function (ph) {
     return ph && String(ph.invoice_no || '').trim().toUpperCase() === invNo;
   });
+  if (targetIdx === -1) {
+    const matchCustom = customStages.find(function (c) {
+      return c && String(c.invoice_no || '').trim().toUpperCase() === invNo;
+    });
+    if (matchCustom) {
+      targetIdx = phases.findIndex(function (ph, i) { return getKey(ph, i) === matchCustom.key; });
+    }
+  }
   let claimedPlaceholder = false;
   if (targetIdx === -1 && st !== 'VOID') {
     targetIdx = phases.findIndex(function (ph, i) {
       return getKey(ph, i) === 'invoice' && !String((ph && ph.invoice_no) || '').trim();
     });
+    if (targetIdx === -1) {
+      const unclaimedCustom = customStages.find(function (c) {
+        return c && !String(c.invoice_no || '').trim() && normalizeCustomStageType_(c) === 'invoice';
+      });
+      if (unclaimedCustom) {
+        targetIdx = phases.findIndex(function (ph, i) { return getKey(ph, i) === unclaimedCustom.key; });
+      }
+    }
     if (targetIdx !== -1) claimedPlaceholder = true;
   }
 
   const meta = deriveInvoiceStageMeta_(invRecord, o.term_code);
   const amtText = Number(invRecord.grand_total) > 0 ? (' (' + formatIdr_(invRecord.grand_total) + ')') : '';
   const cleanTitle = sanitizeSingleLine_(invRecord.title || ('Tagihan ' + invNo), 120);
+  const cleanDesc = 'Tagihan resmi ' + invNo + amtText + '.';
+  let assignedPageKey = '';
+  let cfgChanged = false;
+  let activePagesPatch = null;
 
   if (targetIdx !== -1) {
     const ph = phases[targetIdx];
+    assignedPageKey = getKey(ph, targetIdx) || 'invoice';
+    ph.page_key = assignedPageKey;
     ph.invoice_no = invNo;
-    if (!ph.page_key) ph.page_key = 'invoice';
     ph.title = cleanTitle;
     if (meta.badge) ph.termin_badge = meta.badge;
     if (invRecord.due_date) ph.target_date = invRecord.due_date;
     if (claimedPlaceholder || !ph.notes || /^Tagihan resmi INV-/i.test(String(ph.notes))) {
-      ph.notes = 'Tagihan resmi ' + invNo + amtText + '.';
+      ph.notes = cleanDesc;
     }
     ph.status = targetStatus;
-    if (!o.preserveExistingEnabled) {
+    if (!o.preserveExistingEnabled || ph.enabled === undefined) {
       ph.enabled = shouldEnable;
-    } else if (ph.enabled === undefined) {
-      ph.enabled = shouldEnable;
+    }
+    if (assignedPageKey.indexOf('custom_') === 0) {
+      const cIdx = customStages.findIndex(function (c) { return c && c.key === assignedPageKey; });
+      if (cIdx !== -1) {
+        customStages[cIdx].title = cleanTitle;
+        customStages[cIdx].desc = cleanDesc;
+        customStages[cIdx].stage_type = 'invoice';
+        customStages[cIdx].invoice_no = invNo;
+        customStages[cIdx].active = ph.enabled !== false;
+        customStages[cIdx].done = (st === 'PAID');
+        cfgChanged = true;
+      }
     }
   } else if (st !== 'VOID') {
     let insertAt = phases.length;
+    let anchorKey = '';
+    let insertBeforeAnchor = false;
     if (meta.isPelunasan) {
       const goIdx = phases.findIndex(function (p, i) { return getKey(p, i) === 'golive'; });
       const bastIdx = phases.findIndex(function (p, i) { return getKey(p, i) === 'bast'; });
-      if (goIdx !== -1) insertAt = goIdx;
-      else if (bastIdx !== -1) insertAt = bastIdx;
+      if (goIdx !== -1) { insertAt = goIdx; anchorKey = 'golive'; insertBeforeAnchor = true; }
+      else if (bastIdx !== -1) { insertAt = bastIdx; anchorKey = 'bast'; insertBeforeAnchor = true; }
     } else if (meta.isProgres) {
       const revIdx = phases.findIndex(function (p, i) { return getKey(p, i) === 'revisi'; });
       const uatIdx = phases.findIndex(function (p, i) { return getKey(p, i) === 'uat'; });
-      if (revIdx !== -1) insertAt = revIdx;
-      else if (uatIdx !== -1) insertAt = uatIdx;
+      if (revIdx !== -1) { insertAt = revIdx; anchorKey = 'revisi'; insertBeforeAnchor = true; }
+      else if (uatIdx !== -1) { insertAt = uatIdx; anchorKey = 'uat'; insertBeforeAnchor = true; }
     } else {
       let lastInvIdx = -1;
-      phases.forEach(function (p, i) { if (getKey(p, i) === 'invoice') lastInvIdx = i; });
+      let lastInvKey = '';
+      phases.forEach(function (p, i) {
+        const pk = getKey(p, i);
+        if (pk === 'invoice' || pk.indexOf('custom_inv_') === 0) {
+          lastInvIdx = i;
+          lastInvKey = pk;
+        }
+      });
       if (lastInvIdx !== -1) {
         insertAt = lastInvIdx + 1;
+        anchorKey = lastInvKey;
+        insertBeforeAnchor = false;
       } else {
         const propIdx = phases.findIndex(function (p, i) { return getKey(p, i) === 'proposal'; });
-        if (propIdx !== -1) insertAt = propIdx + 1;
+        if (propIdx !== -1) { insertAt = propIdx + 1; anchorKey = 'proposal'; insertBeforeAnchor = false; }
       }
     }
+
+    let stageKey = buildCustomInvoiceStageKey_(invNo);
+    if (!stageKey || customStages.some(function (c) { return c && c.key === stageKey; })) {
+      stageKey = 'custom_inv_' + (customStages.length + 1) + '_' + Date.now().toString(36);
+    }
+    assignedPageKey = stageKey;
+
     phases.splice(insertAt, 0, {
       phase: 'Tahap ' + (insertAt + 1),
       title: cleanTitle,
       status: targetStatus,
       termin_badge: meta.badge || invNo,
       target_date: invRecord.due_date || '',
-      notes: 'Tagihan resmi ' + invNo + amtText + '.',
-      page_key: 'invoice',
+      notes: cleanDesc,
+      page_key: stageKey,
       invoice_no: invNo,
       enabled: shouldEnable
     });
     targetIdx = insertAt;
+
+    customStages.push({
+      key: stageKey,
+      title: cleanTitle,
+      desc: cleanDesc,
+      stage_type: 'invoice',
+      invoice_no: invNo,
+      active: shouldEnable,
+      done: (st === 'PAID')
+    });
+    if (pageOrder.indexOf(stageKey) === -1) {
+      const aIdx = anchorKey ? pageOrder.indexOf(anchorKey) : -1;
+      if (aIdx !== -1) {
+        pageOrder.splice(insertBeforeAnchor ? aIdx : aIdx + 1, 0, stageKey);
+      } else {
+        pageOrder.push(stageKey);
+      }
+    }
+    cfgChanged = true;
   }
 
   if (st === 'PAID' && targetIdx !== -1) {
@@ -4698,30 +4786,19 @@ function syncInvoiceToProjectMilestones_(ss, project, invRecord, opts) {
     }
   }
 
-  const customList = (project.project_config && Array.isArray(project.project_config.custom_stages)) ? project.project_config.custom_stages : [];
-  if (st === 'PAID' && customList.length) {
-    const paidNeedle = (String(invRecord.title || '') + ' ' + String(o.term_code || '')).toLowerCase();
-    customList.forEach(function (cst) {
-      if (!cst || !cst.key || normalizeCustomStageType_(cst) !== 'invoice') return;
-      const linkedPh = phases.find(function (ph) {
-        return ph && String(ph.page_key || '').trim().toLowerCase() === cst.key;
-      });
-      const badgeHint = linkedPh ? String(linkedPh.termin_badge || '').trim().toLowerCase() : '';
-      const stTitle = String(cst.title || '').trim().toLowerCase();
-      if ((badgeHint && paidNeedle.indexOf(badgeHint) !== -1) || (paidNeedle.indexOf('pelunasan') !== -1 && (stTitle.indexOf('pelunasan') !== -1 || badgeHint.indexOf('pelunasan') !== -1))) {
-        syncMilestoneStatusForPage_(nextMs, cst.key, 'DONE', true);
-      }
-    });
-  }
-
   renumberMilestonesArray_(phases);
 
   const projSheet = ensureSheet_(ss, PORTAL_SHEETS.PROJECTS, HEADERS_PROJECTS);
   const pCol = getHeaderColMap_(projSheet, HEADERS_PROJECTS);
   projSheet.getRange(project.rowIndex, colIdx_(pCol, 'milestones_json', COL_AH_PROJECTS.MILESTONES_JSON) + 1).setValue(JSON.stringify(nextMs));
-  if (shouldEnable && (!project.active_pages || project.active_pages.invoice !== true)) {
-    const nextAp = Object.assign({}, project.active_pages || normalizeActivePages_(null), { invoice: true });
-    projSheet.getRange(project.rowIndex, colIdx_(pCol, 'active_pages_json', COL_AH_PROJECTS.ACTIVE_PAGES_JSON) + 1).setValue(JSON.stringify(nextAp));
+  if (cfgChanged) {
+    nextCfg.custom_stages = customStages;
+    nextCfg.page_order = pageOrder;
+    projSheet.getRange(project.rowIndex, colIdx_(pCol, 'project_config_json', COL_AH_PROJECTS.PROJECT_CONFIG_JSON) + 1).setValue(JSON.stringify(nextCfg));
+  }
+  if (assignedPageKey === 'invoice' && shouldEnable && (!project.active_pages || project.active_pages.invoice !== true)) {
+    activePagesPatch = Object.assign({}, project.active_pages || normalizeActivePages_(null), { invoice: true });
+    projSheet.getRange(project.rowIndex, colIdx_(pCol, 'active_pages_json', COL_AH_PROJECTS.ACTIVE_PAGES_JSON) + 1).setValue(JSON.stringify(activePagesPatch));
   }
   return nextMs;
 }
@@ -4735,16 +4812,31 @@ function removeDeletedInvoiceFromMilestones_(ss, project, invNo) {
     return ph && String(ph.invoice_no || '').trim().toUpperCase() === targetNo;
   });
   if (idx === -1) return null;
+
   const fallbackKeys = phases.length <= 8 ? LEGACY_8_PHASE_LINK_KEYS_ : DEFAULT_PHASE_LINK_KEYS_;
-  const remainingInvoiceCount = phases.filter(function (ph, i) {
-    if (i === idx || !ph) return false;
-    const pk = String(ph.page_key !== undefined ? (ph.page_key || '') : (fallbackKeys[i] || '')).trim().toLowerCase();
-    return pk === 'invoice';
-  }).length;
-  if (remainingInvoiceCount > 0) {
+  const remKey = String(phases[idx].page_key !== undefined ? (phases[idx].page_key || '') : (fallbackKeys[idx] || '')).trim().toLowerCase();
+  const nextCfg = Object.assign({}, project.project_config || normalizeProjectConfig_('', null));
+  let cfgChanged = false;
+  let apChanged = false;
+  const nextAp = Object.assign({}, project.active_pages || normalizeActivePages_(null));
+
+  if (remKey && remKey.indexOf('custom_') === 0) {
     phases.splice(idx, 1);
     renumberMilestonesArray_(phases);
+    if (Array.isArray(nextCfg.custom_stages)) {
+      nextCfg.custom_stages = nextCfg.custom_stages.filter(function (c) { return c && c.key !== remKey; });
+      cfgChanged = true;
+    }
+    if (Array.isArray(nextCfg.page_order)) {
+      nextCfg.page_order = nextCfg.page_order.filter(function (k) { return k !== remKey; });
+      cfgChanged = true;
+    }
   } else {
+    const hasOtherCustomInvoice = phases.some(function (ph, i) {
+      if (i === idx || !ph) return false;
+      const pk = String(ph.page_key || '').trim().toLowerCase();
+      return (pk.indexOf('custom_inv_') === 0 || (pk === 'invoice' && Boolean(ph.invoice_no)));
+    });
     phases[idx] = {
       phase: phases[idx].phase || 'Tahap 2',
       title: 'Tagihan & Pembayaran (DP / Termin)',
@@ -4753,12 +4845,23 @@ function removeDeletedInvoiceFromMilestones_(ss, project, invNo) {
       target_date: '',
       notes: 'Pelunasan termin DP dan tagihan proyek sesuai kesepakatan.',
       page_key: 'invoice',
-      enabled: phases[idx].enabled !== false
+      enabled: !hasOtherCustomInvoice && phases[idx].enabled !== false
     };
+    if (hasOtherCustomInvoice && nextAp.invoice !== false) {
+      nextAp.invoice = false;
+      apChanged = true;
+    }
   }
+
   const projSheet = ensureSheet_(ss, PORTAL_SHEETS.PROJECTS, HEADERS_PROJECTS);
   const pCol = getHeaderColMap_(projSheet, HEADERS_PROJECTS);
   projSheet.getRange(project.rowIndex, colIdx_(pCol, 'milestones_json', COL_AH_PROJECTS.MILESTONES_JSON) + 1).setValue(JSON.stringify(nextMs));
+  if (cfgChanged) {
+    projSheet.getRange(project.rowIndex, colIdx_(pCol, 'project_config_json', COL_AH_PROJECTS.PROJECT_CONFIG_JSON) + 1).setValue(JSON.stringify(nextCfg));
+  }
+  if (apChanged) {
+    projSheet.getRange(project.rowIndex, colIdx_(pCol, 'active_pages_json', COL_AH_PROJECTS.ACTIVE_PAGES_JSON) + 1).setValue(JSON.stringify(nextAp));
+  }
   return nextMs;
 }
 
@@ -4801,6 +4904,7 @@ function handleAdminSaveMilestones_(body) {
           title: sanitizeSingleLine_(st.title || ('Tahap Tambahan ' + (idx + 1)), 120),
           desc: sanitizeSingleLine_(st.desc || '', 500),
           stage_type: normalizeCustomStageType_(st),
+          invoice_no: sanitizeSingleLine_(st.invoice_no || '', 40).toUpperCase(),
           active: asBool_(st.active, true),
           done: asBool_(st.done, false)
         };

@@ -826,6 +826,12 @@
     return { isDp, isPelunasan, isProgres, badge };
   }
 
+  function buildMockCustomInvoiceStageKey(invNo) {
+    const norm = String(invNo || '').trim().toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
+    if (!norm) return '';
+    return ('custom_inv_' + norm).slice(0, 64);
+  }
+
   function syncMockInvoiceToMilestones(project, invRecord, opts) {
     if (!project || !invRecord || !invRecord.invoice_no) return null;
     const o = opts || {};
@@ -845,64 +851,135 @@
       : ['kickoff', 'proposal', 'invoice', 'data', '', 'revisi', 'uat', 'golive', 'bast'];
     const getKey = (ph, i) => String((ph && ph.page_key !== undefined) ? (ph.page_key || '') : (msDef[i] || '')).trim().toLowerCase();
 
+    project.project_config = project.project_config || {};
+    const customStages = Array.isArray(project.project_config.custom_stages)
+      ? project.project_config.custom_stages.map(c => Object.assign({}, c))
+      : [];
+    let pageOrder = Array.isArray(project.project_config.page_order) && project.project_config.page_order.length
+      ? project.project_config.page_order.map(k => String(k || '').trim().toLowerCase()).filter(Boolean)
+      : ['kickoff', 'proposal', 'invoice', 'data', 'revisi', 'uat', 'golive', 'bast'];
+    customStages.forEach(c => {
+      if (c && c.key && pageOrder.indexOf(c.key) === -1) pageOrder.push(c.key);
+    });
+
     let targetIdx = phases.findIndex(ph => ph && String(ph.invoice_no || '').trim().toUpperCase() === invNo);
+    if (targetIdx === -1) {
+      const matchCustom = customStages.find(c => c && String(c.invoice_no || '').trim().toUpperCase() === invNo);
+      if (matchCustom) {
+        targetIdx = phases.findIndex((ph, i) => getKey(ph, i) === matchCustom.key);
+      }
+    }
     let claimedPlaceholder = false;
     if (targetIdx === -1 && st !== 'VOID') {
       targetIdx = phases.findIndex((ph, i) => getKey(ph, i) === 'invoice' && !String((ph && ph.invoice_no) || '').trim());
+      if (targetIdx === -1) {
+        const unclaimedCustom = customStages.find(c => c && !String(c.invoice_no || '').trim() && inferMockCustomStageType(c) === 'invoice');
+        if (unclaimedCustom) {
+          targetIdx = phases.findIndex((ph, i) => getKey(ph, i) === unclaimedCustom.key);
+        }
+      }
       if (targetIdx !== -1) claimedPlaceholder = true;
     }
 
     const meta = deriveMockInvoiceStageMeta(invRecord, o.term_code);
     const amtText = Number(invRecord.grand_total) > 0 ? (' (' + U.formatIdr(invRecord.grand_total, { forceIdr: true }) + ')') : '';
     const cleanTitle = String(invRecord.title || ('Tagihan ' + invNo)).trim().slice(0, 120);
+    const cleanDesc = 'Tagihan resmi ' + invNo + amtText + '.';
+    let assignedPageKey = '';
 
     if (targetIdx !== -1) {
       const ph = phases[targetIdx];
+      assignedPageKey = getKey(ph, targetIdx) || 'invoice';
+      ph.page_key = assignedPageKey;
       ph.invoice_no = invNo;
-      if (!ph.page_key) ph.page_key = 'invoice';
       ph.title = cleanTitle;
       if (meta.badge) ph.termin_badge = meta.badge;
       if (invRecord.due_date) ph.target_date = invRecord.due_date;
       if (claimedPlaceholder || !ph.notes || /^Tagihan resmi INV-/i.test(String(ph.notes))) {
-        ph.notes = 'Tagihan resmi ' + invNo + amtText + '.';
+        ph.notes = cleanDesc;
       }
       ph.status = targetStatus;
       if (!o.preserveExistingEnabled || ph.enabled === undefined) {
         ph.enabled = shouldEnable;
       }
+      if (assignedPageKey.startsWith('custom_')) {
+        const cIdx = customStages.findIndex(c => c && c.key === assignedPageKey);
+        if (cIdx !== -1) {
+          customStages[cIdx].title = cleanTitle;
+          customStages[cIdx].desc = cleanDesc;
+          customStages[cIdx].stage_type = 'invoice';
+          customStages[cIdx].invoice_no = invNo;
+          customStages[cIdx].active = ph.enabled !== false;
+          customStages[cIdx].done = (st === 'PAID');
+        }
+      }
     } else if (st !== 'VOID') {
       let insertAt = phases.length;
+      let anchorKey = '';
+      let insertBeforeAnchor = false;
       if (meta.isPelunasan) {
         const goIdx = phases.findIndex((p, i) => getKey(p, i) === 'golive');
         const bastIdx = phases.findIndex((p, i) => getKey(p, i) === 'bast');
-        if (goIdx !== -1) insertAt = goIdx;
-        else if (bastIdx !== -1) insertAt = bastIdx;
+        if (goIdx !== -1) { insertAt = goIdx; anchorKey = 'golive'; insertBeforeAnchor = true; }
+        else if (bastIdx !== -1) { insertAt = bastIdx; anchorKey = 'bast'; insertBeforeAnchor = true; }
       } else if (meta.isProgres) {
         const revIdx = phases.findIndex((p, i) => getKey(p, i) === 'revisi');
         const uatIdx = phases.findIndex((p, i) => getKey(p, i) === 'uat');
-        if (revIdx !== -1) insertAt = revIdx;
-        else if (uatIdx !== -1) insertAt = uatIdx;
+        if (revIdx !== -1) { insertAt = revIdx; anchorKey = 'revisi'; insertBeforeAnchor = true; }
+        else if (uatIdx !== -1) { insertAt = uatIdx; anchorKey = 'uat'; insertBeforeAnchor = true; }
       } else {
         let lastInvIdx = -1;
-        phases.forEach((p, i) => { if (getKey(p, i) === 'invoice') lastInvIdx = i; });
-        if (lastInvIdx !== -1) insertAt = lastInvIdx + 1;
-        else {
+        let lastInvKey = '';
+        phases.forEach((p, i) => {
+          const pk = getKey(p, i);
+          if (pk === 'invoice' || pk.startsWith('custom_inv_')) {
+            lastInvIdx = i;
+            lastInvKey = pk;
+          }
+        });
+        if (lastInvIdx !== -1) {
+          insertAt = lastInvIdx + 1;
+          anchorKey = lastInvKey;
+          insertBeforeAnchor = false;
+        } else {
           const propIdx = phases.findIndex((p, i) => getKey(p, i) === 'proposal');
-          if (propIdx !== -1) insertAt = propIdx + 1;
+          if (propIdx !== -1) { insertAt = propIdx + 1; anchorKey = 'proposal'; insertBeforeAnchor = false; }
         }
       }
+
+      let stageKey = buildMockCustomInvoiceStageKey(invNo);
+      if (!stageKey || customStages.some(c => c && c.key === stageKey)) {
+        stageKey = 'custom_inv_' + (customStages.length + 1) + '_' + Date.now().toString(36);
+      }
+      assignedPageKey = stageKey;
+
       phases.splice(insertAt, 0, {
         phase: 'Tahap ' + (insertAt + 1),
         title: cleanTitle,
         status: targetStatus,
         termin_badge: meta.badge || invNo,
         target_date: invRecord.due_date || '',
-        notes: 'Tagihan resmi ' + invNo + amtText + '.',
-        page_key: 'invoice',
+        notes: cleanDesc,
+        page_key: stageKey,
         invoice_no: invNo,
         enabled: shouldEnable
       });
       targetIdx = insertAt;
+
+      customStages.push({
+        key: stageKey,
+        title: cleanTitle,
+        desc: cleanDesc,
+        stage_type: 'invoice',
+        invoice_no: invNo,
+        active: shouldEnable,
+        done: (st === 'PAID')
+      });
+      if (pageOrder.indexOf(stageKey) === -1) {
+        const aIdx = anchorKey ? pageOrder.indexOf(anchorKey) : -1;
+        if (aIdx !== -1) pageOrder.splice(insertBeforeAnchor ? aIdx : aIdx + 1, 0, stageKey);
+        else pageOrder.push(stageKey);
+      }
     }
 
     if (st === 'PAID' && targetIdx !== -1) {
@@ -914,28 +991,10 @@
       }
     }
 
-    const customStages = (project.project_config && Array.isArray(project.project_config.custom_stages)) ? project.project_config.custom_stages : [];
-    if (st === 'PAID' && customStages.length) {
-      const paidNeedle = (String(invRecord.title || '') + ' ' + String(o.term_code || '')).toLowerCase();
-      customStages.forEach(cst => {
-        if (!cst || !cst.key || inferMockCustomStageType(cst) !== 'invoice') return;
-        const linkedPh = phases.find(ph => ph && String(ph.page_key || '').trim().toLowerCase() === cst.key);
-        const badgeHint = linkedPh ? String(linkedPh.termin_badge || '').trim().toLowerCase() : '';
-        const stTitle = String(cst.title || '').trim().toLowerCase();
-        if ((badgeHint && paidNeedle.indexOf(badgeHint) !== -1) || (paidNeedle.indexOf('pelunasan') !== -1 && (stTitle.indexOf('pelunasan') !== -1 || badgeHint.indexOf('pelunasan') !== -1))) {
-          const cIdx = phases.findIndex(ph => ph && String(ph.page_key || '').trim().toLowerCase() === cst.key);
-          if (cIdx !== -1) {
-            phases[cIdx].status = 'DONE';
-            for (let j = cIdx + 1; j < phases.length; j++) {
-              if (phases[j] && phases[j].enabled !== false && phases[j].status === 'PENDING') { phases[j].status = 'IN_PROGRESS'; break; }
-            }
-          }
-        }
-      });
-    }
-
     renumberMockMilestones(phases);
-    if (shouldEnable) {
+    project.project_config.custom_stages = customStages;
+    project.project_config.page_order = pageOrder;
+    if (assignedPageKey === 'invoice' && shouldEnable) {
       project.active_pages = Object.assign({}, project.active_pages || {}, { invoice: true });
     }
     return project.milestones;
@@ -950,15 +1009,23 @@
     const msDef = phases.length <= 8
       ? ['kickoff', 'proposal', 'data', '', 'revisi', 'uat', 'golive', 'bast']
       : ['kickoff', 'proposal', 'invoice', 'data', '', 'revisi', 'uat', 'golive', 'bast'];
-    const remainingInvCount = phases.filter((ph, i) => {
-      if (i === idx || !ph) return false;
-      const pk = String(ph.page_key !== undefined ? (ph.page_key || '') : (msDef[i] || '')).trim().toLowerCase();
-      return pk === 'invoice';
-    }).length;
-    if (remainingInvCount > 0) {
+    const remKey = String((phases[idx].page_key !== undefined) ? (phases[idx].page_key || '') : (msDef[idx] || '')).trim().toLowerCase();
+
+    if (remKey && remKey.startsWith('custom_')) {
       phases.splice(idx, 1);
       renumberMockMilestones(phases);
+      if (project.project_config && Array.isArray(project.project_config.custom_stages)) {
+        project.project_config.custom_stages = project.project_config.custom_stages.filter(c => c && c.key !== remKey);
+      }
+      if (project.project_config && Array.isArray(project.project_config.page_order)) {
+        project.project_config.page_order = project.project_config.page_order.filter(k => k !== remKey);
+      }
     } else {
+      const hasOtherCustomInvoice = phases.some((ph, i) => {
+        if (i === idx || !ph) return false;
+        const pk = String(ph.page_key || '').trim().toLowerCase();
+        return (pk.startsWith('custom_inv_') || (pk === 'invoice' && Boolean(ph.invoice_no)));
+      });
       phases[idx] = {
         phase: phases[idx].phase || 'Tahap 2',
         title: 'Tagihan & Pembayaran (DP / Termin)',
@@ -967,8 +1034,11 @@
         target_date: '',
         notes: 'Pembayaran uang muka (DP) dan termin tagihan proyek sesuai kesepakatan.',
         page_key: 'invoice',
-        enabled: phases[idx].enabled !== false
+        enabled: !hasOtherCustomInvoice && phases[idx].enabled !== false
       };
+      if (hasOtherCustomInvoice && project.active_pages) {
+        project.active_pages.invoice = false;
+      }
     }
   }
 
@@ -2169,6 +2239,7 @@
           title: String((st && st.title) || ('Tahap Tambahan ' + (idx + 1))).trim(),
           desc: String((st && st.desc) || '').trim(),
           stage_type: inferMockCustomStageType(st),
+          invoice_no: String((st && st.invoice_no) || '').trim().toUpperCase(),
           active: st ? st.active !== false : true,
           done: Boolean(st && st.done)
         }));

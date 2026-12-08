@@ -2127,7 +2127,9 @@ test('66. End-to-end milestone status sync & zero-deadlock progression with admi
   prjFlow = ovFlow.projects.find(p => p.project_id === 'PRJ-E2E-FLOW');
   assert.strictEqual(prjFlow.milestones.phases[2].status, 'DONE');
   assert.strictEqual(prjFlow.milestones.phases[3].status, 'IN_PROGRESS');
-  assert.deepStrictEqual(prjFlow.project_config.page_order, ['kickoff', 'proposal', 'invoice', 'data', 'revisi', 'uat', 'golive', 'bast']);
+  const finalStage = (prjFlow.project_config.custom_stages || []).find(s => s.invoice_no === invFinal.invoice_no);
+  assert(finalStage && finalStage.stage_type === 'invoice', 'Pelunasan invoice gets its own dedicated stage');
+  assert.deepStrictEqual(prjFlow.project_config.page_order, ['kickoff', 'proposal', 'invoice', 'data', 'revisi', 'uat', finalStage.key, 'golive', 'bast']);
 });
 
 test('67. Unified Tab 3 adminSaveMilestones updates milestones, page_order, active_pages, and custom_stages together', () => {
@@ -2484,22 +2486,32 @@ test('72. Creating, updating, paying, and deleting invoices automatically syncs 
   let ov = callPost({ action: 'adminGetOverview', adminToken });
   let prj = ov.projects.find(p => p.project_id === 'PRJ-AUTO-STAGE');
   let phases = prj.milestones.phases;
-  // Total = 9 defaults + 2 added terms = 11 phases, zero custom_stages required
+  // Total = 9 defaults + 2 auto-created dedicated billing stages = 11 phases
   assert.strictEqual(phases.length, 11);
-  assert.strictEqual((prj.project_config.custom_stages || []).length, 0);
+  const customStages = prj.project_config.custom_stages || [];
+  assert.strictEqual(customStages.length, 2);
+  const cstMid = customStages.find(c => c.invoice_no === invMid.invoice_no);
+  const cstPl = customStages.find(c => c.invoice_no === invPl.invoice_no);
+  assert(cstMid && cstMid.stage_type === 'invoice' && cstMid.active === true);
+  assert(cstPl && cstPl.stage_type === 'invoice' && cstPl.active === false);
   const dpIdx = phases.findIndex(p => p.invoice_no === invDp.invoice_no);
   const midIdx = phases.findIndex(p => p.invoice_no === invMid.invoice_no);
   const plIdx = phases.findIndex(p => p.invoice_no === invPl.invoice_no);
   const goIdx = phases.findIndex(p => p.page_key === 'golive');
   assert.strictEqual(dpIdx, 2);
-  assert(midIdx > 2 && midIdx < plIdx, 'Progress invoice card should sit between DP and Pelunasan');
-  assert.strictEqual(plIdx, goIdx - 1, 'Pelunasan invoice card should sit right before Go-Live');
+  assert.strictEqual(phases[dpIdx].page_key, 'invoice');
+  assert.strictEqual(phases[midIdx].page_key, cstMid.key);
+  assert.strictEqual(phases[plIdx].page_key, cstPl.key);
+  assert(midIdx > 2 && midIdx < plIdx, 'Progress invoice stage should sit between DP and Pelunasan');
+  assert.strictEqual(plIdx, goIdx - 1, 'Pelunasan invoice stage should sit right before Go-Live');
+  assert(prj.project_config.page_order.indexOf(cstMid.key) !== -1);
+  assert.strictEqual(prj.project_config.page_order.indexOf(cstPl.key), prj.project_config.page_order.indexOf('golive') - 1);
   assert.strictEqual(phases[dpIdx].termin_badge, 'DP 50%');
   assert.strictEqual(phases[dpIdx].target_date, '2026-12-12');
   assert.strictEqual(phases[dpIdx].enabled, true);
-  assert.strictEqual(phases[plIdx].enabled, false, 'DRAFT invoice card starts hidden until published');
+  assert.strictEqual(phases[plIdx].enabled, false, 'DRAFT invoice stage starts hidden until published');
 
-  // Publishing DRAFT invoice enables its stage card automatically
+  // Publishing DRAFT invoice enables both its stage card and its dedicated client tab automatically
   const pubPl = callPost({
     action: 'adminSaveInvoice',
     adminToken,
@@ -2509,8 +2521,10 @@ test('72. Creating, updating, paying, and deleting invoices automatically syncs 
   ov = callPost({ action: 'adminGetOverview', adminToken });
   prj = ov.projects.find(p => p.project_id === 'PRJ-AUTO-STAGE');
   const publishedPl = prj.milestones.phases.find(p => p.invoice_no === invPl.invoice_no);
+  const publishedCstPl = (prj.project_config.custom_stages || []).find(c => c.invoice_no === invPl.invoice_no);
   assert.strictEqual(publishedPl.enabled, true);
   assert.strictEqual(publishedPl.status, 'IN_PROGRESS');
+  assert.strictEqual(publishedCstPl.active, true);
 
   // Client submits proof -> stage stays IN_PROGRESS
   const cli = callPost({ action: 'verifyClientPin', accessToken: mkAuto.access_token, pin: '246810' });
@@ -2524,12 +2538,15 @@ test('72. Creating, updating, paying, and deleting invoices automatically syncs 
   assert.strictEqual(proofRes.ok, true);
   assert.strictEqual(proofRes.status, 'VERIFYING');
 
-  // Deleting extra invoice removes its card; deleting last invoice restores generic placeholder
+  // Deleting extra invoices removes their stage card, custom_stages entry, and page_order slot; deleting last invoice restores generic placeholder
   callPost({ action: 'adminDeleteInvoice', adminToken, invoiceNo: invMid.invoice_no });
   callPost({ action: 'adminDeleteInvoice', adminToken, invoiceNo: invPl.invoice_no });
   ov = callPost({ action: 'adminGetOverview', adminToken });
   prj = ov.projects.find(p => p.project_id === 'PRJ-AUTO-STAGE');
   assert.strictEqual(prj.milestones.phases.length, 9);
+  assert.strictEqual((prj.project_config.custom_stages || []).length, 0);
+  assert.strictEqual(prj.project_config.page_order.indexOf(cstMid.key), -1);
+  assert.strictEqual(prj.project_config.page_order.indexOf(cstPl.key), -1);
   assert.strictEqual(prj.milestones.phases.some(p => p.invoice_no === invMid.invoice_no), false);
 
   callPost({ action: 'adminDeleteInvoice', adminToken, invoiceNo: invDp.invoice_no });

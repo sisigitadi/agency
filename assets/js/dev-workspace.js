@@ -77,6 +77,7 @@
         title: String(st.title || ('Tahap Tambahan ' + (idx + 1))).trim(),
         desc: String(st.desc || '').trim(),
         stage_type: inferCustomStageType(st),
+        invoice_no: String(st.invoice_no || '').trim().toUpperCase(),
         active: st.active !== false,
         done: Boolean(st.done)
       };
@@ -179,6 +180,7 @@
             title: ph.title || pk,
             desc: ph.notes || '',
             stage_type: inferCustomStageType(ph),
+            invoice_no: String(ph.invoice_no || '').trim().toUpperCase(),
             active: shown,
             done: ph.status === 'DONE'
           };
@@ -186,6 +188,7 @@
           itemByKey[pk].title = ph.title || itemByKey[pk].title;
           itemByKey[pk].desc = ph.notes !== undefined ? ph.notes : itemByKey[pk].desc;
           itemByKey[pk].stage_type = inferCustomStageType(itemByKey[pk]);
+          if (ph.invoice_no) itemByKey[pk].invoice_no = String(ph.invoice_no).trim().toUpperCase();
           itemByKey[pk].active = shown;
           itemByKey[pk].done = ph.status === 'DONE';
         }
@@ -225,6 +228,7 @@
           title: it.title,
           desc: it.desc || '',
           stage_type: inferCustomStageType(it),
+          invoice_no: String(it.invoice_no || '').trim().toUpperCase(),
           active: Boolean(it.active),
           done: Boolean(it.done)
         });
@@ -1654,7 +1658,7 @@
               '<div class="ms-row-titleline">' +
                 '<strong>' + U.escapeHtml(ph.title || ph.phase || ('Tahap ' + (idx + 1))) + '</strong>' +
                 (invTagNo ? '<span class="badge badge-neutral">' + U.escapeHtml(invTagNo) + '</span>' : '') +
-                (linkedKey && linkedKey.startsWith('custom_') ? '<span class="badge badge-neutral">' + U.escapeHtml(isCustomBilling ? (isEn() ? 'Custom Invoice' : 'Invoice Kustom') : (isEn() ? 'Custom' : 'Kustom')) + '</span>' : '') +
+                (linkedKey && linkedKey.startsWith('custom_') && !invTagNo ? '<span class="badge badge-neutral">' + U.escapeHtml(isCustomBilling ? (isEn() ? 'Custom Invoice' : 'Invoice Kustom') : (isEn() ? 'Custom' : 'Kustom')) + '</span>' : '') +
                 (revSt === 'APPROVED' ? '<span class="badge badge-ok">' + U.escapeHtml(U.translateStatusLabel('APPROVED')) + '</span>' : '') +
               '</div>' +
               '<div class="ms-row-meta">' + U.escapeHtml(metaParts.join(' · ')) + (!isEnabled ? ' · <em>' + U.escapeHtml(isEn() ? 'Hidden from client' : 'Disembunyikan') + '</em>' : '') + '</div>' +

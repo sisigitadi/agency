@@ -30,26 +30,46 @@
     const allInvs = Array.isArray(data && data.invoices) ? data.invoices.filter(x => x.status !== 'DRAFT' && x.status !== 'VOID') : [];
     if (!allInvs.length) return { matched: [], all: [] };
     const phases = (data && data.milestones && Array.isArray(data.milestones.phases)) ? data.milestones.phases : [];
+    const customList = (data && data.project_config && Array.isArray(data.project_config.custom_stages)) ? data.project_config.custom_stages : [];
     const linkedPh = phases.find(ph => ph && String(ph.page_key || '').trim().toLowerCase() === pageKey);
+    const directInvNo = String((stageMeta && stageMeta.invoice_no) || (linkedPh && linkedPh.invoice_no) || '').trim().toUpperCase();
+    if (directInvNo) {
+      const exact = allInvs.filter(inv => String(inv.invoice_no || '').trim().toUpperCase() === directInvNo);
+      return { matched: exact, all: exact };
+    }
+
+    // Collect invoices explicitly owned by other stages so they do not bleed into this page
+    const claimedElsewhere = new Set();
+    phases.forEach(ph => {
+      if (!ph || !ph.invoice_no) return;
+      const pk = String(ph.page_key || '').trim().toLowerCase();
+      if (pk && pk !== pageKey) claimedElsewhere.add(String(ph.invoice_no).trim().toUpperCase());
+    });
+    customList.forEach(cst => {
+      if (!cst || !cst.invoice_no || cst.key === pageKey) return;
+      claimedElsewhere.add(String(cst.invoice_no).trim().toUpperCase());
+    });
+    const ownPool = allInvs.filter(inv => !claimedElsewhere.has(String(inv.invoice_no || '').trim().toUpperCase()));
+
     const badgeHint = linkedPh ? String(linkedPh.termin_badge || '').trim().toLowerCase() : '';
     const titleHint = String((stageMeta && stageMeta.title) || '').trim().toLowerCase();
     const matchByNeedle = (needle) => {
       if (!needle) return [];
-      return allInvs.filter(inv => (String(inv.title || '') + ' ' + String(inv.term_code || '') + ' ' + String(inv.invoice_no || '')).toLowerCase().indexOf(needle) !== -1);
+      return ownPool.filter(inv => (String(inv.title || '') + ' ' + String(inv.term_code || '') + ' ' + String(inv.invoice_no || '')).toLowerCase().indexOf(needle) !== -1);
     };
     if (badgeHint) {
       const byBadge = matchByNeedle(badgeHint);
-      if (byBadge.length) return { matched: byBadge, all: allInvs };
+      if (byBadge.length) return { matched: byBadge, all: ownPool };
     }
     const keywords = ['pelunasan', 'termin 4', 'termin 3', 'termin 2', 'termin 1', 'tahap 4', 'tahap 3', 'tahap 2', 'tahap 1', 'dp', 'uang muka', 'final', 't30', 'pl'];
     for (let i = 0; i < keywords.length; i++) {
       const kw = keywords[i];
       if (titleHint.indexOf(kw) !== -1) {
         const byKw = matchByNeedle(kw);
-        if (byKw.length) return { matched: byKw, all: allInvs };
+        if (byKw.length) return { matched: byKw, all: ownPool };
       }
     }
-    return { matched: [], all: allInvs };
+    return { matched: [], all: ownPool };
   }
 
   function findMatchingInvoiceNoForStage(pageKey, stageMeta, data) {
@@ -66,6 +86,14 @@
     return list.find(x => x && x.key === pageKey) || null;
   }
 
+  function resolveLinkedBuiltinInvoiceTitle(pageKey, data) {
+    if (pageKey !== 'invoice') return '';
+    const src = data || Api.HubState.portalData || {};
+    const phases = (src.milestones && Array.isArray(src.milestones.phases)) ? src.milestones.phases : [];
+    const ph = phases.find(x => x && String(x.page_key || '').trim().toLowerCase() === 'invoice' && String(x.invoice_no || '').trim());
+    return (ph && ph.title) ? String(ph.title).trim() : '';
+  }
+
   function getStageDisplayNum(pageKey, data) {
     const src = data || Api.HubState.portalData;
     if (!src) return 0;
@@ -80,10 +108,11 @@
 
   function getPageLabel(pageKey, data) {
     const custom = findCustomStage(pageKey, data);
+    const linkedTitle = resolveLinkedBuiltinInvoiceTitle(pageKey, data);
     const p = C.PAGES.find(x => x.key === pageKey);
     const raw = custom
       ? (custom.title || pageKey)
-      : t('page.' + pageKey + '.label', (p && p.label) || pageKey);
+      : (linkedTitle || t('page.' + pageKey + '.label', (p && p.label) || pageKey));
     const stripped = U.stripOrderPrefix ? U.stripOrderPrefix(raw) : raw;
     const num = getStageDisplayNum(pageKey, data);
     return num > 0 ? (num + '. ' + stripped) : raw;
@@ -91,10 +120,11 @@
 
   function getPageShortLabel(pageKey, data) {
     const custom = findCustomStage(pageKey, data);
+    const linkedTitle = resolveLinkedBuiltinInvoiceTitle(pageKey, data);
     const p = C.PAGES.find(x => x.key === pageKey);
     const raw = custom
       ? (custom.title || pageKey)
-      : t('page.' + pageKey + '.short', (p && p.label) || pageKey);
+      : (linkedTitle || t('page.' + pageKey + '.short', (p && p.label) || pageKey));
     const stripped = U.stripOrderPrefix ? U.stripOrderPrefix(raw) : raw;
     const num = getStageDisplayNum(pageKey, data);
     return num > 0 ? (num + '. ' + stripped) : raw;
@@ -205,21 +235,15 @@
         Boolean(states.proposal && states.proposal.mode === 'SUBMIT');
     }
     if (pageKey === 'invoice') {
-      const pubInvs = Array.isArray(data.invoices) ? data.invoices.filter(x => x.status !== 'DRAFT' && x.status !== 'VOID') : [];
+      const stageMatch = findMatchingInvoicesForStage('invoice', null, data);
+      const stageInvs = stageMatch.matched.length ? stageMatch.matched : stageMatch.all;
       const com = (data.commercial && typeof data.commercial === 'object') ? data.commercial : {};
       const numericPrice = U.parseIdrNumber ? U.parseIdrNumber(com.package_price) : 0;
-      const isAgreed = U.isProjectPriceAgreed ? U.isProjectPriceAgreed(data, pubInvs) : Boolean(com.price_agreed);
-      if (pubInvs.length === 0) {
+      const isAgreed = U.isProjectPriceAgreed ? U.isProjectPriceAgreed(data, stageInvs) : Boolean(com.price_agreed);
+      if (stageInvs.length === 0) {
         return Boolean(isAgreed || numericPrice <= 0);
       }
-      if (pubInvs.every(inv => inv.status === 'PAID')) return true;
-      if (pubInvs.some(inv => inv.status === 'PAID')) {
-        const orderedEnabled = getOrderedClientStages(data).filter(p => p.active === true && p.key !== 'revisi');
-        const invIdx = orderedEnabled.findIndex(p => p.key === 'invoice');
-        const hasPreLaunchAfter = invIdx !== -1 && orderedEnabled.slice(invIdx + 1).some(p => ['data', 'uat'].indexOf(p.key) !== -1 || p.isCustom);
-        if (hasPreLaunchAfter) return true;
-      }
-      return false;
+      return stageInvs.every(inv => inv.status === 'PAID');
     }
     if (pageKey === 'data' || pageKey === 'uat' || pageKey === 'golive' || pageKey === 'revisi' || pageKey === 'bast') {
       return Boolean(states[pageKey] && states[pageKey].mode === 'SUBMIT');
@@ -554,13 +578,14 @@
           const effStatus = item.isDone ? 'DONE' : (item.isInProgress ? 'IN_PROGRESS' : 'PENDING');
           const phaseText = U.renumberPhaseLabel ? U.renumberPhaseLabel(ph.phase, baseMsNum + vIdx, fallbackMsWord) : (ph.phase || '');
           const phInvNo = String(ph.invoice_no || '').trim().toUpperCase();
-          const showInvBtn = Boolean(phInvNo && activePages.invoice !== false);
+          const phPageKey = String(ph.page_key || 'invoice').trim().toLowerCase() || 'invoice';
+          const showInvBtn = Boolean(phInvNo && activePages[phPageKey] !== false && (phPageKey !== 'invoice' || activePages.invoice !== false));
           return '<div class="ms-step">' +
             '<div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px;">' +
               '<div><strong>' + U.escapeHtml(phaseText) + '</strong> : ' + U.escapeHtml(ph.title) + '</div>' +
               '<div class="actions-row">' +
                 (ph.termin_badge ? '<span class="badge badge-dark">' + U.escapeHtml(ph.termin_badge) + '</span>' : '') +
-                (showInvBtn ? '<button type="button" class="btn btn-sm" data-open-inv-stage="' + U.escapeHtml(phInvNo) + '">' + U.escapeHtml(isEn() ? 'Open Invoice' : 'Lihat Tagihan') + '</button>' : '') +
+                (showInvBtn ? '<button type="button" class="btn btn-sm" data-open-inv-stage="' + U.escapeHtml(phInvNo) + '" data-open-inv-page="' + U.escapeHtml(phPageKey) + '">' + U.escapeHtml(isEn() ? 'Open Invoice' : 'Lihat Tagihan') + '</button>' : '') +
                 statusBadge(effStatus) +
               '</div>' +
             '</div>' +
@@ -950,6 +975,11 @@
     }
 
     const allVisibleInvs = allInvs.filter(x => x.status !== 'DRAFT');
+    const curPageKey = Api.HubState.currentPage || 'invoice';
+    const curStageMeta = getOrderedClientStages(data).find(x => x.key === curPageKey) || null;
+    const termMatchRes = findMatchingInvoicesForStage(curPageKey, curStageMeta || {}, data);
+    const invoices = termMatchRes.matched.length ? termMatchRes.matched : (curStageMeta && curStageMeta.invoice_no ? [] : termMatchRes.all);
+
     if (balBar) {
       const activeForBal = allVisibleInvs.filter(x => x.status !== 'VOID');
       if (activeForBal.length > 0 || numericAgreedPrice > 0) {
@@ -958,6 +988,11 @@
         const openTotal = Math.round(activeForBal.filter(x => x.status === 'UNPAID' || x.status === 'OVERDUE' || x.status === 'VERIFYING').reduce((s, x) => s + (Number(x.grand_total) || 0), 0));
         const remTotal = numericAgreedPrice > 0 ? Math.max(0, numericAgreedPrice - paidTotal) : openTotal;
         const agreedTxt = numericAgreedPrice > 0 ? U.formatIdr(numericAgreedPrice) : U.formatPriceDisplay(com.package_price);
+        const stageInv = invoices[0] || null;
+        const stageAmt = stageInv ? U.formatIdr(stageInv.grand_total) : '-';
+        const stageBadge = stageInv
+          ? (' <span class="badge ' + (stageInv.status === 'PAID' ? 'badge-ok' : (stageInv.status === 'OVERDUE' ? 'badge-err' : 'badge-warn')) + '" style="margin-left:6px;">' + U.escapeHtml(U.translateStatusLabel(stageInv.status)) + '</span>')
+          : '';
         const settledBadge = (paidTotal > 0 && remTotal === 0)
           ? ' <span class="badge badge-ok" style="margin-left:6px;">' + U.escapeHtml(isEn() ? 'SETTLED' : 'LUNAS') + '</span>'
           : '';
@@ -969,11 +1004,11 @@
               '<strong class="tabular-nums">' + U.escapeHtml(agreedTxt) + '</strong>' +
             '</div>' +
             '<div class="inv-balance-cell">' +
-              '<span class="hint">' + U.escapeHtml(isEn() ? 'Paid' : 'Sudah Dibayar') + ' (' + paidInvs.length + '/' + activeForBal.length + ')</span>' +
-              '<strong class="tabular-nums" style="color:var(--ok);">' + U.escapeHtml(U.formatIdr(paidTotal)) + '</strong>' +
+              '<span class="hint">' + U.escapeHtml(isEn() ? 'This Stage Invoice' : 'Tagihan Tahap Ini') + '</span>' +
+              '<strong class="tabular-nums">' + U.escapeHtml(stageAmt) + stageBadge + '</strong>' +
             '</div>' +
             '<div class="inv-balance-cell">' +
-              '<span class="hint">' + U.escapeHtml(isEn() ? 'Remaining Balance' : 'Sisa Tagihan') + '</span>' +
+              '<span class="hint">' + U.escapeHtml(isEn() ? 'Remaining Project Balance' : 'Sisa Biaya Proyek') + '</span>' +
               '<strong class="tabular-nums" style="color:var(--accent-ink);">' + U.escapeHtml(U.formatIdr(remTotal)) + settledBadge + '</strong>' +
             '</div>' +
           '</div>';
@@ -982,18 +1017,12 @@
         balBar.innerHTML = '';
       }
     }
-    const curPageKey = Api.HubState.currentPage || 'invoice';
-    const curStageMeta = getOrderedClientStages(data).find(x => x.key === curPageKey) || null;
-    const isCustomBillingView = Boolean(curStageMeta && curStageMeta.isCustom && isCustomInvoiceStage(curStageMeta));
-    const termMatchRes = isCustomBillingView ? findMatchingInvoicesForStage(curPageKey, curStageMeta, data) : { matched: [], all: allVisibleInvs };
-    const hasScopedMatch = Boolean(isCustomBillingView && termMatchRes.matched.length > 0 && termMatchRes.matched.length < allVisibleInvs.length);
-    const invoices = (hasScopedMatch && !clientInvoiceShowAllOverride) ? termMatchRes.matched : allVisibleInvs;
 
     if (!invoices.length) {
       U.renderEmptyState(listEl, {
         illus: 'empty',
         title: t('inv.empty_title', 'Belum ada tagihan diterbitkan'),
-        desc: t('inv.empty_desc', 'Invoice termin pembayaran akan tampil di sini setelah diterbitkan oleh tim studio.')
+        desc: t('inv.empty_desc', 'Invoice untuk tahapan ini akan tampil setelah diterbitkan oleh tim studio.')
       });
       detailWrap.classList.add('hidden');
       return;
@@ -1006,27 +1035,10 @@
       Api.HubState.selectedInvoiceNo = matchQs ? matchQs.invoice_no : (nextUnpaid ? nextUnpaid.invoice_no : invoices[0].invoice_no);
     }
 
-    const termFilterBanner = hasScopedMatch
-      ? '<div class="actions-row" style="justify-content:space-between; align-items:center; margin-bottom:10px; padding:8px 12px; background:var(--subtle); border:1px solid var(--line); border-radius:var(--radius-md);">' +
-          '<span class="hint" style="margin:0;">' + U.escapeHtml(clientInvoiceShowAllOverride
-            ? (isEn() ? 'Showing all project billing terms (' + allVisibleInvs.length + ').' : 'Menampilkan semua termin tagihan proyek (' + allVisibleInvs.length + ').')
-            : (isEn() ? 'Showing invoice(s) for this payment term (' + termMatchRes.matched.length + ' of ' + allVisibleInvs.length + ').' : 'Menampilkan tagihan khusus untuk termin ini (' + termMatchRes.matched.length + ' dari ' + allVisibleInvs.length + ').')) +
-          '</span>' +
-          '<button type="button" class="btn btn-sm" data-inv-show-all="' + (clientInvoiceShowAllOverride ? '0' : '1') + '">' +
-            U.escapeHtml(clientInvoiceShowAllOverride
-              ? (isEn() ? 'Focus This Term (' + termMatchRes.matched.length + ')' : 'Fokus Termin Ini (' + termMatchRes.matched.length + ')')
-              : (isEn() ? 'Show All Terms (' + allVisibleInvs.length + ')' : 'Lihat Semua Termin (' + allVisibleInvs.length + ')')) +
-          '</button>' +
-        '</div>'
-      : '';
-
-    // Show selector cards only when multiple terms exist; skip redundant 1-row list when only 1 invoice exists
-    if (invoices.length === 1 && !termFilterBanner) {
+    if (invoices.length <= 1) {
       listEl.innerHTML = '';
-    } else if (invoices.length === 1) {
-      listEl.innerHTML = termFilterBanner;
     } else {
-      listEl.innerHTML = termFilterBanner + '<div class="inv-term-tabs-grid">' +
+      listEl.innerHTML = '<div class="inv-term-tabs-grid">' +
         invoices.map(inv => {
           const stCls = inv.status === 'PAID' ? 'badge-ok' : (inv.status === 'OVERDUE' || inv.status === 'VOID' ? 'badge-err' : 'badge-warn');
           const isSel = inv.invoice_no === Api.HubState.selectedInvoiceNo;
@@ -1835,17 +1847,19 @@
           break;
         }
         if (p.key === 'invoice') {
+          const invMatch = findMatchingInvoicesForStage('invoice', p, data);
+          const stageInvs = invMatch.matched.length ? invMatch.matched : invMatch.all;
           if (!isAgreed && numericPrice > 0) {
             targetPage = 'invoice';
             message = isEn() ? 'Next step: Confirm the agreed package price/fee in Invoice.' : 'Langkah berikut: Konfirmasikan kesepakatan harga/biaya proyek di menu Tagihan.';
             break;
           }
-          if (invoices.some(inv => inv.status !== 'PAID' && inv.status !== 'VERIFYING')) {
+          if (stageInvs.some(inv => inv.status !== 'PAID' && inv.status !== 'VERIFYING')) {
             targetPage = 'invoice';
             message = t('next.invoice', 'Langkah berikut: Selesaikan pembayaran tagihan yang aktif agar pengerjaan berlanjut.');
             break;
           }
-          if (invoices.some(inv => inv.status === 'VERIFYING') && !isClientPageStageDone('invoice', data)) {
+          if (stageInvs.some(inv => inv.status === 'VERIFYING') && !isClientPageStageDone('invoice', data)) {
             targetPage = 'invoice';
             message = isEn() ? 'Payment proof received and is being verified by the studio.' : 'Bukti pembayaran telah dikirim dan sedang diverifikasi oleh tim studio.';
             break;
@@ -2368,8 +2382,11 @@
       if (matchedInvNo) Api.HubState.selectedInvoiceNo = matchedInvNo;
       renderClientInvoices(data);
     } else if (pageKey === 'invoice') {
-      if (invTitleEl) invTitleEl.textContent = t('inv.title', 'Tagihan & Invoice Resmi Proyek');
+      const linkedInvTitle = resolveLinkedBuiltinInvoiceTitle('invoice', data);
+      if (invTitleEl) invTitleEl.textContent = linkedInvTitle ? getPageLabel('invoice', data) : t('inv.title', 'Tagihan & Invoice Resmi Proyek');
       if (invSubEl) invSubEl.textContent = t('inv.sub', 'Daftar termin pembayaran aktif, rincian rekening tujuan transfer, cetak PDF, dan unggah bukti transfer.');
+      const matchedBuiltinInvNo = findMatchingInvoiceNoForStage('invoice', null, data);
+      if (matchedBuiltinInvNo) Api.HubState.selectedInvoiceNo = matchedBuiltinInvNo;
       renderClientInvoices(data);
     }
     const customSec = document.getElementById('page-custom-stage');
@@ -3065,7 +3082,8 @@
         const openStageInvBtn = e.target.closest('[data-open-inv-stage]');
         if (openStageInvBtn) {
           Api.HubState.selectedInvoiceNo = openStageInvBtn.getAttribute('data-open-inv-stage');
-          switchPortalPage('invoice');
+          const targetInvPage = openStageInvBtn.getAttribute('data-open-inv-page') || 'invoice';
+          switchPortalPage(targetInvPage);
           return;
         }
         const showAllInvBtn = e.target.closest('[data-inv-show-all]');
