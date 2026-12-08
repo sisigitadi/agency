@@ -274,6 +274,9 @@ code, .mono {
   align-items: center;
   justify-content: center;
 }
+.btn-icon-only.is-busy svg {
+  animation: sync-spin-anim 0.9s linear infinite;
+}
 
 .client-mode-pill {
   display: inline-flex;

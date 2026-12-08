@@ -199,14 +199,34 @@
 
   async function withButtonLock(btn, busyText, fn) {
     if (!btn) return fn();
-    const prev = btn.textContent;
+    if (btn.classList && btn.classList.contains('btn-icon-only')) {
+      const prevAria = btn.getAttribute('aria-label');
+      const prevTitle = btn.getAttribute('title');
+      btn.disabled = true;
+      btn.classList.add('is-busy');
+      if (busyText) {
+        btn.setAttribute('aria-label', busyText);
+        btn.setAttribute('title', busyText);
+      }
+      try {
+        return await fn();
+      } finally {
+        btn.disabled = false;
+        btn.classList.remove('is-busy');
+        if (prevAria !== null) btn.setAttribute('aria-label', prevAria);
+        else btn.removeAttribute('aria-label');
+        if (prevTitle !== null) btn.setAttribute('title', prevTitle);
+        else btn.removeAttribute('title');
+      }
+    }
+    const prevNodes = Array.from(btn.childNodes);
     btn.disabled = true;
     btn.textContent = busyText;
     try {
       return await fn();
     } finally {
       btn.disabled = false;
-      btn.textContent = prev;
+      btn.replaceChildren(...prevNodes);
     }
   }
 
