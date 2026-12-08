@@ -38,6 +38,8 @@ jobs:
           mkdir -p _site
           cp index.html manifest.webmanifest CNAME _site/
           cp -r assets _site/assets
+          if [ -d dev ]; then cp -r dev _site/dev; fi
+          if [ -d client ]; then cp -r client _site/client; fi
           touch _site/.nojekyll
 
       - name: Setup Pages

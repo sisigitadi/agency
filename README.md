@@ -10,12 +10,13 @@ Aplikasi portal agensi mandiri tanpa build step (*zero-cost serverless*) untuk m
 ## Struktur Proyek
 
 - `index.html` : Antarmuka 3 workspace (Stage 0 Request Intake, Portal Proyek Klien, Workspace Pengembang 7 Tab)
-- `assets/styles.css` : Sistem desain studio kreatif hangat (palet terracotta, krem kertas, dan tinta gelap; tipografi `Fraunces` + `Plus Jakarta Sans`; WCAG AA; cetak PDF terisolasi; responsif `375px` sampai `1440px`)
-- `assets/img/` : Aset logo studio (`logo-192.png`, `logo-512.png`) untuk header, lembar cetak, favicon, dan PWA manifest
-- `assets/js/` : Modul terpisah (`config.js`, `ui-utils.js`, `api.js`, `intake.js`, `client-portal.js`, `dev-workspace.js`, `app.js`)
+- `assets/styles.css` : Sistem desain studio kreatif hangat (palet terracotta, krem kertas, dan tinta gelap; tipografi `Fraunces` + `Plus Jakarta Sans`; WCAG AA; cetak PDF terisolasi anti-tabel-terpotong; responsif `375px` sampai `1440px`)
+- `assets/img/` : Aset logo studio (`logo-192.png`, `logo-512.png`) dan gambar kartu pratinjau Open Graph (`og-dev.png`, `og-client.png`, serta kartu OG per-klien seperti `og-client-nusantara-arch-studio.png`)
+- `assets/js/` : Modul terpisah (`config.js`, `i18n.js`, `currency.js`, `ui-utils.js`, `api.js`, `intake.js`, `client-portal.js`, `dev-workspace.js`, `app.js`)
+- `dev/` & `client/` : Halaman entri statis ber-metadata Open Graph untuk Mode Pengembang (`/dev/`), Mode Klien (`/client/`), dan sub-halaman OG per-klien (`/client/<slug>/` yang dapat digenerasi melalui `scripts/generate-client-og.py`)
 - `backend/agency-hub-backend.gs` : Google Apps Script `v2.0.0` dengan 9 tab Google Sheets, Drive privat, sesi token `CacheService`, dan hash password/PIN
-- `tests/backend.test.js` : Suite pengujian otomatis Node VM (48 kasus uji)
-- `.github/workflows/deploy-pages.yml` : Workflow CI & publikasi statis otomatis ke GitHub Pages
+- `tests/backend.test.js` : Suite pengujian otomatis Node VM (`63` kasus uji)
+- `.github/workflows/deploy-pages.yml` : Workflow CI & publikasi statis otomatis ke GitHub Pages (mempublikasikan `index.html`, `manifest.webmanifest`, `CNAME`, `assets/`, `dev/`, dan `client/`)
 
 ---
 
@@ -39,10 +40,10 @@ Aplikasi portal agensi mandiri tanpa build step (*zero-cost serverless*) untuk m
 
 ## Alur Akses, Pengujian Lokal & Keamanan
 
-- **Halaman Permintaan Proyek Umum (Stage 0)**: `?new` (atau `?mode=request` / `/`)
+- **Halaman Permintaan Proyek Umum (Stage 0)**: `/` (atau `?mode=request`; rute `?new` telah dihapus)
 - **Link Undangan Privat Prospek**: `?invite=<invite_token>&pin=<invite_pin>` (token acak satu kali pakai + PIN 6 digit)
-- **Portal Klien Proyek**: `?<slug-nama-klien-brand>` (atau `?p=<access_token>`) dengan PIN klien diisi manual di gerbang PIN
-- **Masuk Workspace Pengembang**: Buka langsung melalui parameter URL `?developer` (kompatibel mundur `?admin=1`; tautan pengembang tidak ditampilkan di halaman prospek maupun halaman klien).
+- **Portal Klien Proyek**: `?<slug-nama-klien-brand>` (atau `?client` / `?p=<access_token>`) dengan PIN klien diisi manual di gerbang PIN; halaman pratinjau Open Graph tersedia di `/client/` dan `/client/<slug-nama-klien-brand>/`
+- **Masuk Workspace Pengembang**: Buka langsung melalui parameter URL `?developer` (kompatibel mundur `?admin=1`) atau `/dev/` untuk halaman pratinjau Open Graph; tautan pengembang tidak ditampilkan di halaman prospek maupun halaman klien.
   - Pada kunjungan pertama sebelum password diatur, modal login otomatis menampilkan formulir **Atur Password Pengembang** (minimal 10 karakter), kolom opsional **Nama Studio**, dan kolom opsional **Email Pengembang Penerima Form Calon Klien** (maks. 5 email dipisahkan koma).
   - Jika lupa password, terkunci setelah 5 kali percobaan gagal (lockout 15 menit), atau salah mengarahkan target Sheet, buka Google Sheet database dan gunakan menu **Agency Hub Portal > Reset Lockout Login Admin**, **Reset Password Admin**, atau **Reset Target Spreadsheet ke Sheet Aktif**.
 - **Pengujian Lokal**:
