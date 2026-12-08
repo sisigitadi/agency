@@ -753,6 +753,22 @@
   }
 
   let activeOgMode = 'client';
+  let activeOgClientBrand = '';
+  const PREBUILT_CLIENT_OG_SLUGS = { 'nusantara-arch-studio': true };
+
+  function formatSlugToBrand(rawSlug) {
+    const clean = String(rawSlug || '').trim();
+    if (!clean || /^[a-f0-9]{16,}$/i.test(clean) || /^prj[-_]/i.test(clean)) return '';
+    return clean.split(/[-_]+/).filter(Boolean).map(w => {
+      const low = w.toLowerCase();
+      if (low === 'pt' || low === 'cv' || low === 'ud' || low === 'tbk' || low === 'umkm') return low.toUpperCase();
+      return low.charAt(0).toUpperCase() + low.slice(1);
+    }).join(' ');
+  }
+
+  function slugifyClientOgBrand(name) {
+    return String(name || '').trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+  }
 
   function setMetaTagContent(attrName, attrVal, content) {
     if (typeof document === 'undefined' || !document.head) return;
@@ -767,38 +783,53 @@
 
   function updateModeOgMeta(modeKey, opts) {
     const o = opts || {};
-    const normMode = (modeKey === 'dev' || modeKey === 'new' || modeKey === 'client') ? modeKey : activeOgMode;
+    const normMode = (modeKey === 'dev' || modeKey === 'client') ? modeKey : activeOgMode;
     activeOgMode = normMode;
+    if (normMode === 'dev') {
+      activeOgClientBrand = '';
+    } else if (o.clientBrand !== undefined) {
+      activeOgClientBrand = String(o.clientBrand || '').trim();
+    }
     const C = global.AgencyHubConfig || {};
     const name = String(o.agencyName || (global.AgencyHubApi && global.AgencyHubApi.HubState && global.AgencyHubApi.HubState.agencyName) || C.DEFAULT_AGENCY_NAME || 'Agency Hub Studio').trim();
     const isEnLang = (global.AgencyHubI18n && typeof global.AgencyHubI18n.getLang === 'function')
       ? global.AgencyHubI18n.getLang() === 'en'
       : false;
+    const brand = normMode === 'client' ? activeOgClientBrand : '';
+    const brandSlug = slugifyClientOgBrand(brand);
+    const clientImg = (brandSlug && PREBUILT_CLIENT_OG_SLUGS[brandSlug])
+      ? ('assets/img/og-client-' + brandSlug + '.png')
+      : 'assets/img/og-client.png';
+
     const modeDefs = {
       dev: {
+        siteName: name,
         title: isEnLang ? (name + ' | Developer Mode - Studio Admin Workspace') : (name + ' | Mode Pengembang - Workspace Admin Studio'),
         desc: isEnLang
-          ? 'Manage project request queues, draft SOW proposals, issue official invoices, and monitor client revisions and payments in one workspace.'
-          : 'Kelola antrean permintaan proyek, susun proposal SOW, terbitkan invoice resmi, dan pantau revisi serta pembayaran klien dalam satu ruang kerja.',
+          ? 'Manage project request queues, draft SOW proposals, issue official invoices, and monitor client revisions. Supported by sigitadi.id'
+          : 'Kelola antrean permintaan proyek, susun proposal SOW, terbitkan invoice resmi, dan pantau revisi klien. Portal by sigitadi.id',
         img: 'assets/img/og-dev.png',
         route: 'dev/'
       },
-      client: {
-        title: isEnLang ? (name + ' | Client Mode - Project & Transparency Portal') : (name + ' | Mode Klien - Portal Proyek & Transparansi'),
-        desc: isEnLang
-          ? 'Track milestone progress in real time, review SOW proposals, download official invoices, and sign project BAST in one portal.'
-          : 'Pantau progres milestone secara real-time, tinjau proposal SOW, unduh invoice resmi, dan tandatangani BAST proyek dalam satu portal terintegrasi.',
-        img: 'assets/img/og-client.png',
-        route: 'client/'
-      },
-      new: {
-        title: isEnLang ? (name + ' | New Mode - Submit Project Request') : (name + ' | Mode New - Ajukan Permintaan Proyek Baru'),
-        desc: isEnLang
-          ? 'Submit your requirements brief, target completion date, initial budget, and project references for studio review.'
-          : 'Kirim brief kebutuhan, target tanggal selesai, anggaran awal, dan lampiran referensi proyek Anda agar segera ditinjau oleh tim studio.',
-        img: 'assets/img/og-new.png',
-        route: 'new/'
-      }
+      client: brand
+        ? {
+            siteName: brand + ' | ' + name,
+            title: isEnLang ? (brand + ' | Client Project Portal') : (brand + ' | Portal Proyek Klien'),
+            desc: isEnLang
+              ? ('Track ' + brand + ' milestone progress in real time, review SOW proposals, download invoices, and sign BAST. Supported by sigitadi.id')
+              : ('Pantau progres proyek ' + brand + ', tinjau proposal SOW, unduh invoice resmi, dan tandatangani BAST. Portal by sigitadi.id'),
+            img: clientImg,
+            route: '?' + encodeURIComponent(brandSlug || '')
+          }
+        : {
+            siteName: name,
+            title: isEnLang ? (name + ' | Client Project & Request Portal') : (name + ' | Portal Proyek & Permintaan Klien'),
+            desc: isEnLang
+              ? 'Submit project briefs or track milestone progress, review SOW proposals, download invoices, and sign BAST. Supported by sigitadi.id'
+              : 'Kirim permintaan proyek atau pantau progres milestone, tinjau proposal SOW, unduh invoice resmi, dan tandatangani BAST. Portal by sigitadi.id',
+            img: 'assets/img/og-client.png',
+            route: ''
+          }
     };
     const meta = modeDefs[normMode] || modeDefs.client;
     if (typeof document === 'undefined') return meta;
@@ -816,7 +847,7 @@
       }
     } catch (e) {}
     setMetaTagContent('name', 'description', meta.desc);
-    setMetaTagContent('property', 'og:site_name', name);
+    setMetaTagContent('property', 'og:site_name', meta.siteName);
     setMetaTagContent('property', 'og:title', meta.title);
     setMetaTagContent('property', 'og:description', meta.desc);
     setMetaTagContent('property', 'og:image', absImg);
@@ -1417,6 +1448,7 @@
     setSyncBadge,
     refreshSyncBadgeLang,
     updateModeOgMeta,
+    formatSlugToBrand,
     applyStudioBranding,
     getDefaultPaymentTerms,
     renderPaymentTermsHtml,

@@ -774,7 +774,7 @@
     if (U && typeof U.updateLiveGreetings === 'function') U.updateLiveGreetings({ dev: agencyName });
     renderGlobalDevSearchResults();
 
-    const pubReqUrl = buildModeShareUrl('new/', { new: true });
+    const pubReqUrl = buildModeShareUrl('', {});
     document.getElementById('adm-public-request-url').value = pubReqUrl;
 
     const bpOptionsHtml = blueprints.map(b =>

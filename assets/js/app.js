@@ -23,7 +23,7 @@
   }
 
   const RESERVED_QUERY_KEYS = new Set([
-    'new', 'developer', 'admin', 'mode', 'invite', 'p', 'project', 'client',
+    'developer', 'admin', 'mode', 'invite', 'p', 'project', 'client',
     'page', 'lang', 'api', 'pin', 'fbclid', 'gclid', 'utm_source', 'utm_medium', 'utm_campaign'
   ]);
 
@@ -63,14 +63,17 @@
     const pinParam = (qs.get('pin') || '').trim();
     const modeParam = (qs.get('mode') || '').trim().toLowerCase();
     const pageParam = (qs.get('page') || '').trim().toLowerCase();
-    const isNewMode = qs.has('new') || modeParam === 'new' || modeParam === 'request';
     const isDevMode = qs.has('developer') || qs.get('admin') === '1' || modeParam === 'dev' || modeParam === 'developer';
 
     const portalLookupKey = pParam || clientSlugParam;
-    if (portalLookupKey && !isNewMode && !inviteParam) {
+    if (portalLookupKey && !inviteParam) {
+      if (U && typeof U.updateModeOgMeta === 'function') {
+        const slugBrand = clientSlugParam && U.formatSlugToBrand ? U.formatSlugToBrand(clientSlugParam) : '';
+        U.updateModeOgMeta('client', { clientBrand: slugBrand });
+      }
       Api.HubState.returnRoute = { type: 'portal', accessToken: portalLookupKey, pageKey: pageParam };
       global.AgencyHubClient.loadPortal({ accessToken: portalLookupKey, pageKey: pageParam });
-    } else if (legacyProjectParam && !isNewMode) {
+    } else if (legacyProjectParam) {
       Api.HubState.returnRoute = { type: 'portal', legacyProjectId: legacyProjectParam.toUpperCase(), pageKey: pageParam };
       global.AgencyHubClient.loadPortal({ legacyProjectId: legacyProjectParam.toUpperCase(), pageKey: pageParam });
     } else {

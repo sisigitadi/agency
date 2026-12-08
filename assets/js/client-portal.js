@@ -1563,7 +1563,11 @@
       writeSessionCache('agency_hub_portal_cache_v1_', Api.HubState.accessToken, res);
     }
 
-    updateClientHeaderPill(getClientBrandDisplayName(res));
+    const brandDisplay = getClientBrandDisplayName(res);
+    updateClientHeaderPill(brandDisplay);
+    if (U && typeof U.updateModeOgMeta === 'function') {
+      U.updateModeOgMeta('client', { agencyName: res.agency_name, clientBrand: brandDisplay });
+    }
     U.applyStudioBranding(res.agency_name, res.agency_tagline);
     const com = U.resolveStudioCommercial(res.commercial, res.agency_name || C.DEFAULT_AGENCY_NAME, res.agency_whatsapp || '');
     document.getElementById('prop-sow-number').textContent = com.sow_number || ('SOW/' + res.project_id);
@@ -1958,6 +1962,9 @@
     }
     const brandDisplay = getClientBrandDisplayName(res);
     updateClientHeaderPill(brandDisplay);
+    if (U && typeof U.updateModeOgMeta === 'function') {
+      U.updateModeOgMeta('client', { agencyName: res.agency_name, clientBrand: brandDisplay });
+    }
     U.applyStudioBranding(res.agency_name, res.agency_tagline);
     U.setSyncBadge(
       res.preview ? 'sync.preview' : (Api.HubState.isLiveApi ? 'sync.connected' : 'sync.local'),
@@ -2041,7 +2048,10 @@
     document.getElementById('intake-request-view').classList.add('hidden');
     document.getElementById('developer-workspace-view').classList.add('hidden');
     document.getElementById('client-workspace-view').classList.remove('hidden');
-    if (U && typeof U.updateModeOgMeta === 'function') U.updateModeOgMeta('client');
+    if (U && typeof U.updateModeOgMeta === 'function') {
+      const slugBrand = U.formatSlugToBrand ? U.formatSlugToBrand(Api.HubState.accessToken) : '';
+      U.updateModeOgMeta('client', slugBrand ? { clientBrand: slugBrand } : {});
+    }
     document.getElementById('dev-preview-return-bar').classList.toggle('hidden', !Api.HubState.isPreviewingClient);
     if (Api.HubState.isPreviewingClient) {
       const pidEl = document.getElementById('dev-preview-pid');
@@ -2173,6 +2183,9 @@
       const cachedMeta = readSessionCache('agency_hub_meta_cache_v1_', Api.HubState.accessToken);
       if (cachedMeta && cachedMeta.ok) {
         updateClientHeaderPill(cachedMeta.client_name || '');
+        if (U && typeof U.updateModeOgMeta === 'function') {
+          U.updateModeOgMeta('client', { agencyName: cachedMeta.agency_name, clientBrand: cachedMeta.client_name || '' });
+        }
         U.applyStudioBranding(cachedMeta.agency_name, cachedMeta.agency_tagline);
         document.getElementById('portal-loading-skeleton').classList.add('hidden');
         document.getElementById('portal-nav-tabs').innerHTML = '';
@@ -2199,6 +2212,9 @@
       writeSessionCache('agency_hub_meta_cache_v1_', Api.HubState.accessToken, meta);
       Api.HubState.projectId = meta.project_id || Api.HubState.projectId;
       updateClientHeaderPill(meta.client_name || '');
+      if (U && typeof U.updateModeOgMeta === 'function') {
+        U.updateModeOgMeta('client', { agencyName: meta.agency_name, clientBrand: meta.client_name || '' });
+      }
       U.applyStudioBranding(meta.agency_name, meta.agency_tagline);
       U.setSyncBadge(Api.HubState.isLiveApi ? 'sync.locked' : 'sync.local', Api.HubState.isLiveApi ? 'sync-live' : 'sync-local');
 
