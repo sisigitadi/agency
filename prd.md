@@ -14,7 +14,7 @@ Tujuan arsitektur target pada Fase 2:
 1. Mengawal alur lengkap proyek dari **Stage 0 Permintaan Proyek** sampai **BAST & Garansi SLA**.
 2. Menutup seluruh celah keamanan krusial (tanpa password bawaan, sesi berbasis token acak, lockout brute-force, token akses link acak, PIN klien wajib, dan pencegahan XSS/formula injection).
 3. Menjamin keandalan backend Google Apps Script (penguncian `LockService` yang tepat, pembacaan `getValues()` bertipe, dan sinkronisasi status).
-4. Menghadirkan pengalaman antarmuka studio kreatif hangat yang responsif, aksesibel keyboard, dan lulus standar kontras WCAG AA sesuai [DESIGN.md](file:///e:/My%20Drive/Project/Agency%20Hub%20Portal/DESIGN.md).
+4. Menghadirkan pengalaman antarmuka studio kreatif hangat yang responsif, aksesibel keyboard, dan lulus standar kontras WCAG AA sesuai [DESIGN.md](DESIGN.md).
 
 ---
 
@@ -31,7 +31,7 @@ Tujuan arsitektur target pada Fase 2:
 ## 3. Pilihan Arsitektur
 
 1. **Frontend Statis (Vanilla HTML/CSS/JS tanpa build step)**:
-   - Terdiri dari `index.html`, `assets/styles.css`, `manifest.webmanifest`, dan 7 modul JS di `assets/js/` (`config.js`, `ui-utils.js`, `api.js`, `intake.js`, `client-portal.js`, `dev-workspace.js`, `app.js`).
+   - Terdiri dari `index.html` (cache-busting `?v=20261208r81`), `assets/styles.css`, `manifest.webmanifest`, serta 9 modul JS di `assets/js/` (`config.js`, `currency.js`, `i18n.js`, `ui-utils.js`, `api.js`, `intake.js`, `client-portal.js`, `dev-workspace.js`, `app.js`).
    - Dapat dijalankan langsung dari server statis mana pun (GitHub Pages, Vercel, Cloudflare Pages, atau `node serve.js` lokal) tanpa bundler.
    - Mendukung mode simulasi offline `?api=mock` yang memiliki paritas kontrak penuh terhadap backend GAS.
 2. **Backend Serverless (Google Apps Script Web App)**:
@@ -157,14 +157,14 @@ Bagian ini mendokumentasikan kondisi aktual sistem **v2.0.0** setelah seluruh im
 | `assets/js/i18n.js` | Kamus dwibahasa `ID`/`EN` (`window.AgencyHubI18n`), penyimpanan preferensi `localStorage` (`agency_hub_lang_v1`), dukungan parameter `?lang=en|id`, penerjemah `[data-i18n*]` DOM, dan event `agencyhub:lang-changed`. |
 | `assets/js/ui-utils.js` | Helper `sanitizeHttpUrl`, `validateFileForUpload`, `SignaturePad` (anti tainted-canvas, auto-downscale `<= 38KB`, mode ketik keyboard, `pointercancel`), `setSyncBadge` berbasis ikon SVG + `refreshSyncBadgeLang`, `modalStack`, `applyStudioBranding`, `translateStatusLabel`, `translateAssetCategory`, dan `findByAttrValue`. |
 | `assets/js/api.js` | Transport `POST text/plain` (timeout 25 detik via `AbortController`), manajemen token sesi di `sessionStorage`, proteksi override URL `?api=`, serta `mockApiHandler` berparitas penuh dengan kontrak backend termasuk `sync_version`, `adminGetSyncStatus`, `getPortalSyncStatus`, dan event `storage` antar-tab. |
-| `assets/js/app.js` | Router URL (`?new`, `?invite=&pin=`, `?<brand-slug>`, `?developer`, `?api=mock`, kompatibel mundur `?mode=request`/`?p=`/`?admin=1`), inisialisasi `bindLangSwitcher()`, deteksi link lama `?project=PRJ-...`, dan modal lookup token. |
+| `assets/js/app.js` | Router URL (`?invite=&pin=`, `?<brand-slug>`, `?developer`, `?api=mock`, kompatibel mundur `?mode=request`/`?p=`/`?admin=1`; rute `?new` telah dihapus), inisialisasi `bindLangSwitcher()`, deteksi link lama `?project=PRJ-...`, dan modal lookup token. |
 | `assets/js/intake.js` | Stage 0 intake 1-layar dengan kolom inti langsung + `<details id="intake-extra-details">` opsional, `verifyRequestPasscode`, proteksi undangan `OPEN`, pemulihan draf `sessionStorage`, validasi inline, dan halaman sukses dwibahasa. |
 | `assets/js/client-portal.js` | Portal klien dengan auto-prefill identitas lintas halaman (`prefillClientContactDefaults`), banner panduan langkah berikutnya (`renderClientNextActionBar`), blok opsional `#page-data` yang dapat dilipat, tombol cepat 1-klik UAT/Go-Live/BAST, Smart Auto-Sync 20 detik + banner `#portal-sync-banner`, dan sinkronisasi bahasa `ID`/`EN`. |
 | `assets/js/dev-workspace.js` | Workspace Pengembang 7 tab bertema `.dev-theme`: kartu ringkasan field terbaca di modal peninjauan (`.payload-kv-grid`), tombol 1-klik `#btn-quick-approve-sub` & `#btn-lead-detail-convert`, `#btn-copy-client-wa-invite`, kartu milestone ringkas, Smart Auto-Sync 15 detik (`preserveForms`), dan dukungan `ID`/`EN`. |
 | `backend/agency-hub-backend.gs` | Web App GAS `v2.0.0` (32+ action terstruktur, `CacheService` `sync_version` & endpoint `adminGetSyncStatus`/`getPortalSyncStatus` bebas baca Sheet, trigger opsional `onSheetEditBumpSync_`, `getValues()` bertipe, `withScriptLock_` dipisahkan dari I/O eksternal, migrasi non-destruktif kanan, Drive privat, sanitasi formula/URL/upload magic bytes, dan perlindungan blueprint). |
-| `tests/backend.test.js` | Suite Node VM dengan mock `PropertiesService`, `CacheService`, `LockService`, `Utilities.computeDigest`, dan 56 kasus uji (`ALL_56_BACKEND_TESTS: PASSED`). |
+| `tests/backend.test.js` | Suite Node VM dengan mock `PropertiesService`, `CacheService`, `LockService`, `Utilities.computeDigest`, dan 71 kasus uji (`ALL_71_BACKEND_TESTS: PASSED`). |
 | `serve.js` | Server HTTP statis Node untuk pengembangan lokal (default port `3457`). |
-| `manifest.webmanifest` | Manifest PWA (`theme_color: #2A211C`, `background_color: #FAF6F0`, ikon PNG `192` & `512`). |
+| `manifest.webmanifest` | Manifest PWA (`theme_color: #C49A6C`, `background_color: #FAF6EC`, ikon PNG `192` & `512`). |
 | `README.md` | Panduan ringkas struktur proyek, endpoint GAS, publikasi GitHub Pages, akses token `?p=` / `?invite=`, dan pengujian lokal. |
 | `DEPLOYMENT.md` | Panduan lengkap setup/redeploy GAS, aktivasi GitHub Pages via `.github/workflows/deploy-pages.yml`, serta pemulihan darurat/rollback. |
 | `SECURITY.md` | Kebijakan & arsitektur keamanan `v2.0.0` serta prosedur pelaporan kerentanan. |
