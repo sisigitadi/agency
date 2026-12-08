@@ -5,7 +5,7 @@
  */
 
 const BACKEND_VERSION = '2.0.0';
-const BACKEND_REVISION = '2026-12-08-r72';
+const BACKEND_REVISION = '2026-12-08-r73';
 const DEFAULT_AGENCY_NAME = 'Agency Hub Studio';
 const DEFAULT_ROOT_DRIVE_FOLDER_ID = '1VGmPryh-6vOveD7knxisdwwh2QeiIiaY';
 const DEFAULT_SPREADSHEET_ID = '1lhNvGJajzoDgKyyUM8AGN9Nsoy60wmiT-lyVogHW3zk';
@@ -5013,6 +5013,24 @@ function handleAdminSaveMilestones_(body) {
       savedConfig = Object.assign({}, savedConfig, { custom_stages: reqCustomStages });
       configDirty = true;
     }
+    if (Array.isArray(savedConfig.custom_stages) && savedConfig.custom_stages.length && Array.isArray(milestonesObj.phases) && milestonesObj.phases.length) {
+      const nextCustomSync = savedConfig.custom_stages.map(function (cs) {
+        if (!cs || !cs.key) return cs;
+        const linked = milestonesObj.phases.find(function (ph) {
+          return ph && asString_(ph.page_key).trim().toLowerCase() === cs.key;
+        });
+        if (!linked) return cs;
+        const nextDone = asString_(linked.status).trim().toUpperCase() === 'DONE';
+        if (Boolean(cs.done) !== nextDone) {
+          configDirty = true;
+          return Object.assign({}, cs, { done: nextDone });
+        }
+        return cs;
+      });
+      if (configDirty) {
+        savedConfig = Object.assign({}, savedConfig, { custom_stages: nextCustomSync });
+      }
+    }
     if (Array.isArray(body.dismissed_invoice_stages)) {
       savedConfig = Object.assign({}, savedConfig, {
         dismissed_invoice_stages: body.dismissed_invoice_stages.map(function (k) { return asString_(k).trim().toUpperCase(); }).filter(Boolean)
@@ -5476,6 +5494,14 @@ function handleAdminSetPageReview_(body) {
       const msNext = reviewStatus === 'APPROVED' ? 'DONE' : (reviewStatus === 'REVISION_NEEDED' ? 'IN_PROGRESS' : '');
       if (msNext && syncMilestoneStatusForPage_(msCopy, pageKey, msNext, reviewStatus === 'APPROVED')) {
         projSheet.getRange(project.rowIndex, colIdx_(pCol, 'milestones_json', COL_AH_PROJECTS.MILESTONES_JSON) + 1).setValue(JSON.stringify(msCopy));
+        if (pageKey.indexOf('custom_') === 0 && project.project_config && Array.isArray(project.project_config.custom_stages)) {
+          const cfgCopy = Object.assign({}, project.project_config, {
+            custom_stages: project.project_config.custom_stages.map(function (cs) {
+              return (cs && cs.key === pageKey) ? Object.assign({}, cs, { done: msNext === 'DONE' }) : cs;
+            })
+          });
+          projSheet.getRange(project.rowIndex, colIdx_(pCol, 'project_config_json', COL_AH_PROJECTS.PROJECT_CONFIG_JSON) + 1).setValue(JSON.stringify(cfgCopy));
+        }
       }
     }
     projSheet.getRange(project.rowIndex, colIdx_(pCol, 'updated_at', COL_AH_PROJECTS.UPDATED_AT) + 1).setValue(now);

@@ -199,13 +199,44 @@
     return String(ph.page_key !== undefined ? (ph.page_key || '') : (map[idx] || '')).trim().toLowerCase();
   }
 
-  function isLinkedMilestoneDone(pageKey, data) {
-    if (!pageKey || !data || !data.milestones || !Array.isArray(data.milestones.phases)) return false;
+  function findLinkedMilestonePhase(pageKey, data) {
+    if (!pageKey || !data || !data.milestones || !Array.isArray(data.milestones.phases)) return null;
     const phases = data.milestones.phases;
-    return phases.some((ph, idx) => {
-      if (!ph || ph.enabled === false) return false;
-      return resolveClientPhasePageKey(ph, idx, phases.length) === pageKey && ph.status === 'DONE';
-    });
+    let fallbackMatch = null;
+    for (let i = 0; i < phases.length; i++) {
+      const ph = phases[i];
+      if (!ph) continue;
+      if (resolveClientPhasePageKey(ph, idxFallback(i), phases.length) === pageKey) {
+        if (ph.enabled !== false) return ph;
+        if (!fallbackMatch) fallbackMatch = ph;
+      }
+    }
+    return fallbackMatch;
+    function idxFallback(i) { return i; }
+  }
+
+  function isLinkedMilestoneDone(pageKey, data) {
+    const ph = findLinkedMilestonePhase(pageKey, data);
+    return Boolean(ph && ph.enabled !== false && String(ph.status || '').trim().toUpperCase() === 'DONE');
+  }
+
+  function getCustomStageEffectiveStatus(stageMeta, data) {
+    if (!stageMeta || !stageMeta.key) return 'PENDING';
+    const ph = findLinkedMilestonePhase(stageMeta.key, data);
+    if (ph && ph.enabled !== false) {
+      const phSt = String(ph.status || '').trim().toUpperCase();
+      if (phSt === 'DONE' || phSt === 'IN_PROGRESS' || phSt === 'PENDING') return phSt;
+    }
+    if (isCustomInvoiceStage(stageMeta)) {
+      const matched = findMatchingInvoicesForStage(stageMeta.key, stageMeta, data);
+      const list = matched.matched.length ? matched.matched : matched.all;
+      if (list.length > 0) {
+        if (list.every(inv => inv.status === 'PAID')) return 'DONE';
+        if (list.some(inv => inv.status === 'UNPAID' || inv.status === 'OVERDUE' || inv.status === 'VERIFYING')) return 'IN_PROGRESS';
+        return 'PENDING';
+      }
+    }
+    return stageMeta.done ? 'DONE' : 'IN_PROGRESS';
   }
 
   function isClientPageStageDone(pageKey, data) {
@@ -214,6 +245,14 @@
     const states = data.latest_states || {};
     const stRev = rev[pageKey] && rev[pageKey].status;
     if (stRev === 'REVISION_NEEDED') return false;
+
+    const linkedPh = findLinkedMilestonePhase(pageKey, data);
+    if (linkedPh && linkedPh.enabled !== false) {
+      const phSt = String(linkedPh.status || '').trim().toUpperCase();
+      if (phSt === 'DONE' || phSt === 'IN_PROGRESS' || phSt === 'PENDING') {
+        return phSt === 'DONE';
+      }
+    }
 
     const custom = findCustomStage(pageKey, data);
     if (custom) {
@@ -231,22 +270,12 @@
 
     if (pageKey === 'proposal') {
       return Boolean(data.proposal_agreed_for_contact) ||
-        Boolean(data.commercial && data.commercial.price_agreed) ||
         Boolean(states.proposal && states.proposal.mode === 'SUBMIT');
     }
     if (pageKey === 'invoice') {
       const stageMatch = findMatchingInvoicesForStage('invoice', null, data);
       const stageInvs = stageMatch.matched.length ? stageMatch.matched : stageMatch.all;
-      const com = (data.commercial && typeof data.commercial === 'object') ? data.commercial : {};
-      const numericPrice = U.parseIdrNumber ? U.parseIdrNumber(com.package_price) : 0;
-      const isAgreed = U.isProjectPriceAgreed ? U.isProjectPriceAgreed(data, stageInvs) : Boolean(com.price_agreed);
-      if (stageInvs.length === 0) {
-        return Boolean(isAgreed || numericPrice <= 0);
-      }
-      return stageInvs.every(inv => inv.status === 'PAID');
-    }
-    if (pageKey === 'data' || pageKey === 'uat' || pageKey === 'golive' || pageKey === 'revisi' || pageKey === 'bast') {
-      return Boolean(states[pageKey] && states[pageKey].mode === 'SUBMIT');
+      return stageInvs.length > 0 && stageInvs.every(inv => inv.status === 'PAID');
     }
     return false;
   }
@@ -266,10 +295,15 @@
     if (activePages.invoice !== false && !rawPhases.some(ph => ph.page_key === 'invoice')) {
       const propIdx = rawPhases.findIndex(ph => ph.page_key === 'proposal');
       const insertAt = propIdx !== -1 ? propIdx + 1 : 1;
+      const synthInvMatch = findMatchingInvoicesForStage('invoice', null, data);
+      const synthInvs = synthInvMatch.matched.length ? synthInvMatch.matched : synthInvMatch.all;
+      const synthInvStatus = synthInvs.length
+        ? (synthInvs.every(inv => inv.status === 'PAID') ? 'DONE' : (synthInvs.some(inv => inv.status === 'UNPAID' || inv.status === 'OVERDUE' || inv.status === 'VERIFYING') ? 'IN_PROGRESS' : 'PENDING'))
+        : 'PENDING';
       rawPhases.splice(insertAt, 0, {
         phase: isEn() ? 'Stage 2' : 'Tahap 2',
         title: isEn() ? 'Billing & Payment (DP / Installment)' : 'Tagihan & Pembayaran (DP / Termin)',
-        status: isClientPageStageDone('invoice', data) ? 'DONE' : 'PENDING',
+        status: synthInvStatus,
         termin_badge: 'DP',
         target_date: '',
         notes: isEn() ? 'Invoice settlement according to agreed milestone terms.' : 'Pembayaran tagihan proyek sesuai termin yang disepakati.',
@@ -286,15 +320,19 @@
       if (linkedKey && activePages[linkedKey] === false) return;
       const phInvNo = String(ph.invoice_no || '').trim().toUpperCase();
       const matchedInv = phInvNo ? clientInvs.find(x => String(x.invoice_no || '').trim().toUpperCase() === phInvNo) : null;
+      const rawPhStatus = String(ph.status || '').trim().toUpperCase();
+      const hasExplicitStatus = rawPhStatus === 'DONE' || rawPhStatus === 'IN_PROGRESS' || rawPhStatus === 'PENDING';
       let isDone = false;
       let isInProgress = false;
-      if (matchedInv) {
-        isDone = matchedInv.status === 'PAID' || ph.status === 'DONE';
-        isInProgress = !isDone && (ph.status === 'IN_PROGRESS' || matchedInv.status === 'UNPAID' || matchedInv.status === 'OVERDUE' || matchedInv.status === 'VERIFYING');
+      if (hasExplicitStatus) {
+        isDone = rawPhStatus === 'DONE';
+        isInProgress = rawPhStatus === 'IN_PROGRESS';
+      } else if (matchedInv) {
+        isDone = matchedInv.status === 'PAID';
+        isInProgress = !isDone && (matchedInv.status === 'UNPAID' || matchedInv.status === 'OVERDUE' || matchedInv.status === 'VERIFYING');
       } else {
-        const isPortalDone = linkedKey ? isClientPageStageDone(linkedKey, data) : false;
-        isDone = ph.status === 'DONE' || isPortalDone;
-        isInProgress = !isDone && ph.status === 'IN_PROGRESS';
+        isDone = linkedKey ? isClientPageStageDone(linkedKey, data) : false;
+        isInProgress = false;
       }
       enabledPhases.push({
         phase: ph,
@@ -2034,8 +2072,9 @@
       let dotCls = '';
       let statusTxt = '';
       if (p.isCustom) {
-        dotCls = p.done ? 'submitted' : 'draft';
-        statusTxt = p.done ? (isEn() ? 'Completed' : 'Selesai') : (isEn() ? 'In Progress' : 'Sedang Berjalan');
+        const cSt = getCustomStageEffectiveStatus(p, data);
+        dotCls = cSt === 'DONE' ? 'submitted' : (cSt === 'IN_PROGRESS' ? 'draft' : '');
+        statusTxt = U.translateStatusLabel(cSt);
       } else if (rev && rev.status === 'REVISION_NEEDED') {
         dotCls = 'revision';
         statusTxt = U.translateStatusLabel('REVISION_NEEDED');
@@ -2399,18 +2438,23 @@
         const bodyEl = document.getElementById('custom-stage-body');
         if (titleEl) titleEl.textContent = getPageLabel(pageKey, data);
         if (descEl) descEl.textContent = stageMeta.desc || (isEn() ? 'Additional project stage managed by the studio.' : 'Tahapan proyek tambahan yang dikelola oleh tim studio.');
+        const cSt = getCustomStageEffectiveStatus(stageMeta, data);
         if (badgeEl) {
-          badgeEl.textContent = stageMeta.done ? (isEn() ? 'Completed' : 'Selesai') : (isEn() ? 'In Progress' : 'Sedang Berjalan');
-          badgeEl.className = 'badge ' + (stageMeta.done ? 'badge-ok' : 'badge-warn');
+          badgeEl.textContent = U.translateStatusLabel(cSt);
+          badgeEl.className = 'badge ' + (cSt === 'DONE' ? 'badge-ok' : (cSt === 'IN_PROGRESS' ? 'badge-warn' : 'badge-neutral'));
         }
         if (bodyEl) {
-          bodyEl.textContent = stageMeta.done
+          bodyEl.textContent = cSt === 'DONE'
             ? (isEn()
                 ? 'This stage has been marked completed by the studio. You can proceed to the next active stage.'
                 : 'Tahapan ini telah ditandai selesai oleh tim studio. Anda dapat melanjutkan ke tahapan berikutnya yang sudah terbuka.')
-            : (isEn()
-                ? 'This stage is currently active and handled by the studio. The next stage will unlock automatically once this stage is marked complete.'
-                : 'Tahapan ini sedang berjalan sesuai jadwal studio. Tahapan berikutnya akan terbuka otomatis setelah tim pengembang menandai tahap ini selesai.');
+            : (cSt === 'IN_PROGRESS'
+                ? (isEn()
+                    ? 'This stage is currently active and handled by the studio. The next stage will unlock automatically once this stage is marked complete.'
+                    : 'Tahapan ini sedang berjalan sesuai jadwal studio. Tahapan berikutnya akan terbuka otomatis setelah tim pengembang menandai tahap ini selesai.')
+                : (isEn()
+                    ? 'This stage is scheduled in the project timeline and will start after preceding stages finish.'
+                    : 'Tahapan ini telah dijadwalkan dalam linimasa proyek dan akan dimulai setelah tahap sebelumnya rampung.'));
         }
       }
     }
@@ -3425,7 +3469,7 @@
               const sumWord = isEn() ? 'Stage' : 'Tahap';
               return summaryMilestones.map((item, sIdx) => {
                 const p = item.phase;
-                const effSt = item.isDone ? 'DONE' : (p.status === 'IN_PROGRESS' ? 'IN_PROGRESS' : 'PENDING');
+                const effSt = item.isDone ? 'DONE' : (item.isInProgress ? 'IN_PROGRESS' : 'PENDING');
                 const phaseDisp = U.renumberPhaseLabel ? U.renumberPhaseLabel(p.phase, baseSumNum + sIdx, sumWord) : (p.phase || '-');
                 return '<tr><td data-label="' + U.escapeHtml(lblPhase) + '">' + U.escapeHtml(phaseDisp) + '</td><td data-label="' + U.escapeHtml(lblTitle) + '">' + U.escapeHtml(p.title || '-') + '</td><td data-label="' + U.escapeHtml(lblTarget) + '">' + U.escapeHtml(U.formatDateDisplay(p.target_date, '-')) + '</td><td data-label="Status">' + U.escapeHtml(U.translateStatusLabel(effSt)) + '</td></tr>';
               }).join('');
@@ -3439,7 +3483,7 @@
             summaryPages.map(pg => {
               const st = states[pg.key] || {};
               const rv = pg.isCustom
-                ? (pg.done ? (isEn() ? 'Completed' : 'Selesai') : (isEn() ? 'In Progress' : 'Sedang Berjalan'))
+                ? U.translateStatusLabel(getCustomStageEffectiveStatus(pg, d))
                 : ((revMap[pg.key] && revMap[pg.key].status) || st.review_status || st.mode || '-');
               return '<tr><td data-label="' + U.escapeHtml(lblPage) + '">' + U.escapeHtml(getPageLabel(pg.key, d)) + '</td><td data-label="Status">' + U.escapeHtml(pg.isCustom ? rv : U.translateStatusLabel(rv)) + '</td><td data-label="' + U.escapeHtml(lblUpdated) + '">' + U.escapeHtml(st.updated_at || '-') + '</td></tr>';
             }).join('') +
@@ -3600,6 +3644,9 @@
     switchPortalPage,
     bindClientPortalEvents,
     renderCrAndDataDynamicLists,
-    stopClientAutoSync
+    stopClientAutoSync,
+    getVisibleClientMilestones,
+    isClientPageStageDone,
+    getCustomStageEffectiveStatus
   };
 })(window);

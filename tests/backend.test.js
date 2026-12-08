@@ -2612,5 +2612,228 @@ test('73. Existing/legacy PAID invoice never disappears from stages when overvie
   assert(term2Card && term2Card.page_key !== paidStillThere.page_key, '2nd invoice gets its own separate stage card & tab');
 });
 
-assert(passed >= 73, 'At least 73 backend tests must execute');
+test('74. Frontend Client Portal milestone status respects PENDING / IN_PROGRESS / DONE from Developer Mode Tab 3 (Edelweiss regression)', () => {
+  const noop = () => {};
+  const makeDummyEl = () => ({
+    classList: { add: noop, remove: noop, toggle: noop, contains: () => false },
+    setAttribute: noop,
+    getAttribute: () => '',
+    addEventListener: noop,
+    querySelectorAll: () => [],
+    querySelector: () => null,
+    innerHTML: '',
+    textContent: '',
+    value: '',
+    checked: false,
+    disabled: false,
+    style: {}
+  });
+  const winStub = {
+    location: { search: '', href: 'https://agency.sigitadi.id/', origin: 'https://agency.sigitadi.id', pathname: '/' },
+    addEventListener: noop,
+    dispatchEvent: noop,
+    navigator: { language: 'id-ID' },
+    sessionStorage: { getItem: () => '', setItem: noop, removeItem: noop },
+    localStorage: { getItem: () => '', setItem: noop, removeItem: noop },
+    URL: URL
+  };
+  winStub.window = winStub;
+  winStub.document = {
+    getElementById: () => null,
+    querySelector: () => null,
+    querySelectorAll: () => [],
+    addEventListener: noop,
+    documentElement: { lang: 'id' },
+    createElement: makeDummyEl
+  };
+
+  const clientSandbox = vm.createContext({
+    window: winStub,
+    document: winStub.document,
+    navigator: winStub.navigator,
+    sessionStorage: winStub.sessionStorage,
+    localStorage: winStub.localStorage,
+    URL: URL,
+    CustomEvent: function (t, o) { this.type = t; this.detail = o && o.detail; },
+    console: console,
+    setTimeout: setTimeout,
+    clearTimeout: clearTimeout,
+    setInterval: setInterval,
+    clearInterval: clearInterval
+  });
+
+  ['config.js', 'currency.js', 'i18n.js', 'ui-utils.js', 'api.js', 'client-portal.js'].forEach((fname) => {
+    const src = fs.readFileSync(path.join(__dirname, '..', 'assets', 'js', fname), 'utf8');
+    vm.runInContext(src, clientSandbox, { filename: fname });
+  });
+
+  const Client = clientSandbox.window.AgencyHubClient;
+  assert(Client && typeof Client.getVisibleClientMilestones === 'function', 'AgencyHubClient helpers exported');
+
+  // Reproduce Edelweiss scenario: Developer explicitly set stages to IN_PROGRESS / PENDING in Tab 3
+  // even though proposal price_agreed = true, kickoff was touched, or client submitted data/uat/custom stage had stale done=true
+  const edelweissData = {
+    project_id: 'PRJ-EDELWEISS',
+    client_name: 'Edelweiss',
+    proposal_agreed_for_contact: true,
+    commercial: { package_price: 'Rp 0', price_agreed: true },
+    active_pages: {
+      kickoff: true,
+      proposal: true,
+      invoice: true,
+      data: true,
+      revisi: true,
+      uat: true,
+      golive: true,
+      bast: true,
+      custom_1: true
+    },
+    project_config: {
+      page_order: ['kickoff', 'proposal', 'invoice', 'data', 'custom_1', 'revisi', 'uat', 'golive', 'bast'],
+      custom_stages: [
+        { key: 'custom_1', title: 'Setup Katalog', stage_type: 'info', active: true, done: true }
+      ]
+    },
+    review_status: {
+      proposal: { status: 'APPROVED' }
+    },
+    latest_states: {
+      proposal: { mode: 'SUBMIT' },
+      data: { mode: 'SUBMIT' },
+      uat: { mode: 'SUBMIT' }
+    },
+    invoices: [
+      { invoice_no: 'INV-EDEL-01', title: 'DP 50%', status: 'UNPAID', grand_total: 2500000 }
+    ],
+    milestones: {
+      urls: {},
+      phases: [
+        { phase: 'Tahap 0', title: 'Kickoff & Panduan Portal', status: 'IN_PROGRESS', page_key: 'kickoff', enabled: true },
+        { phase: 'Tahap 1', title: 'Proposal & Scope Kerja', status: 'IN_PROGRESS', page_key: 'proposal', enabled: true },
+        { phase: 'Tahap 2', title: 'Tagihan DP 50%', status: 'PENDING', page_key: 'invoice', invoice_no: 'INV-EDEL-01', enabled: true },
+        { phase: 'Tahap 3', title: 'Data & Aset Bisnis', status: 'IN_PROGRESS', page_key: 'data', enabled: true },
+        { phase: 'Tahap 4', title: 'Setup Katalog', status: 'IN_PROGRESS', page_key: 'custom_1', enabled: true },
+        { phase: 'Tahap 5', title: 'Uji Coba (UAT)', status: 'PENDING', page_key: 'uat', enabled: true },
+        { phase: 'Tahap 6', title: 'Peluncuran Live', status: 'DONE', page_key: 'golive', enabled: true }
+      ]
+    }
+  };
+
+  const vis = Client.getVisibleClientMilestones(edelweissData).visible;
+  const byKey = {};
+  vis.forEach((item) => { byKey[item.linkedKey] = item; });
+
+  assert.strictEqual(byKey.kickoff.isDone, false, 'kickoff IN_PROGRESS must NOT show DONE');
+  assert.strictEqual(byKey.kickoff.isInProgress, true, 'kickoff IN_PROGRESS must show IN_PROGRESS');
+
+  assert.strictEqual(byKey.proposal.isDone, false, 'proposal IN_PROGRESS must NOT be overridden to DONE by price_agreed/SUBMIT/APPROVED');
+  assert.strictEqual(byKey.proposal.isInProgress, true, 'proposal IN_PROGRESS must show IN_PROGRESS');
+
+  assert.strictEqual(byKey.invoice.isDone, false, 'invoice explicitly PENDING must NOT show DONE');
+  assert.strictEqual(byKey.invoice.isInProgress, false, 'invoice explicitly PENDING must stay PENDING (Terjadwal), not forced IN_PROGRESS');
+
+  assert.strictEqual(byKey.data.isDone, false, 'data SUBMIT with IN_PROGRESS must NOT show DONE');
+  assert.strictEqual(byKey.data.isInProgress, true, 'data SUBMIT with IN_PROGRESS must show IN_PROGRESS');
+
+  assert.strictEqual(byKey.custom_1.isDone, false, 'custom stage IN_PROGRESS must NOT be overridden by stale custom.done=true');
+  assert.strictEqual(byKey.custom_1.isInProgress, true, 'custom stage IN_PROGRESS must show IN_PROGRESS');
+  assert.strictEqual(Client.getCustomStageEffectiveStatus(edelweissData.project_config.custom_stages[0], edelweissData), 'IN_PROGRESS');
+
+  assert.strictEqual(byKey.uat.isDone, false, 'uat SUBMIT with PENDING must stay PENDING');
+  assert.strictEqual(byKey.uat.isInProgress, false, 'uat PENDING must NOT show IN_PROGRESS or DONE');
+
+  assert.strictEqual(byKey.golive.isDone, true, 'golive DONE must show DONE');
+  assert.strictEqual(byKey.golive.isInProgress, false, 'golive DONE has isInProgress=false');
+
+  assert.strictEqual(Client.isClientPageStageDone('kickoff', edelweissData), false);
+  assert.strictEqual(Client.isClientPageStageDone('proposal', edelweissData), false);
+  assert.strictEqual(Client.isClientPageStageDone('data', edelweissData), false);
+  assert.strictEqual(Client.isClientPageStageDone('golive', edelweissData), true);
+});
+
+test('75. Backend adminSaveMilestones & adminSetPageReview keep custom_stages.done synchronized with milestone status', () => {
+  const mk = callPost({
+    action: 'adminSaveProject',
+    adminToken,
+    project: {
+      project_id: 'PRJ-SYNC-STAT',
+      client_name: 'Sync Status Studio',
+      access_pin: '667788',
+      project_config: {
+        page_order: ['kickoff', 'proposal', 'custom_design', 'bast'],
+        custom_stages: [
+          { key: 'custom_design', title: 'Mockup UI/UX', stage_type: 'info', active: true, done: true }
+        ]
+      }
+    }
+  });
+  assert.strictEqual(mk.ok, true);
+
+  const saveMs = callPost({
+    action: 'adminSaveMilestones',
+    adminToken,
+    projectId: 'PRJ-SYNC-STAT',
+    milestones: {
+      urls: {},
+      phases: [
+        { phase: 'Tahap 0', title: 'Kickoff', status: 'IN_PROGRESS', page_key: 'kickoff', enabled: true },
+        { phase: 'Tahap 1', title: 'Proposal', status: 'PENDING', page_key: 'proposal', enabled: true },
+        { phase: 'Tahap 2', title: 'Mockup UI/UX', status: 'IN_PROGRESS', page_key: 'custom_design', enabled: true },
+        { phase: 'Tahap 3', title: 'BAST', status: 'PENDING', page_key: 'bast', enabled: true }
+      ]
+    }
+  });
+  assert.strictEqual(saveMs.ok, true);
+  assert.strictEqual(saveMs.project_config.custom_stages[0].done, false, 'custom_stages.done flips false when phase set IN_PROGRESS');
+
+  const saveMsDone = callPost({
+    action: 'adminSaveMilestones',
+    adminToken,
+    projectId: 'PRJ-SYNC-STAT',
+    milestones: {
+      urls: {},
+      phases: [
+        { phase: 'Tahap 0', title: 'Kickoff', status: 'DONE', page_key: 'kickoff', enabled: true },
+        { phase: 'Tahap 1', title: 'Proposal', status: 'IN_PROGRESS', page_key: 'proposal', enabled: true },
+        { phase: 'Tahap 2', title: 'Mockup UI/UX', status: 'DONE', page_key: 'custom_design', enabled: true },
+        { phase: 'Tahap 3', title: 'BAST', status: 'PENDING', page_key: 'bast', enabled: true }
+      ]
+    }
+  });
+  assert.strictEqual(saveMsDone.ok, true);
+  assert.strictEqual(saveMsDone.project_config.custom_stages[0].done, true, 'custom_stages.done flips true when phase set DONE');
+
+  const revApp = callPost({
+    action: 'adminSetPageReview',
+    adminToken,
+    projectId: 'PRJ-SYNC-STAT',
+    pageKey: 'proposal',
+    reviewStatus: 'APPROVED',
+    reviewNote: 'Disetujui',
+    notifyClient: false
+  });
+  assert.strictEqual(revApp.ok, true);
+
+  const ovCheck = callPost({ action: 'adminGetOverview', adminToken });
+  const prjCheck = ovCheck.projects.find(p => p.project_id === 'PRJ-SYNC-STAT');
+  const propAfterApp = prjCheck.milestones.phases.find(p => p.page_key === 'proposal');
+  assert.strictEqual(propAfterApp.status, 'DONE', 'proposal milestone becomes DONE after APPROVED review');
+
+  const revRev = callPost({
+    action: 'adminSetPageReview',
+    adminToken,
+    projectId: 'PRJ-SYNC-STAT',
+    pageKey: 'proposal',
+    reviewStatus: 'REVISION_NEEDED',
+    reviewNote: 'Revisi rincian',
+    notifyClient: false
+  });
+  assert.strictEqual(revRev.ok, true);
+  const ovAfterRev = callPost({ action: 'adminGetOverview', adminToken });
+  const prjAfterRev = ovAfterRev.projects.find(p => p.project_id === 'PRJ-SYNC-STAT');
+  const propAfterRev = prjAfterRev.milestones.phases.find(p => p.page_key === 'proposal');
+  assert.strictEqual(propAfterRev.status, 'IN_PROGRESS', 'proposal milestone reverts to IN_PROGRESS when REVISION_NEEDED');
+});
+
+assert(passed >= 75, 'At least 75 backend tests must execute');
 console.log('ALL_' + passed + '_BACKEND_TESTS: PASSED');
