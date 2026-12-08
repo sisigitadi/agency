@@ -3985,7 +3985,12 @@ function handleAdminConvertLeadToProject_(body) {
       package_price: sanitizeSingleLine_(opts.package_price || bp.default_price || 'Ditentukan Setelah Discovery Brief', 80),
       dp_percent: sanitizeSingleLine_(opts.dp_percent || bp.default_dp_percent || 'DP 50% / Pelunasan 50%', 80),
       timeline_note: sanitizeSingleLine_(opts.timeline_note || lead.target_deadline || bp.default_timeline || 'Menyesuaikan Hasil Discovery Brief', 120),
-      payment_terms: String(opts.payment_terms || '').trim().slice(0, 1000),
+      payment_terms: String(opts.payment_terms || (
+        '1. Pembayaran dilakukan sesuai tahapan dan nominal resmi pada halaman Tagihan & Invoice.\n' +
+        '2. Pengerjaan proyek dimulai setelah tahap Uang Muka (DP) terverifikasi.\n' +
+        '3. Penambahan fitur besar atau perubahan di luar ruang lingkup proposal dicatat melalui halaman Permintaan Perubahan dan disepakati bersama terlebih dahulu.\n' +
+        '4. Pelunasan wajib diselesaikan sebelum serah terima akhir (BAST) dan peluncuran resmi.'
+      )).trim().slice(0, 1000),
       brief_notes: lead.brief_summary || '',
       price_agreed: false
     };

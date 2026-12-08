@@ -926,6 +926,41 @@
     openModalAccessible('project-summary-modal', 'btn-summary-download-pdf');
   }
 
+  const DEFAULT_PAYMENT_TERMS_ID = [
+    '1. Pembayaran dilakukan sesuai tahapan dan nominal resmi pada halaman Tagihan & Invoice.',
+    '2. Pengerjaan proyek dimulai setelah tahap Uang Muka (DP) terverifikasi.',
+    '3. Penambahan fitur besar atau perubahan di luar ruang lingkup proposal dicatat melalui halaman Permintaan Perubahan dan disepakati bersama terlebih dahulu.',
+    '4. Pelunasan wajib diselesaikan sebelum serah terima akhir (BAST) dan peluncuran resmi.'
+  ].join('\n');
+
+  const DEFAULT_PAYMENT_TERMS_EN = [
+    '1. Payments follow the official stages and amounts listed on the Invoices & Payments page.',
+    '2. Project execution begins once the initial Down Payment (DP) is verified.',
+    '3. Major feature additions or changes outside the agreed proposal scope will be logged on the Change Request page and agreed separately.',
+    '4. Final balance must be settled prior to final handover (BAST) and official launch.'
+  ].join('\n');
+
+  function getDefaultPaymentTerms(lang) {
+    const clean = String(lang || '').toLowerCase();
+    const isEnLang = clean ? clean === 'en' : Boolean(global.AgencyHubI18n && typeof global.AgencyHubI18n.getLang === 'function' && global.AgencyHubI18n.getLang() === 'en');
+    return isEnLang ? DEFAULT_PAYMENT_TERMS_EN : DEFAULT_PAYMENT_TERMS_ID;
+  }
+
+  function renderPaymentTermsHtml(rawText, lang) {
+    const text = String(rawText || '').trim() || getDefaultPaymentTerms(lang);
+    const lines = text.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+    if (!lines.length) return '';
+    const isNumLine = s => /^\d+[\.)]\s+/.test(s);
+    const isBulletLine = s => /^[-*•]\s+/.test(s);
+    if (lines.every(isNumLine)) {
+      return '<ol class="terms-list">' + lines.map(s => '<li>' + escapeHtml(s.replace(/^\d+[\.)]\s+/, '')) + '</li>').join('') + '</ol>';
+    }
+    if (lines.every(isBulletLine)) {
+      return '<ul class="terms-list">' + lines.map(s => '<li>' + escapeHtml(s.replace(/^[-*•]\s+/, '')) + '</li>').join('') + '</ul>';
+    }
+    return lines.map(s => '<p class="terms-para">' + escapeHtml(s) + '</p>').join('');
+  }
+
   function isProjectPriceAgreed(proj, invoicesOpt) {
     if (!proj || typeof proj !== 'object') return false;
     const com = proj.commercial || {};
@@ -1306,6 +1341,8 @@
     setSyncBadge,
     refreshSyncBadgeLang,
     applyStudioBranding,
+    getDefaultPaymentTerms,
+    renderPaymentTermsHtml,
     isProjectPriceAgreed,
     resolveStudioCommercial,
     updateLiveGreetings,

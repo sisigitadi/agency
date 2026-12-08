@@ -1054,7 +1054,7 @@
     document.getElementById('adm-timeline').value = com.timeline_note || '';
     document.getElementById('adm-dev-name').value = com.developer_name || '';
     document.getElementById('adm-dev-contact').value = com.developer_contact || '';
-    document.getElementById('adm-payment-terms').value = com.payment_terms || '';
+    document.getElementById('adm-payment-terms').value = com.payment_terms || U.getDefaultPaymentTerms(isEn() ? 'en' : 'id');
 
     const cfg = proj.project_config || {};
     document.getElementById('adm-cfg-in-scope').value = (cfg.in_scope || []).join('\n');
@@ -1238,7 +1238,7 @@
     if (!o.preserveInputs || (typeof document !== 'undefined' && [priceIn, dpIn, termsIn].indexOf(document.activeElement) === -1)) {
       if (priceIn) priceIn.value = com.package_price || '';
       if (dpIn) dpIn.value = com.dp_percent || 'DP 50% / Pelunasan 50%';
-      if (termsIn) termsIn.value = com.payment_terms || '';
+      if (termsIn) termsIn.value = com.payment_terms || U.getDefaultPaymentTerms(isEn() ? 'en' : 'id');
     }
 
     if (badge) {
@@ -2762,6 +2762,7 @@
                 timeline_note: bp.default_timeline || 'Menyesuaikan Hasil Discovery Brief',
                 developer_name: (ov.settings && ov.settings.AGENCY_NAME) || document.getElementById('adm-agency-name').value || agencyName,
                 developer_contact: (ov.settings && ov.settings.AGENCY_WHATSAPP) || document.getElementById('adm-agency-wa').value || '',
+                payment_terms: U.getDefaultPaymentTerms(isEn() ? 'en' : 'id'),
                 price_agreed: false
               },
               milestones: { urls: {}, phases: JSON.parse(JSON.stringify(C.DEFAULT_MILESTONES_SEED)) }

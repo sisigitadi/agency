@@ -355,9 +355,9 @@
               </div>
             </div>
 
-            <div class="alert alert-info">
-              <strong data-i18n="prop.terms_title">Ketentuan Pembayaran &amp; Perubahan Ruang Lingkup:</strong>
-              <div id="prop-payment-terms-text" style="margin-top:4px;" data-i18n="prop.terms_default">Pembayaran dilakukan sesuai tahapan resmi pada halaman Tagihan &amp; Pembayaran. Permintaan penambahan fitur besar di luar ruang lingkup akan dicatat melalui formulir Permintaan Perubahan dan disepakati terpisah.</div>
+            <div class="prop-terms-card">
+              <strong class="prop-terms-title" data-i18n="prop.terms_title">Ketentuan Pembayaran &amp; Perubahan Ruang Lingkup:</strong>
+              <div id="prop-payment-terms-text"></div>
             </div>
 
             <div class="grid-2" style="margin-bottom:14px;">
@@ -1150,7 +1150,7 @@
             <div class="field"><label for="adm-timeline" data-i18n="dev.timeline_lbl">Estimasi Waktu</label><input type="text" id="adm-timeline"></div>
             <div class="field"><label for="adm-dev-name" data-i18n="dev.dev_name_lbl">Nama Pengembang / PIC Studio</label><input type="text" id="adm-dev-name"></div>
             <div class="field"><label for="adm-dev-contact" data-i18n="dev.dev_wa_lbl">WA Studio</label><input type="text" id="adm-dev-contact"></div>
-            <div class="field col-span-2"><label for="adm-payment-terms" data-i18n="dev.pay_terms_lbl">Ketentuan Pembayaran di Proposal</label><textarea id="adm-payment-terms"></textarea></div>
+            <div class="field col-span-2"><label for="adm-payment-terms" data-i18n="dev.pay_terms_lbl">Ketentuan Pembayaran &amp; Perubahan Ruang Lingkup</label><textarea id="adm-payment-terms" rows="4"></textarea></div>
           </div>
         </div>
 
@@ -1219,7 +1219,7 @@
             <div class="field"><label for="inv-agree-project" data-i18n="dev.inv_b_proj">Kode Proyek *</label><select id="inv-agree-project"></select></div>
             <div class="field"><label for="inv-agree-price" data-i18n="dev.pkg_price_lbl">Harga Paket Proyek</label><input type="text" id="inv-agree-price" data-i18n-placeholder="dev.pkg_price_ph" placeholder="6000000 atau Rp 6.000.000"></div>
             <div class="field"><label for="inv-agree-dp" data-i18n="prop.dp">Tahap Pembayaran</label><input type="text" id="inv-agree-dp" data-i18n-placeholder="dev.dp_ph" placeholder="DP 50% / Pelunasan 50%"></div>
-            <div class="field col-span-2"><label for="inv-agree-terms" data-i18n="dev.pay_terms_lbl">Ketentuan Pembayaran di Proposal</label><input type="text" id="inv-agree-terms"></div>
+            <div class="field col-span-2"><label for="inv-agree-terms" data-i18n="dev.pay_terms_lbl">Ketentuan Pembayaran &amp; Perubahan Ruang Lingkup</label><textarea id="inv-agree-terms" rows="3"></textarea></div>
             <div class="field" style="justify-content:flex-end;">
               <div class="actions-row">
                 <button type="button" class="btn btn-primary" id="btn-dev-confirm-price-agreement" data-i18n="dev.agree_confirm_btn">Simpan &amp; Sepakati Harga</button>

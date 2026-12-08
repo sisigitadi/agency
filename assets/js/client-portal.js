@@ -463,6 +463,15 @@
     ).join('');
   }
 
+  function renderClientProposalTerms(com) {
+    const termsText = (com && com.payment_terms) || U.getDefaultPaymentTerms(isEn() ? 'en' : 'id');
+    const html = U.renderPaymentTermsHtml(termsText, isEn() ? 'en' : 'id');
+    const propTermsEl = document.getElementById('prop-payment-terms-text');
+    if (propTermsEl) propTermsEl.innerHTML = html;
+    const agreeTermsEl = document.getElementById('client-agree-terms');
+    if (agreeTermsEl) agreeTermsEl.innerHTML = html;
+  }
+
   function renderClientInvoices(data) {
     const listEl = document.getElementById('client-invoice-list-wrap');
     const detailWrap = document.getElementById('client-invoice-detail-wrap');
@@ -473,13 +482,12 @@
     const agreeBadge = document.getElementById('client-price-agree-badge');
     const agreePriceEl = document.getElementById('client-agree-price');
     const agreeDpEl = document.getElementById('client-agree-dp');
-    const agreeTermsEl = document.getElementById('client-agree-terms');
     const agreeBar = document.getElementById('client-agree-action-bar');
     const numericAgreedPrice = U.parseIdrNumber(com.package_price);
 
     if (agreePriceEl) agreePriceEl.textContent = U.formatPriceDisplay(com.package_price);
     if (agreeDpEl) agreeDpEl.textContent = com.dp_percent || 'DP 50% / Pelunasan 50%';
-    if (agreeTermsEl) agreeTermsEl.textContent = com.payment_terms || t('prop.terms_default', 'Pembayaran dilakukan sesuai tahapan resmi proyek.');
+    renderClientProposalTerms(com);
     if (agreeBadge) {
       agreeBadge.textContent = isAgreed
         ? t('inv.agreed_badge', isEn() ? 'Price Agreed' : 'Harga Disepakati')
@@ -693,13 +701,7 @@
 
   function resetClientFormsForProject() {
     clearTimeout(pageDraftTimer);
-    if (Api.HubState.defaultPaymentTerms === undefined) {
-      const el = document.getElementById('prop-payment-terms-text');
-      if (el) Api.HubState.defaultPaymentTerms = el.textContent;
-    } else {
-      const el = document.getElementById('prop-payment-terms-text');
-      if (el) el.textContent = Api.HubState.defaultPaymentTerms;
-    }
+    renderClientProposalTerms({});
     C.PAGES.forEach(p => {
       const b = document.getElementById('status-badge-' + p.key);
       const m = document.getElementById('meta-' + p.key);
@@ -1384,7 +1386,7 @@
     document.getElementById('prop-meta-price').textContent = U.formatPriceDisplay(com.package_price);
     document.getElementById('prop-meta-dp').textContent = com.dp_percent || 'DP 50% / Pelunasan 50%';
     document.getElementById('prop-meta-timeline').textContent = U.formatDateDisplay(com.timeline_note, '7 - 14 Hari Kerja');
-    document.getElementById('prop-payment-terms-text').textContent = com.payment_terms || t('prop.terms_default', 'Pembayaran dilakukan sesuai tahapan resmi pada halaman Tagihan & Pembayaran. Permintaan penambahan fitur besar di luar ruang lingkup akan dicatat melalui formulir Permintaan Perubahan dan disepakati terpisah.');
+    renderClientProposalTerms(com);
 
     const configChanged = JSON.stringify(prevData.project_config || {}) !== JSON.stringify(res.project_config || {});
     if (configChanged) {
@@ -1763,7 +1765,7 @@
     document.getElementById('prop-meta-price').textContent = U.formatPriceDisplay(com.package_price);
     document.getElementById('prop-meta-dp').textContent = com.dp_percent || 'DP 50% / Pelunasan 50%';
     document.getElementById('prop-meta-timeline').textContent = U.formatDateDisplay(com.timeline_note, '7 - 14 Hari Kerja');
-    document.getElementById('prop-payment-terms-text').textContent = com.payment_terms || t('prop.terms_default', 'Pembayaran dilakukan sesuai tahapan resmi pada halaman Tagihan & Pembayaran. Permintaan penambahan fitur besar di luar ruang lingkup akan dicatat melalui formulir Permintaan Perubahan dan disepakati terpisah.');
+    renderClientProposalTerms(com);
 
     prefillClientContactDefaults(res);
     renderClientKickoff(res);
@@ -2685,6 +2687,7 @@
       updateClientHeaderPill(getClientBrandDisplayName(d));
       const pEl = document.getElementById('prop-meta-price');
       if (pEl && d.commercial) pEl.textContent = U.formatPriceDisplay(d.commercial.package_price);
+      renderClientProposalTerms(d.commercial);
       renderPortalNav();
       renderReviewBanners(d);
       renderClientKickoff(d);

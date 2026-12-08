@@ -315,7 +315,12 @@
             package_price: 'Rp 6.000.000',
             dp_percent: 'DP 50% / Pelunasan 50%',
             timeline_note: '10 - 14 Hari Kerja setelah materi lengkap',
-            payment_terms: 'Pembayaran termin DP 50% di awal pengerjaan dan Pelunasan 50% sebelum Go-Live & BAST.',
+            payment_terms: [
+              '1. Pembayaran dilakukan sesuai tahapan dan nominal resmi pada halaman Tagihan & Invoice.',
+              '2. Pengerjaan proyek dimulai setelah tahap Uang Muka (DP) terverifikasi.',
+              '3. Penambahan fitur besar atau perubahan di luar ruang lingkup proposal dicatat melalui halaman Permintaan Perubahan dan disepakati bersama terlebih dahulu.',
+              '4. Pelunasan wajib diselesaikan sebelum serah terima akhir (BAST) dan peluncuran resmi.'
+            ].join('\n'),
             brief_notes: '',
             price_agreed: true
           },
@@ -1705,7 +1710,12 @@
           package_price: String(opts.package_price || bp.default_price || 'Ditentukan Setelah Discovery Brief'),
           dp_percent: String(opts.dp_percent || bp.default_dp_percent || 'DP 50% / Pelunasan 50%'),
           timeline_note: String(opts.timeline_note || lead.target_deadline || bp.default_timeline || 'Menyesuaikan Hasil Discovery Brief'),
-          payment_terms: String(opts.payment_terms || ''),
+          payment_terms: String(opts.payment_terms || [
+            '1. Pembayaran dilakukan sesuai tahapan dan nominal resmi pada halaman Tagihan & Invoice.',
+            '2. Pengerjaan proyek dimulai setelah tahap Uang Muka (DP) terverifikasi.',
+            '3. Penambahan fitur besar atau perubahan di luar ruang lingkup proposal dicatat melalui halaman Permintaan Perubahan dan disepakati bersama terlebih dahulu.',
+            '4. Pelunasan wajib diselesaikan sebelum serah terima akhir (BAST) dan peluncuran resmi.'
+          ].join('\n')).trim(),
           brief_notes: lead.brief_summary || '',
           price_agreed: false
         },
