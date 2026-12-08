@@ -919,6 +919,10 @@ input[type="file"] {
   padding: 8px 10px;
 }
 
+input[type="date"] {
+  cursor: pointer;
+}
+
 input[readonly] {
   background: var(--subtle);
   color: var(--ink);

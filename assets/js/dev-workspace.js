@@ -1138,7 +1138,7 @@
             ['PENDING', 'IN_PROGRESS', 'DONE'].map(st => '<option value="' + st + '"' + (ph.status === st ? ' selected' : '') + '>' + U.escapeHtml(U.translateStatusLabel(st)) + '</option>').join('') +
           '</select></div>' +
           '<div class="field"><label for="ms-b-' + idx + '">' + U.escapeHtml(isEn() ? 'Milestone Tag' : 'Label Termin') + '</label><input id="ms-b-' + idx + '" type="text" value="' + U.escapeHtml(ph.termin_badge || '') + '" data-ms-idx="' + idx + '" data-ms-key="termin_badge"></div>' +
-          '<div class="field"><label for="ms-d-' + idx + '">' + U.escapeHtml(isEn() ? 'Target Date' : 'Tanggal Target') + '</label><input id="ms-d-' + idx + '" type="text" value="' + U.escapeHtml(ph.target_date || '') + '" data-ms-idx="' + idx + '" data-ms-key="target_date"></div>' +
+          '<div class="field"><label for="ms-d-' + idx + '">' + U.escapeHtml(isEn() ? 'Target Date' : 'Tanggal Target') + '</label><input id="ms-d-' + idx + '" type="date" value="' + U.escapeHtml(U.toDateInputIso(ph.target_date)) + '" data-ms-idx="' + idx + '" data-ms-key="target_date"></div>' +
           '<div class="field col-span-2"><label for="ms-n-' + idx + '">' + U.escapeHtml(isEn() ? 'Notes' : 'Catatan') + '</label><input id="ms-n-' + idx + '" type="text" value="' + U.escapeHtml(ph.notes || '') + '" data-ms-idx="' + idx + '" data-ms-key="notes"></div>' +
         '</div>' +
       '</div>'
@@ -2058,8 +2058,8 @@
         document.getElementById('inv-b-project').value = inv.project_id;
         document.getElementById('inv-b-title').value = inv.title || '';
         document.getElementById('inv-b-status').value = inv.status || 'UNPAID';
-        document.getElementById('inv-b-issue').value = inv.issue_date || '';
-        document.getElementById('inv-b-due').value = inv.due_date || '';
+        document.getElementById('inv-b-issue').value = U.toDateInputIso(inv.issue_date);
+        document.getElementById('inv-b-due').value = U.toDateInputIso(inv.due_date);
         document.getElementById('inv-b-discount').value = inv.discount || 0;
         document.getElementById('inv-b-tax').value = inv.tax_pct || 0;
         document.getElementById('inv-b-notify-client').checked = false;

@@ -940,6 +940,22 @@
     return out;
   }
 
+  function toDateInputIso(raw) {
+    const s = String(raw || '').trim();
+    const m = s.match(/^(\d{4}-\d{2}-\d{2})/);
+    return m ? m[1] : '';
+  }
+
+  if (typeof document !== 'undefined') {
+    document.addEventListener('click', (e) => {
+      const inp = e.target && e.target.closest && e.target.closest('input[type="date"]');
+      if (!inp || inp.disabled || inp.readOnly) return;
+      if (typeof inp.showPicker === 'function') {
+        try { inp.showPicker(); } catch (err) { }
+      }
+    });
+  }
+
   global.AgencyHubUtils = {
     escapeHtml,
     sanitizeHttpUrl,
@@ -955,6 +971,7 @@
     parseIdrNumber,
     formatPriceDisplay,
     addDaysIso,
+    toDateInputIso,
     showToast,
     withButtonLock,
     copyText,
