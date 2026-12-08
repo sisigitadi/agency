@@ -2412,6 +2412,38 @@ test('71. Submitting proposal automatically sets commercial.price_agreed across 
   assert.strictEqual(stateAfterProp.commercial.price_agreed, true);
   assert.strictEqual(stateAfterProp.commercial.price_agreed_by, 'Budi Santoso');
   assert(Boolean(stateAfterProp.commercial.price_agreed_at), 'price_agreed_at should be recorded from proposal submission');
+
+  const invDpMt = callPost({
+    action: 'adminSaveInvoice',
+    adminToken,
+    invoice: { project_id: 'PRJ-MULTI-TERM', term_code: 'DP', title: 'DP 50%', status: 'UNPAID', items: [{ description: 'DP 50%', qty: 1, unit_price: 4500000 }] }
+  });
+  const invPlMt = callPost({
+    action: 'adminSaveInvoice',
+    adminToken,
+    invoice: { project_id: 'PRJ-MULTI-TERM', term_code: 'PL', title: 'Pelunasan 50%', status: 'UNPAID', items: [{ description: 'Pelunasan 50%', qty: 1, unit_price: 4500000 }] }
+  });
+  assert.strictEqual(invDpMt.ok, true);
+  assert.strictEqual(invPlMt.ok, true);
+
+  callPost({
+    action: 'adminSaveInvoice',
+    adminToken,
+    invoice: { invoice_no: invDpMt.invoice_no, project_id: 'PRJ-MULTI-TERM', title: 'DP 50%', status: 'PAID', items: [{ description: 'DP 50%', qty: 1, unit_price: 4500000 }] }
+  });
+  const ovMidMt = callPost({ action: 'adminGetOverview', adminToken });
+  const prjMidMt = ovMidMt.projects.find(p => p.project_id === 'PRJ-MULTI-TERM');
+  assert.strictEqual(prjMidMt.milestones.phases[2].status, 'IN_PROGRESS');
+  assert.strictEqual(prjMidMt.milestones.phases[3].status, 'IN_PROGRESS');
+
+  callPost({
+    action: 'adminSaveInvoice',
+    adminToken,
+    invoice: { invoice_no: invPlMt.invoice_no, project_id: 'PRJ-MULTI-TERM', title: 'Pelunasan 50%', status: 'PAID', items: [{ description: 'Pelunasan 50%', qty: 1, unit_price: 4500000 }] }
+  });
+  const ovEndMt = callPost({ action: 'adminGetOverview', adminToken });
+  const prjEndMt = ovEndMt.projects.find(p => p.project_id === 'PRJ-MULTI-TERM');
+  assert.strictEqual(prjEndMt.milestones.phases[2].status, 'DONE');
 });
 
 assert(passed >= 71, 'At least 71 backend tests must execute');

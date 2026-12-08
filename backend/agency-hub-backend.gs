@@ -4532,7 +4532,7 @@ function syncMilestoneStatusForPage_(milestonesObj, pageKey, nextStatus, advance
       break;
     }
   }
-  if (advanceNext && matchedIdx !== -1 && nextStatus === 'DONE') {
+  if (advanceNext && matchedIdx !== -1 && (nextStatus === 'DONE' || advanceNext === 'force')) {
     for (let j = matchedIdx + 1; j < milestonesObj.phases.length; j++) {
       const nextPh = milestonesObj.phases[j];
       if (!nextPh || nextPh.enabled === false) continue;
@@ -4846,8 +4846,17 @@ function handleAdminSaveInvoice_(body) {
       sheet.appendRow(rowValues);
     }
     if (status === 'PAID' && project.milestones && Array.isArray(project.milestones.phases)) {
+      const allProjInvs = getInvoicesForProject_(project.project_id, false, false);
+      const hasOpenInvoiceLeft = allProjInvs.some(function (invItem) {
+        return invItem && invItem.invoice_no !== invoiceNo && ['UNPAID', 'OVERDUE', 'VERIFYING'].indexOf(invItem.status) !== -1;
+      });
       const nextMs = JSON.parse(JSON.stringify(project.milestones));
-      let msChanged = syncMilestoneStatusForPage_(nextMs, 'invoice', 'DONE', true);
+      let msChanged = syncMilestoneStatusForPage_(
+        nextMs,
+        'invoice',
+        hasOpenInvoiceLeft ? 'IN_PROGRESS' : 'DONE',
+        hasOpenInvoiceLeft ? 'force' : true
+      );
       const customList = (project.project_config && Array.isArray(project.project_config.custom_stages)) ? project.project_config.custom_stages : [];
       const paidNeedle = (sanitizeSingleLine_(inv.title || '', 160) + ' ' + asString_(inv.term_code || '')).toLowerCase();
       customList.forEach(function (st) {

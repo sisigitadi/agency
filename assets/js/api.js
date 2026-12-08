@@ -2101,17 +2101,21 @@
       if (idx !== -1) db.invoices[idx] = record;
       else db.invoices.unshift(record);
       if (status === 'PAID' && db.projects[pid] && db.projects[pid].milestones && Array.isArray(db.projects[pid].milestones.phases)) {
+        const hasOpenInvoiceLeft = (db.invoices || []).some(invItem =>
+          invItem && invItem.project_id === pid && invItem.invoice_no !== no && ['UNPAID', 'OVERDUE', 'VERIFYING'].indexOf(invItem.status) !== -1
+        );
         const phases = db.projects[pid].milestones.phases;
         const msDef = phases.length <= 8
           ? ['kickoff', 'proposal', 'data', '', 'revisi', 'uat', 'golive', 'bast']
           : ['kickoff', 'proposal', 'invoice', 'data', '', 'revisi', 'uat', 'golive', 'bast'];
-        const matchAndCompletePhase = (targetPk) => {
+        const matchAndCompletePhase = (targetPk, nextSt) => {
+          const stVal = nextSt || 'DONE';
           for (let i = 0; i < phases.length; i++) {
             const ph = phases[i];
             if (!ph) continue;
             const pk = String(ph.page_key !== undefined ? (ph.page_key || '') : (msDef[i] || '')).trim().toLowerCase();
             if (pk === targetPk) {
-              ph.status = 'DONE';
+              if (stVal === 'DONE' || ph.status !== 'DONE') ph.status = stVal;
               for (let j = i + 1; j < phases.length; j++) {
                 if (phases[j] && phases[j].enabled !== false && phases[j].status === 'PENDING') { phases[j].status = 'IN_PROGRESS'; break; }
               }
@@ -2120,7 +2124,7 @@
           }
           return false;
         };
-        const syncedBuiltIn = matchAndCompletePhase('invoice');
+        const syncedBuiltIn = matchAndCompletePhase('invoice', hasOpenInvoiceLeft ? 'IN_PROGRESS' : 'DONE');
         const customStages = (db.projects[pid].project_config && Array.isArray(db.projects[pid].project_config.custom_stages))
           ? db.projects[pid].project_config.custom_stages
           : [];

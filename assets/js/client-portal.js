@@ -908,7 +908,9 @@
       }
     }
 
+    const balBar = document.getElementById('client-invoice-balance-bar');
     if (!isAgreed) {
+      if (balBar) { balBar.classList.add('hidden'); balBar.innerHTML = ''; }
       U.renderEmptyState(listEl, {
         illus: 'empty',
         title: isEn() ? 'Awaiting Price Agreement' : 'Menunggu Kesepakatan Harga',
@@ -921,6 +923,38 @@
     }
 
     const allVisibleInvs = allInvs.filter(x => x.status !== 'DRAFT');
+    if (balBar) {
+      const activeForBal = allVisibleInvs.filter(x => x.status !== 'VOID');
+      if (activeForBal.length > 0 || numericAgreedPrice > 0) {
+        const paidInvs = activeForBal.filter(x => x.status === 'PAID');
+        const paidTotal = Math.round(paidInvs.reduce((s, x) => s + (Number(x.grand_total) || 0), 0));
+        const openTotal = Math.round(activeForBal.filter(x => x.status === 'UNPAID' || x.status === 'OVERDUE' || x.status === 'VERIFYING').reduce((s, x) => s + (Number(x.grand_total) || 0), 0));
+        const remTotal = numericAgreedPrice > 0 ? Math.max(0, numericAgreedPrice - paidTotal) : openTotal;
+        const agreedTxt = numericAgreedPrice > 0 ? U.formatIdr(numericAgreedPrice) : U.formatPriceDisplay(com.package_price);
+        const settledBadge = (paidTotal > 0 && remTotal === 0)
+          ? ' <span class="badge badge-ok" style="margin-left:6px;">' + U.escapeHtml(isEn() ? 'SETTLED' : 'LUNAS') + '</span>'
+          : '';
+        balBar.classList.remove('hidden');
+        balBar.innerHTML =
+          '<div class="inv-balance-grid">' +
+            '<div class="inv-balance-cell">' +
+              '<span class="hint">' + U.escapeHtml(isEn() ? 'Agreed Total Price' : 'Total Biaya Disepakati') + '</span>' +
+              '<strong class="tabular-nums">' + U.escapeHtml(agreedTxt) + '</strong>' +
+            '</div>' +
+            '<div class="inv-balance-cell">' +
+              '<span class="hint">' + U.escapeHtml(isEn() ? 'Already Paid' : 'Sudah Dibayar') + ' (' + paidInvs.length + '/' + activeForBal.length + ')</span>' +
+              '<strong class="tabular-nums" style="color:var(--ok);">' + U.escapeHtml(U.formatIdr(paidTotal)) + '</strong>' +
+            '</div>' +
+            '<div class="inv-balance-cell">' +
+              '<span class="hint">' + U.escapeHtml(isEn() ? 'Remaining Balance' : 'Sisa Tagihan') + '</span>' +
+              '<strong class="tabular-nums" style="color:var(--accent-ink);">' + U.escapeHtml(U.formatIdr(remTotal)) + settledBadge + '</strong>' +
+            '</div>' +
+          '</div>';
+      } else {
+        balBar.classList.add('hidden');
+        balBar.innerHTML = '';
+      }
+    }
     const curPageKey = Api.HubState.currentPage || 'invoice';
     const curStageMeta = getOrderedClientStages(data).find(x => x.key === curPageKey) || null;
     const isCustomBillingView = Boolean(curStageMeta && curStageMeta.isCustom && isCustomInvoiceStage(curStageMeta));
@@ -941,7 +975,8 @@
     if (!Api.HubState.selectedInvoiceNo || !invoices.some(x => x.invoice_no === Api.HubState.selectedInvoiceNo)) {
       const qsInv = (new URLSearchParams(window.location.search).get('invoice') || '').trim().toUpperCase();
       const matchQs = qsInv && invoices.find(x => String(x.invoice_no || '').toUpperCase() === qsInv);
-      Api.HubState.selectedInvoiceNo = matchQs ? matchQs.invoice_no : invoices[0].invoice_no;
+      const nextUnpaid = invoices.find(x => x.status === 'UNPAID' || x.status === 'OVERDUE' || x.status === 'VERIFYING');
+      Api.HubState.selectedInvoiceNo = matchQs ? matchQs.invoice_no : (nextUnpaid ? nextUnpaid.invoice_no : invoices[0].invoice_no);
     }
 
     const colNo = t('inv.col_no', 'No. Invoice');
