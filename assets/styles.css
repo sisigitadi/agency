@@ -324,6 +324,7 @@ code, .mono {
 }
 .greeting-meta {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
   padding: 3px 9px;

@@ -706,9 +706,19 @@
       const sal = lang === 'en'
         ? (h >= 4 && h < 12 ? 'Good Morning' : (h >= 12 && h < 17 ? 'Good Afternoon' : 'Good Evening'))
         : (h >= 4 && h < 11 ? 'Selamat Pagi' : (h >= 11 && h < 15 ? 'Selamat Siang' : (h >= 15 && h < 18 ? 'Selamat Sore' : 'Selamat Malam')));
+      let fallbackClock = String(h).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+      try {
+        fallbackClock = d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+      } catch (e) { }
+      const fallbackMonths = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+      let fallbackDate = d.getDate() + ' ' + fallbackMonths[d.getMonth()] + ' ' + d.getFullYear();
+      try {
+        fallbackDate = d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+      } catch (e) { }
       info = {
         salutation: sal,
-        clockStr: String(h).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'),
+        dateStr: fallbackDate,
+        clockStr: fallbackClock,
         locationLabel: (Intl.DateTimeFormat().resolvedOptions().timeZone || 'Local')
       };
     }
@@ -721,6 +731,7 @@
         '<span class="greeting-sub">' + escapeHtml(subText) + '</span>' +
       '</div>' +
       '<div class="greeting-meta tabular-nums">' +
+        (info.dateStr ? ('<span>' + escapeHtml(info.dateStr) + '</span><span aria-hidden="true">|</span>') : '') +
         '<span>' + escapeHtml(info.clockStr) + '</span>' +
         '<span aria-hidden="true">|</span>' +
         '<span>' + escapeHtml(info.locationLabel) + '</span>' +
@@ -737,7 +748,7 @@
     renderOneGreetingBar('client-greeting-bar', greetingNames.client, 'greet.client_sub', 'Pantau perkembangan, dokumen persetujuan, dan tagihan proyek Anda di sini.');
     renderOneGreetingBar('dev-greeting-bar', greetingNames.dev || 'Developer', 'greet.dev_sub', 'Kelola antrean permintaan, proyek aktif, dan penagihan hari ini.');
     if (!greetingTimer && typeof setInterval === 'function' && typeof document !== 'undefined') {
-      greetingTimer = setInterval(() => updateLiveGreetings(), 15000);
+      greetingTimer = setInterval(() => updateLiveGreetings(), 60000);
     }
   }
 

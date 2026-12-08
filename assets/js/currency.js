@@ -9,25 +9,13 @@
 
   const SUPPORTED_CURRENCIES = {
     IDR: { code: 'IDR', symbol: 'Rp ', decimals: 0, locale: 'id-ID', label: 'IDR (Rp)' },
-    USD: { code: 'USD', symbol: '$', decimals: 2, locale: 'en-US', label: 'USD ($)' },
-    SGD: { code: 'SGD', symbol: 'S$', decimals: 2, locale: 'en-SG', label: 'SGD (S$)' },
-    MYR: { code: 'MYR', symbol: 'RM ', decimals: 2, locale: 'ms-MY', label: 'MYR (RM)' },
-    EUR: { code: 'EUR', symbol: '€', decimals: 2, locale: 'de-DE', label: 'EUR (€)' },
-    GBP: { code: 'GBP', symbol: '£', decimals: 2, locale: 'en-GB', label: 'GBP (£)' },
-    AUD: { code: 'AUD', symbol: 'A$', decimals: 2, locale: 'en-AU', label: 'AUD (A$)' },
-    JPY: { code: 'JPY', symbol: '¥', decimals: 0, locale: 'ja-JP', label: 'JPY (¥)' }
+    USD: { code: 'USD', symbol: '$', decimals: 2, locale: 'en-US', label: 'USD ($)' }
   };
 
-  // Baseline rates per 1 IDR used before/when live rates are fetched
+  // Baseline rate per 1 IDR used before/when live rates are fetched
   const BASELINE_RATES_FROM_IDR = {
     IDR: 1,
-    USD: 0.000062,
-    SGD: 0.000083,
-    MYR: 0.000278,
-    EUR: 0.000058,
-    GBP: 0.000049,
-    AUD: 0.000096,
-    JPY: 0.0094
+    USD: 0.000062
   };
 
   const TZ_META = {
@@ -35,11 +23,11 @@
     'Asia/Pontianak': { city: 'Pontianak', abbr: 'WIB', country: 'ID', currency: 'IDR', lang: 'id' },
     'Asia/Makassar': { city: 'Makassar', abbr: 'WITA', country: 'ID', currency: 'IDR', lang: 'id' },
     'Asia/Jayapura': { city: 'Jayapura', abbr: 'WIT', country: 'ID', currency: 'IDR', lang: 'id' },
-    'Asia/Singapore': { city: 'Singapore', abbr: 'SGT', country: 'SG', currency: 'SGD', lang: 'en' },
-    'Asia/Kuala_Lumpur': { city: 'Kuala Lumpur', abbr: 'MYT', country: 'MY', currency: 'MYR', lang: 'en' },
-    'Asia/Kuching': { city: 'Kuching', abbr: 'MYT', country: 'MY', currency: 'MYR', lang: 'en' },
-    'Asia/Tokyo': { city: 'Tokyo', abbr: 'JST', country: 'JP', currency: 'JPY', lang: 'en' },
-    'Europe/London': { city: 'London', abbr: 'GMT', country: 'GB', currency: 'GBP', lang: 'en' }
+    'Asia/Singapore': { city: 'Singapore', abbr: 'SGT', country: 'SG', currency: 'USD', lang: 'en' },
+    'Asia/Kuala_Lumpur': { city: 'Kuala Lumpur', abbr: 'MYT', country: 'MY', currency: 'USD', lang: 'en' },
+    'Asia/Kuching': { city: 'Kuching', abbr: 'MYT', country: 'MY', currency: 'USD', lang: 'en' },
+    'Asia/Tokyo': { city: 'Tokyo', abbr: 'JST', country: 'JP', currency: 'USD', lang: 'en' },
+    'Europe/London': { city: 'London', abbr: 'GMT', country: 'GB', currency: 'USD', lang: 'en' }
   };
 
   let fxRates = Object.assign({}, BASELINE_RATES_FROM_IDR);
@@ -81,32 +69,16 @@
       city = tz.split('/').pop().replace(/_/g, ' ');
     }
 
+    const isIdLocale = lowerLocale === 'id' || lowerLocale.startsWith('id-') || lowerLocale.startsWith('jv') || lowerLocale.startsWith('su');
     let suggestedCurrency = 'IDR';
     let suggestedLang = 'id';
-    if (tz.startsWith('Australia/') || lowerLocale.endsWith('-au')) {
-      suggestedCurrency = 'AUD';
-      suggestedLang = 'en';
-    } else if (tz.startsWith('Europe/London') || lowerLocale.endsWith('-gb')) {
-      suggestedCurrency = 'GBP';
-      suggestedLang = 'en';
-    } else if (tz.startsWith('Europe/')) {
-      suggestedCurrency = 'EUR';
-      suggestedLang = 'en';
-    } else if (tz.startsWith('America/') || lowerLocale.endsWith('-us')) {
+    if (tz && tz.includes('/')) {
+      // Any non-Indonesian IANA timezone defaults to USD / English
       suggestedCurrency = 'USD';
       suggestedLang = 'en';
-    } else if (tz === 'Asia/Tokyo' || lowerLocale.startsWith('ja')) {
-      suggestedCurrency = 'JPY';
-      suggestedLang = 'en';
-    } else if (lowerLocale.endsWith('-sg')) {
-      suggestedCurrency = 'SGD';
-      suggestedLang = 'en';
-    } else if (lowerLocale.endsWith('-my')) {
-      suggestedCurrency = 'MYR';
-      suggestedLang = lowerLocale.startsWith('ms') ? 'id' : 'en';
-    } else if (lowerLocale && !lowerLocale.startsWith('id') && !lowerLocale.startsWith('jv') && !lowerLocale.startsWith('su')) {
-      suggestedLang = 'en';
+    } else if (lowerLocale && !isIdLocale) {
       suggestedCurrency = 'USD';
+      suggestedLang = 'en';
     }
 
     return {
@@ -132,7 +104,10 @@
       if (!raw) return;
       const parsed = JSON.parse(raw);
       if (parsed && parsed.rates && typeof parsed.rates === 'object') {
-        fxRates = Object.assign({}, BASELINE_RATES_FROM_IDR, parsed.rates, { IDR: 1 });
+        const cleanRates = { IDR: 1 };
+        const usdVal = Number(parsed.rates.USD);
+        if (Number.isFinite(usdVal) && usdVal > 0) cleanRates.USD = usdVal;
+        fxRates = Object.assign({}, BASELINE_RATES_FROM_IDR, cleanRates);
         fxUpdatedAt = Number(parsed.updatedAt) || 0;
         fxSource = parsed.source || 'cache';
       }
@@ -323,7 +298,15 @@
     const h = d.getHours();
     const min = String(d.getMinutes()).padStart(2, '0');
     const hrStr = String(h).padStart(2, '0');
-    const clockStr = hrStr + ':' + min;
+    let clockStr = hrStr + ':' + min;
+    try {
+      clockStr = d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+    } catch (e) { }
+    const fallbackMonths = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+    let dateStr = d.getDate() + ' ' + fallbackMonths[d.getMonth()] + ' ' + d.getFullYear();
+    try {
+      dateStr = d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+    } catch (e) { }
     const isEnLang = String(lang || '').toLowerCase() === 'en';
     const region = detectDeviceRegion();
 
@@ -343,6 +326,7 @@
     return {
       periodKey,
       salutation,
+      dateStr,
       clockStr,
       locationLabel: region.locationLabel || region.timezone,
       timezone: region.timezone
