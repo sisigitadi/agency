@@ -36,6 +36,128 @@
   let clientSyncListenersBound = false;
   let pendingPortalSyncPayload = null;
 
+  const DEFAULT_PHASE_PAGE_KEYS = ['kickoff', 'proposal', 'data', '', 'revisi', 'uat', 'golive', 'bast'];
+
+  function isClientPageStageDone(pageKey, data) {
+    if (!data || typeof data !== 'object') return false;
+    if (pageKey === 'kickoff') return true;
+    const rev = data.review_status || {};
+    const states = data.latest_states || {};
+    const stRev = rev[pageKey] && rev[pageKey].status;
+    if (stRev === 'REVISION_NEEDED') return false;
+    if (stRev === 'APPROVED') return true;
+
+    if (pageKey === 'proposal') {
+      return Boolean(data.proposal_agreed_for_contact) || Boolean(data.commercial && data.commercial.price_agreed);
+    }
+    if (pageKey === 'invoice') {
+      const pubInvs = Array.isArray(data.invoices) ? data.invoices.filter(x => x.status !== 'DRAFT' && x.status !== 'VOID') : [];
+      return pubInvs.length > 0 && pubInvs.every(inv => inv.status === 'PAID');
+    }
+    if (pageKey === 'data' || pageKey === 'golive' || pageKey === 'revisi') {
+      return Boolean(states[pageKey] && states[pageKey].mode === 'SUBMIT');
+    }
+    return false;
+  }
+
+  function getVisibleClientPages(data) {
+    if (!data || !data.active_pages) return [];
+    const enabledPages = C.PAGES.filter(p => data.active_pages[p.key] === true);
+    if (!enabledPages.length) return [];
+
+    const corePages = enabledPages.filter(p => p.key !== 'revisi');
+    let maxCoreIdx = -1;
+    if (corePages.length) {
+      maxCoreIdx = 0;
+      for (let i = 0; i < corePages.length; i++) {
+        if (isClientPageStageDone(corePages[i].key, data)) {
+          maxCoreIdx = Math.min(corePages.length - 1, i + 1);
+        } else {
+          break;
+        }
+      }
+    }
+    const visibleKeys = new Set();
+    for (let i = 0; i <= maxCoreIdx; i++) {
+      visibleKeys.add(corePages[i].key);
+    }
+    if (data.active_pages.revisi === true) {
+      const proposalEnabled = Boolean(data.active_pages.proposal === true);
+      const hasRevisiState = Boolean(data.latest_states && data.latest_states.revisi);
+      if (!proposalEnabled || isClientPageStageDone('proposal', data) || hasRevisiState) {
+        visibleKeys.add('revisi');
+      }
+    }
+    return enabledPages.filter(p => visibleKeys.has(p.key));
+  }
+
+  function getVisibleClientMilestones(data) {
+    const ms = (data && data.milestones && typeof data.milestones === 'object') ? data.milestones : { phases: C.DEFAULT_MILESTONES_SEED };
+    const rawPhases = (Array.isArray(ms.phases) && ms.phases.length) ? ms.phases : C.DEFAULT_MILESTONES_SEED;
+    const activePages = (data && data.active_pages) || {};
+
+    const enabledPhases = [];
+    rawPhases.forEach((ph, idx) => {
+      if (!ph || ph.enabled === false) return;
+      const linkedKey = String(ph.page_key || DEFAULT_PHASE_PAGE_KEYS[idx] || '').trim();
+      if (linkedKey && activePages[linkedKey] === false) return;
+      const isPortalDone = linkedKey
+        ? (linkedKey === 'proposal'
+            ? (isClientPageStageDone('proposal', data) && (!activePages.invoice || isClientPageStageDone('invoice', data)))
+            : isClientPageStageDone(linkedKey, data))
+        : false;
+      const isDone = ph.status === 'DONE' || (isPortalDone && ph.status !== 'IN_PROGRESS');
+      const isInProgress = !isDone && ph.status === 'IN_PROGRESS';
+      enabledPhases.push({
+        phase: ph,
+        idx: idx,
+        linkedKey: linkedKey,
+        isDone: isDone,
+        isInProgress: isInProgress
+      });
+    });
+
+    if (!enabledPhases.length) return { visible: [], hiddenCount: 0, totalEnabled: 0 };
+
+    const core = enabledPhases.filter(item => item.linkedKey !== 'revisi');
+    let maxCoreIdx = -1;
+    if (core.length) {
+      let lastActiveIdx = -1;
+      for (let i = 0; i < core.length; i++) {
+        if (core[i].isDone || core[i].isInProgress) {
+          lastActiveIdx = i;
+        }
+      }
+      if (lastActiveIdx === -1) {
+        maxCoreIdx = 0;
+      } else if (core[lastActiveIdx].isDone) {
+        maxCoreIdx = Math.min(core.length - 1, lastActiveIdx + 1);
+      } else {
+        maxCoreIdx = lastActiveIdx;
+      }
+    }
+
+    const visibleIdxSet = new Set();
+    for (let i = 0; i <= maxCoreIdx; i++) {
+      visibleIdxSet.add(core[i].idx);
+    }
+    const maxCoreOrigIdx = maxCoreIdx >= 0 && core[maxCoreIdx] ? core[maxCoreIdx].idx : -1;
+    enabledPhases.forEach(item => {
+      if (item.linkedKey === 'revisi') {
+        if (item.isDone || item.isInProgress || item.idx <= maxCoreOrigIdx) {
+          visibleIdxSet.add(item.idx);
+        }
+      }
+    });
+
+    const visible = enabledPhases.filter(item => visibleIdxSet.has(item.idx));
+    return {
+      visible: visible,
+      hiddenCount: Math.max(0, enabledPhases.length - visible.length),
+      totalEnabled: enabledPhases.length
+    };
+  }
+
   function getClientBrandDisplayName(data) {
     if (!data || typeof data !== 'object') return '';
     const ls = data.latest_states || {};
@@ -228,23 +350,37 @@
       return '<span class="badge badge-neutral">' + label + '</span>';
     };
 
-    document.getElementById('kickoff-milestones-list').innerHTML = phases.map(ph =>
-      '<div class="ms-step">' +
-        '<div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px;">' +
-          '<div><strong>' + U.escapeHtml(ph.phase) + '</strong> : ' + U.escapeHtml(ph.title) + '</div>' +
-          '<div class="actions-row">' +
-            (ph.termin_badge ? '<span class="badge badge-dark">' + U.escapeHtml(ph.termin_badge) + '</span>' : '') +
-            statusBadge(ph.status) +
-          '</div>' +
-        '</div>' +
-        ((ph.target_date || ph.notes)
-          ? '<div class="hint" style="margin-top:6px;">' +
-              (ph.target_date ? 'Target: <strong>' + U.escapeHtml(U.formatDateDisplay(ph.target_date, '-')) + '</strong> | ' : '') +
-              U.escapeHtml(ph.notes || '') +
+    const msVis = getVisibleClientMilestones(data);
+    const msHtml = msVis.visible.length
+      ? msVis.visible.map(item => {
+          const ph = item.phase;
+          const effStatus = item.isDone ? 'DONE' : (ph.status === 'IN_PROGRESS' ? 'IN_PROGRESS' : 'PENDING');
+          return '<div class="ms-step">' +
+            '<div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px;">' +
+              '<div><strong>' + U.escapeHtml(ph.phase) + '</strong> : ' + U.escapeHtml(ph.title) + '</div>' +
+              '<div class="actions-row">' +
+                (ph.termin_badge ? '<span class="badge badge-dark">' + U.escapeHtml(ph.termin_badge) + '</span>' : '') +
+                statusBadge(effStatus) +
+              '</div>' +
+            '</div>' +
+            ((ph.target_date || ph.notes)
+              ? '<div class="hint" style="margin-top:6px;">' +
+                  (ph.target_date ? 'Target: <strong>' + U.escapeHtml(U.formatDateDisplay(ph.target_date, '-')) + '</strong> | ' : '') +
+                  U.escapeHtml(ph.notes || '') +
+                '</div>'
+              : '') +
+          '</div>';
+        }).join('') +
+        (msVis.hiddenCount > 0
+          ? '<div class="hint" style="margin-top:8px;">' +
+              U.escapeHtml(isEn()
+                ? ('Showing ' + msVis.visible.length + ' of ' + msVis.totalEnabled + ' active stages up to current progress. The next stage opens automatically once the current stage is approved or completed.')
+                : ('Menampilkan ' + msVis.visible.length + ' dari ' + msVis.totalEnabled + ' tahapan aktif hingga progres saat ini. 1 tahapan berikutnya terbuka otomatis setelah tahap berjalan disetujui atau selesai.')) +
             '</div>'
-          : '') +
-      '</div>'
-    ).join('');
+          : '')
+      : '<div class="hint">' + U.escapeHtml(isEn() ? 'No active project stages enabled yet.' : 'Belum ada tahapan proyek yang diaktifkan oleh pengembang.') + '</div>';
+
+    document.getElementById('kickoff-milestones-list').innerHTML = msHtml;
 
     const notesWrap = document.getElementById('kickoff-margin-notes-wrap');
     const notesList = document.getElementById('kickoff-margin-notes-list');
@@ -1267,7 +1403,9 @@
       return;
     }
 
-    const active = data.active_pages;
+    const visiblePages = getVisibleClientPages(data);
+    const active = {};
+    visiblePages.forEach(p => { active[p.key] = true; });
     const states = data.latest_states || {};
     const rev = data.review_status || {};
     const invoices = Array.isArray(data.invoices) ? data.invoices.filter(x => x.status !== 'DRAFT' && x.status !== 'VOID') : [];
@@ -1275,7 +1413,7 @@
     let targetPage = '';
     let message = '';
 
-    const revNeed = C.PAGES.find(p => active[p.key] && rev[p.key] && rev[p.key].status === 'REVISION_NEEDED');
+    const revNeed = visiblePages.find(p => rev[p.key] && rev[p.key].status === 'REVISION_NEEDED');
     if (revNeed) {
       targetPage = revNeed.key;
       message = t('next.revision', 'Ada catatan penyesuaian dari pengembang pada salah satu dokumen.') + ' (' + getPageLabel(targetPage) + ')';
@@ -1358,7 +1496,7 @@
       renderClientPager([]);
       return;
     }
-    const activeList = C.PAGES.filter(p => data.active_pages[p.key] === true);
+    const activeList = getVisibleClientPages(data);
     navEl.innerHTML = activeList.map(p => {
       const st = data.latest_states && data.latest_states[p.key];
       const rev = data.review_status && data.review_status[p.key];
@@ -1494,13 +1632,14 @@
     renderClientStudioContactBar(res);
     renderClientNextActionBar(res);
 
+    const visiblePages = getVisibleClientPages(res);
     const curPage = Api.HubState.currentPage;
-    if (curPage && (!res.active_pages || res.active_pages[curPage] !== true)) {
+    if (curPage && !visiblePages.some(p => p.key === curPage)) {
       switchPortalPage(curPage);
     } else if (!curPage) {
-      const target = (Api.HubState.requestedPage && res.active_pages && res.active_pages[Api.HubState.requestedPage])
+      const target = (Api.HubState.requestedPage && visiblePages.some(p => p.key === Api.HubState.requestedPage))
         ? Api.HubState.requestedPage
-        : (C.PAGES.find(p => res.active_pages && res.active_pages[p.key] === true) || { key: 'kickoff' }).key;
+        : ((visiblePages[0] && visiblePages[0].key) || 'kickoff');
       switchPortalPage(target);
     }
 
@@ -1639,13 +1778,22 @@
 
   function switchPortalPage(pageKey) {
     const data = Api.HubState.portalData;
-    if (!data || !data.active_pages || data.active_pages[pageKey] !== true) {
-      const firstActive = C.PAGES.find(p => data && data.active_pages && data.active_pages[p.key] === true);
+    const isDevEnabled = Boolean(data && data.active_pages && data.active_pages[pageKey] === true);
+    const visiblePages = getVisibleClientPages(data);
+    const isUnlocked = visiblePages.some(p => p.key === pageKey);
+    if (!data || !isDevEnabled || !isUnlocked) {
+      const firstVisible = visiblePages[0] || C.PAGES.find(p => data && data.active_pages && data.active_pages[p.key] === true);
+      const lockTitle = !isDevEnabled
+        ? (isEn() ? 'Page Currently Disabled' : 'Halaman Sedang Dinonaktifkan')
+        : (isEn() ? 'Stage Not Unlocked Yet' : 'Tahap Ini Belum Terbuka');
+      const lockDesc = !isDevEnabled
+        ? (isEn() ? 'This document is currently disabled by the developer for the active project stage.' : 'Dokumen ini sedang dinonaktifkan oleh pengembang sesuai tahapan proyek saat ini.')
+        : (isEn() ? 'This next stage will open automatically once the previous active stage is approved or completed.' : 'Tahap ini akan terbuka otomatis setelah tahapan aktif sebelumnya disetujui atau selesai.');
       showGateLocked(
         'empty',
-        isEn() ? 'Page Currently Disabled' : 'Halaman Sedang Dinonaktifkan',
-        isEn() ? 'This document is currently disabled by the developer for the active project stage.' : 'Dokumen ini sedang dinonaktifkan oleh pengembang sesuai tahapan proyek saat ini.',
-        { firstActiveKey: firstActive ? firstActive.key : '', hideLookup: false }
+        lockTitle,
+        lockDesc,
+        { firstActiveKey: firstVisible ? firstVisible.key : '', hideLookup: false }
       );
       Api.HubState.currentPage = '';
       renderPortalNav();
@@ -1774,6 +1922,7 @@
           }
           prefillClientContactDefaults(Api.HubState.portalData);
           renderReviewBanners(Api.HubState.portalData);
+          renderClientKickoff(Api.HubState.portalData);
           renderPortalNav();
           renderClientStudioContactBar(Api.HubState.portalData);
           renderClientNextActionBar(Api.HubState.portalData);
@@ -1835,10 +1984,11 @@
     applySavedState(res.latest_states);
     prefillClientContactDefaults(res);
 
+    const visiblePages = getVisibleClientPages(res);
     if (Api.HubState.requestedPage && C.PAGES.some(p => p.key === Api.HubState.requestedPage)) {
       switchPortalPage(Api.HubState.requestedPage);
     } else {
-      const firstActive = C.PAGES.find(p => res.active_pages && res.active_pages[p.key] === true);
+      const firstActive = visiblePages[0] || C.PAGES.find(p => res.active_pages && res.active_pages[p.key] === true);
       switchPortalPage(firstActive ? firstActive.key : 'kickoff');
     }
     renderClientNextActionBar(res);
@@ -2597,6 +2747,8 @@
         const lblUpdated = isEn() ? 'Updated' : 'Pembaruan';
         const lblDue = isEn() ? 'Due' : 'Jatuh Tempo';
         const lblNotes = isEn() ? 'Notes' : 'Keterangan';
+        const summaryMilestones = getVisibleClientMilestones(d).visible;
+        const summaryPages = getVisibleClientPages(d);
         const bodyHtml =
           '<div class="summary-box">' +
             '<div><strong>' + U.escapeHtml(brandName) + '</strong> (' + U.escapeHtml(d.project_id || '') + ') | ' + U.escapeHtml(d.client_email || '-') + '</div>' +
@@ -2605,14 +2757,18 @@
           '</div>' +
           '<div class="summary-box"><h3>' + U.escapeHtml(isEn() ? 'Milestones & Progress' : 'Tahapan & Progres') + '</h3>' +
             '<div class="summary-table-wrap"><table class="summary-table"><colgroup><col style="width:18%"><col style="width:42%"><col style="width:20%"><col style="width:20%"></colgroup><thead><tr><th>' + U.escapeHtml(lblPhase) + '</th><th>' + U.escapeHtml(lblTitle) + '</th><th>' + U.escapeHtml(lblTarget) + '</th><th>Status</th></tr></thead><tbody>' +
-            phases.map(p => '<tr><td data-label="' + U.escapeHtml(lblPhase) + '">' + U.escapeHtml(p.phase || '-') + '</td><td data-label="' + U.escapeHtml(lblTitle) + '">' + U.escapeHtml(p.title || '-') + '</td><td data-label="' + U.escapeHtml(lblTarget) + '">' + U.escapeHtml(U.formatDateDisplay(p.target_date, '-')) + '</td><td data-label="Status">' + U.escapeHtml(U.translateStatusLabel(p.status)) + '</td></tr>').join('') +
+            summaryMilestones.map(item => {
+              const p = item.phase;
+              const effSt = item.isDone ? 'DONE' : (p.status === 'IN_PROGRESS' ? 'IN_PROGRESS' : 'PENDING');
+              return '<tr><td data-label="' + U.escapeHtml(lblPhase) + '">' + U.escapeHtml(p.phase || '-') + '</td><td data-label="' + U.escapeHtml(lblTitle) + '">' + U.escapeHtml(p.title || '-') + '</td><td data-label="' + U.escapeHtml(lblTarget) + '">' + U.escapeHtml(U.formatDateDisplay(p.target_date, '-')) + '</td><td data-label="Status">' + U.escapeHtml(U.translateStatusLabel(effSt)) + '</td></tr>';
+            }).join('') +
             '</tbody></table></div></div>' +
           (notes.length ? '<div class="summary-box"><h3>' + U.escapeHtml(isEn() ? 'Studio Field Notes' : 'Catatan Lapangan Studio') + '</h3><ul>' +
             notes.map(n => '<li><strong>[' + U.escapeHtml(n.tag || 'CATATAN') + ']</strong> ' + U.escapeHtml(n.text || '') + ' <small>(' + U.escapeHtml(n.author || 'Studio') + ' | ' + U.escapeHtml(n.created_at || '-') + ')</small></li>').join('') +
             '</ul></div>' : '') +
           '<div class="summary-box"><h3>' + U.escapeHtml(isEn() ? 'Client Document Status' : 'Status Dokumen Klien') + '</h3>' +
             '<div class="summary-table-wrap"><table class="summary-table"><colgroup><col style="width:44%"><col style="width:30%"><col style="width:26%"></colgroup><thead><tr><th>' + U.escapeHtml(lblPage) + '</th><th>Status</th><th>' + U.escapeHtml(lblUpdated) + '</th></tr></thead><tbody>' +
-            C.PAGES.map(pg => {
+            summaryPages.map(pg => {
               const st = states[pg.key] || {};
               const rv = (revMap[pg.key] && revMap[pg.key].status) || st.review_status || st.mode || '-';
               return '<tr><td data-label="' + U.escapeHtml(lblPage) + '">' + U.escapeHtml(getPageLabel(pg.key)) + '</td><td data-label="Status">' + U.escapeHtml(U.translateStatusLabel(rv)) + '</td><td data-label="' + U.escapeHtml(lblUpdated) + '">' + U.escapeHtml(st.updated_at || '-') + '</td></tr>';

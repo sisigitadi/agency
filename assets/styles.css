@@ -2732,6 +2732,7 @@ input:focus, select:focus, textarea:focus {
     -webkit-print-color-adjust: exact !important;
     print-color-adjust: exact !important;
     box-shadow: none !important;
+    box-sizing: border-box !important;
   }
   .portal-header,
   .nav-strip,
@@ -2765,7 +2766,8 @@ input:focus, select:focus, textarea:focus {
   }
   html, body {
     width: 100% !important;
-    max-width: none !important;
+    max-width: 100% !important;
+    height: auto !important;
     margin: 0 !important;
     padding: 0 !important;
     background: #FFFFFF !important;
@@ -2774,12 +2776,22 @@ input:focus, select:focus, textarea:focus {
     font-size: 11pt;
     line-height: 1.42;
     overflow: visible !important;
+    overflow-x: visible !important;
+    overflow-y: visible !important;
   }
-  .container {
+  .container,
+  .portal-shell,
+  #client-workspace-view,
+  #developer-workspace-view {
+    display: block !important;
     width: 100% !important;
-    max-width: none !important;
+    max-width: 100% !important;
+    height: auto !important;
     margin: 0 !important;
     padding: 0 !important;
+    overflow: visible !important;
+    overflow-x: visible !important;
+    overflow-y: visible !important;
   }
   h1, h2, h3 {
     break-after: avoid;
@@ -2837,8 +2849,19 @@ input:focus, select:focus, textarea:focus {
   }
   .grid-2,
   .scope-grid {
+    width: 100% !important;
+    max-width: 100% !important;
     grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
     gap: 10px !important;
+  }
+  .card, .invoice-sheet {
+    max-width: 100% !important;
+    width: 100% !important;
+    overflow: visible !important;
+  }
+  .card > *, .invoice-sheet > * {
+    min-width: 0 !important;
+    max-width: 100% !important;
   }
   .commercial-meta-grid {
     grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
@@ -2847,7 +2870,8 @@ input:focus, select:focus, textarea:focus {
   .invoice-head-row {
     display: flex !important;
     flex-direction: row !important;
-    flex-wrap: nowrap !important;
+    flex-wrap: wrap !important;
+    gap: 12px !important;
     justify-content: space-between !important;
     align-items: flex-start !important;
     break-inside: avoid;
@@ -2887,21 +2911,25 @@ input:focus, select:focus, textarea:focus {
   .summary-table-wrap {
     display: block !important;
     overflow: visible !important;
+    overflow-x: visible !important;
+    overflow-y: visible !important;
     width: 100% !important;
     max-width: 100% !important;
-    break-inside: auto !important;
-    page-break-inside: auto !important;
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
   }
   .reflow-table,
   .print-table,
-  .summary-table {
+  .summary-table,
+  table {
     display: table !important;
     width: 100% !important;
+    max-width: 100% !important;
     table-layout: fixed !important;
     border-collapse: collapse !important;
     font-size: 10.5px !important;
-    break-inside: auto !important;
-    page-break-inside: auto !important;
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
   }
   .reflow-table thead,
   .print-table thead,
@@ -2987,29 +3015,10 @@ input:focus, select:focus, textarea:focus {
     word-break: break-all !important;
   }
   .reflow-table th,
-  .reflow-table td,
-  .print-table th,
-  .print-table td,
-  .summary-table th,
-  .summary-table td {
-    display: table-cell !important;
-    width: auto !important;
-    border: 1px solid #C8BEA8 !important;
-    padding: 5px 6px !important;
-    vertical-align: top !important;
-    overflow-wrap: break-word !important;
-    word-break: normal !important;
-  }
-  .reflow-table th,
   .print-table th,
   .summary-table th {
     background: #EFE6D5 !important;
     color: #1B1712 !important;
-  }
-  .reflow-table td::before,
-  .summary-table td::before {
-    display: none !important;
-    content: none !important;
   }
 
   body.printing-proposal #intake-request-view,
@@ -3081,6 +3090,8 @@ input:focus, select:focus, textarea:focus {
   body.printing-dev-invoice #dev-print-invoice-host {
     display: block !important;
     width: 100% !important;
+    max-width: 100% !important;
+    overflow: visible !important;
     padding: 0 !important;
     margin: 0 !important;
   }
@@ -3089,7 +3100,10 @@ input:focus, select:focus, textarea:focus {
     display: block !important;
     position: static !important;
     width: 100% !important;
+    max-width: 100% !important;
     height: auto !important;
+    max-height: none !important;
+    overflow: visible !important;
     background: #FFFFFF !important;
     padding: 0 !important;
     margin: 0 !important;
@@ -3097,8 +3111,11 @@ input:focus, select:focus, textarea:focus {
   body.printing-summary #project-summary-modal .modal-panel {
     width: 100% !important;
     max-width: 100% !important;
+    height: auto !important;
     max-height: none !important;
     overflow: visible !important;
+    overflow-x: visible !important;
+    overflow-y: visible !important;
     border: 0 !important;
     box-shadow: none !important;
     padding: 0 !important;
@@ -3129,6 +3146,14 @@ input:focus, select:focus, textarea:focus {
     border: 1.5px solid #1B1712 !important;
     break-inside: auto !important;
     page-break-inside: auto !important;
+  }
+  body.printing-summary .summary-box:has(table) {
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+  }
+  body.printing-summary .summary-box li {
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
   }
   body.printing-summary .summary-box h3 {
     break-after: avoid;

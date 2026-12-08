@@ -678,12 +678,18 @@
 
   function buildClientAccessOneLiner(proj, portalUrl, pinVal) {
     const clientName = (proj && proj.client_name) || (isEn() ? 'Client' : 'Bapak/Ibu');
+    const ov = Api.HubState.adminOverview || {};
+    const agencyName = (ov.settings && ov.settings.AGENCY_NAME) || C.DEFAULT_AGENCY_NAME || 'Agency Hub Studio';
     if (isEn()) {
-      return 'Hello ' + clientName + ', please open your private project portal via this link ' + portalUrl +
-        (pinVal ? (' using access PIN: ' + pinVal + '.') : ' using your project access PIN.');
+      const headerPart = '*PROJECT PORTAL ACCESS | ' + agencyName + '*\nHello ' + clientName + ', here are your private project portal credentials:';
+      const linkPart = '*Portal Link:*\n' + portalUrl;
+      const pinPart = '*Access PIN:*\n' + (pinVal || 'Use your project access PIN');
+      return [headerPart, linkPart, pinPart].join('\n\n');
     }
-    return 'Halo ' + clientName + ', silakan buka portal proyek Anda melalui tautan privat berikut: ' + portalUrl +
-      (pinVal ? (' dengan PIN akses: ' + pinVal + '.') : ' menggunakan PIN akses proyek Anda.');
+    const headerPart = '*AKSES PORTAL PROYEK | ' + agencyName + '*\nHalo ' + clientName + ', berikut akses portal proyek Anda untuk memantau progres, dokumen, dan pembayaran:';
+    const linkPart = '*Link Portal:*\n' + portalUrl;
+    const pinPart = '*PIN Akses:*\n' + (pinVal || 'Gunakan PIN akses proyek yang telah dibagikan');
+    return [headerPart, linkPart, pinPart].join('\n\n');
   }
 
   function getResolvedProjectClientWa(proj, ov) {
@@ -1153,12 +1159,27 @@
     document.getElementById('ms-url-live').value = urls.live || '';
     document.getElementById('ms-url-admin').value = urls.admin || '';
 
+    const DEFAULT_DEV_PHASE_PAGE_KEYS = ['kickoff', 'proposal', 'data', '', 'revisi', 'uat', 'golive', 'bast'];
+    const activePages = proj.active_pages || {};
     const msEditor = document.getElementById('adm-milestones-editor');
-    msEditor.innerHTML = Api.HubState.devMilestones.map((ph, idx) =>
-      '<div class="repeat-card" style="padding:10px 12px; margin-bottom:8px;">' +
-        '<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">' +
-          '<strong>' + U.escapeHtml(ph.phase) + '</strong>' +
-          '<span class="badge ' + (ph.status === 'DONE' ? 'badge-ok' : (ph.status === 'IN_PROGRESS' ? 'badge-warn' : 'badge-neutral')) + '">' + U.escapeHtml(U.translateStatusLabel(ph.status)) + '</span>' +
+    msEditor.innerHTML = Api.HubState.devMilestones.map((ph, idx) => {
+      const linkedKey = String(ph.page_key || DEFAULT_DEV_PHASE_PAGE_KEYS[idx] || '').trim();
+      const pageDisabled = Boolean(linkedKey && activePages[linkedKey] === false);
+      const isEnabled = ph.enabled !== false && !pageDisabled;
+      const linkedMeta = linkedKey ? C.PAGES.find(x => x.key === linkedKey) : null;
+      return '<div class="repeat-card" style="padding:10px 12px; margin-bottom:8px;">' +
+        '<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px;">' +
+          '<div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">' +
+            '<strong>' + U.escapeHtml(ph.phase) + '</strong>' +
+            (pageDisabled && linkedMeta ? '<span class="badge badge-neutral">' + U.escapeHtml(isEn() ? ('Hidden (Tab "' + linkedMeta.label + '" off)') : ('Nonaktif (Tab "' + linkedMeta.label + '" nonaktif)')) + '</span>' : '') +
+          '</div>' +
+          '<div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">' +
+            '<label class="check-label" for="ms-en-' + idx + '" style="margin:0; font-size:12.5px;">' +
+              '<input id="ms-en-' + idx + '" type="checkbox" data-ms-idx="' + idx + '" data-ms-key="enabled"' + (isEnabled ? ' checked' : '') + (pageDisabled ? ' disabled' : '') + '>' +
+              '<span>' + U.escapeHtml(isEn() ? 'Show in Client' : 'Tampilkan di Klien') + '</span>' +
+            '</label>' +
+            '<span class="badge ' + (ph.status === 'DONE' ? 'badge-ok' : (ph.status === 'IN_PROGRESS' ? 'badge-warn' : 'badge-neutral')) + '">' + U.escapeHtml(U.translateStatusLabel(ph.status)) + '</span>' +
+          '</div>' +
         '</div>' +
         '<div class="grid-3">' +
           '<div class="field"><label for="ms-t-' + idx + '">' + U.escapeHtml(isEn() ? 'Stage Title' : 'Judul Tahapan') + '</label><input id="ms-t-' + idx + '" type="text" value="' + U.escapeHtml(ph.title) + '" data-ms-idx="' + idx + '" data-ms-key="title"></div>' +
@@ -1169,8 +1190,8 @@
           '<div class="field"><label for="ms-d-' + idx + '">' + U.escapeHtml(isEn() ? 'Target Date' : 'Tanggal Target') + '</label><input id="ms-d-' + idx + '" type="text" data-date-picker="1" placeholder="DD/MM/YYYY" maxlength="10" inputmode="numeric" autocomplete="off" value="' + U.escapeHtml(U.formatDdMmYyyy(ph.target_date)) + '" data-ms-idx="' + idx + '" data-ms-key="target_date"></div>' +
           '<div class="field col-span-2"><label for="ms-n-' + idx + '">' + U.escapeHtml(isEn() ? 'Notes' : 'Catatan') + '</label><input id="ms-n-' + idx + '" type="text" value="' + U.escapeHtml(ph.notes || '') + '" data-ms-idx="' + idx + '" data-ms-key="notes"></div>' +
         '</div>' +
-      '</div>'
-    ).join('');
+      '</div>';
+    }).join('');
     if (typeof U.initDatePickers === 'function') U.initDatePickers(msEditor);
   }
 
@@ -3026,7 +3047,9 @@
       const idx = e.target.getAttribute('data-ms-idx');
       const key = e.target.getAttribute('data-ms-key');
       if (idx !== null && Api.HubState.devMilestones[idx]) {
-        Api.HubState.devMilestones[idx][key] = key === 'target_date' ? U.toDateInputIso(e.target.value) : e.target.value;
+        Api.HubState.devMilestones[idx][key] = key === 'target_date'
+          ? U.toDateInputIso(e.target.value)
+          : (key === 'enabled' ? Boolean(e.target.checked) : e.target.value);
       }
     });
     document.getElementById('btn-save-milestones').addEventListener('click', async function () {
