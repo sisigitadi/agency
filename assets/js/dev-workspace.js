@@ -122,6 +122,205 @@
   }
 
   function renderDevPageToggles(proj) {
+    const scopeGridEl = document.getElementById('adm-scope-fields-grid');
+    if (scopeGridEl) {
+      refreshScopeFieldNumbers();
+      scopeGridEl.addEventListener('click', (e) => {
+        const moveBtn = e.target.closest('[data-scope-move]');
+        if (moveBtn) {
+          const card = moveBtn.closest('.scope-field-card');
+          if (!card) return;
+          const fid = card.getAttribute('data-scope-field-id');
+          const delta = Number(moveBtn.getAttribute('data-scope-move'));
+          moveScopeFieldCard(fid, delta, false);
+          return;
+        }
+        const appendBtn = e.target.closest('[data-scope-append]');
+        if (appendBtn) {
+          const taId = appendBtn.getAttribute('data-scope-append');
+          const ta = document.getElementById(taId);
+          if (!ta) return;
+          const cur = ta.value.replace(/\s+$/, '');
+          const count = cur ? cur.split(/\r?\n/).length : 0;
+          const nextNum = String(count + 1).padStart(2, '0');
+          const sample = taId === 'adm-cfg-deliverables'
+            ? ('MOD-' + nextNum + ' | ')
+            : (taId === 'adm-cfg-uat' ? ('UAT-' + nextNum + ' | ') : '');
+          ta.value = cur ? (cur + '\n' + sample) : sample;
+          ta.focus();
+          if (typeof ta.setSelectionRange === 'function') {
+            const len = ta.value.length;
+            ta.setSelectionRange(len, len);
+          }
+        }
+      });
+      scopeGridEl.addEventListener('dragstart', (e) => {
+        const card = e.target.closest('.scope-field-card');
+        if (!card || e.target.tagName === 'TEXTAREA') {
+          if (e.target && e.target.tagName === 'TEXTAREA') e.preventDefault();
+          return;
+        }
+        draggedScopeFieldId = card.getAttribute('data-scope-field-id') || '';
+        card.classList.add('is-dragging');
+        if (e.dataTransfer) {
+          e.dataTransfer.effectAllowed = 'move';
+          e.dataTransfer.setData('text/plain', draggedScopeFieldId);
+        }
+      });
+      scopeGridEl.addEventListener('dragover', (e) => {
+        const card = e.target.closest('.scope-field-card');
+        if (!card || !draggedScopeFieldId) return;
+        e.preventDefault();
+        if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+        const cards = Array.from(scopeGridEl.querySelectorAll('.scope-field-card'));
+        const fromIdx = cards.findIndex(c => c.getAttribute('data-scope-field-id') === draggedScopeFieldId);
+        const toIdx = cards.indexOf(card);
+        cards.forEach(c => c.classList.remove('drag-over-above', 'drag-over-below'));
+        if (toIdx !== -1 && toIdx !== fromIdx) {
+          card.classList.add(toIdx < fromIdx ? 'drag-over-above' : 'drag-over-below');
+        }
+      });
+      scopeGridEl.addEventListener('dragleave', (e) => {
+        const card = e.target.closest('.scope-field-card');
+        if (card) card.classList.remove('drag-over-above', 'drag-over-below');
+      });
+      scopeGridEl.addEventListener('drop', (e) => {
+        const card = e.target.closest('.scope-field-card');
+        if (!card || !draggedScopeFieldId) return;
+        e.preventDefault();
+        const cards = Array.from(scopeGridEl.querySelectorAll('.scope-field-card'));
+        const toIdx = cards.indexOf(card);
+        const fid = draggedScopeFieldId;
+        draggedScopeFieldId = '';
+        cards.forEach(c => c.classList.remove('is-dragging', 'drag-over-above', 'drag-over-below'));
+        if (toIdx !== -1 && fid) moveScopeFieldCard(fid, toIdx, true);
+      });
+      scopeGridEl.addEventListener('dragend', () => {
+        draggedScopeFieldId = '';
+        scopeGridEl.querySelectorAll('.scope-field-card').forEach(c => c.classList.remove('is-dragging', 'drag-over-above', 'drag-over-below'));
+      });
+    }
+
+    const dbWrap = document.getElementById('adm-cfg-data-blocks');
+    if (dbWrap) {
+      dbWrap.addEventListener('change', (e) => {
+        const key = e.target.getAttribute('data-adm-cfg-block');
+        if (!key) return;
+        const lbl = document.querySelector('[data-adm-db-label="' + key + '"]');
+        if (lbl) lbl.textContent = e.target.checked ? 'Aktif' : 'Nonaktif';
+        const match = (Api.HubState.devDataBlocks || []).find(x => x.key === key);
+        if (match) match.active = Boolean(e.target.checked);
+      });
+      dbWrap.addEventListener('click', (e) => {
+        const moveBtn = e.target.closest('[data-db-move]');
+        if (moveBtn) {
+          const idx = Number(moveBtn.getAttribute('data-db-idx'));
+          const delta = Number(moveBtn.getAttribute('data-db-move'));
+          moveDevDataBlock(idx, idx + delta);
+          return;
+        }
+        const delBtn = e.target.closest('[data-adm-db-delete]');
+        if (delBtn) {
+          const delKey = delBtn.getAttribute('data-adm-db-delete');
+          Api.HubState.devDataBlocks = (Api.HubState.devDataBlocks || []).filter(x => x.key !== delKey);
+          renderDevDataBlocks();
+        }
+      });
+      dbWrap.addEventListener('dragstart', (e) => {
+        const row = e.target.closest('.stage-sortable');
+        if (!row) return;
+        draggedDataBlockIndex = Number(row.getAttribute('data-db-idx'));
+        row.classList.add('is-dragging');
+        if (e.dataTransfer) {
+          e.dataTransfer.effectAllowed = 'move';
+          e.dataTransfer.setData('text/plain', String(draggedDataBlockIndex));
+        }
+      });
+      dbWrap.addEventListener('dragover', (e) => {
+        const row = e.target.closest('.stage-sortable');
+        if (!row || draggedDataBlockIndex < 0) return;
+        e.preventDefault();
+        if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+        const targetIdx = Number(row.getAttribute('data-db-idx'));
+        dbWrap.querySelectorAll('.stage-sortable').forEach(r => r.classList.remove('drag-over-above', 'drag-over-below'));
+        if (targetIdx !== draggedDataBlockIndex) {
+          row.classList.add(targetIdx < draggedDataBlockIndex ? 'drag-over-above' : 'drag-over-below');
+        }
+      });
+      dbWrap.addEventListener('dragleave', (e) => {
+        const row = e.target.closest('.stage-sortable');
+        if (row) row.classList.remove('drag-over-above', 'drag-over-below');
+      });
+      dbWrap.addEventListener('drop', (e) => {
+        const row = e.target.closest('.stage-sortable');
+        if (!row || draggedDataBlockIndex < 0) return;
+        e.preventDefault();
+        const targetIdx = Number(row.getAttribute('data-db-idx'));
+        const fromIdx = draggedDataBlockIndex;
+        draggedDataBlockIndex = -1;
+        dbWrap.querySelectorAll('.stage-sortable').forEach(r => r.classList.remove('is-dragging', 'drag-over-above', 'drag-over-below'));
+        if (!isNaN(fromIdx) && !isNaN(targetIdx) && fromIdx !== targetIdx) {
+          moveDevDataBlock(fromIdx, targetIdx);
+        }
+      });
+      dbWrap.addEventListener('dragend', () => {
+        draggedDataBlockIndex = -1;
+        dbWrap.querySelectorAll('.stage-sortable').forEach(r => r.classList.remove('is-dragging', 'drag-over-above', 'drag-over-below'));
+      });
+    }
+
+    const dbPresetEl = document.getElementById('adm-add-db-preset');
+    if (dbPresetEl) {
+      dbPresetEl.addEventListener('change', () => {
+        const preset = CUSTOM_DATA_BLOCK_PRESETS[dbPresetEl.value];
+        if (!preset) return;
+        const titleEl = document.getElementById('adm-add-db-title');
+        const descEl = document.getElementById('adm-add-db-desc');
+        if (titleEl) titleEl.value = preset.title;
+        if (descEl) descEl.value = preset.desc;
+      });
+    }
+    const addDbBtn = document.getElementById('btn-adm-add-custom-data-block');
+    if (addDbBtn) {
+      addDbBtn.addEventListener('click', () => {
+        const pid = document.getElementById('adm-project-select').value;
+        if (!pid) { U.showToast('Pilih atau buat proyek terlebih dahulu.'); return; }
+        const titleEl = document.getElementById('adm-add-db-title');
+        const descEl = document.getElementById('adm-add-db-desc');
+        const actEl = document.getElementById('adm-add-db-active');
+        const presetEl = document.getElementById('adm-add-db-preset');
+        const title = titleEl ? titleEl.value.trim() : '';
+        const desc = descEl ? descEl.value.trim() : '';
+        if (!title) {
+          U.showToast('Masukkan judul bagian formulir data terlebih dahulu.');
+          if (titleEl) titleEl.focus();
+          return;
+        }
+        const items = Array.isArray(Api.HubState.devDataBlocks) ? Api.HubState.devDataBlocks : buildDevDataBlocksFromProject(null);
+        const baseSlug = title.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 32) || 'bagian';
+        let key = 'custom_db_' + baseSlug;
+        let suffix = 2;
+        while (items.some(x => x.key === key)) {
+          key = 'custom_db_' + baseSlug + '_' + suffix;
+          suffix++;
+        }
+        items.push({
+          key: key,
+          isCustom: true,
+          title: title,
+          desc: desc,
+          active: actEl ? Boolean(actEl.checked) : true
+        });
+        Api.HubState.devDataBlocks = items;
+        if (titleEl) titleEl.value = '';
+        if (descEl) descEl.value = '';
+        if (presetEl) presetEl.value = '';
+        if (actEl) actEl.checked = true;
+        renderDevDataBlocks();
+        U.showToast('Bagian "' + title + '" ditambahkan ke Formulir Data Klien.');
+      });
+    }
+
     const togglesWrap = document.getElementById('adm-page-toggles');
     if (!togglesWrap) return;
     const items = Array.isArray(Api.HubState.devPageItems) ? Api.HubState.devPageItems : [];
@@ -164,6 +363,169 @@
         '</div>' +
       '</div>';
     }).join('');
+  }
+
+  const CUSTOM_DATA_BLOCK_PRESETS = {
+    social_links: {
+      title: 'Tautan Media Sosial & WhatsApp Admin',
+      desc: 'Sertakan tautan Instagram, TikTok, Facebook, YouTube, atau nomor WhatsApp tambahan yang ingin ditampilkan di website.'
+    },
+    third_party_access: {
+      title: 'Kredensial & Integrasi Pihak Ketiga',
+      desc: 'Cantumkan ID akun payment gateway, ongkir, atau layanan pihak ketiga yang perlu dihubungkan (tanpa password terbuka).'
+    },
+    testimonials: {
+      title: 'Daftar Testimoni & Logo Klien',
+      desc: 'Kirimkan kutipan ulasan pelanggan, nama/jabatan pemberi testimoni, dan daftar nama mitra untuk ditampilkan.'
+    },
+    design_ref: {
+      title: 'Referensi Desain & Moodboard Warna',
+      desc: 'Tuliskan daftar website referensi beserta alasan bagian yang disukai (warna, animasi, atau tata letak).'
+    }
+  };
+  let draggedDataBlockIndex = -1;
+  let draggedScopeFieldId = '';
+
+  function buildDevDataBlocksFromProject(proj) {
+    const p = proj || {};
+    const cfg = p.project_config || {};
+    const activeSet = new Set(Array.isArray(cfg.data_blocks) && cfg.data_blocks.length ? cfg.data_blocks : ['brand_identity', 'visual_assets']);
+    const customList = Array.isArray(cfg.custom_data_blocks) ? cfg.custom_data_blocks : [];
+    const customMap = {};
+    customList.forEach((blk, idx) => {
+      if (!blk) return;
+      const key = String(blk.key || blk.id || ('custom_db_' + (idx + 1))).trim().toLowerCase();
+      if (!key) return;
+      customMap[key] = {
+        key: key,
+        isCustom: true,
+        title: String(blk.title || ('Bagian Tambahan ' + (idx + 1))).trim(),
+        desc: String(blk.desc || '').trim(),
+        active: blk.active !== undefined ? Boolean(blk.active) : activeSet.has(key)
+      };
+    });
+    const builtinMap = {};
+    C.DATA_BLOCK_CATALOG.forEach(b => {
+      builtinMap[b.id] = {
+        key: b.id,
+        isCustom: false,
+        title: b.title,
+        desc: b.desc || '',
+        active: activeSet.has(b.id)
+      };
+    });
+    const order = Array.isArray(cfg.data_block_order) ? cfg.data_block_order.map(k => String(k || '').trim().toLowerCase()) : [];
+    const seen = {};
+    const items = [];
+    order.forEach(k => {
+      if (!k || seen[k]) return;
+      if (builtinMap[k]) { items.push(builtinMap[k]); seen[k] = true; }
+      else if (customMap[k]) { items.push(customMap[k]); seen[k] = true; }
+    });
+    C.DATA_BLOCK_CATALOG.forEach(b => {
+      if (!seen[b.id]) { items.push(builtinMap[b.id]); seen[b.id] = true; }
+    });
+    Object.keys(customMap).forEach(k => {
+      if (!seen[k]) { items.push(customMap[k]); seen[k] = true; }
+    });
+    return items;
+  }
+
+  function renderDevDataBlocks() {
+    const wrap = document.getElementById('adm-cfg-data-blocks');
+    if (!wrap) return;
+    const items = Array.isArray(Api.HubState.devDataBlocks) ? Api.HubState.devDataBlocks : [];
+    wrap.innerHTML = items.map((item, idx) =>
+      '<div class="switch-row stage-sortable" draggable="true" data-db-idx="' + idx + '" data-db-key="' + U.escapeHtml(item.key) + '">' +
+        '<div style="display:flex; align-items:flex-start; gap:10px; flex:1 1 220px; min-width:0;">' +
+          '<div class="stage-lead-controls">' +
+            '<span class="stage-drag-handle" title="Seret untuk memindahkan urutan" aria-label="Seret untuk memindahkan urutan">&#x22EE;&#x22EE;</span>' +
+            '<span class="stage-order-num">#' + (idx + 1) + '</span>' +
+          '</div>' +
+          '<div style="min-width:0;">' +
+            '<div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">' +
+              '<strong>' + U.escapeHtml(item.title) + '</strong>' +
+              (item.isCustom ? '<span class="badge badge-neutral">' + U.escapeHtml(isEn() ? 'Custom' : 'Tambahan') + '</span>' : '') +
+            '</div>' +
+            (item.desc ? '<div class="hint">' + U.escapeHtml(item.desc) + '</div>' : '') +
+          '</div>' +
+        '</div>' +
+        '<div class="actions-row">' +
+          '<div class="stage-move-group" role="group" aria-label="Geser urutan bagian data">' +
+            '<button type="button" class="btn btn-sm stage-move-btn" data-db-move="-1" data-db-idx="' + idx + '" title="Geser naik" aria-label="Geser naik"' + (idx === 0 ? ' disabled' : '') + '>&#x2191;</button>' +
+            '<button type="button" class="btn btn-sm stage-move-btn" data-db-move="1" data-db-idx="' + idx + '" title="Geser turun" aria-label="Geser turun"' + (idx === items.length - 1 ? ' disabled' : '') + '>&#x2193;</button>' +
+          '</div>' +
+          '<label class="check-label" for="adm-blk-' + U.escapeHtml(item.key) + '" style="min-width:118px;">' +
+            '<input type="checkbox" id="adm-blk-' + U.escapeHtml(item.key) + '" data-adm-cfg-block="' + U.escapeHtml(item.key) + '"' + (item.active ? ' checked' : '') + '>' +
+            '<span data-adm-db-label="' + U.escapeHtml(item.key) + '">' + (item.active ? 'Aktif' : 'Nonaktif') + '</span>' +
+          '</label>' +
+          (item.isCustom
+            ? '<button type="button" class="btn btn-sm btn-danger" data-adm-db-delete="' + U.escapeHtml(item.key) + '">' + U.escapeHtml(isEn() ? 'Remove' : 'Hapus') + '</button>'
+            : '') +
+        '</div>' +
+      '</div>'
+    ).join('');
+  }
+
+  function moveDevDataBlock(fromIdx, toIdx) {
+    const items = Api.HubState.devDataBlocks;
+    if (!Array.isArray(items)) return;
+    if (fromIdx < 0 || fromIdx >= items.length || toIdx < 0 || toIdx >= items.length || fromIdx === toIdx) return;
+    const moved = items.splice(fromIdx, 1)[0];
+    items.splice(toIdx, 0, moved);
+    renderDevDataBlocks();
+  }
+
+  function refreshScopeFieldNumbers() {
+    const grid = document.getElementById('adm-scope-fields-grid');
+    if (!grid) return;
+    const cards = Array.from(grid.querySelectorAll('.scope-field-card'));
+    cards.forEach((card, idx) => {
+      const numEl = card.querySelector('.stage-order-num');
+      if (numEl) numEl.textContent = '#' + (idx + 1);
+      const upBtn = card.querySelector('[data-scope-move="-1"]');
+      const dnBtn = card.querySelector('[data-scope-move="1"]');
+      if (upBtn) upBtn.disabled = idx === 0;
+      if (dnBtn) dnBtn.disabled = idx === cards.length - 1;
+    });
+  }
+
+  function applyScopeFieldOrder(orderArr) {
+    const grid = document.getElementById('adm-scope-fields-grid');
+    if (!grid) return;
+    const cards = Array.from(grid.querySelectorAll('.scope-field-card'));
+    const byId = {};
+    cards.forEach(c => {
+      const id = c.getAttribute('data-scope-field-id');
+      if (id) byId[id] = c;
+    });
+    const order = Array.isArray(orderArr) ? orderArr : [];
+    const seen = {};
+    order.forEach(id => {
+      if (byId[id] && !seen[id]) {
+        grid.appendChild(byId[id]);
+        seen[id] = true;
+      }
+    });
+    cards.forEach(c => {
+      const id = c.getAttribute('data-scope-field-id');
+      if (id && !seen[id]) grid.appendChild(c);
+    });
+    refreshScopeFieldNumbers();
+  }
+
+  function moveScopeFieldCard(fieldId, targetIndexOrDelta, isAbsoluteIndex) {
+    const grid = document.getElementById('adm-scope-fields-grid');
+    if (!grid) return;
+    const cards = Array.from(grid.querySelectorAll('.scope-field-card'));
+    const fromIdx = cards.findIndex(c => c.getAttribute('data-scope-field-id') === fieldId);
+    if (fromIdx === -1) return;
+    const toIdx = isAbsoluteIndex ? targetIndexOrDelta : (fromIdx + targetIndexOrDelta);
+    if (toIdx < 0 || toIdx >= cards.length || toIdx === fromIdx) return;
+    const moved = cards.splice(fromIdx, 1)[0];
+    cards.splice(toIdx, 0, moved);
+    cards.forEach(c => grid.appendChild(c));
+    refreshScopeFieldNumbers();
   }
 
   let devSyncTimer = null;
@@ -1224,13 +1586,9 @@
     document.getElementById('adm-cfg-golive').value = (chk.golive || []).join('\n');
     document.getElementById('adm-cfg-bast').value = (chk.bast || []).join('\n');
 
-    const activeBlocks = Array.isArray(cfg.data_blocks) ? cfg.data_blocks : ['brand_identity', 'visual_assets'];
-    document.getElementById('adm-cfg-data-blocks').innerHTML = C.DATA_BLOCK_CATALOG.map(b =>
-      '<label class="check-label" for="adm-blk-' + b.id + '">' +
-        '<input type="checkbox" id="adm-blk-' + b.id + '" data-adm-cfg-block="' + b.id + '"' + (activeBlocks.indexOf(b.id) !== -1 ? ' checked' : '') + '>' +
-        '<span>' + U.escapeHtml(b.title) + '</span>' +
-      '</label>'
-    ).join('');
+    Api.HubState.devDataBlocks = buildDevDataBlocksFromProject(proj);
+    renderDevDataBlocks();
+    applyScopeFieldOrder(Array.isArray(cfg.scope_field_order) ? cfg.scope_field_order : []);
 
     Api.HubState.devPageItems = buildDevPageItemsFromProject(proj);
     renderDevPageToggles(proj);
@@ -2826,6 +3184,205 @@
       });
     }
 
+    const scopeGridEl = document.getElementById('adm-scope-fields-grid');
+    if (scopeGridEl) {
+      refreshScopeFieldNumbers();
+      scopeGridEl.addEventListener('click', (e) => {
+        const moveBtn = e.target.closest('[data-scope-move]');
+        if (moveBtn) {
+          const card = moveBtn.closest('.scope-field-card');
+          if (!card) return;
+          const fid = card.getAttribute('data-scope-field-id');
+          const delta = Number(moveBtn.getAttribute('data-scope-move'));
+          moveScopeFieldCard(fid, delta, false);
+          return;
+        }
+        const appendBtn = e.target.closest('[data-scope-append]');
+        if (appendBtn) {
+          const taId = appendBtn.getAttribute('data-scope-append');
+          const ta = document.getElementById(taId);
+          if (!ta) return;
+          const cur = ta.value.replace(/\s+$/, '');
+          const count = cur ? cur.split(/\r?\n/).length : 0;
+          const nextNum = String(count + 1).padStart(2, '0');
+          const sample = taId === 'adm-cfg-deliverables'
+            ? ('MOD-' + nextNum + ' | ')
+            : (taId === 'adm-cfg-uat' ? ('UAT-' + nextNum + ' | ') : '');
+          ta.value = cur ? (cur + '\n' + sample) : sample;
+          ta.focus();
+          if (typeof ta.setSelectionRange === 'function') {
+            const len = ta.value.length;
+            ta.setSelectionRange(len, len);
+          }
+        }
+      });
+      scopeGridEl.addEventListener('dragstart', (e) => {
+        const card = e.target.closest('.scope-field-card');
+        if (!card || e.target.tagName === 'TEXTAREA') {
+          if (e.target && e.target.tagName === 'TEXTAREA') e.preventDefault();
+          return;
+        }
+        draggedScopeFieldId = card.getAttribute('data-scope-field-id') || '';
+        card.classList.add('is-dragging');
+        if (e.dataTransfer) {
+          e.dataTransfer.effectAllowed = 'move';
+          e.dataTransfer.setData('text/plain', draggedScopeFieldId);
+        }
+      });
+      scopeGridEl.addEventListener('dragover', (e) => {
+        const card = e.target.closest('.scope-field-card');
+        if (!card || !draggedScopeFieldId) return;
+        e.preventDefault();
+        if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+        const cards = Array.from(scopeGridEl.querySelectorAll('.scope-field-card'));
+        const fromIdx = cards.findIndex(c => c.getAttribute('data-scope-field-id') === draggedScopeFieldId);
+        const toIdx = cards.indexOf(card);
+        cards.forEach(c => c.classList.remove('drag-over-above', 'drag-over-below'));
+        if (toIdx !== -1 && toIdx !== fromIdx) {
+          card.classList.add(toIdx < fromIdx ? 'drag-over-above' : 'drag-over-below');
+        }
+      });
+      scopeGridEl.addEventListener('dragleave', (e) => {
+        const card = e.target.closest('.scope-field-card');
+        if (card) card.classList.remove('drag-over-above', 'drag-over-below');
+      });
+      scopeGridEl.addEventListener('drop', (e) => {
+        const card = e.target.closest('.scope-field-card');
+        if (!card || !draggedScopeFieldId) return;
+        e.preventDefault();
+        const cards = Array.from(scopeGridEl.querySelectorAll('.scope-field-card'));
+        const toIdx = cards.indexOf(card);
+        const fid = draggedScopeFieldId;
+        draggedScopeFieldId = '';
+        cards.forEach(c => c.classList.remove('is-dragging', 'drag-over-above', 'drag-over-below'));
+        if (toIdx !== -1 && fid) moveScopeFieldCard(fid, toIdx, true);
+      });
+      scopeGridEl.addEventListener('dragend', () => {
+        draggedScopeFieldId = '';
+        scopeGridEl.querySelectorAll('.scope-field-card').forEach(c => c.classList.remove('is-dragging', 'drag-over-above', 'drag-over-below'));
+      });
+    }
+
+    const dbWrap = document.getElementById('adm-cfg-data-blocks');
+    if (dbWrap) {
+      dbWrap.addEventListener('change', (e) => {
+        const key = e.target.getAttribute('data-adm-cfg-block');
+        if (!key) return;
+        const lbl = document.querySelector('[data-adm-db-label="' + key + '"]');
+        if (lbl) lbl.textContent = e.target.checked ? 'Aktif' : 'Nonaktif';
+        const match = (Api.HubState.devDataBlocks || []).find(x => x.key === key);
+        if (match) match.active = Boolean(e.target.checked);
+      });
+      dbWrap.addEventListener('click', (e) => {
+        const moveBtn = e.target.closest('[data-db-move]');
+        if (moveBtn) {
+          const idx = Number(moveBtn.getAttribute('data-db-idx'));
+          const delta = Number(moveBtn.getAttribute('data-db-move'));
+          moveDevDataBlock(idx, idx + delta);
+          return;
+        }
+        const delBtn = e.target.closest('[data-adm-db-delete]');
+        if (delBtn) {
+          const delKey = delBtn.getAttribute('data-adm-db-delete');
+          Api.HubState.devDataBlocks = (Api.HubState.devDataBlocks || []).filter(x => x.key !== delKey);
+          renderDevDataBlocks();
+        }
+      });
+      dbWrap.addEventListener('dragstart', (e) => {
+        const row = e.target.closest('.stage-sortable');
+        if (!row) return;
+        draggedDataBlockIndex = Number(row.getAttribute('data-db-idx'));
+        row.classList.add('is-dragging');
+        if (e.dataTransfer) {
+          e.dataTransfer.effectAllowed = 'move';
+          e.dataTransfer.setData('text/plain', String(draggedDataBlockIndex));
+        }
+      });
+      dbWrap.addEventListener('dragover', (e) => {
+        const row = e.target.closest('.stage-sortable');
+        if (!row || draggedDataBlockIndex < 0) return;
+        e.preventDefault();
+        if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+        const targetIdx = Number(row.getAttribute('data-db-idx'));
+        dbWrap.querySelectorAll('.stage-sortable').forEach(r => r.classList.remove('drag-over-above', 'drag-over-below'));
+        if (targetIdx !== draggedDataBlockIndex) {
+          row.classList.add(targetIdx < draggedDataBlockIndex ? 'drag-over-above' : 'drag-over-below');
+        }
+      });
+      dbWrap.addEventListener('dragleave', (e) => {
+        const row = e.target.closest('.stage-sortable');
+        if (row) row.classList.remove('drag-over-above', 'drag-over-below');
+      });
+      dbWrap.addEventListener('drop', (e) => {
+        const row = e.target.closest('.stage-sortable');
+        if (!row || draggedDataBlockIndex < 0) return;
+        e.preventDefault();
+        const targetIdx = Number(row.getAttribute('data-db-idx'));
+        const fromIdx = draggedDataBlockIndex;
+        draggedDataBlockIndex = -1;
+        dbWrap.querySelectorAll('.stage-sortable').forEach(r => r.classList.remove('is-dragging', 'drag-over-above', 'drag-over-below'));
+        if (!isNaN(fromIdx) && !isNaN(targetIdx) && fromIdx !== targetIdx) {
+          moveDevDataBlock(fromIdx, targetIdx);
+        }
+      });
+      dbWrap.addEventListener('dragend', () => {
+        draggedDataBlockIndex = -1;
+        dbWrap.querySelectorAll('.stage-sortable').forEach(r => r.classList.remove('is-dragging', 'drag-over-above', 'drag-over-below'));
+      });
+    }
+
+    const dbPresetEl = document.getElementById('adm-add-db-preset');
+    if (dbPresetEl) {
+      dbPresetEl.addEventListener('change', () => {
+        const preset = CUSTOM_DATA_BLOCK_PRESETS[dbPresetEl.value];
+        if (!preset) return;
+        const titleEl = document.getElementById('adm-add-db-title');
+        const descEl = document.getElementById('adm-add-db-desc');
+        if (titleEl) titleEl.value = preset.title;
+        if (descEl) descEl.value = preset.desc;
+      });
+    }
+    const addDbBtn = document.getElementById('btn-adm-add-custom-data-block');
+    if (addDbBtn) {
+      addDbBtn.addEventListener('click', () => {
+        const pid = document.getElementById('adm-project-select').value;
+        if (!pid) { U.showToast('Pilih atau buat proyek terlebih dahulu.'); return; }
+        const titleEl = document.getElementById('adm-add-db-title');
+        const descEl = document.getElementById('adm-add-db-desc');
+        const actEl = document.getElementById('adm-add-db-active');
+        const presetEl = document.getElementById('adm-add-db-preset');
+        const title = titleEl ? titleEl.value.trim() : '';
+        const desc = descEl ? descEl.value.trim() : '';
+        if (!title) {
+          U.showToast('Masukkan judul bagian formulir data terlebih dahulu.');
+          if (titleEl) titleEl.focus();
+          return;
+        }
+        const items = Array.isArray(Api.HubState.devDataBlocks) ? Api.HubState.devDataBlocks : buildDevDataBlocksFromProject(null);
+        const baseSlug = title.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 32) || 'bagian';
+        let key = 'custom_db_' + baseSlug;
+        let suffix = 2;
+        while (items.some(x => x.key === key)) {
+          key = 'custom_db_' + baseSlug + '_' + suffix;
+          suffix++;
+        }
+        items.push({
+          key: key,
+          isCustom: true,
+          title: title,
+          desc: desc,
+          active: actEl ? Boolean(actEl.checked) : true
+        });
+        Api.HubState.devDataBlocks = items;
+        if (titleEl) titleEl.value = '';
+        if (descEl) descEl.value = '';
+        if (presetEl) presetEl.value = '';
+        if (actEl) actEl.checked = true;
+        renderDevDataBlocks();
+        U.showToast('Bagian "' + title + '" ditambahkan ke Formulir Data Klien.');
+      });
+    }
+
     const togglesWrap = document.getElementById('adm-page-toggles');
     togglesWrap.addEventListener('change', (e) => {
       const items = Api.HubState.devPageItems || [];
@@ -2971,9 +3528,12 @@
       document.getElementById('adm-cfg-golive').value = (chk.golive || []).join('\n');
       document.getElementById('adm-cfg-bast').value = (chk.bast || []).join('\n');
       const blocks = Array.isArray(bp.data_blocks) ? bp.data_blocks : ['brand_identity', 'visual_assets'];
-      document.querySelectorAll('[data-adm-cfg-block]').forEach(el => {
-        el.checked = blocks.indexOf(el.getAttribute('data-adm-cfg-block')) !== -1;
+      const curDbItems = Array.isArray(Api.HubState.devDataBlocks) ? Api.HubState.devDataBlocks : buildDevDataBlocksFromProject(null);
+      curDbItems.forEach(item => {
+        item.active = item.isCustom ? item.active : blocks.indexOf(item.key) !== -1;
       });
+      Api.HubState.devDataBlocks = curDbItems;
+      renderDevDataBlocks();
       U.showToast('Template ' + bp.name + ' diterapkan ke form proyek. Klik Simpan Pengaturan Proyek.');
     });
 
@@ -3152,7 +3712,20 @@
         const chk = document.querySelector('[data-adm-page-toggle="' + p.key + '"]');
         activePages[p.key] = Boolean(chk ? chk.checked : (devItems.find(x => x.key === p.key) || {}).active);
       });
-      const dataBlocks = Array.from(document.querySelectorAll('[data-adm-cfg-block]:checked')).map(el => el.getAttribute('data-adm-cfg-block'));
+      const dbItems = Array.isArray(Api.HubState.devDataBlocks) && Api.HubState.devDataBlocks.length
+        ? Api.HubState.devDataBlocks
+        : buildDevDataBlocksFromProject(existing);
+      const dataBlocks = dbItems.filter(x => x.active).map(x => x.key);
+      const customDataBlocksPayload = dbItems.filter(x => x.isCustom).map(x => ({
+        key: x.key,
+        title: x.title,
+        desc: x.desc || '',
+        active: Boolean(x.active)
+      }));
+      const scopeGridSave = document.getElementById('adm-scope-fields-grid');
+      const scopeFieldOrder = scopeGridSave
+        ? Array.from(scopeGridSave.querySelectorAll('.scope-field-card')).map(el => el.getAttribute('data-scope-field-id')).filter(Boolean)
+        : [];
       const existingCfg = existing.project_config || {};
       const customStagesPayload = devItems.filter(x => x.isCustom).map(x => ({
         key: x.key,
@@ -3166,6 +3739,9 @@
         out_scope: document.getElementById('adm-cfg-out-scope').value.split(/\r?\n/).map(s => s.trim()).filter(Boolean),
         deliverables: parseLinesToDeliverables(document.getElementById('adm-cfg-deliverables').value, 'MOD'),
         data_blocks: dataBlocks.length ? dataBlocks : ['brand_identity', 'visual_assets'],
+        data_block_order: dbItems.map(x => x.key),
+        custom_data_blocks: customDataBlocksPayload,
+        scope_field_order: scopeFieldOrder,
         page_order: devItems.map(x => x.key),
         custom_stages: customStagesPayload,
         margin_notes: Array.isArray(existingCfg.margin_notes) ? existingCfg.margin_notes : [],

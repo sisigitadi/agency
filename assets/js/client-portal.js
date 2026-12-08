@@ -494,13 +494,49 @@
         ).join('')
       : '<tr><td colspan="4" class="hint">Belum ada daftar hasil pekerjaan. Gunakan bagian permintaan perubahan di bawah.</td></tr>';
 
-    const activeBlocks = Array.isArray(cfg.data_blocks) && cfg.data_blocks.length
-      ? cfg.data_blocks
-      : ['brand_identity', 'visual_assets'];
-    document.querySelectorAll('[data-modular-block]').forEach(el => {
-      const bid = el.getAttribute('data-modular-block');
-      el.classList.toggle('hidden', activeBlocks.indexOf(bid) === -1);
-    });
+    const formEl = document.getElementById('client-intake-form');
+    if (formEl) {
+      formEl.querySelectorAll('[data-custom-data-block="1"]').forEach(el => el.remove());
+      const customList = Array.isArray(cfg.custom_data_blocks) ? cfg.custom_data_blocks : [];
+      customList.forEach(blk => {
+        if (!blk || !blk.key || blk.active === false) return;
+        const sec = document.createElement('div');
+        sec.className = 'card-subtle';
+        sec.setAttribute('data-modular-block', blk.key);
+        sec.setAttribute('data-custom-data-block', '1');
+        const fid = 'f-' + blk.key;
+        sec.innerHTML =
+          '<h2 class="font-display" style="font-size:15px; margin:0 0 8px;">' + U.escapeHtml(blk.title || blk.key) + '</h2>' +
+          (blk.desc ? '<div class="hint" style="margin-bottom:10px;">' + U.escapeHtml(blk.desc) + '</div>' : '') +
+          '<div class="field"><label for="' + U.escapeHtml(fid) + '">' + U.escapeHtml(isEn() ? 'Details / Notes' : 'Isian / Keterangan') + '</label>' +
+          '<textarea id="' + U.escapeHtml(fid) + '" name="' + U.escapeHtml('CUSTOM_BLOCK_' + blk.key) + '" placeholder="' + U.escapeHtml(blk.desc || (isEn() ? 'Fill information here...' : 'Isi keterangan di sini...')) + '"></textarea></div>';
+        formEl.appendChild(sec);
+      });
+
+      const activeBlocks = Array.isArray(cfg.data_blocks) && cfg.data_blocks.length
+        ? cfg.data_blocks
+        : ['brand_identity', 'visual_assets'];
+      const orderBlocks = Array.isArray(cfg.data_block_order) ? cfg.data_block_order : [];
+      const blockMap = {};
+      formEl.querySelectorAll('[data-modular-block]').forEach(el => {
+        const bid = el.getAttribute('data-modular-block');
+        if (bid) blockMap[bid] = el;
+      });
+      const seenBlocks = {};
+      orderBlocks.forEach(bid => {
+        if (blockMap[bid] && !seenBlocks[bid]) {
+          formEl.appendChild(blockMap[bid]);
+          seenBlocks[bid] = true;
+        }
+      });
+      Object.keys(blockMap).forEach(bid => {
+        if (!seenBlocks[bid]) formEl.appendChild(blockMap[bid]);
+      });
+      formEl.querySelectorAll('[data-modular-block]').forEach(el => {
+        const bid = el.getAttribute('data-modular-block');
+        el.classList.toggle('hidden', activeBlocks.indexOf(bid) === -1);
+      });
+    }
 
     const uatDes = Array.isArray(chk.uat_design) ? chk.uat_design : [];
     document.getElementById('uat-design-tbody').innerHTML = uatDes.length
@@ -1414,15 +1450,31 @@
     }
   }
 
+  function updateClientFirstStageChromeVisibility(data) {
+    const greetEl = document.getElementById('client-greeting-bar');
+    const contactEl = document.getElementById('client-studio-contact-bar');
+    const pagesWrap = document.getElementById('portal-pages-wrap');
+    const hasPortalWrap = Boolean(pagesWrap && !pagesWrap.classList.contains('hidden'));
+    const visiblePages = data ? getVisibleClientPages(data) : [];
+    const firstKey = visiblePages.length ? visiblePages[0].key : 'kickoff';
+    const curKey = Api.HubState.currentPage || '';
+    const isFirstStage = Boolean(data && hasPortalWrap && curKey && curKey === firstKey);
+    if (greetEl) greetEl.classList.toggle('hidden', !isFirstStage);
+    if (contactEl) {
+      const hasContactContent = Boolean(contactEl.innerHTML && contactEl.innerHTML.trim());
+      contactEl.classList.toggle('hidden', !isFirstStage || !hasContactContent);
+    }
+  }
+
   function renderClientStudioContactBar(data) {
     const bar = document.getElementById('client-studio-contact-bar');
     if (!bar) return;
     if (!data || typeof data !== 'object') {
       bar.classList.add('hidden');
       bar.innerHTML = '';
+      updateClientFirstStageChromeVisibility(null);
       return;
     }
-    bar.classList.remove('hidden');
     const en = isEn();
     const email = String(data.agency_email || '').trim();
     const com = U.resolveStudioCommercial(data.commercial || {}, data.agency_name || C.DEFAULT_AGENCY_NAME, data.agency_whatsapp || '');
@@ -1452,6 +1504,7 @@
             ? 'For personal data protection (PDP), initial communication uses the studio official email above. Developer WhatsApp contact unlocks automatically after you agree to the Proposal & Work Agreement.'
             : 'Untuk menjaga perlindungan data pribadi (PDP), komunikasi awal dilakukan melalui email resmi studio di atas. Nomor WhatsApp pengembang akan terbuka otomatis setelah Anda menyetujui Proposal & Kesepakatan Kerja.') + '</div>'
         : '');
+    updateClientFirstStageChromeVisibility(data);
   }
 
   function renderClientNextActionBar(data) {
@@ -1829,6 +1882,7 @@
     document.getElementById('portal-pages-wrap').classList.add('hidden');
     document.getElementById('gate-client-pin').classList.add('hidden');
     document.getElementById('gate-locked').classList.remove('hidden');
+    updateClientFirstStageChromeVisibility(null);
     U.cloneIllusTemplate(illusName || 'empty', 'gate-locked-illus');
     document.getElementById('gate-locked-title').textContent = title;
     document.getElementById('gate-locked-desc').textContent = desc;
@@ -1868,12 +1922,14 @@
       );
       Api.HubState.currentPage = '';
       renderPortalNav();
+      updateClientFirstStageChromeVisibility(data);
       return;
     }
 
     document.getElementById('gate-locked').classList.add('hidden');
     document.getElementById('portal-pages-wrap').classList.remove('hidden');
     Api.HubState.currentPage = pageKey;
+    updateClientFirstStageChromeVisibility(data);
     const isCustom = Boolean(stageMeta && stageMeta.isCustom);
     C.PAGES.forEach(p => {
       const sec = document.getElementById('page-' + p.key);
@@ -2158,6 +2214,7 @@
     document.getElementById('portal-pages-wrap').classList.add('hidden');
     document.getElementById('gate-client-pin').classList.add('hidden');
     document.getElementById('gate-locked').classList.add('hidden');
+    updateClientFirstStageChromeVisibility(null);
     showPortalSyncBanner(false);
     pendingPortalSyncPayload = null;
     stopClientAutoSync();

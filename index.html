@@ -1193,20 +1193,135 @@
           <div class="card-head">
             <div>
               <h2 data-i18n="dev.scope_summary">Kustomisasi Ruang Lingkup &amp; Daftar Periksa Proyek (Opsional)</h2>
-              <div class="card-sub" data-i18n="dev.scope_sub">Satu baris mewakili satu poin pada Proposal, Permintaan Perubahan, Formulir Data, Uji Coba, Peluncuran, dan Serah Terima.</div>
+              <div class="card-sub" data-i18n="dev.scope_sub">Seret ikon garis atau klik tombol Naik/Turun untuk mengatur urutan blok ruang lingkup, daftar periksa, dan bagian formulir data klien.</div>
             </div>
           </div>
-          <div class="grid-2" style="margin-bottom:12px;">
-            <div class="field"><label for="adm-cfg-in-scope" data-i18n="dev.cfg_in_scope">Pekerjaan Termasuk</label><textarea id="adm-cfg-in-scope"></textarea></div>
-            <div class="field"><label for="adm-cfg-out-scope" data-i18n="prop.out_scope">Di Luar Ruang Lingkup</label><textarea id="adm-cfg-out-scope"></textarea></div>
-            <div class="field"><label for="adm-cfg-deliverables" data-i18n="dev.cfg_deliv">Daftar Hasil Pekerjaan (KODE | Nama)</label><textarea id="adm-cfg-deliverables"></textarea></div>
-            <div class="field"><label for="adm-cfg-uat" data-i18n="dev.cfg_uat">Daftar Uji Coba (UAT-01 | Hal yang Diuji)</label><textarea id="adm-cfg-uat"></textarea></div>
-            <div class="field"><label for="adm-cfg-golive" data-i18n="dev.cfg_golive">Daftar Periksa Peluncuran</label><textarea id="adm-cfg-golive"></textarea></div>
-            <div class="field"><label for="adm-cfg-bast" data-i18n="dev.cfg_bast">Daftar Periksa Serah Terima</label><textarea id="adm-cfg-bast"></textarea></div>
+          <div id="adm-scope-fields-grid" class="grid-2" style="margin-bottom:14px;">
+            <div class="field scope-field-card" draggable="true" data-scope-field-id="adm-cfg-in-scope">
+              <div class="scope-field-toolbar">
+                <div class="stage-lead-controls">
+                  <span class="stage-drag-handle" title="Seret untuk memindahkan urutan" aria-label="Seret untuk memindahkan urutan">&#x22EE;&#x22EE;</span>
+                  <span class="stage-order-num">#1</span>
+                  <label for="adm-cfg-in-scope" data-i18n="dev.cfg_in_scope" style="margin:0;">Pekerjaan Termasuk</label>
+                </div>
+                <div class="stage-move-group">
+                  <button type="button" class="btn btn-sm stage-move-btn" data-scope-move="-1" title="Geser naik" aria-label="Geser naik">&#x2191;</button>
+                  <button type="button" class="btn btn-sm stage-move-btn" data-scope-move="1" title="Geser turun" aria-label="Geser turun">&#x2193;</button>
+                  <button type="button" class="btn btn-sm" data-scope-append="adm-cfg-in-scope">+ Baris</button>
+                </div>
+              </div>
+              <textarea id="adm-cfg-in-scope"></textarea>
+            </div>
+            <div class="field scope-field-card" draggable="true" data-scope-field-id="adm-cfg-out-scope">
+              <div class="scope-field-toolbar">
+                <div class="stage-lead-controls">
+                  <span class="stage-drag-handle" title="Seret untuk memindahkan urutan" aria-label="Seret untuk memindahkan urutan">&#x22EE;&#x22EE;</span>
+                  <span class="stage-order-num">#2</span>
+                  <label for="adm-cfg-out-scope" data-i18n="prop.out_scope" style="margin:0;">Di Luar Ruang Lingkup</label>
+                </div>
+                <div class="stage-move-group">
+                  <button type="button" class="btn btn-sm stage-move-btn" data-scope-move="-1" title="Geser naik" aria-label="Geser naik">&#x2191;</button>
+                  <button type="button" class="btn btn-sm stage-move-btn" data-scope-move="1" title="Geser turun" aria-label="Geser turun">&#x2193;</button>
+                  <button type="button" class="btn btn-sm" data-scope-append="adm-cfg-out-scope">+ Baris</button>
+                </div>
+              </div>
+              <textarea id="adm-cfg-out-scope"></textarea>
+            </div>
+            <div class="field scope-field-card" draggable="true" data-scope-field-id="adm-cfg-deliverables">
+              <div class="scope-field-toolbar">
+                <div class="stage-lead-controls">
+                  <span class="stage-drag-handle" title="Seret untuk memindahkan urutan" aria-label="Seret untuk memindahkan urutan">&#x22EE;&#x22EE;</span>
+                  <span class="stage-order-num">#3</span>
+                  <label for="adm-cfg-deliverables" data-i18n="dev.cfg_deliv" style="margin:0;">Daftar Hasil Pekerjaan (KODE | Nama)</label>
+                </div>
+                <div class="stage-move-group">
+                  <button type="button" class="btn btn-sm stage-move-btn" data-scope-move="-1" title="Geser naik" aria-label="Geser naik">&#x2191;</button>
+                  <button type="button" class="btn btn-sm stage-move-btn" data-scope-move="1" title="Geser turun" aria-label="Geser turun">&#x2193;</button>
+                  <button type="button" class="btn btn-sm" data-scope-append="adm-cfg-deliverables">+ Baris</button>
+                </div>
+              </div>
+              <textarea id="adm-cfg-deliverables"></textarea>
+            </div>
+            <div class="field scope-field-card" draggable="true" data-scope-field-id="adm-cfg-uat">
+              <div class="scope-field-toolbar">
+                <div class="stage-lead-controls">
+                  <span class="stage-drag-handle" title="Seret untuk memindahkan urutan" aria-label="Seret untuk memindahkan urutan">&#x22EE;&#x22EE;</span>
+                  <span class="stage-order-num">#4</span>
+                  <label for="adm-cfg-uat" data-i18n="dev.cfg_uat" style="margin:0;">Daftar Uji Coba (UAT-01 | Hal yang Diuji)</label>
+                </div>
+                <div class="stage-move-group">
+                  <button type="button" class="btn btn-sm stage-move-btn" data-scope-move="-1" title="Geser naik" aria-label="Geser naik">&#x2191;</button>
+                  <button type="button" class="btn btn-sm stage-move-btn" data-scope-move="1" title="Geser turun" aria-label="Geser turun">&#x2193;</button>
+                  <button type="button" class="btn btn-sm" data-scope-append="adm-cfg-uat">+ Baris</button>
+                </div>
+              </div>
+              <textarea id="adm-cfg-uat"></textarea>
+            </div>
+            <div class="field scope-field-card" draggable="true" data-scope-field-id="adm-cfg-golive">
+              <div class="scope-field-toolbar">
+                <div class="stage-lead-controls">
+                  <span class="stage-drag-handle" title="Seret untuk memindahkan urutan" aria-label="Seret untuk memindahkan urutan">&#x22EE;&#x22EE;</span>
+                  <span class="stage-order-num">#5</span>
+                  <label for="adm-cfg-golive" data-i18n="dev.cfg_golive" style="margin:0;">Daftar Periksa Peluncuran</label>
+                </div>
+                <div class="stage-move-group">
+                  <button type="button" class="btn btn-sm stage-move-btn" data-scope-move="-1" title="Geser naik" aria-label="Geser naik">&#x2191;</button>
+                  <button type="button" class="btn btn-sm stage-move-btn" data-scope-move="1" title="Geser turun" aria-label="Geser turun">&#x2193;</button>
+                  <button type="button" class="btn btn-sm" data-scope-append="adm-cfg-golive">+ Baris</button>
+                </div>
+              </div>
+              <textarea id="adm-cfg-golive"></textarea>
+            </div>
+            <div class="field scope-field-card" draggable="true" data-scope-field-id="adm-cfg-bast">
+              <div class="scope-field-toolbar">
+                <div class="stage-lead-controls">
+                  <span class="stage-drag-handle" title="Seret untuk memindahkan urutan" aria-label="Seret untuk memindahkan urutan">&#x22EE;&#x22EE;</span>
+                  <span class="stage-order-num">#6</span>
+                  <label for="adm-cfg-bast" data-i18n="dev.cfg_bast" style="margin:0;">Daftar Periksa Serah Terima</label>
+                </div>
+                <div class="stage-move-group">
+                  <button type="button" class="btn btn-sm stage-move-btn" data-scope-move="-1" title="Geser naik" aria-label="Geser naik">&#x2191;</button>
+                  <button type="button" class="btn btn-sm stage-move-btn" data-scope-move="1" title="Geser turun" aria-label="Geser turun">&#x2193;</button>
+                  <button type="button" class="btn btn-sm" data-scope-append="adm-cfg-bast">+ Baris</button>
+                </div>
+              </div>
+              <textarea id="adm-cfg-bast"></textarea>
+            </div>
           </div>
           <div class="card-subtle" style="margin-bottom:0;">
-            <strong class="field-label" style="display:block; margin-bottom:6px;" data-i18n="dev.cfg_data_blocks">Bagian yang Tampil di Formulir Data Klien:</strong>
-            <div id="adm-cfg-data-blocks" class="grid-3"></div>
+            <strong class="field-label" style="display:block; margin-bottom:4px;" data-i18n="dev.cfg_data_blocks">Bagian yang Tampil di Formulir Data Klien:</strong>
+            <div class="hint" style="margin-bottom:10px;">Seret ikon garis atau klik tombol Naik/Turun untuk mengatur urutan tampilan formulir data klien, atau tambahkan bagian tambahan.</div>
+            <div id="adm-cfg-data-blocks" style="margin-bottom:12px;"></div>
+            <div id="adm-add-data-block-box" class="add-stage-panel" style="margin-bottom:0;">
+              <strong class="field-label" style="display:block; margin-bottom:8px;">Tambah Pilihan Bagian Formulir Data</strong>
+              <div class="grid-2" style="margin-bottom:10px;">
+                <div class="field">
+                  <label for="adm-add-db-preset">Pilih Template Bagian Data (Opsional)</label>
+                  <select id="adm-add-db-preset">
+                    <option value="">-- Isi Manual / Pilih Template --</option>
+                    <option value="social_links">Tautan Media Sosial &amp; WhatsApp Admin</option>
+                    <option value="third_party_access">Kredensial &amp; Integrasi Pihak Ketiga</option>
+                    <option value="testimonials">Daftar Testimoni &amp; Logo Klien</option>
+                    <option value="design_ref">Referensi Desain &amp; Moodboard Warna</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="adm-add-db-title">Judul Bagian Data Baru</label>
+                  <input type="text" id="adm-add-db-title" placeholder="Contoh: Tautan Media Sosial &amp; Marketplace">
+                </div>
+                <div class="field col-span-2">
+                  <label for="adm-add-db-desc">Petunjuk Pengisian untuk Klien (Opsional)</label>
+                  <input type="text" id="adm-add-db-desc" placeholder="Contoh: Sertakan tautan Instagram, TikTok, Shopee, atau link referensi lainnya.">
+                </div>
+              </div>
+              <div class="actions-row" style="justify-content:space-between; align-items:center;">
+                <label class="check-label" for="adm-add-db-active" style="margin:0;">
+                  <input type="checkbox" id="adm-add-db-active" checked>
+                  <span>Langsung Aktifkan di Formulir Klien</span>
+                </label>
+                <button type="button" class="btn btn-sm btn-dark" id="btn-adm-add-custom-data-block">+ Tambah Bagian</button>
+              </div>
+            </div>
           </div>
         </section>
 

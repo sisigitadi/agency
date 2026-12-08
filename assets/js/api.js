@@ -1836,6 +1836,15 @@
         if (!Array.isArray(nextCfg.custom_stages) && Array.isArray(prev.project_config.custom_stages)) {
           nextCfg.custom_stages = prev.project_config.custom_stages.map(x => Object.assign({}, x));
         }
+        if (!Array.isArray(nextCfg.scope_field_order) && Array.isArray(prev.project_config.scope_field_order)) {
+          nextCfg.scope_field_order = prev.project_config.scope_field_order.slice();
+        }
+        if (!Array.isArray(nextCfg.data_block_order) && Array.isArray(prev.project_config.data_block_order)) {
+          nextCfg.data_block_order = prev.project_config.data_block_order.slice();
+        }
+        if (!Array.isArray(nextCfg.custom_data_blocks) && Array.isArray(prev.project_config.custom_data_blocks)) {
+          nextCfg.custom_data_blocks = prev.project_config.custom_data_blocks.map(x => Object.assign({}, x));
+        }
       }
 
       const resolvedCommercial = resolveMockCommercial(

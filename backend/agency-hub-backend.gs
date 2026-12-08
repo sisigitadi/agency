@@ -1373,6 +1373,25 @@ function normalizeProjectConfig_(rawJson, fallbackBlueprint) {
         };
       }).filter(Boolean)
     : [];
+  const scopeFieldOrder = Array.isArray(parsed.scope_field_order)
+    ? parsed.scope_field_order.map(function (k) { return asString_(k).trim(); }).filter(function (k) { return /^[a-z0-9_-]{1,64}$/i.test(k); })
+    : [];
+  const dataBlockOrder = Array.isArray(parsed.data_block_order)
+    ? parsed.data_block_order.map(function (k) { return asString_(k).trim().toLowerCase(); }).filter(function (k) { return /^[a-z0-9_-]{1,64}$/.test(k); })
+    : [];
+  const customDataBlocks = Array.isArray(parsed.custom_data_blocks)
+    ? parsed.custom_data_blocks.map(function (blk, idx) {
+        if (!blk || typeof blk !== 'object') return null;
+        const rawKey = asString_(blk.key || blk.id || ('custom_db_' + (idx + 1))).trim().toLowerCase().replace(/[^a-z0-9_-]/g, '_');
+        if (!rawKey) return null;
+        return {
+          key: rawKey,
+          title: sanitizeSingleLine_(blk.title || ('Bagian Tambahan ' + (idx + 1)), 120),
+          desc: sanitizeSingleLine_(blk.desc || '', 400),
+          active: asBool_(blk.active, true)
+        };
+      }).filter(Boolean)
+    : [];
   return {
     in_scope: Array.isArray(parsed.in_scope) ? parsed.in_scope : fallback.in_scope,
     out_scope: Array.isArray(parsed.out_scope) ? parsed.out_scope : fallback.out_scope,
@@ -1386,6 +1405,9 @@ function normalizeProjectConfig_(rawJson, fallbackBlueprint) {
     },
     page_order: pageOrder,
     custom_stages: customStages,
+    scope_field_order: scopeFieldOrder,
+    data_block_order: dataBlockOrder,
+    custom_data_blocks: customDataBlocks,
     margin_notes: Array.isArray(parsed.margin_notes) ? parsed.margin_notes : [],
     is_archived: Boolean(parsed.is_archived),
     archived_at: asString_(parsed.archived_at || '')
@@ -4218,6 +4240,15 @@ function handleAdminSaveProject_(body) {
       }
       if (p.project_config === undefined || p.project_config.custom_stages === undefined) {
         projectConfig.custom_stages = Array.isArray(existing.project_config.custom_stages) ? existing.project_config.custom_stages.slice() : [];
+      }
+      if (p.project_config === undefined || p.project_config.scope_field_order === undefined) {
+        projectConfig.scope_field_order = Array.isArray(existing.project_config.scope_field_order) ? existing.project_config.scope_field_order.slice() : [];
+      }
+      if (p.project_config === undefined || p.project_config.data_block_order === undefined) {
+        projectConfig.data_block_order = Array.isArray(existing.project_config.data_block_order) ? existing.project_config.data_block_order.slice() : [];
+      }
+      if (p.project_config === undefined || p.project_config.custom_data_blocks === undefined) {
+        projectConfig.custom_data_blocks = Array.isArray(existing.project_config.custom_data_blocks) ? existing.project_config.custom_data_blocks.slice() : [];
       }
     }
     const milestones = p.milestones !== undefined ? p.milestones : (existing ? existing.milestones : defaultMilestones_());
