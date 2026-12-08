@@ -861,6 +861,8 @@
   }
 
   function renderClientInvoices(data) {
+    const listCard = document.getElementById('client-invoice-list-card');
+    const agreeCard = document.getElementById('client-price-agreement-card');
     const listEl = document.getElementById('client-invoice-list-wrap');
     const detailWrap = document.getElementById('client-invoice-detail-wrap');
     const allInvs = Array.isArray(data && data.invoices) ? data.invoices : [];
@@ -876,6 +878,16 @@
     if (agreePriceEl) agreePriceEl.textContent = U.formatPriceDisplay(com.package_price);
     if (agreeDpEl) agreeDpEl.textContent = com.dp_percent || 'DP 50% / Pelunasan 50%';
     renderClientProposalTerms(com);
+
+    const inlineDpEl = document.getElementById('client-agree-dp-inline');
+    const inlineTermsEl = document.getElementById('client-agree-terms-inline');
+    const inlineTermsWrap = document.getElementById('client-inv-terms-details');
+    if (inlineDpEl) inlineDpEl.textContent = com.dp_percent || 'DP 50% / Pelunasan 50%';
+    if (inlineTermsEl) {
+      const termsTxt = (com && com.payment_terms) || U.getDefaultPaymentTerms(isEn() ? 'en' : 'id');
+      inlineTermsEl.innerHTML = U.renderPaymentTermsHtml(termsTxt, isEn() ? 'en' : 'id');
+    }
+
     if (agreeBadge) {
       agreeBadge.textContent = isAgreed
         ? t('inv.agreed_badge', isEn() ? 'Price Agreed' : 'Harga Disepakati')
@@ -894,6 +906,7 @@
             U.escapeHtml(isEn() ? 'Taken from approved Proposal & Scope Agreement' : 'Mengambil persetujuan dari Proposal & Kesepakatan');
         }
       } else if (numericAgreedPrice > 0) {
+        agreeBar.classList.remove('hidden');
         agreeBar.className = 'alert alert-info';
         agreeBar.innerHTML =
           '<div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px;">' +
@@ -901,6 +914,7 @@
             '<button type="button" class="btn btn-primary btn-sm" id="btn-client-agree-price"' + (isPreviewMode() ? ' disabled' : '') + '>' + U.escapeHtml(t('inv.agree_btn', isEn() ? 'Agree Price & Show Invoices' : 'Setujui Kesepakatan Harga & Tampilkan Invoice')) + '</button>' +
           '</div>';
       } else {
+        agreeBar.classList.remove('hidden');
         agreeBar.className = 'alert alert-warn';
         agreeBar.innerHTML = U.escapeHtml(isEn()
           ? 'The studio is currently finalizing your project package fee. Invoices will appear automatically once the price is set and agreed.'
@@ -908,16 +922,15 @@
       }
     }
 
+    // Hide redundant agreement card once agreed so billing starts clean with summary + invoices
+    if (agreeCard) agreeCard.classList.toggle('hidden', isAgreed);
+    if (listCard) listCard.classList.toggle('hidden', !isAgreed);
+    if (inlineTermsWrap) inlineTermsWrap.classList.toggle('hidden', !isAgreed);
+
     const balBar = document.getElementById('client-invoice-balance-bar');
     if (!isAgreed) {
       if (balBar) { balBar.classList.add('hidden'); balBar.innerHTML = ''; }
-      U.renderEmptyState(listEl, {
-        illus: 'empty',
-        title: isEn() ? 'Awaiting Price Agreement' : 'Menunggu Kesepakatan Harga',
-        desc: isEn()
-          ? 'Project invoices will appear here right after the package price/fee above is agreed.'
-          : 'Daftar tagihan dan lembar invoice akan tampil di sini setelah informasi kesepakatan harga/biaya di atas disepakati.'
-      });
+      if (listEl) listEl.innerHTML = '';
       detailWrap.classList.add('hidden');
       return;
     }
@@ -938,11 +951,11 @@
         balBar.innerHTML =
           '<div class="inv-balance-grid">' +
             '<div class="inv-balance-cell">' +
-              '<span class="hint">' + U.escapeHtml(isEn() ? 'Agreed Total Price' : 'Total Biaya Disepakati') + '</span>' +
+              '<span class="hint">' + U.escapeHtml(isEn() ? 'Agreed Total Price' : 'Total Biaya Proyek') + '</span>' +
               '<strong class="tabular-nums">' + U.escapeHtml(agreedTxt) + '</strong>' +
             '</div>' +
             '<div class="inv-balance-cell">' +
-              '<span class="hint">' + U.escapeHtml(isEn() ? 'Already Paid' : 'Sudah Dibayar') + ' (' + paidInvs.length + '/' + activeForBal.length + ')</span>' +
+              '<span class="hint">' + U.escapeHtml(isEn() ? 'Paid' : 'Sudah Dibayar') + ' (' + paidInvs.length + '/' + activeForBal.length + ')</span>' +
               '<strong class="tabular-nums" style="color:var(--ok);">' + U.escapeHtml(U.formatIdr(paidTotal)) + '</strong>' +
             '</div>' +
             '<div class="inv-balance-cell">' +
@@ -979,13 +992,6 @@
       Api.HubState.selectedInvoiceNo = matchQs ? matchQs.invoice_no : (nextUnpaid ? nextUnpaid.invoice_no : invoices[0].invoice_no);
     }
 
-    const colNo = t('inv.col_no', 'No. Invoice');
-    const colTitle = t('inv.col_title', 'Judul Tagihan');
-    const colDue = t('inv.col_due', 'Jatuh Tempo');
-    const colTotal = t('inv.col_total', 'Total');
-    const colStatus = t('inv.col_status', 'Status');
-    const colAct = t('inv.col_action', 'Aksi');
-
     const termFilterBanner = hasScopedMatch
       ? '<div class="actions-row" style="justify-content:space-between; align-items:center; margin-bottom:10px; padding:8px 12px; background:var(--subtle); border:1px solid var(--line); border-radius:var(--radius-md);">' +
           '<span class="hint" style="margin:0;">' + U.escapeHtml(clientInvoiceShowAllOverride
@@ -1000,22 +1006,30 @@
         '</div>'
       : '';
 
-    listEl.innerHTML = termFilterBanner + '<div class="table-wrap"><table class="reflow-table"><thead><tr>' +
-      '<th>' + U.escapeHtml(colNo) + '</th><th>' + U.escapeHtml(colTitle) + '</th><th>' + U.escapeHtml(colDue) + '</th><th>' + U.escapeHtml(colTotal) + '</th><th>' + U.escapeHtml(colStatus) + '</th><th>' + U.escapeHtml(colAct) + '</th>' +
-      '</tr></thead><tbody>' +
-      invoices.map(inv => {
-        const stCls = inv.status === 'PAID' ? 'badge-ok' : (inv.status === 'OVERDUE' || inv.status === 'VOID' ? 'badge-err' : 'badge-warn');
-        const isSel = inv.invoice_no === Api.HubState.selectedInvoiceNo;
-        return '<tr>' +
-          '<td data-label="' + U.escapeHtml(colNo) + '"><code class="tabular-nums">' + U.escapeHtml(inv.invoice_no) + '</code></td>' +
-          '<td data-label="' + U.escapeHtml(colTitle) + '">' + U.escapeHtml(inv.title) + '</td>' +
-          '<td data-label="' + U.escapeHtml(colDue) + '" class="tabular-nums">' + U.escapeHtml(U.formatDateDisplay(inv.due_date, '-')) + getInvoiceDueBadgeHtml(inv) + '</td>' +
-          '<td data-label="' + U.escapeHtml(colTotal) + '" class="tabular-nums"><strong>' + U.formatIdr(inv.grand_total) + '</strong></td>' +
-          '<td data-label="' + U.escapeHtml(colStatus) + '"><span class="badge ' + stCls + '">' + U.escapeHtml(U.translateStatusLabel(inv.status)) + '</span></td>' +
-          '<td data-label="' + U.escapeHtml(colAct) + '"><button type="button" class="btn btn-sm ' + (isSel ? 'btn-dark' : '') + '" data-select-client-inv="' + U.escapeHtml(inv.invoice_no) + '">' + (isSel ? U.escapeHtml(t('inv.opened', 'Sedang Dibuka')) : U.escapeHtml(t('inv.view_detail', 'Lihat Detail'))) + '</button></td>' +
-        '</tr>';
-      }).join('') +
-      '</tbody></table></div>';
+    // Show selector cards only when multiple terms exist; skip redundant 1-row list when only 1 invoice exists
+    if (invoices.length === 1 && !termFilterBanner) {
+      listEl.innerHTML = '';
+    } else if (invoices.length === 1) {
+      listEl.innerHTML = termFilterBanner;
+    } else {
+      listEl.innerHTML = termFilterBanner + '<div class="inv-term-tabs-grid">' +
+        invoices.map(inv => {
+          const stCls = inv.status === 'PAID' ? 'badge-ok' : (inv.status === 'OVERDUE' || inv.status === 'VOID' ? 'badge-err' : 'badge-warn');
+          const isSel = inv.invoice_no === Api.HubState.selectedInvoiceNo;
+          return '<button type="button" class="inv-term-card' + (isSel ? ' is-active' : '') + '" data-select-client-inv="' + U.escapeHtml(inv.invoice_no) + '">' +
+            '<div class="inv-term-card-top">' +
+              '<code class="tabular-nums">' + U.escapeHtml(inv.invoice_no) + '</code>' +
+              '<span class="badge ' + stCls + '">' + U.escapeHtml(U.translateStatusLabel(inv.status)) + '</span>' +
+            '</div>' +
+            '<div class="inv-term-card-title">' + U.escapeHtml(inv.title) + '</div>' +
+            '<div class="inv-term-card-foot">' +
+              '<strong class="tabular-nums">' + U.formatIdr(inv.grand_total) + '</strong>' +
+              '<span class="hint">' + U.escapeHtml(isSel ? (isEn() ? 'Opened below' : 'Dibuka di bawah') : (inv.due_date ? ((isEn() ? 'Due ' : 'Tempo ') + U.formatDateDisplay(inv.due_date, '-')) : (isEn() ? 'Open' : 'Buka'))) + '</span>' +
+            '</div>' +
+          '</button>';
+        }).join('') +
+      '</div>';
+    }
 
     const inv = invoices.find(x => x.invoice_no === Api.HubState.selectedInvoiceNo);
     if (!inv) { detailWrap.classList.add('hidden'); return; }
@@ -1134,6 +1148,28 @@
       noteBox.textContent = (isEn() ? 'Invoice Notes: ' : 'Keterangan / Catatan: ') + inv.admin_note;
     } else {
       noteBox.classList.add('hidden');
+    }
+
+    const paidBanner = document.getElementById('client-invoice-paid-banner');
+    if (paidBanner) {
+      if (inv.status === 'PAID') {
+        const nextOpen = invoices.find(x => x.invoice_no !== inv.invoice_no && (x.status === 'UNPAID' || x.status === 'OVERDUE' || x.status === 'VERIFYING'));
+        paidBanner.classList.remove('hidden');
+        paidBanner.innerHTML =
+          '<div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px;">' +
+            '<span><strong>' + U.escapeHtml(isEn() ? 'Invoice Paid.' : 'Tagihan Lunas.') + '</strong> ' +
+              U.escapeHtml(isEn() ? 'Payment for this invoice has been verified. No further upload needed.' : 'Pembayaran untuk tagihan ini telah terverifikasi lunas. Tidak perlu unggah bukti lagi.') +
+            '</span>' +
+            (nextOpen
+              ? '<button type="button" class="btn btn-primary btn-sm" data-select-client-inv="' + U.escapeHtml(nextOpen.invoice_no) + '">' +
+                  U.escapeHtml(isEn() ? 'Open Next Unpaid Term' : 'Buka Termin Berikutnya') +
+                '</button>'
+              : '') +
+          '</div>';
+      } else {
+        paidBanner.classList.add('hidden');
+        paidBanner.innerHTML = '';
+      }
     }
 
     const payPanel = document.getElementById('client-invoice-pay-panel');
@@ -1840,23 +1876,56 @@
     }
   }
 
+  function inferPhasePageKeyByTitle(title) {
+    const s = String(title || '').trim().toLowerCase();
+    if (!s) return '';
+    if (/(kickoff|discovery|diskusi awal|progres|panduan)/.test(s)) return 'kickoff';
+    if (/(proposal|sow|kesepakatan|penawaran)/.test(s)) return 'proposal';
+    if (/(tagihan|invoice|pembayaran|uang muka|\bdp\b|termin|billing)/.test(s)) return 'invoice';
+    if (/(pengumpulan data|materi|konten|assets)/.test(s)) return 'data';
+    if (/(revisi|perubahan|change request|penyesuaian|review klien)/.test(s)) return 'revisi';
+    if (/(uat|qa|uji coba|testing|persetujuan hasil)/.test(s)) return 'uat';
+    if (/(go-live|golive|peluncuran|cutover|publish)/.test(s)) return 'golive';
+    if (/(bast|serah terima|handover|garansi|sla)/.test(s)) return 'bast';
+    return '';
+  }
+
   function findNextHiddenDeveloperStage(data, curPageKey) {
     if (!data || !curPageKey) return null;
     const orderedAll = getOrderedClientStages(data);
     const activeSet = new Set(orderedAll.filter(p => p.active === true).map(p => p.key));
     const ms = (data.milestones && Array.isArray(data.milestones.phases)) ? data.milestones.phases : [];
     if (ms.length) {
-      const mapped = ms.map((ph, idx) => ({
-        title: String((ph && (ph.title || ph.phase)) || '').trim(),
-        enabled: ph && ph.enabled !== false,
-        page_key: resolveClientPhasePageKey(ph, idx, ms.length)
-      })).filter(x => x.title);
+      const mapped = ms.map((ph, idx) => {
+        const title = String((ph && (ph.title || ph.phase)) || '').trim();
+        let pk = resolveClientPhasePageKey(ph, idx, ms.length);
+        if (!pk && ph && ph.page_key === undefined) {
+          pk = inferPhasePageKeyByTitle(title);
+        }
+        return {
+          title: title,
+          enabled: ph && ph.enabled !== false,
+          page_key: pk
+        };
+      }).filter(x => x.title);
+
+      if (!mapped.some(x => x.page_key === 'invoice')) {
+        const propIdx = mapped.findIndex(x => x.page_key === 'proposal');
+        const invStage = orderedAll.find(p => p.key === 'invoice');
+        const invTitle = (invStage && invStage.title) || (isEn() ? 'Billing & Payment (DP / Installment)' : 'Tagihan & Pembayaran (DP / Termin)');
+        mapped.splice(propIdx !== -1 ? propIdx + 1 : 1, 0, {
+          title: invTitle,
+          enabled: activeSet.has('invoice'),
+          page_key: 'invoice'
+        });
+      }
+
       const curMsIdx = mapped.findIndex(x => x.page_key === curPageKey);
       if (curMsIdx !== -1) {
         for (let i = curMsIdx + 1; i < mapped.length; i++) {
           const cand = mapped[i];
           const isUnshown = !cand.enabled || (cand.page_key && !activeSet.has(cand.page_key));
-          if (isUnshown) return { title: cand.title };
+          if (isUnshown) return { title: cand.title, page_key: cand.page_key };
         }
       }
     }
@@ -1864,8 +1933,14 @@
     if (curAllIdx !== -1) {
       for (let i = curAllIdx + 1; i < orderedAll.length; i++) {
         if (orderedAll[i] && orderedAll[i].active !== true) {
-          return { title: orderedAll[i].title || orderedAll[i].label || orderedAll[i].key };
+          return { title: orderedAll[i].title || orderedAll[i].label || orderedAll[i].key, page_key: orderedAll[i].key };
         }
+      }
+    }
+    if (curPageKey !== 'bast' && ms.length) {
+      const anyRemaining = orderedAll.find(p => p && p.key !== curPageKey && p.key !== 'revisi' && p.active !== true);
+      if (anyRemaining) {
+        return { title: anyRemaining.title || anyRemaining.label || anyRemaining.key, page_key: anyRemaining.key };
       }
     }
     return null;

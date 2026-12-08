@@ -38,7 +38,7 @@
   <link
     href="https://fonts.googleapis.com/css2?family=Jost:wght@400;500;600;700&family=Source+Serif+4:opsz,wght@8..60,400;8..60,600&family=IBM+Plex+Mono:wght@400;500&family=Caveat:wght@500;600&display=swap"
     rel="stylesheet">
-  <link rel="stylesheet" href="assets/styles.css">
+  <link rel="stylesheet" href="assets/styles.css?v=20261208r81">
 </head>
 
 <body>
@@ -864,18 +864,60 @@
           </div>
 
           <div id="client-invoice-list-card" class="card invoice-list-panel">
-            <div class="card-head">
+            <div class="card-head" style="margin-bottom:12px;">
               <div>
-                <h2 id="invoice-page-title" data-i18n="inv.title">Tagihan &amp; Invoice Resmi Proyek</h2>
-                <div id="invoice-page-sub" class="card-sub" data-i18n="inv.sub">Daftar termin pembayaran aktif, rincian rekening tujuan
-                  transfer, cetak PDF, dan unggah bukti transfer.</div>
+                <h1 id="invoice-page-title" data-i18n="inv.title">Tagihan &amp; Pembayaran</h1>
+                <div id="invoice-page-sub" class="card-sub" data-i18n="inv.sub">Pantau ringkasan biaya, pilih termin
+                  tagihan, cetak PDF, dan unggah bukti bayar.</div>
               </div>
             </div>
-            <div id="client-invoice-balance-bar" class="card-subtle hidden" style="margin-bottom:14px;"></div>
+            <div id="client-invoice-balance-bar" class="card-subtle hidden" style="margin-bottom:10px;"></div>
+            <details id="client-inv-terms-details" class="details-inline hidden" style="margin-bottom:12px;">
+              <summary data-i18n="inv.terms_toggle">Lihat skema termin &amp; ketentuan pembayaran</summary>
+              <div style="margin-top:8px;">
+                <div class="hint" style="margin-bottom:6px;"><strong data-i18n="inv.agree_dp_lbl">Skema Termin
+                    Pembayaran</strong>: <span id="client-agree-dp-inline">-</span></div>
+                <div id="client-agree-terms-inline" class="hint" style="color:var(--ink);"></div>
+              </div>
+            </details>
             <div id="client-invoice-list-wrap"></div>
           </div>
 
           <div id="client-invoice-detail-wrap" class="hidden">
+            <div id="client-invoice-paid-banner" class="alert alert-ok no-print hidden" style="margin-bottom:14px;"></div>
+            <div id="client-invoice-pay-panel" class="card invoice-pay-panel no-print">
+              <div class="card-head" style="margin-bottom:10px;">
+                <div>
+                  <h2 data-i18n="inv.pay_title">Konfirmasi Pembayaran</h2>
+                  <div class="card-sub" data-i18n="inv.pay_sub">Unggah bukti transfer untuk mempercepat verifikasi oleh
+                    tim studio.</div>
+                </div>
+              </div>
+              <div class="grid-2" style="margin-bottom:12px;">
+                <div class="field"><label for="inv-proof-file" data-i18n="inv.f_proof_file">Unggah Bukti Transfer
+                    (Maks. 100 MB)</label><input type="file" id="inv-proof-file"></div>
+                <div class="field"><label for="inv-client-note" data-i18n="inv.f_client_note">Catatan Pembayaran
+                    (Opsional)</label><input type="text" id="inv-client-note" data-i18n-placeholder="inv.ph_client_note"
+                    placeholder="Contoh: Transfer BCA a.n. Budi tanggal hari ini"></div>
+                <div class="field col-span-2">
+                  <div id="inv-proof-status-chip" class="hint"></div>
+                  <details id="inv-manual-url-details" class="details-inline">
+                    <summary data-i18n="inv.manual_url_sum">Atau tempel tautan bukti transfer (jika disimpan di tempat
+                      lain)</summary>
+                    <div class="field" style="margin-top:8px;">
+                      <label for="inv-proof-url" data-i18n="inv.f_proof_url">Tautan Bukti Transfer</label>
+                      <input type="url" id="inv-proof-url" placeholder="https://...">
+                    </div>
+                  </details>
+                </div>
+              </div>
+              <div id="invoice-form-error" class="alert alert-err hidden" role="alert"></div>
+              <div class="actions-row" style="justify-content:flex-end;">
+                <button type="button" class="btn btn-primary" id="btn-submit-invoice-payment"
+                  data-i18n="inv.pay_submit">Kirim Bukti Pembayaran</button>
+              </div>
+            </div>
+
             <div class="card has-paperclip">
               <div class="actions-row no-print" style="justify-content:space-between; margin-bottom:14px;">
                 <strong data-i18n="inv.sheet_label">Lembar Tagihan Resmi</strong>
@@ -963,40 +1005,6 @@
                 </div>
                 <div id="inv-sheet-admin-note-box" class="alert alert-info hidden"
                   style="margin-top:14px; margin-bottom:0;"></div>
-              </div>
-            </div>
-
-            <div id="client-invoice-pay-panel" class="card invoice-pay-panel no-print">
-              <div class="card-head">
-                <div>
-                  <h2 data-i18n="inv.pay_title">Konfirmasi &amp; Unggah Bukti Pembayaran</h2>
-                  <div class="card-sub" data-i18n="inv.pay_sub">Pilih berkas bukti transfer, tambahkan catatan singkat,
-                    lalu klik tombol kirim di bawah.</div>
-                </div>
-              </div>
-              <div class="grid-2" style="margin-bottom:12px;">
-                <div class="field"><label for="inv-proof-file" data-i18n="inv.f_proof_file">Pilih Berkas Bukti
-                    Pembayaran (Maks. 100 MB)</label><input type="file" id="inv-proof-file"></div>
-                <div class="field"><label for="inv-client-note" data-i18n="inv.f_client_note">Catatan Pembayaran (Bank
-                    pengirim / Atas nama / Tanggal)</label><input type="text" id="inv-client-note"
-                    data-i18n-placeholder="inv.ph_client_note"
-                    placeholder="Catatan nama bank pengirim, pemilik rekening, dan tanggal transfer"></div>
-                <div class="field col-span-2">
-                  <div id="inv-proof-status-chip" class="hint"></div>
-                  <details id="inv-manual-url-details" class="details-inline">
-                    <summary data-i18n="inv.manual_url_sum">Atau tempel tautan bukti transfer (jika disimpan di tempat
-                      lain)</summary>
-                    <div class="field" style="margin-top:8px;">
-                      <label for="inv-proof-url" data-i18n="inv.f_proof_url">Tautan Bukti Transfer</label>
-                      <input type="url" id="inv-proof-url" placeholder="https://...">
-                    </div>
-                  </details>
-                </div>
-              </div>
-              <div id="invoice-form-error" class="alert alert-err hidden" role="alert"></div>
-              <div class="actions-row" style="justify-content:flex-end;">
-                <button type="button" class="btn btn-primary" id="btn-submit-invoice-payment"
-                  data-i18n="inv.pay_submit">Unggah &amp; Kirim Konfirmasi Pembayaran</button>
               </div>
             </div>
           </div>
@@ -1979,35 +1987,158 @@
       <!-- Tab 4: Tagihan & Invoice -->
       <section id="dev-panel-invoices" class="dev-tab-panel hidden">
         <div id="dev-price-agreement-card" class="card">
-          <div class="card-head">
+          <div class="card-head" style="margin-bottom:12px;">
             <div>
-              <h1 data-i18n="dev.agree_title">Informasi &amp; Kesepakatan Harga / Biaya Proyek</h1>
-              <div class="card-sub" data-i18n="dev.agree_sub">Tetapkan dan sepakati biaya proyek sebelum menerbitkan
-                invoice. Daftar dan form invoice proyek akan tampil setelah disepakati.</div>
+              <h1 data-i18n="dev.agree_title">Ringkasan Biaya &amp; Kesepakatan Proyek</h1>
+              <div class="card-sub" data-i18n="dev.agree_sub">Tagihan otomatis terbuka setelah harga disepakati di
+                Proposal atau di bawah ini.</div>
             </div>
-            <span id="dev-agree-status-badge" class="badge badge-warn">Belum Disepakati</span>
+            <div class="actions-row">
+              <select id="inv-agree-project" class="filter-select" data-i18n-aria="dev.inv_b_proj"
+                aria-label="Pilih proyek"></select>
+              <span id="dev-agree-status-badge" class="badge badge-warn">Belum Disepakati</span>
+            </div>
           </div>
-          <div class="grid-3" style="margin-bottom:12px;">
-            <div class="field"><label for="inv-agree-project" data-i18n="dev.inv_b_proj">Kode Proyek *</label><select
-                id="inv-agree-project"></select></div>
-            <div class="field"><label for="inv-agree-price" data-i18n="dev.pkg_price_lbl">Harga Paket
-                Proyek</label><input type="text" id="inv-agree-price" data-i18n-placeholder="dev.pkg_price_ph"
-                placeholder="6000000 atau Rp 6.000.000"></div>
-            <div class="field"><label for="inv-agree-dp" data-i18n="prop.dp">Tahap Pembayaran</label><input type="text"
-                id="inv-agree-dp" data-i18n-placeholder="dev.dp_ph" placeholder="DP 50% / Pelunasan 50%"></div>
-            <div class="field col-span-2"><label for="inv-agree-terms" data-i18n="dev.pay_terms_lbl">Ketentuan
-                Pembayaran &amp; Perubahan Ruang Lingkup</label><textarea id="inv-agree-terms" rows="3"></textarea>
-            </div>
-            <div class="field" style="justify-content:flex-end;">
-              <div class="actions-row">
-                <button type="button" class="btn btn-primary" id="btn-dev-confirm-price-agreement"
-                  data-i18n="dev.agree_confirm_btn">Simpan &amp; Sepakati Harga</button>
-                <button type="button" class="btn btn-sm hidden" id="btn-dev-revoke-price-agreement"
-                  data-i18n="dev.agree_revoke_btn">Batalkan</button>
+          <div id="dev-agree-summary-strip" class="dev-agree-summary hidden"></div>
+          <details id="dev-agree-edit-details" class="details-inline" style="margin-top:0;">
+            <summary data-i18n="dev.agree_edit_toggle">Atur Harga Paket &amp; Ketentuan Pembayaran</summary>
+            <div class="grid-2" style="margin-top:12px;">
+              <div class="field"><label for="inv-agree-price" data-i18n="dev.pkg_price_lbl">Harga Paket
+                  Proyek</label><input type="text" id="inv-agree-price" data-i18n-placeholder="dev.pkg_price_ph"
+                  placeholder="6000000 atau Rp 6.000.000"></div>
+              <div class="field"><label for="inv-agree-dp" data-i18n="prop.dp">Skema Termin Pembayaran</label><input
+                  type="text" id="inv-agree-dp" data-i18n-placeholder="dev.dp_ph" placeholder="DP 50% / Pelunasan 50%">
+              </div>
+              <div class="field col-span-2"><label for="inv-agree-terms" data-i18n="dev.pay_terms_lbl">Ketentuan
+                  Pembayaran &amp; Perubahan Ruang Lingkup</label><textarea id="inv-agree-terms" rows="2"></textarea>
               </div>
             </div>
+            <div class="actions-row" style="justify-content:space-between; margin-top:10px;">
+              <span id="dev-agree-meta" class="hint hidden"></span>
+              <div class="actions-row" style="margin-left:auto;">
+                <button type="button" class="btn btn-sm hidden" id="btn-dev-revoke-price-agreement"
+                  data-i18n="dev.agree_revoke_btn">Batalkan</button>
+                <button type="button" class="btn btn-primary" id="btn-dev-confirm-price-agreement"
+                  data-i18n="dev.agree_confirm_btn">Simpan &amp; Sepakati Harga</button>
+              </div>
+            </div>
+          </details>
+        </div>
+
+        <div id="dev-invoice-locked-notice" class="card alert alert-warn hidden" style="margin-bottom:16px;">
+          <strong data-i18n="dev.inv_locked_title">Kesepakatan Harga / Biaya Diperlukan Sebelum Membuat Invoice</strong>
+          <div class="hint" style="margin-top:4px; color:var(--ink);" data-i18n="dev.inv_locked_notice">Lengkapi nilai
+            harga dan klik "Simpan &amp; Sepakati Harga" pada panel di atas (atau setujui Proposal klien) untuk
+            mengaktifkan pembuatan invoice proyek ini.</div>
+        </div>
+
+        <div class="card has-paperclip hidden" id="dev-invoice-builder-card">
+          <div class="card-head" style="margin-bottom:12px;">
+            <div>
+              <h2 id="inv-builder-heading" data-i18n="dev.inv_builder_title">Buat Tagihan Baru</h2>
+              <div class="card-sub" data-i18n="dev.inv_builder_sub">Pilih termin cepat lalu periksa item, total, dan
+                jatuh tempo.</div>
+            </div>
+            <div class="actions-row">
+              <select id="inv-preset-term-select" data-i18n-aria="dev.inv_term_aria"
+                aria-label="Pilih termin pembayaran" class="filter-select">
+                <option value="dp" data-i18n="dev.inv_term_dp">Termin DP (50%)</option>
+                <option value="mid" data-i18n="dev.inv_term_mid">Termin Progres (30%)</option>
+                <option value="final" data-i18n="dev.inv_term_final">Pelunasan (Sisa)</option>
+                <option value="full" data-i18n="dev.inv_term_full">Penuh (100%)</option>
+              </select>
+              <button type="button" class="btn btn-sm" id="btn-apply-inv-term" data-i18n="dev.apply_term">Terapkan
+                Termin</button>
+              <button type="button" class="btn btn-sm" id="btn-reset-invoice-builder"
+                data-i18n="dev.reset_form">Reset</button>
+              <button type="button" class="btn btn-sm" id="btn-close-invoice-builder"
+                data-i18n="dev.close_builder">Tutup</button>
+            </div>
           </div>
-          <div id="dev-agree-meta" class="hint hidden"></div>
+          <div id="inv-project-balance-bar" class="card-subtle hidden" style="margin-bottom:14px;"></div>
+          <div class="grid-3" style="margin-bottom:12px;">
+            <div class="field"><label for="inv-b-project" data-i18n="dev.inv_b_proj">Kode Proyek *</label><select
+                id="inv-b-project"></select></div>
+            <div class="field col-span-2"><label for="inv-b-title" data-i18n="dev.inv_b_title">Judul Tagihan
+                *</label><input type="text" id="inv-b-title" data-i18n-placeholder="dev.inv_b_title_ph"
+                placeholder="Contoh: Termin DP 50% Pengembangan Website"></div>
+            <div class="field">
+              <label for="inv-b-status" data-i18n="dev.inv_b_status">Status Tagihan</label>
+              <select id="inv-b-status">
+                <option value="DRAFT" data-i18n="dev.inv_st_draft">Draf (Disembunyikan dari Klien)</option>
+                <option value="UNPAID" selected data-i18n="dev.inv_st_unpaid">Belum Dibayar (Ditagihkan ke Klien)
+                </option>
+                <option value="VERIFYING" data-i18n="dev.inv_st_verifying">Menunggu Verifikasi Bukti Bayar</option>
+                <option value="PAID" data-i18n="status.PAID">Lunas</option>
+                <option value="OVERDUE" data-i18n="status.OVERDUE">Lewat Jatuh Tempo</option>
+                <option value="VOID" data-i18n="status.VOID">Dibatalkan</option>
+              </select>
+            </div>
+            <div class="field"><label for="inv-b-issue" data-i18n="dev.inv_b_issue">Tanggal Terbit</label><input
+                type="text" id="inv-b-issue" data-date-picker="1" placeholder="DD/MM/YYYY" maxlength="10"
+                inputmode="numeric" autocomplete="off"></div>
+            <div class="field"><label for="inv-b-due" data-i18n="inv.col_due">Jatuh Tempo</label><input type="text"
+                id="inv-b-due" data-date-picker="1" placeholder="DD/MM/YYYY" maxlength="10" inputmode="numeric"
+                autocomplete="off"></div>
+          </div>
+          <div class="repeat-head">
+            <span class="field-label" data-i18n="dev.inv_items_heading">Rincian Item &amp; Harga Tagihan</span>
+            <div class="actions-row">
+              <button type="button" class="btn btn-sm" id="btn-inv-add-3-items" data-i18n="dev.inv_add_3">+ 3
+                Baris</button>
+              <button type="button" class="btn btn-sm btn-dark" id="btn-inv-add-item" data-i18n="dev.inv_add_1">+ Tambah
+                Item</button>
+            </div>
+          </div>
+          <div id="inv-catalog-chips" class="inv-catalog-bar" data-i18n-aria="dev.inv_catalog_aria"
+            aria-label="Katalog item cepat"></div>
+          <div id="inv-b-items-list" style="margin-bottom:12px;"></div>
+          <div class="card-subtle"
+            style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:12px; margin-bottom:12px;">
+            <div class="inv-summary-totals tabular-nums">
+              <span><span data-i18n="inv.lbl_subtotal">Subtotal:</span> <strong id="inv-b-calc-sub">Rp 0</strong></span>
+              <span><span data-i18n="inv.lbl_discount">Diskon:</span> <strong id="inv-b-calc-disc">Rp 0</strong></span>
+              <span><span data-i18n="inv.lbl_tax">Pajak</span>: <strong id="inv-b-calc-tax">Rp 0</strong></span>
+              <span class="inv-summary-grand"><span data-i18n="dev.inv_grand">Grand Total:</span> <strong
+                  id="inv-b-calc-grand">Rp 0</strong></span>
+            </div>
+            <label class="check-label" for="inv-b-notify-client"><input type="checkbox" id="inv-b-notify-client"><span
+                data-i18n="dev.inv_notify">Kirim email pemberitahuan ke klien</span></label>
+          </div>
+          <details id="inv-builder-advanced-details" class="details-inline" style="margin-bottom:14px;">
+            <summary data-i18n="dev.inv_adv_toggle">Opsi Lanjutan (No. Manual, Diskon, Pajak, Catatan &amp; Rekening
+              Bank)</summary>
+            <div class="grid-3" style="margin-top:12px;">
+              <div class="field"><label for="inv-b-no" data-i18n="dev.inv_b_no">No. Invoice (Kosong =
+                  Otomatis)</label><input type="text" id="inv-b-no" data-i18n-placeholder="dev.inv_b_no_ph"
+                  placeholder="Otomatis INV-YYYYMM-XXX"></div>
+              <div class="field"><label for="inv-b-discount" data-i18n="dev.inv_b_disc">Diskon (Rp)</label><input
+                  type="number" id="inv-b-discount" value="0" min="0"></div>
+              <div class="field"><label for="inv-b-tax" data-i18n="dev.inv_b_tax">Pajak (%)</label><input type="number"
+                  id="inv-b-tax" value="0" min="0" step="0.1"></div>
+              <div class="field col-span-3">
+                <label for="inv-b-admin-note" data-i18n="dev.inv_b_note_lbl">Keterangan / Catatan pada Invoice
+                  (Opsional)</label>
+                <textarea id="inv-b-admin-note" rows="2" data-i18n-placeholder="dev.inv_b_note_ph"
+                  placeholder="Catatan pembayaran, termin, atau garansi..."></textarea>
+              </div>
+              <div class="field"><label for="inv-b-bank" data-i18n="dev.bank_name_lbl">Nama Bank</label><input
+                  type="text" id="inv-b-bank"></div>
+              <div class="field"><label for="inv-b-acc" data-i18n="dev.bank_acc_lbl">Nomor Rekening</label><input
+                  type="text" id="inv-b-acc"></div>
+              <div class="field"><label for="inv-b-holder" data-i18n="dev.bank_holder_lbl">Atas Nama</label><input
+                  type="text" id="inv-b-holder"></div>
+              <div class="field"><label for="inv-b-qris" data-i18n="dev.bank_qris_lbl">URL Gambar QRIS</label><input
+                  type="url" id="inv-b-qris"></div>
+              <div class="field col-span-2"><label for="inv-b-pay-note" data-i18n="dev.bank_paynote_lbl">Instruksi
+                  Berita Transfer</label><input type="text" id="inv-b-pay-note"></div>
+            </div>
+          </details>
+          <div id="invoice-builder-error" class="alert alert-err hidden" role="alert"></div>
+          <div class="actions-row" style="justify-content:flex-end;">
+            <button type="button" class="btn btn-primary" id="btn-save-invoice" data-i18n="dev.save_invoice">Simpan
+              Tagihan</button>
+          </div>
         </div>
 
         <div id="dev-invoices-list-card" class="card">
@@ -2045,116 +2176,6 @@
               </thead>
               <tbody id="adm-invoices-tbody"></tbody>
             </table>
-          </div>
-        </div>
-
-        <div id="dev-invoice-locked-notice" class="card alert alert-warn hidden" style="margin-bottom:16px;">
-          <strong data-i18n="dev.inv_locked_title">Kesepakatan Harga / Biaya Diperlukan Sebelum Membuat Invoice</strong>
-          <div class="hint" style="margin-top:4px; color:var(--ink);" data-i18n="dev.inv_locked_notice">Lengkapi nilai
-            harga dan klik "Simpan &amp; Sepakati Harga" pada panel Informasi &amp; Kesepakatan Harga di atas (atau
-            setujui Proposal klien) untuk memunculkan form pembuatan dan daftar invoice proyek ini.</div>
-        </div>
-
-        <div class="card has-paperclip hidden" id="dev-invoice-builder-card">
-          <div class="card-head">
-            <div>
-              <h2 id="inv-builder-heading" data-i18n="dev.inv_builder_title">Buat Tagihan Baru</h2>
-              <div class="card-sub" data-i18n="dev.inv_builder_sub">Isi beberapa item sekaligus dengan jumlah, harga
-                satuan, dan keterangan opsional tiap item. Subtotal dan total dihitung otomatis.</div>
-            </div>
-            <div class="actions-row">
-              <select id="inv-preset-term-select" data-i18n-aria="dev.inv_term_aria"
-                aria-label="Pilih termin pembayaran" class="filter-select">
-                <option value="dp" data-i18n="dev.inv_term_dp">Termin DP (Uang Muka 50%)</option>
-                <option value="mid" data-i18n="dev.inv_term_mid">Termin Progres (30%)</option>
-                <option value="final" data-i18n="dev.inv_term_final">Termin Pelunasan (Sisa Tagihan)</option>
-                <option value="full" data-i18n="dev.inv_term_full">Tagihan Penuh (100%)</option>
-              </select>
-              <button type="button" class="btn btn-sm" id="btn-apply-inv-term" data-i18n="dev.apply_term">Terapkan
-                Termin</button>
-              <button type="button" class="btn btn-sm" id="btn-reset-invoice-builder"
-                data-i18n="dev.reset_form">Reset</button>
-            </div>
-          </div>
-          <div id="inv-project-balance-bar" class="card-subtle hidden" style="margin-bottom:14px;"></div>
-          <div class="grid-3" style="margin-bottom:14px;">
-            <div class="field"><label for="inv-b-no" data-i18n="dev.inv_b_no">No. Invoice (Kosong =
-                Otomatis)</label><input type="text" id="inv-b-no" data-i18n-placeholder="dev.inv_b_no_ph"
-                placeholder="Otomatis INV-YYYYMM-XXX"></div>
-            <div class="field"><label for="inv-b-project" data-i18n="dev.inv_b_proj">Kode Proyek *</label><select
-                id="inv-b-project"></select></div>
-            <div class="field">
-              <label for="inv-b-status" data-i18n="dev.inv_b_status">Status Tagihan</label>
-              <select id="inv-b-status">
-                <option value="DRAFT" data-i18n="dev.inv_st_draft">Draf (Disembunyikan dari Klien)</option>
-                <option value="UNPAID" selected data-i18n="dev.inv_st_unpaid">Belum Dibayar (Ditagihkan ke Klien)
-                </option>
-                <option value="VERIFYING" data-i18n="dev.inv_st_verifying">Menunggu Verifikasi Bukti Bayar</option>
-                <option value="PAID" data-i18n="status.PAID">Lunas</option>
-                <option value="OVERDUE" data-i18n="status.OVERDUE">Lewat Jatuh Tempo</option>
-                <option value="VOID" data-i18n="status.VOID">Dibatalkan</option>
-              </select>
-            </div>
-            <div class="field col-span-2"><label for="inv-b-title" data-i18n="dev.inv_b_title">Judul Tagihan
-                *</label><input type="text" id="inv-b-title" data-i18n-placeholder="dev.inv_b_title_ph"
-                placeholder="Contoh: Termin Pengembangan Website &amp; Setup Domain"></div>
-            <div class="field"><label for="inv-b-issue" data-i18n="dev.inv_b_issue">Tanggal Terbit</label><input
-                type="text" id="inv-b-issue" data-date-picker="1" placeholder="DD/MM/YYYY" maxlength="10"
-                inputmode="numeric" autocomplete="off"></div>
-            <div class="field"><label for="inv-b-due" data-i18n="inv.col_due">Jatuh Tempo</label><input type="text"
-                id="inv-b-due" data-date-picker="1" placeholder="DD/MM/YYYY" maxlength="10" inputmode="numeric"
-                autocomplete="off"></div>
-            <div class="field"><label for="inv-b-discount" data-i18n="dev.inv_b_disc">Diskon (Rp)</label><input
-                type="number" id="inv-b-discount" value="0" min="0"></div>
-            <div class="field"><label for="inv-b-tax" data-i18n="dev.inv_b_tax">Pajak (%)</label><input type="number"
-                id="inv-b-tax" value="0" min="0" step="0.1"></div>
-          </div>
-          <div class="repeat-head">
-            <span class="field-label" data-i18n="dev.inv_items_heading">Rincian Item &amp; Harga Tagihan</span>
-            <div class="actions-row">
-              <button type="button" class="btn btn-sm" id="btn-inv-add-3-items" data-i18n="dev.inv_add_3">+ 3
-                Baris</button>
-              <button type="button" class="btn btn-sm btn-dark" id="btn-inv-add-item" data-i18n="dev.inv_add_1">+ Tambah
-                Item</button>
-            </div>
-          </div>
-          <div id="inv-catalog-chips" class="inv-catalog-bar" data-i18n-aria="dev.inv_catalog_aria"
-            aria-label="Katalog item cepat"></div>
-          <div id="inv-b-items-list" style="margin-bottom:12px;"></div>
-          <div class="card-subtle"
-            style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:12px;">
-            <div class="inv-summary-totals tabular-nums">
-              <span><span data-i18n="inv.lbl_subtotal">Subtotal:</span> <strong id="inv-b-calc-sub">Rp 0</strong></span>
-              <span><span data-i18n="inv.lbl_discount">Diskon:</span> <strong id="inv-b-calc-disc">Rp 0</strong></span>
-              <span><span data-i18n="inv.lbl_tax">Pajak</span>: <strong id="inv-b-calc-tax">Rp 0</strong></span>
-              <span class="inv-summary-grand"><span data-i18n="dev.inv_grand">Grand Total:</span> <strong
-                  id="inv-b-calc-grand">Rp 0</strong></span>
-            </div>
-            <label class="check-label" for="inv-b-notify-client"><input type="checkbox" id="inv-b-notify-client"><span
-                data-i18n="dev.inv_notify">Kirim email pemberitahuan ke klien</span></label>
-          </div>
-          <div class="field" style="margin-bottom:14px;">
-            <label for="inv-b-admin-note" data-i18n="dev.inv_b_note_lbl">Keterangan / Catatan pada Invoice (Tampil ke
-              Klien &amp; Cetak PDF)</label>
-            <textarea id="inv-b-admin-note" rows="3" data-i18n-placeholder="dev.inv_b_note_ph"
-              placeholder="Tuliskan keterangan pembayaran, rincian termin, catatan garansi, atau penjelasan tambahan pada invoice ini..."></textarea>
-          </div>
-          <div class="grid-3" style="margin-bottom:14px;">
-            <div class="field"><label for="inv-b-bank" data-i18n="dev.bank_name_lbl">Nama Bank</label><input type="text"
-                id="inv-b-bank"></div>
-            <div class="field"><label for="inv-b-acc" data-i18n="dev.bank_acc_lbl">Nomor Rekening</label><input
-                type="text" id="inv-b-acc"></div>
-            <div class="field"><label for="inv-b-holder" data-i18n="dev.bank_holder_lbl">Atas Nama</label><input
-                type="text" id="inv-b-holder"></div>
-            <div class="field"><label for="inv-b-qris" data-i18n="dev.bank_qris_lbl">URL Gambar QRIS</label><input
-                type="url" id="inv-b-qris"></div>
-            <div class="field col-span-2"><label for="inv-b-pay-note" data-i18n="dev.bank_paynote_lbl">Instruksi Berita
-                Transfer</label><input type="text" id="inv-b-pay-note"></div>
-          </div>
-          <div id="invoice-builder-error" class="alert alert-err hidden" role="alert"></div>
-          <div class="actions-row" style="justify-content:flex-end;">
-            <button type="button" class="btn btn-primary" id="btn-save-invoice" data-i18n="dev.save_invoice">Simpan
-              Tagihan</button>
           </div>
         </div>
       </section>
@@ -2674,15 +2695,15 @@
   <div id="dev-print-invoice-host" aria-hidden="true"></div>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
-  <script src="assets/js/config.js"></script>
-  <script src="assets/js/currency.js"></script>
-  <script src="assets/js/i18n.js"></script>
-  <script src="assets/js/ui-utils.js"></script>
-  <script src="assets/js/api.js"></script>
-  <script src="assets/js/intake.js"></script>
-  <script src="assets/js/client-portal.js"></script>
-  <script src="assets/js/dev-workspace.js"></script>
-  <script src="assets/js/app.js"></script>
+  <script src="assets/js/config.js?v=20261208r81"></script>
+  <script src="assets/js/currency.js?v=20261208r81"></script>
+  <script src="assets/js/i18n.js?v=20261208r81"></script>
+  <script src="assets/js/ui-utils.js?v=20261208r81"></script>
+  <script src="assets/js/api.js?v=20261208r81"></script>
+  <script src="assets/js/intake.js?v=20261208r81"></script>
+  <script src="assets/js/client-portal.js?v=20261208r81"></script>
+  <script src="assets/js/dev-workspace.js?v=20261208r81"></script>
+  <script src="assets/js/app.js?v=20261208r81"></script>
 </body>
 
 </html>

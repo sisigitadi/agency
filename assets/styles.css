@@ -586,7 +586,10 @@ code, .mono {
   line-height: 1.25;
 }
 .client-pager-btn:disabled {
-  opacity: 0.4;
+  opacity: 0.72;
+  background: var(--subtle);
+  border-color: var(--line-strong);
+  color: var(--ink-soft);
   cursor: not-allowed;
 }
 @media (min-width: 640px) {
@@ -2436,6 +2439,78 @@ input:focus, select:focus, textarea:focus {
   border-color: var(--ink);
 }
 
+.inv-term-tabs-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 10px;
+}
+@media (min-width: 640px) {
+  .inv-term-tabs-grid {
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  }
+}
+.inv-term-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  text-align: left;
+  padding: 12px 14px;
+  background: var(--paper);
+  border: 1.5px solid var(--line-strong);
+  color: var(--ink);
+  cursor: pointer;
+  transition: border-color 140ms var(--ease), background-color 140ms var(--ease), transform 120ms var(--ease);
+}
+.inv-term-card:hover {
+  border-color: var(--ink);
+  background: var(--surface);
+}
+.inv-term-card.is-active {
+  border-color: var(--ink);
+  background: var(--surface);
+  box-shadow: 3px 3px 0 rgba(27, 23, 18, 0.16);
+}
+.inv-term-card-top,
+.inv-term-card-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.inv-term-card-title {
+  font-weight: 700;
+  font-size: 13.5px;
+  line-height: 1.3;
+}
+
+.dev-agree-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  margin-bottom: 12px;
+  background: var(--paper);
+  border: 1.5px solid var(--line-strong);
+}
+.dev-agree-summary-metrics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  align-items: baseline;
+}
+.dev-agree-summary-metrics > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.dev-agree-summary-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
 .next-action-banner {
   display: flex;
   flex-wrap: wrap;
@@ -3055,6 +3130,7 @@ input:focus, select:focus, textarea:focus {
   #client-studio-contact-bar,
   #client-price-agreement-card,
   #dev-price-agreement-card,
+  #client-invoice-paid-banner,
   #client-invoice-pay-panel,
   #client-next-action-bar,
   #client-pager-bar {

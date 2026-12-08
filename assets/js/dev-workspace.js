@@ -402,6 +402,7 @@
   let devExplicitProjectId = '';
   let devMilestonesDirtyPid = '';
   let pendingInvoiceTermCode = '';
+  let isDevInvoiceBuilderOpen = false;
 
   function isDevProjectProposalLocked(proj, ov) {
     if (!proj || typeof proj !== 'object') return false;
@@ -1855,6 +1856,12 @@
     };
   }
 
+  function openDevInvoiceBuilder(show) {
+    isDevInvoiceBuilderOpen = Boolean(show);
+    const builderCard = document.getElementById('dev-invoice-builder-card');
+    if (builderCard) builderCard.classList.toggle('hidden', !isDevInvoiceBuilderOpen);
+  }
+
   function renderDevPriceAgreementPanel(projectId, opts) {
     const o = opts || {};
     const ov = Api.HubState.adminOverview || {};
@@ -1867,6 +1874,8 @@
     const agreed = Boolean(proj && U.isProjectPriceAgreed(proj, projInvs));
 
     const badge = document.getElementById('dev-agree-status-badge');
+    const summaryStrip = document.getElementById('dev-agree-summary-strip');
+    const editDetails = document.getElementById('dev-agree-edit-details');
     const meta = document.getElementById('dev-agree-meta');
     const priceIn = document.getElementById('inv-agree-price');
     const dpIn = document.getElementById('inv-agree-dp');
@@ -1888,6 +1897,33 @@
         : (isEn() ? 'Pending Agreement' : 'Belum Disepakati');
       badge.className = 'badge ' + (agreed ? 'badge-ok' : 'badge-warn');
     }
+    if (summaryStrip) {
+      if (proj && agreed) {
+        const fin = getProjectFinanceSummary(pid);
+        const agreedText = fin.agreedTotal > 0 ? U.formatIdr(fin.agreedTotal) : (fin.agreedRaw || '-');
+        const remBadge = (fin.agreedTotal > 0 && fin.remainingTotal === 0 && fin.paidTotal > 0)
+          ? ' <span class="badge badge-ok">' + U.escapeHtml(isEn() ? 'SETTLED' : 'LUNAS') + '</span>'
+          : '';
+        summaryStrip.classList.remove('hidden');
+        summaryStrip.innerHTML =
+          '<div class="dev-agree-summary-metrics tabular-nums">' +
+            '<div><span class="hint">' + U.escapeHtml(isEn() ? 'Agreed Fee' : 'Nilai Proyek') + '</span><strong>' + U.escapeHtml(agreedText) + '</strong><span class="hint">' + U.escapeHtml(com.dp_percent || 'DP 50% / Pelunasan 50%') + '</span></div>' +
+            '<div><span class="hint">' + U.escapeHtml(isEn() ? 'Paid' : 'Sudah Dibayar') + ' (' + fin.paidCount + ')</span><strong style="color:var(--ok);">' + U.escapeHtml(U.formatIdr(fin.paidTotal)) + '</strong></div>' +
+            '<div><span class="hint">' + U.escapeHtml(isEn() ? 'Remaining' : 'Sisa Tagihan') + '</span><strong style="color:var(--accent-ink);">' + U.escapeHtml(U.formatIdr(fin.remainingTotal)) + remBadge + '</strong></div>' +
+          '</div>' +
+          '<div class="dev-agree-summary-actions">' +
+            '<button type="button" class="btn btn-sm" data-quick-term="dp">' + U.escapeHtml(isEn() ? '+ DP Term' : '+ Tagihan DP') + '</button>' +
+            '<button type="button" class="btn btn-sm" data-quick-term="mid">' + U.escapeHtml(isEn() ? '+ Progress' : '+ Progres') + '</button>' +
+            '<button type="button" class="btn btn-sm btn-primary" data-quick-term="final">' + U.escapeHtml(isEn() ? '+ Final Balance' : '+ Pelunasan') + '</button>' +
+          '</div>';
+      } else {
+        summaryStrip.classList.add('hidden');
+        summaryStrip.innerHTML = '';
+      }
+    }
+    if (editDetails && !o.preserveInputs) {
+      editDetails.open = Boolean(proj && !agreed);
+    }
     if (meta) {
       if (agreed && com.price_agreed_at) {
         meta.textContent = (isEn() ? 'Agreed on ' : 'Disepakati pada ') + com.price_agreed_at + (com.price_agreed_by ? (' (' + com.price_agreed_by + ')') : '');
@@ -1906,7 +1942,8 @@
     if (btnRevoke) {
       btnRevoke.classList.toggle('hidden', !agreed || !proj);
     }
-    if (builderCard) builderCard.classList.toggle('hidden', !proj || !agreed);
+    if (!proj || !agreed) isDevInvoiceBuilderOpen = false;
+    if (builderCard) builderCard.classList.toggle('hidden', !proj || !agreed || !isDevInvoiceBuilderOpen);
     if (lockedNotice) lockedNotice.classList.toggle('hidden', !proj || agreed);
   }
 
@@ -2827,6 +2864,12 @@
         const editInv = editInvBtn.getAttribute('data-inv-edit');
         const inv = ((Api.HubState.adminOverview && Api.HubState.adminOverview.invoices) || []).find(x => x.invoice_no === editInv);
         if (!inv) return;
+        const agreeSel = document.getElementById('inv-agree-project');
+        if (agreeSel) agreeSel.value = inv.project_id;
+        renderInvoiceCatalogChips();
+        isDevInvoiceBuilderOpen = true;
+        renderDevPriceAgreementPanel(inv.project_id, { preserveInputs: false });
+        openDevInvoiceBuilder(true);
         document.getElementById('inv-builder-heading').textContent = 'Ubah Invoice ' + inv.invoice_no;
         const noInput = document.getElementById('inv-b-no');
         noInput.value = inv.invoice_no;
@@ -2846,6 +2889,8 @@
         document.getElementById('inv-b-qris').value = pi.qris_url || '';
         document.getElementById('inv-b-pay-note').value = pi.notes || '';
         document.getElementById('inv-b-admin-note').value = inv.admin_note || '';
+        const advDet = document.getElementById('inv-builder-advanced-details');
+        if (advDet) advDet.open = Boolean((Number(inv.discount) || 0) > 0 || (Number(inv.tax_pct) || 0) > 0);
         Api.HubState.invBuilderItems = (Array.isArray(inv.items) && inv.items.length) ? inv.items.map(x => Object.assign({}, x)) : [{ description: '', qty: 1, unit_price: 0 }];
         renderInvoiceBuilderItems();
         renderInvoiceProjectBalance(inv.project_id);
@@ -4359,7 +4404,21 @@
       });
     });
 
-    document.getElementById('inv-filter-project').addEventListener('change', renderDevInvoicesTable);
+    const invFilterSel = document.getElementById('inv-filter-project');
+    if (invFilterSel) {
+      invFilterSel.addEventListener('change', (e) => {
+        const pid = e.target.value;
+        if (pid) {
+          const agreeSel = document.getElementById('inv-agree-project');
+          const builderProjSel = document.getElementById('inv-b-project');
+          if (agreeSel) agreeSel.value = pid;
+          if (builderProjSel) builderProjSel.value = pid;
+          renderDevPriceAgreementPanel(pid);
+          renderInvoiceProjectBalance(pid);
+        }
+        renderDevInvoicesTable();
+      });
+    }
     const checkOverdueBtn = document.getElementById('btn-check-overdue-invoices');
     if (checkOverdueBtn) {
       checkOverdueBtn.addEventListener('click', async function () {
@@ -4402,9 +4461,32 @@
     const invAgreeProjSel = document.getElementById('inv-agree-project');
     if (invAgreeProjSel) {
       invAgreeProjSel.addEventListener('change', (e) => {
-        if (invProjSel) invProjSel.value = e.target.value;
-        renderDevPriceAgreementPanel(e.target.value);
-        renderInvoiceProjectBalance(e.target.value);
+        const pid = e.target.value;
+        if (invProjSel) invProjSel.value = pid;
+        if (invFilterSel && Array.from(invFilterSel.options).some(o => o.value === pid)) {
+          invFilterSel.value = pid;
+        }
+        renderDevPriceAgreementPanel(pid);
+        renderInvoiceProjectBalance(pid);
+        renderDevInvoicesTable();
+      });
+    }
+    const devAgreeCardRoot = document.getElementById('dev-price-agreement-card');
+    if (devAgreeCardRoot) {
+      devAgreeCardRoot.addEventListener('click', (e) => {
+        const qBtn = e.target.closest('[data-quick-term]');
+        if (!qBtn) return;
+        const kind = qBtn.getAttribute('data-quick-term') || 'dp';
+        const pid = (invAgreeProjSel && invAgreeProjSel.value) || (invProjSel && invProjSel.value) || '';
+        if (invProjSel && pid) invProjSel.value = pid;
+        const termSel = document.getElementById('inv-preset-term-select');
+        if (termSel) termSel.value = kind;
+        renderInvoiceCatalogChips();
+        isDevInvoiceBuilderOpen = true;
+        openDevInvoiceBuilder(true);
+        resetInvoiceBuilder();
+        applyInvoicePreset(kind);
+        document.getElementById('dev-invoice-builder-card').scrollIntoView({ behavior: 'smooth' });
       });
     }
     async function saveDevPriceAgreement(agreedFlag, triggerBtn) {
@@ -4416,6 +4498,8 @@
       const dpVal = (document.getElementById('inv-agree-dp') && document.getElementById('inv-agree-dp').value.trim()) || 'DP 50% / Pelunasan 50%';
       const termsVal = (document.getElementById('inv-agree-terms') && document.getElementById('inv-agree-terms').value.trim()) || '';
       if (agreedFlag && !(U.parseIdrNumber(priceVal) > 0)) {
+        const editDetails = document.getElementById('dev-agree-edit-details');
+        if (editDetails) editDetails.open = true;
         const pEl = document.getElementById('inv-agree-price');
         if (pEl) {
           U.setFieldError(pEl, isEn() ? 'Enter a valid numeric project price (e.g. 6000000).' : 'Masukkan nominal harga/biaya proyek yang valid (mis. 6000000).');
@@ -4475,11 +4559,14 @@
       devRevokeBtn.addEventListener('click', function () { saveDevPriceAgreement(false, this); });
     }
     document.getElementById('btn-new-invoice-form').addEventListener('click', () => {
-      const pid = (invProjSel && invProjSel.value) || (invAgreeProjSel && invAgreeProjSel.value) || '';
+      const pid = (invAgreeProjSel && invAgreeProjSel.value) || (invProjSel && invProjSel.value) || '';
+      if (invProjSel && pid) invProjSel.value = pid;
       const ov = Api.HubState.adminOverview || {};
       const proj = (ov.projects || []).find(p => p.project_id === pid);
       const projInvs = (ov.invoices || []).filter(x => x.project_id === pid);
       if (proj && !U.isProjectPriceAgreed(proj, projInvs)) {
+        const editDetails = document.getElementById('dev-agree-edit-details');
+        if (editDetails) editDetails.open = true;
         const agreeCard = document.getElementById('dev-price-agreement-card');
         if (agreeCard) agreeCard.scrollIntoView({ behavior: 'smooth' });
         const priceEl = document.getElementById('inv-agree-price');
@@ -4488,9 +4575,19 @@
         return;
       }
       renderInvoiceCatalogChips();
+      isDevInvoiceBuilderOpen = true;
+      openDevInvoiceBuilder(true);
       resetInvoiceBuilder();
+      const advDet = document.getElementById('inv-builder-advanced-details');
+      if (advDet) advDet.open = false;
       document.getElementById('dev-invoice-builder-card').scrollIntoView({ behavior: 'smooth' });
+      const titleEl = document.getElementById('inv-b-title');
+      if (titleEl) setTimeout(() => titleEl.focus(), 120);
     });
+    const closeBuilderBtn = document.getElementById('btn-close-invoice-builder');
+    if (closeBuilderBtn) {
+      closeBuilderBtn.addEventListener('click', () => openDevInvoiceBuilder(false));
+    }
     document.getElementById('btn-reset-invoice-builder').addEventListener('click', resetInvoiceBuilder);
     document.getElementById('btn-inv-add-item').addEventListener('click', () => {
       Api.HubState.invBuilderItems.push({ description: '', note: '', qty: 1, unit_price: 0 });
@@ -4544,6 +4641,8 @@
         return;
       }
       if (qrisVal && !U.sanitizeHttpUrl(qrisVal, false)) {
+        const advDet = document.getElementById('inv-builder-advanced-details');
+        if (advDet) advDet.open = true;
         const msg = 'URL QRIS harus berupa tautan http:// atau https:// yang valid.';
         U.setFieldError(qrisInput, msg);
         U.renderFormErrorSummary('invoice-builder-error', msg);
@@ -4586,7 +4685,8 @@
           if (checkAuthExpiredResponse(res)) return;
           if (res && res.ok) {
             renderInvoiceCatalogChips();
-    resetInvoiceBuilder();
+            resetInvoiceBuilder();
+            openDevInvoiceBuilder(false);
             await loadAdminOverview({ preserveForms: true });
             U.showToast('Invoice ' + res.invoice_no + ' berhasil disimpan.');
           } else {
