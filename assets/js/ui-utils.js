@@ -725,6 +725,23 @@
     return best;
   }
 
+  if (typeof window !== 'undefined' && window.addEventListener) {
+    window.addEventListener('beforeprint', () => {
+      const modal = document.getElementById('project-summary-modal');
+      const hasPrintingCls = Array.from(document.body.classList).some(c => c.startsWith('printing-'));
+      if (modal && modal.classList.contains('open') && !hasPrintingCls) {
+        document.body.classList.add('printing-summary');
+        document.body.dataset.autoSummaryPrint = '1';
+      }
+    });
+    window.addEventListener('afterprint', () => {
+      if (document.body.dataset.autoSummaryPrint === '1') {
+        delete document.body.dataset.autoSummaryPrint;
+        document.body.classList.remove('printing-summary');
+      }
+    });
+  }
+
   function runIsolatedPrint(bodyClass) {
     if (!bodyClass) return;
     document.body.classList.add(bodyClass);
@@ -775,15 +792,11 @@
 
     if (titleEl) {
       titleEl.textContent = isEnLang
-        ? ('Project Progress Summary - ' + clientName)
-        : ('Ringkasan Progres Proyek - ' + clientName);
+        ? 'Print Preview: Project Summary'
+        : 'Pratinjau Dokumen Ringkasan';
     }
     if (metaEl) {
-      metaEl.innerHTML =
-        '<span><strong>' + escapeHtml(isEnLang ? 'Client:' : 'Klien:') + '</strong> ' + escapeHtml(clientName) + ' (' + escapeHtml(projectCode) + ')</span>' +
-        '<span><strong>' + escapeHtml(isEnLang ? 'Version:' : 'Versi:') + '</strong> <code>' + escapeHtml(versionText) + '</code></span>' +
-        '<span><strong>' + escapeHtml(isEnLang ? 'Last Progress Update:' : 'Update Progres Terakhir:') + '</strong> ' + escapeHtml(lastUpdated) + '</span>' +
-        '<span><strong>' + escapeHtml(isEnLang ? 'Printed:' : 'Tanggal Cetak:') + '</strong> ' + escapeHtml(printDate) + '</span>';
+      metaEl.innerHTML = '';
     }
 
     const printHeadHtml =

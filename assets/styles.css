@@ -2554,14 +2554,16 @@ input:focus, select:focus, textarea:focus {
   .sig-wrap,
   .sig-saved-chip,
   .check-label,
-  .card-subtle {
+  .card-subtle,
+  .field {
     break-inside: avoid;
     page-break-inside: avoid;
   }
   .sig-canvas {
     max-width: 100% !important;
+    max-height: 140px !important;
     height: auto !important;
-    min-height: 110px;
+    min-height: 100px;
   }
   .table-wrap,
   .summary-table-wrap {
@@ -2569,16 +2571,29 @@ input:focus, select:focus, textarea:focus {
     width: 100% !important;
   }
   .reflow-table,
-  .reflow-table tbody,
   .print-table,
-  .print-table tbody,
-  .summary-table,
-  .summary-table tbody {
+  .summary-table {
     display: table !important;
     width: 100% !important;
     table-layout: fixed !important;
     border-collapse: collapse !important;
     font-size: 10.5px !important;
+  }
+  .reflow-table tbody,
+  .print-table tbody,
+  .summary-table tbody {
+    display: table-row-group !important;
+    width: auto !important;
+  }
+  .reflow-table colgroup,
+  .print-table colgroup,
+  .summary-table colgroup {
+    display: table-column-group !important;
+  }
+  .reflow-table col,
+  .print-table col,
+  .summary-table col {
+    display: table-column !important;
   }
   .reflow-table thead,
   .print-table thead,
@@ -2603,6 +2618,7 @@ input:focus, select:focus, textarea:focus {
   .summary-table th,
   .summary-table td {
     display: table-cell !important;
+    width: auto !important;
     border: 1px solid #C8BEA8 !important;
     padding: 5px 6px !important;
     vertical-align: top !important;
@@ -2663,16 +2679,27 @@ input:focus, select:focus, textarea:focus {
     animation: none !important;
   }
   body.printing-summary .summary-modal-sheet {
-    gap: 10px !important;
+    display: block !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    border: 0 !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    background: transparent !important;
   }
-  body.printing-summary .summary-modal-sheet,
   body.printing-summary .summary-box {
+    display: block !important;
     width: 100% !important;
     max-width: 100% !important;
     background: #FFFFFF !important;
     padding: 10px 12px !important;
+    margin: 0 0 10px !important;
     border: 1.5px solid #1B1712 !important;
     break-inside: auto;
+  }
+  body.printing-summary .summary-box h3 {
+    break-after: avoid;
+    page-break-after: avoid;
   }
   body.printing-summary .summary-print-head {
     background: #FAF6EC !important;
