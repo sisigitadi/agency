@@ -140,8 +140,6 @@
       if (!Api.getAdminToken()) return;
     }
 
-    const apiInput = document.getElementById('admin-api-url-login');
-    if (apiInput) apiInput.value = Api.getApiUrl();
     ['admin-pin-input', 'setup-password', 'setup-password-confirm'].forEach(id => {
       const el = document.getElementById(id);
       if (el) el.value = '';
@@ -1596,23 +1594,6 @@
         e.preventDefault();
         U.clearFieldErrors(loginForm);
         U.clearFormErrorSummary('admin-login-err');
-
-        if (!Api.isForcedMockMode()) {
-          const apiInput = document.getElementById('admin-api-url-login');
-          const customApi = apiInput ? apiInput.value.trim() : '';
-          if (customApi && !Api.isValidGasUrl(customApi)) {
-            const msg = 'URL GAS harus diawali https://script.google.com/macros/s/ dan diakhiri /exec.';
-            U.setFieldError(apiInput, msg);
-            U.renderFormErrorSummary('admin-login-err', msg);
-            apiInput.focus();
-            return;
-          }
-          if (customApi && customApi !== String(C.DEFAULT_PORTAL_API_URL || '').trim()) {
-            localStorage.setItem(C.LOCAL_API_URL_KEY, customApi);
-          } else {
-            localStorage.removeItem(C.LOCAL_API_URL_KEY);
-          }
-        }
 
         const pwdEl = document.getElementById('admin-pin-input');
         const password = pwdEl ? pwdEl.value : '';
