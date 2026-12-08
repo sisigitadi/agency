@@ -2194,7 +2194,6 @@ function handleGetRequestConfig_(body) {
         blueprint_id: bp.blueprint_id,
         name: bp.name,
         category: bp.category,
-        default_price: bp.default_price,
         default_timeline: bp.default_timeline
       };
     });
@@ -2261,7 +2260,6 @@ function handleGetRequestConfig_(body) {
       blueprint_id: bp.blueprint_id,
       name: bp.name,
       category: bp.category,
-      default_price: bp.default_price,
       default_timeline: bp.default_timeline
     };
   });

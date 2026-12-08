@@ -414,6 +414,7 @@ test('14. getRequestConfig rejects sequential invite code & accepts inviteToken'
   assert.strictEqual(tokAttempt.ok, true);
   assert.strictEqual(tokAttempt.invite.prospect_name, 'PT Berkah Mandiri');
   assert.strictEqual(tokAttempt.blueprints.length, 7);
+  assert.strictEqual(tokAttempt.blueprints[0].default_price, undefined);
 });
 
 test('15. uploadRequestAttachment rejects spoofed magic bytes & invalid base64', () => {
@@ -528,6 +529,7 @@ test('20. verifyRequestPasscode unlocks config & PUBLIC_REQUEST_ENABLED=false bl
   const cfgOpen = callPost({ action: 'getRequestConfig', intakeToken: okPass.intakeToken });
   assert.strictEqual(cfgOpen.passcode_verified, true);
   assert.strictEqual(cfgOpen.blueprints.length, 7);
+  assert.strictEqual(cfgOpen.blueprints[0].default_price, undefined);
 
   callPost({ action: 'adminSaveSettings', adminToken, settings: { PUBLIC_REQUEST_ENABLED: false } });
   const pubOff = callPost({ action: 'submitProjectRequest', intakeToken: okPass.intakeToken, clientName: 'X', clientWa: '628111' });

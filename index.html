@@ -104,28 +104,31 @@
             <div class="field col-span-2"><label for="req-brief-summary" data-i18n="intake.brief_label">Ceritakan Kebutuhan Proyek Anda *</label><textarea id="req-brief-summary" style="min-height:110px;" data-i18n-placeholder="intake.brief_ph" placeholder="Tuliskan gambaran singkat proyek, halaman/fitur yang diinginkan, atau kendala saat ini..."></textarea></div>
           </div>
 
-          <details id="intake-extra-details" class="card-subtle details-card" style="margin-bottom:0;">
-            <summary data-i18n="intake.extra_summary">Detail Tambahan: Email, Anggaran, Referensi &amp; Lampiran (Opsional)</summary>
+          <details id="intake-extra-details" class="card-subtle details-card details-card-featured" style="margin-bottom:0;">
+            <summary class="details-featured-summary">
+              <span class="details-summary-main">
+                <span class="details-badge-row">
+                  <span class="details-pill-tag" data-i18n="intake.extra_pill">OPSIONAL | BISA DIBUKA</span>
+                  <span class="details-field-count" data-i18n="intake.extra_count">Keterangan Tambahan &amp; Lampiran</span>
+                </span>
+                <strong class="details-summary-title" data-i18n="intake.extra_summary">Ingin Melengkapi Keterangan Proyek? Buka Detail Tambahan</strong>
+                <span class="details-summary-cue" data-i18n="intake.extra_cue">Ketuk kartu ini jika Anda ingin menambahkan email, target selesai, contoh website referensi, atau mengunggah berkas brief agar kami dapat menyusun penawaran harga secara akurat.</span>
+              </span>
+              <span class="details-toggle-chip" aria-hidden="true">
+                <span class="dt-closed" data-i18n="intake.extra_open_btn">Buka Detail +</span>
+                <span class="dt-open" data-i18n="intake.extra_close_btn">Tutup -</span>
+              </span>
+            </summary>
             <div class="details-card-body">
-              <p class="hint" style="margin:0 0 12px;" data-i18n="intake.extra_hint">Isi bagian ini jika sudah memiliki perkiraan anggaran, target tanggal, atau berkas contoh.</p>
+              <p class="hint" style="margin:0 0 12px;" data-i18n="intake.extra_hint">Lengkapi kolom opsional berikut bila sudah tersedia agar tim studio lebih cepat memahami detail kebutuhan pekerjaan Anda.</p>
               <div class="grid-2" style="margin-bottom:14px;">
                 <div class="field"><label for="req-client-email" data-i18n="intake.email_label">Email Resmi (untuk salinan proposal)</label><input type="email" id="req-client-email" data-i18n-placeholder="intake.email_ph" placeholder="nama@perusahaan.com"></div>
-                <div class="field">
-                  <label for="req-budget-range" data-i18n="intake.budget_label">Perkiraan Anggaran</label>
-                  <select id="req-budget-range">
-                    <option value="Di bawah Rp 3 Juta">Di bawah Rp 3 Juta</option>
-                    <option value="Rp 3 Juta - Rp 5 Juta">Rp 3 Juta - Rp 5 Juta</option>
-                    <option value="Rp 5 Juta - Rp 10 Juta" selected>Rp 5 Juta - Rp 10 Juta</option>
-                    <option value="Rp 10 Juta - Rp 25 Juta">Rp 10 Juta - Rp 25 Juta</option>
-                    <option value="Di atas Rp 25 Juta / Kustom">Di atas Rp 25 Juta / Kustom</option>
-                  </select>
-                </div>
                 <div class="field"><label for="req-target-deadline" data-i18n="intake.deadline_label">Target Waktu Selesai</label><input type="text" id="req-target-deadline" data-i18n-placeholder="intake.deadline_ph" placeholder="Contoh: Akhir bulan ini / 3 Minggu / Fleksibel"></div>
                 <div class="field"><label for="req-industry" data-i18n="intake.industry_label">Bidang Usaha / Industri</label><input type="text" id="req-industry" data-i18n-placeholder="intake.industry_ph" placeholder="Contoh: Konstruksi, Klinik, Konsultan, Kuliner, Edukasi"></div>
                 <div class="field"><label for="req-existing-domain" data-i18n="intake.domain_label">Alamat Website Saat Ini (Jika Ada)</label><input type="text" id="req-existing-domain" data-i18n-placeholder="intake.domain_ph" placeholder="https://brandanda.com atau Belum ada"></div>
                 <div class="field"><label for="req-reference-urls" data-i18n="intake.ref_label">Contoh Website Referensi yang Disukai</label><input type="text" id="req-reference-urls" data-i18n-placeholder="intake.ref_ph" placeholder="https://contoh1.com, https://contoh2.com"></div>
                 <div class="field"><label for="req-project-type" data-i18n="intake.proj_title_label">Judul / Kebutuhan Khusus Proyek</label><input type="text" id="req-project-type" data-i18n-placeholder="intake.proj_title_ph" placeholder="Contoh: Website Company Profile Dua Bahasa"></div>
-                <div class="field"><label for="req-goals" data-i18n="intake.goals_label">Tujuan Utama &amp; Target Pengunjung</label><input type="text" id="req-goals" data-i18n-placeholder="intake.goals_ph" placeholder="Contoh: Meningkatkan kepercayaan mitra bisnis &amp; pesan WhatsApp"></div>
+                <div class="field col-span-2"><label for="req-goals" data-i18n="intake.goals_label">Tujuan Utama &amp; Target Pengunjung</label><input type="text" id="req-goals" data-i18n-placeholder="intake.goals_ph" placeholder="Contoh: Meningkatkan kepercayaan mitra bisnis &amp; pesan WhatsApp"></div>
               </div>
 
               <div style="border-top:1px solid var(--line); padding-top:12px;">

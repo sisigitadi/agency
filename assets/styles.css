@@ -1490,6 +1490,137 @@ input:focus, select:focus, textarea:focus {
   padding-top: 14px;
 }
 
+.details-card-featured {
+  position: relative;
+  margin-top: 14px;
+  background: linear-gradient(135deg, #FFFDF8 0%, #F5EAD4 100%);
+  border: 2px dashed var(--accent-ink);
+  border-left: 5px solid var(--accent-ink);
+  box-shadow: 4px 4px 0 rgba(166, 124, 82, 0.30);
+  transition: transform 0.14s ease, box-shadow 0.14s ease, border-color 0.14s ease;
+}
+
+.details-card-featured::before {
+  content: '';
+  position: absolute;
+  top: -8px;
+  left: 24px;
+  width: 66px;
+  height: 15px;
+  background: rgba(196, 154, 108, 0.72);
+  border: 1px solid rgba(166, 124, 82, 0.55);
+  transform: rotate(-1.6deg);
+  pointer-events: none;
+}
+
+.details-card-featured:hover {
+  transform: translate(-1px, -1px);
+  box-shadow: 5px 5px 0 rgba(154, 52, 18, 0.25);
+}
+
+.details-card-featured > summary.details-featured-summary {
+  padding: 16px 18px;
+  align-items: center;
+  gap: 14px;
+}
+
+.details-card-featured > summary.details-featured-summary::after {
+  display: none;
+}
+
+.details-summary-main {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.details-badge-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.details-pill-tag {
+  display: inline-block;
+  padding: 2px 8px;
+  font-family: Jost, sans-serif;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  background: var(--accent-ink);
+  color: #FAF6EC;
+  border: 1.5px solid var(--ink);
+}
+
+.details-field-count {
+  font-family: 'IBM Plex Mono', ui-monospace, monospace;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--ink-soft);
+}
+
+.details-summary-title {
+  font-family: Jost, sans-serif;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--ink);
+  line-height: 1.35;
+}
+
+.details-summary-cue {
+  font-family: 'Source Serif 4', Georgia, serif;
+  font-size: 13px;
+  font-weight: 400;
+  letter-spacing: 0;
+  color: var(--ink-soft);
+  line-height: 1.45;
+}
+
+.details-toggle-chip {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  padding: 7px 12px;
+  font-family: Jost, sans-serif;
+  font-size: 12.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  background: var(--paper);
+  color: var(--accent-ink);
+  border: 1.5px solid var(--ink);
+  box-shadow: 2px 2px 0 var(--ink);
+  white-space: nowrap;
+}
+
+.details-card-featured .dt-open { display: none; }
+.details-card-featured[open] .dt-closed { display: none; }
+.details-card-featured[open] .dt-open { display: inline; }
+.details-card-featured[open] .details-toggle-chip {
+  background: var(--ink);
+  color: #FAF6EC;
+}
+
+.details-card-featured[open] > .details-card-body {
+  animation: ledgerPageIn 0.22s ease;
+  background: rgba(250, 246, 236, 0.72);
+}
+
+@media (max-width: 640px) {
+  .details-card-featured > summary.details-featured-summary {
+    flex-direction: column;
+    align-items: flex-start;
+    padding: 15px 14px;
+  }
+  .details-toggle-chip {
+    align-self: flex-start;
+  }
+}
+
 /* Ornamen pencatatan lapangan: klip kertas, sticky note bertape, animasi halus */
 @keyframes ledgerPageIn {
   from {

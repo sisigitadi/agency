@@ -2,27 +2,21 @@
 
 **Status Saat Ini:** **Tidak ada revisi tertunda.**
 
-Seluruh item revisi hingga **`R-062`** sudah diterapkan, diverifikasi (`ALL_52_BACKEND_TESTS: PASSED`, `node --check`, DOM ID check, label `for` check, CSS brace check, pemeriksaan kunci i18n `ID`/`EN`, dan pengecekan bebas em dash), dan disinkronkan ke Zona Bawah [prd.md](prd.md) serta [CHANGELOG.md](CHANGELOG.md).
+Seluruh item revisi hingga **`R-063`** sudah diterapkan, diverifikasi (`ALL_52_BACKEND_TESTS: PASSED`, `node --check`, DOM ID check, label `for` check, CSS brace check, pemeriksaan kunci i18n `ID`/`EN`, dan pengecekan bebas em dash), dan disinkronkan ke Zona Bawah [prd.md](prd.md) serta [CHANGELOG.md](CHANGELOG.md).
 
 ---
 
-## Ringkasan Log Eksekusi Terbaru (`R-062`)
+## Ringkasan Log Eksekusi Terbaru (`R-063`)
 
-- **`R-062` (6 Peningkatan Produktivitas Studio, Ornamen Pola Kertas & Lipatan, serta 4 Blueprint Layanan Termasuk `ECOMMERCE_ARYASTORE`)**:
-  - **6 Peningkatan Aplikasi**:
-    1. **Catatan Lapangan Proyek (Margin Notes)**: Endpoint `adminAddProjectNote` & `adminDeleteProjectNote` (`backend/agency-hub-backend.gs`, `api.js`), panel catatan di Tab 2 Pengembang (`#adm-margin-notes-card`), dan tampilan read-only untuk klien di Stage 1 (`#kickoff-margin-notes-wrap`).
-    2. **Stempel `LUNAS` / `PAID` Diagonal**: Elemen `.invoice-paid-stamp` dengan animasi `stampSettle` pada lembar tagihan klien (`#inv-sheet-paid-seal`) maupun cetakan invoice pengembang (`printDevInvoiceSync`).
-    3. **Pemeriksaan Tagihan Lewat Jatuh Tempo**: Endpoint `adminCheckOverdueInvoices`, fungsi jadwal harian GAS (`checkOverdueInvoicesDaily_`, `setupOverdueInvoiceTrigger_`), tombol `#btn-check-overdue-invoices`, serta lencana tenggat waktu (`Lewat X hr` / `Hari ini` / `H-X`).
-    4. **Chip Katalog Item Cepat Invoice Builder**: `C.INVOICE_ITEM_CATALOG` dirender sebagai chip siap klik (`#inv-catalog-chips`) untuk menambah item umum beserta harga standarnya dalam 1 klik.
-    5. **Mode Arsip Proyek Selesai Hanya-Baca**: Endpoint `adminSetProjectArchived` menyimpan status `is_archived` & `archived_at` dalam `project_config_json`, memblokir perubahan kiriman klien saat terarsip, serta menambah filter `#adm-proj-filter` (`Aktif` / `Arsip` / `Semua`) dan banner `#portal-archived-banner`.
-    6. **Ekspor Ringkasan / Dossier Proyek (`.html`)**: Tombol `#btn-export-project-bundle` (Pengembang) dan `#btn-client-export-bundle` (Klien) mengunduh 1 berkas ledger HTML mandiri siap cetak.
-  - **Ornamen & Animasi Tambahan (`assets/styles.css`, `assets/js/app.js`, `assets/js/i18n.js`, `index.html`)**: Pemilih pola kertas di ketiga footer (`Bergaris` / `Titik` / `Polos` disimpan di `localStorage` `agency_hub_paper_v1`), sudut lipatan `.card-folded`, bayangan taktil tombol, bilah progres bergaris diagonal, serta animasi `modalPanelIn` & `toastSlideIn` yang patuh `prefers-reduced-motion`.
-  - **Penambahan 4 Blueprint Layanan (`assets/js/config.js`, `backend/agency-hub-backend.gs`, `api.js`, `dev-workspace.js`, `tests/backend.test.js`)**: Total 7 template bawaan terlindungi (`COMPANY_PROFILE`, `LANDING_PAGE`, `ECOMMERCE_ARYASTORE` yang dimodelkan dari `https://sisigitadi.github.io/AryaStore/`, `SAAS_PORTAL_APP`, `BOOKING_CLINIC_JASA`, `PORTFOLIO_CREATIVE`, dan `CUSTOM_BLANK`), tervalidasi oleh 52 tes otomatis (`ALL_52_BACKEND_TESTS: PASSED`).
+- **`R-063` (Tanpa Harga di Permintaan Proyek Baru & Ornamen Menonjol Detail Tambahan Klien)**:
+  - **Tanpa Harga pada Stage 0 (`backend/agency-hub-backend.gs`, `assets/js/api.js`, `assets/js/intake.js`, `index.html`, `assets/js/i18n.js`)**: Menghapus `default_price` dari respons `getRequestConfig`, opsi `<select id="req-blueprint-id">`, petunjuk `#req-blueprint-hint`, teks `#intake-ticket-summary`, serta menghapus pilihan rentang harga `#req-budget-range` agar penawaran harga resmi diberikan setelah studio menerima detail pekerjaan lengkap (terjaga oleh asersi regresi di `tests/backend.test.js`).
+  - **Sorotan Detail Tambahan (`index.html`, `assets/styles.css`, `assets/js/i18n.js`)**: Menambahkan kelas `.details-card-featured` pada `#intake-extra-details` lengkap dengan strip selotip washi, bingkai putus aksen terracotta (`2px dashed var(--accent-ink)`), lencana stempel `OPSIONAL | BISA DIBUKA`, teks ajakan yang jelas, dan tombol indikator taktil `Buka Detail +` / `Tutup -`.
 
 ---
 
 ## Log Eksekusi Sebelumnya
 
+- **`R-062`**: 6 Peningkatan Produktivitas Studio, Ornamen Pola Kertas & Lipatan, serta 4 Blueprint Layanan Termasuk `ECOMMERCE_ARYASTORE` (`00db0eb`).
 - **`R-061`**: Palet hangat Kraft `.dev-theme`, ornamen klip & note bertape, serta Invoice Builder multi-item & keterangan (`1a4e3eb`).
 - **`R-060`**: Penyelarasan penuh tema `https://glossary.sigitadi.id/` (`7cbb102`).
 - **`R-059`**: Migrasi awal sistem visual ke Field Notes memo-book system (`6c668b8`).

@@ -59,16 +59,17 @@
     if (!sel) return;
     const list = Array.isArray(blueprints) && blueprints.length ? blueprints : C.DEFAULT_BLUEPRINTS;
     sel.innerHTML = list.map(bp =>
-      '<option value="' + U.escapeHtml(bp.blueprint_id) + '">' + U.escapeHtml(bp.name) + ' (' + U.escapeHtml(bp.default_price) + ')</option>'
+      '<option value="' + U.escapeHtml(bp.blueprint_id) + '">' + U.escapeHtml(bp.name) + '</option>'
     ).join('');
     if (selectedId && list.some(b => b.blueprint_id === selectedId)) sel.value = selectedId;
 
     const updateHint = () => {
       const cur = list.find(b => b.blueprint_id === sel.value);
       if (hintEl && cur) {
+        const tl = cur.default_timeline || (isEn() ? 'Depends on scope' : 'Menyesuaikan lingkup');
         hintEl.textContent = isEn()
-          ? ('Est. package budget: ' + cur.default_price + ' | Est. timeline: ' + cur.default_timeline)
-          : ('Perkiraan biaya paket: ' + cur.default_price + ' | Perkiraan waktu: ' + cur.default_timeline);
+          ? ('Est. timeline: ' + tl + ' | Official pricing is provided after reviewing your complete project details.')
+          : ('Perkiraan waktu pengerjaan: ' + tl + ' | Harga resmi diberikan setelah tim kami meninjau detail kebutuhan lengkap Anda.');
       }
     };
     sel.onchange = updateHint;
@@ -78,6 +79,7 @@
   function collectIntakeFields() {
     const bpSel = document.getElementById('req-blueprint-id');
     const optText = bpSel && bpSel.selectedOptions[0] ? bpSel.selectedOptions[0].textContent : '';
+    const budgetEl = document.getElementById('req-budget-range');
     return {
       clientName: document.getElementById('req-client-name').value.trim(),
       companyName: document.getElementById('req-company-name').value.trim(),
@@ -88,7 +90,7 @@
       industry: document.getElementById('req-industry').value.trim(),
       goals: document.getElementById('req-goals').value.trim(),
       briefSummary: document.getElementById('req-brief-summary').value.trim(),
-      budgetRange: document.getElementById('req-budget-range').value,
+      budgetRange: budgetEl ? budgetEl.value : '',
       targetDeadline: document.getElementById('req-target-deadline').value.trim(),
       referenceUrls: document.getElementById('req-reference-urls').value.trim(),
       existingDomain: document.getElementById('req-existing-domain').value.trim()
@@ -450,8 +452,8 @@
             document.getElementById('intake-success-card').classList.remove('hidden');
             document.getElementById('intake-ticket-id').textContent = res.request_id;
             document.getElementById('intake-ticket-summary').textContent = isEn()
-              ? ('Service: ' + f.projectType + ' | Est. Budget: ' + (f.budgetRange || '-') + ' | Target: ' + (f.targetDeadline || '-'))
-              : ('Layanan: ' + f.projectType + ' | Perkiraan Anggaran: ' + (f.budgetRange || '-') + ' | Target: ' + (f.targetDeadline || '-'));
+              ? ('Service: ' + f.projectType + ' | Target: ' + (f.targetDeadline || 'Flexible') + ' | Pricing will be prepared after full review.')
+              : ('Layanan: ' + f.projectType + ' | Target: ' + (f.targetDeadline || 'Fleksibel') + ' | Penawaran harga disiapkan setelah tinjauan kebutuhan.');
 
             const studioName = res.agency_name || (Api.HubState.requestConfig && Api.HubState.requestConfig.agency_name) || C.DEFAULT_AGENCY_NAME;
             const waBtn = document.getElementById('btn-intake-wa-confirm');
