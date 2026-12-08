@@ -163,20 +163,27 @@
 
   function formatIdr(num) {
     const n = Math.round(Number(num) || 0);
-    return 'Rp ' + n.toLocaleString('id-ID');
+    const absStr = String(Math.abs(n)).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+    return (n < 0 ? '-Rp ' : 'Rp ') + absStr;
   }
 
   function parseIdrNumber(val) {
-    const digits = String(val || '').replace(/[^0-9]/g, '');
+    if (typeof val === 'number') return Number.isFinite(val) ? Math.round(val) : 0;
+    let s = String(val || '').trim();
+    if (!s) return 0;
+    s = s.replace(/,[0-9]{1,2}$/, '');
+    if (/,/.test(s)) s = s.replace(/\.[0-9]{1,2}$/, '');
+    const digits = s.replace(/[^0-9]/g, '');
     return digits ? Number(digits) : 0;
   }
 
   function formatPriceDisplay(val) {
     const s = String(val || '').trim();
-    if (!s) return 'Sesuai Penawaran SOW';
-    if (/^[0-9.,\s]+$/.test(s)) {
+    const isEnLang = global.AgencyHubI18n && typeof global.AgencyHubI18n.getLang === 'function' && global.AgencyHubI18n.getLang() === 'en';
+    if (!s) return isEnLang ? 'Per SOW Quotation' : 'Sesuai Penawaran SOW';
+    if (/^(?:(?:rp|idr)\.?\s*)?[0-9][0-9.,\s]*$/i.test(s)) {
       const n = parseIdrNumber(s);
-      return n > 0 ? formatIdr(n) : s;
+      return n >= 0 ? formatIdr(n) : s;
     }
     return s;
   }

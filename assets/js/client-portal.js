@@ -565,9 +565,10 @@
       '</tr>';
     }).join('');
 
-    const taxAmt = Math.max(0, (Number(inv.subtotal) || 0) - (Number(inv.discount) || 0)) * ((Number(inv.tax_pct) || 0) / 100);
+    const discNum = Math.max(0, Number(inv.discount) || 0);
+    const taxAmt = Math.max(0, (Number(inv.subtotal) || 0) - discNum) * ((Number(inv.tax_pct) || 0) / 100);
     document.getElementById('inv-sheet-subtotal').textContent = U.formatIdr(inv.subtotal);
-    document.getElementById('inv-sheet-discount').textContent = U.formatIdr(inv.discount);
+    document.getElementById('inv-sheet-discount').textContent = discNum > 0 ? U.formatIdr(-discNum) : U.formatIdr(0);
     document.getElementById('inv-sheet-tax-pct').textContent = String(inv.tax_pct || 0);
     document.getElementById('inv-sheet-tax-amt').textContent = U.formatIdr(taxAmt);
     document.getElementById('inv-sheet-grand-total').textContent = U.formatIdr(inv.grand_total);

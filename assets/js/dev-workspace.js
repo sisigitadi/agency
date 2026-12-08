@@ -1000,7 +1000,7 @@
     const grand = Math.round(Math.max(0, sub - disc) + taxAmt);
     document.getElementById('inv-b-calc-sub').textContent = U.formatIdr(sub);
     const discEl = document.getElementById('inv-b-calc-disc');
-    if (discEl) discEl.textContent = U.formatIdr(disc);
+    if (discEl) discEl.textContent = disc > 0 ? U.formatIdr(-disc) : U.formatIdr(0);
     const taxEl = document.getElementById('inv-b-calc-tax');
     if (taxEl) taxEl.textContent = U.formatIdr(taxAmt);
     document.getElementById('inv-b-calc-grand').textContent = U.formatIdr(grand);
@@ -1085,8 +1085,8 @@
         '<div class="inv-item-grid">' +
           '<div class="field"><label for="ibi-d-' + idx + '">' + (isEn() ? 'Item / Service Description *' : 'Deskripsi Item / Layanan *') + '</label><input id="ibi-d-' + idx + '" type="text" value="' + U.escapeHtml(it.description || '') + '" placeholder="' + (isEn() ? 'e.g. Landing Page Design' : 'Mis. Desain & Pembuatan Halaman Utama') + '" data-ibi-idx="' + idx + '" data-ibi-key="description"></div>' +
           '<div class="field"><label for="ibi-q-' + idx + '">Qty</label><input id="ibi-q-' + idx + '" type="number" min="0" step="any" value="' + U.escapeHtml(it.qty !== undefined ? it.qty : 1) + '" data-ibi-idx="' + idx + '" data-ibi-key="qty"></div>' +
-          '<div class="field"><label for="ibi-p-' + idx + '">' + (isEn() ? 'Unit Price (IDR)' : 'Harga Satuan (Rp)') + '</label><input id="ibi-p-' + idx + '" type="number" min="0" value="' + U.escapeHtml(it.unit_price !== undefined ? it.unit_price : 0) + '" data-ibi-idx="' + idx + '" data-ibi-key="unit_price"></div>' +
-          '<div class="field"><span class="field-label">' + (isEn() ? 'Line Total' : 'Total Item') + '</span><div class="inv-item-total-box"><span class="hint">Rp</span><strong data-ibi-row-total="' + idx + '">' + U.escapeHtml(U.formatIdr(lineTotal)) + '</strong></div></div>' +
+          '<div class="field"><label for="ibi-p-' + idx + '">' + (isEn() ? 'Unit Price (Rp)' : 'Harga Satuan (Rp)') + '</label><input id="ibi-p-' + idx + '" type="number" min="0" value="' + U.escapeHtml(it.unit_price !== undefined ? it.unit_price : 0) + '" data-ibi-idx="' + idx + '" data-ibi-key="unit_price"></div>' +
+          '<div class="field"><span class="field-label">' + (isEn() ? 'Line Total' : 'Total Item') + '</span><div class="inv-item-total-box tabular-nums"><strong data-ibi-row-total="' + idx + '">' + U.escapeHtml(U.formatIdr(lineTotal)) + '</strong></div></div>' +
         '</div>' +
         '<div class="field" style="margin-top:8px;"><label for="ibi-n-' + idx + '">' + (isEn() ? 'Item Notes / Details (Optional)' : 'Keterangan Item (Opsional)') + '</label><input id="ibi-n-' + idx + '" type="text" value="' + U.escapeHtml(it.note || '') + '" placeholder="' + (isEn() ? 'Optional item scope or details...' : 'Mis. Rincian lingkup item, ukuran, atau keterangan tambahan...') + '" data-ibi-idx="' + idx + '" data-ibi-key="note"></div>' +
       '</div>';
@@ -1295,7 +1295,7 @@
         '</tbody></table>' +
         '<div class="grid-2" style="align-items:start;">' +
           '<div class="card-subtle" style="margin-bottom:0;"><strong>Transfer Pembayaran</strong><div>Bank: ' + U.escapeHtml(bank.bank) + ' | No. Rek: ' + U.escapeHtml(bank.account_no) + '</div><div>a.n. ' + U.escapeHtml(bank.holder_name) + '</div>' + (bank.qris_url ? '<div class="hint">QRIS: ' + U.escapeHtml(bank.qris_url) + '</div>' : '') + (bank.notes ? '<div class="hint">' + U.escapeHtml(bank.notes) + '</div>' : '') + '</div>' +
-          '<div class="invoice-totals-box tabular-nums"><div>Subtotal: <strong>' + U.formatIdr(inv.subtotal) + '</strong></div><div>Diskon: <strong>- ' + U.formatIdr(inv.discount) + '</strong></div><div>Pajak (' + U.escapeHtml(inv.tax_pct || 0) + '%): <strong>' + U.formatIdr(taxAmt) + '</strong></div><div class="invoice-grand-total">Total: ' + U.formatIdr(inv.grand_total) + '</div></div>' +
+          '<div class="invoice-totals-box tabular-nums"><div>Subtotal: <strong>' + U.formatIdr(inv.subtotal) + '</strong></div><div>Diskon: <strong>' + ((Number(inv.discount) || 0) > 0 ? U.formatIdr(-(Number(inv.discount) || 0)) : U.formatIdr(0)) + '</strong></div><div>Pajak (' + U.escapeHtml(inv.tax_pct || 0) + '%): <strong>' + U.formatIdr(taxAmt) + '</strong></div><div class="invoice-grand-total">Total: ' + U.formatIdr(inv.grand_total) + '</div></div>' +
         '</div>' +
         (inv.admin_note ? '<div class="alert alert-info" style="margin-top:14px; margin-bottom:0; white-space:pre-wrap;"><strong>Keterangan / Catatan:</strong>\n' + U.escapeHtml(inv.admin_note) + '</div>' : '') +
       '</div>';
