@@ -176,34 +176,7 @@
 
   function getVisibleClientPages(data) {
     if (!data || !data.active_pages) return [];
-    const orderedAll = getOrderedClientStages(data);
-    const enabledPages = orderedAll.filter(p => p.active === true);
-    if (!enabledPages.length) return [];
-
-    const corePages = enabledPages.filter(p => p.key !== 'revisi');
-    let maxCoreIdx = -1;
-    if (corePages.length) {
-      maxCoreIdx = 0;
-      for (let i = 0; i < corePages.length; i++) {
-        if (isClientPageStageDone(corePages[i].key, data)) {
-          maxCoreIdx = Math.min(corePages.length - 1, i + 1);
-        } else {
-          break;
-        }
-      }
-    }
-    const visibleKeys = new Set();
-    for (let i = 0; i <= maxCoreIdx; i++) {
-      visibleKeys.add(corePages[i].key);
-    }
-    if (data.active_pages.revisi === true) {
-      const proposalEnabled = Boolean(data.active_pages.proposal === true);
-      const hasRevisiState = Boolean(data.latest_states && data.latest_states.revisi);
-      if (!proposalEnabled || isClientPageStageDone('proposal', data) || hasRevisiState) {
-        visibleKeys.add('revisi');
-      }
-    }
-    return enabledPages.filter(p => visibleKeys.has(p.key));
+    return getOrderedClientStages(data).filter(p => p.active === true);
   }
 
   function getVisibleClientMilestones(data) {
@@ -247,41 +220,9 @@
 
     if (!enabledPhases.length) return { visible: [], hiddenCount: 0, totalEnabled: 0 };
 
-    const core = enabledPhases.filter(item => item.linkedKey !== 'revisi');
-    let maxCoreIdx = -1;
-    if (core.length) {
-      let lastActiveIdx = -1;
-      for (let i = 0; i < core.length; i++) {
-        if (core[i].isDone || core[i].isInProgress) {
-          lastActiveIdx = i;
-        }
-      }
-      if (lastActiveIdx === -1) {
-        maxCoreIdx = 0;
-      } else if (core[lastActiveIdx].isDone) {
-        maxCoreIdx = Math.min(core.length - 1, lastActiveIdx + 1);
-      } else {
-        maxCoreIdx = lastActiveIdx;
-      }
-    }
-
-    const visibleIdxSet = new Set();
-    for (let i = 0; i <= maxCoreIdx; i++) {
-      visibleIdxSet.add(core[i].idx);
-    }
-    const maxCoreOrigIdx = maxCoreIdx >= 0 && core[maxCoreIdx] ? core[maxCoreIdx].idx : -1;
-    enabledPhases.forEach(item => {
-      if (item.linkedKey === 'revisi') {
-        if (item.isDone || item.isInProgress || item.idx <= maxCoreOrigIdx) {
-          visibleIdxSet.add(item.idx);
-        }
-      }
-    });
-
-    const visible = enabledPhases.filter(item => visibleIdxSet.has(item.idx));
     return {
-      visible: visible,
-      hiddenCount: Math.max(0, enabledPhases.length - visible.length),
+      visible: enabledPhases,
+      hiddenCount: 0,
       totalEnabled: enabledPhases.length
     };
   }

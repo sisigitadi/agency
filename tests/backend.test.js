@@ -2235,5 +2235,53 @@ test('68. Default milestones include invoice phase right after proposal and sync
   assert.strictEqual(prj8.milestones.phases[5].status, 'DONE');
 });
 
-assert(passed >= 68, 'At least 68 backend tests must execute');
+test('69. Enabling Tampil in adminSaveMilestones exposes checked tabs & custom stages to client getPortalState and adminPreviewPortal', () => {
+  const ovBefore = callPost({ action: 'adminGetOverview', adminToken });
+  const prjBefore = ovBefore.projects.find(p => p.project_id === 'PRJ-INV-PHASE');
+  assert(prjBefore, 'PRJ-INV-PHASE must exist');
+
+  const saveTampil = callPost({
+    action: 'adminSaveMilestones',
+    adminToken,
+    projectId: 'PRJ-INV-PHASE',
+    page_order: ['kickoff', 'proposal', 'invoice', 'data', 'revisi', 'uat', 'golive', 'bast', 'custom_demo'],
+    active_pages: { kickoff: true, proposal: true, invoice: true, data: true, revisi: true, uat: true, golive: true, bast: true },
+    custom_stages: [{ key: 'custom_demo', title: 'Demo Fitur', desc: 'Cek demo', active: true, done: false }],
+    milestones: {
+      urls: {},
+      phases: [
+        { phase: 'Tahap 0', title: 'Kickoff', status: 'DONE', page_key: 'kickoff', enabled: true },
+        { phase: 'Tahap 1', title: 'Proposal', status: 'IN_PROGRESS', page_key: 'proposal', enabled: true },
+        { phase: 'Tahap 2', title: 'Tagihan', status: 'PENDING', page_key: 'invoice', enabled: true },
+        { phase: 'Tahap 3', title: 'Data', status: 'PENDING', page_key: 'data', enabled: true },
+        { phase: 'Tahap 4', title: 'Revisi', status: 'PENDING', page_key: 'revisi', enabled: true },
+        { phase: 'Tahap 5', title: 'UAT', status: 'PENDING', page_key: 'uat', enabled: true },
+        { phase: 'Tahap 6', title: 'Go-Live', status: 'PENDING', page_key: 'golive', enabled: true },
+        { phase: 'Tahap 7', title: 'BAST', status: 'PENDING', page_key: 'bast', enabled: true },
+        { phase: 'Tahap 8', title: 'Demo Fitur', status: 'PENDING', page_key: 'custom_demo', enabled: true }
+      ]
+    }
+  });
+  assert.strictEqual(saveTampil.ok, true);
+  assert.strictEqual(saveTampil.active_pages.revisi, true);
+  assert.strictEqual(saveTampil.active_pages.uat, true);
+  assert.strictEqual(saveTampil.active_pages.golive, true);
+  assert.strictEqual(saveTampil.active_pages.bast, true);
+
+  const previewRes = callPost({ action: 'adminPreviewPortal', adminToken, projectId: 'PRJ-INV-PHASE' });
+  assert.strictEqual(previewRes.ok, true);
+  assert.strictEqual(previewRes.active_pages.revisi, true);
+  assert.strictEqual(previewRes.active_pages.uat, true);
+  assert.strictEqual(previewRes.project_config.custom_stages[0].active, true);
+
+  const pinVerify = callPost({ action: 'verifyClientPin', accessToken: prjBefore.access_token, pin: '112233', includePortal: true });
+  assert.strictEqual(pinVerify.ok, true);
+  assert.strictEqual(pinVerify.portal.active_pages.revisi, true);
+  assert.strictEqual(pinVerify.portal.active_pages.uat, true);
+  assert.strictEqual(pinVerify.portal.active_pages.golive, true);
+  assert.strictEqual(pinVerify.portal.active_pages.bast, true);
+  assert.strictEqual(pinVerify.portal.project_config.custom_stages[0].active, true);
+});
+
+assert(passed >= 69, 'At least 69 backend tests must execute');
 console.log('ALL_' + passed + '_BACKEND_TESTS: PASSED');

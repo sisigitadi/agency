@@ -735,6 +735,33 @@
     const btn = document.getElementById('btn-dev-preview-client');
     await U.withButtonLock(btn, 'Memuat...', async () => {
       try {
+        if (devMilestonesDirtyPid === selPid) {
+          const ovCur = Api.HubState.adminOverview || {};
+          const existingCur = (ovCur.projects || []).find(p => p.project_id === selPid) || {};
+          const unifiedCur = computeUnifiedStagePayloadFromState(existingCur);
+          const urlD = document.getElementById('ms-url-design');
+          const urlS = document.getElementById('ms-url-staging');
+          const urlL = document.getElementById('ms-url-live');
+          const urlA = document.getElementById('ms-url-admin');
+          const savePre = await Api.apiCall('adminSaveMilestones', {
+            adminToken: Api.getAdminToken(),
+            projectId: selPid,
+            page_order: unifiedCur.pageOrder,
+            active_pages: unifiedCur.activePages,
+            custom_stages: unifiedCur.customStages,
+            milestones: {
+              urls: {
+                design: urlD ? urlD.value.trim() : '',
+                staging: urlS ? urlS.value.trim() : '',
+                live: urlL ? urlL.value.trim() : '',
+                admin: urlA ? urlA.value.trim() : ''
+              },
+              phases: Api.HubState.devMilestones
+            }
+          }, 'POST');
+          if (checkAuthExpiredResponse(savePre)) return;
+          if (savePre && savePre.ok) devMilestonesDirtyPid = '';
+        }
         const res = await Api.apiCall('adminPreviewPortal', {
           adminToken: Api.getAdminToken(),
           projectId: selPid
@@ -4248,8 +4275,10 @@
             const persistedOrder = (res.page_order && Array.isArray(res.page_order))
               ? res.page_order
               : ((savedProj && savedProj.project_config && Array.isArray(savedProj.project_config.page_order)) ? savedProj.project_config.page_order : []);
+            const persistedPages = res.active_pages || (savedProj && savedProj.active_pages) || {};
             const msOrderMismatch = Api.HubState.isLiveApi && unified.pageOrder.length > 0 && JSON.stringify(persistedOrder) !== JSON.stringify(unified.pageOrder);
-            if (Api.HubState.isLiveApi && (!res.backend_rev || msOrderMismatch)) {
+            const activePagesMismatch = Api.HubState.isLiveApi && C.PAGES.some(pg => Boolean(persistedPages[pg.key]) !== Boolean(unified.activePages[pg.key]));
+            if (Api.HubState.isLiveApi && (!res.backend_rev || msOrderMismatch || activePagesMismatch)) {
               document.getElementById('dev-backend-upgrade-banner').classList.remove('hidden');
               U.showToast('Milestone disimpan, namun server GAS belum versi terbaru untuk sinkronisasi urutan tahapan & halaman portal ke Mode Klien.');
             } else {
