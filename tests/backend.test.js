@@ -2029,5 +2029,106 @@ test('65. Shifted page_order, custom_stages, scope_field_order, data_block_order
   assert.strictEqual(reloaded.milestones.phases[1].title, 'Kickoff Setelahnya');
 });
 
-assert(passed >= 65, 'At least 65 backend tests must execute');
+test('66. End-to-end milestone status sync & zero-deadlock progression with adminSaveMilestones page_order, PAID invoice, and APPROVED review', () => {
+  const mkE2E = callPost({
+    action: 'adminSaveProject',
+    adminToken,
+    project: {
+      project_id: 'PRJ-E2E-FLOW',
+      client_name: 'E2E Smooth Co',
+      access_pin: '445566',
+      commercial: {
+        sow_number: 'SOW/E2E/01',
+        package_price: 'Rp 12.000.000',
+        dp_percent: 'DP 50% / Pelunasan 50%',
+        timeline_note: '14 Hari Kerja'
+      },
+      active_pages: { kickoff: true, proposal: true, revisi: true, data: true, invoice: true, uat: true, golive: true, bast: true }
+    }
+  });
+  assert.strictEqual(mkE2E.ok, true);
+
+  // Shifted phases + page_order saved from Tab 3 adminSaveMilestones persists atomically to project_config.page_order too
+  const msSync = callPost({
+    action: 'adminSaveMilestones',
+    adminToken,
+    projectId: 'PRJ-E2E-FLOW',
+    page_order: ['kickoff', 'proposal', 'invoice', 'data', 'revisi', 'uat', 'golive', 'bast'],
+    milestones: {
+      urls: { staging: 'https://staging-e2e.example.com' },
+      phases: [
+        { phase: 'Tahap 0', title: 'Kickoff', status: 'DONE', page_key: 'kickoff', enabled: true },
+        { phase: 'Tahap 1', title: 'Proposal', status: 'IN_PROGRESS', page_key: 'proposal', enabled: true },
+        { phase: 'Tahap 2', title: 'Tagihan DP', status: 'PENDING', page_key: 'invoice', enabled: true },
+        { phase: 'Tahap 3', title: 'Form Data', status: 'PENDING', page_key: 'data', enabled: true },
+        { phase: 'Tahap 4', title: 'Revisi', status: 'PENDING', page_key: 'revisi', enabled: true },
+        { phase: 'Tahap 5', title: 'UAT', status: 'PENDING', page_key: 'uat', enabled: true },
+        { phase: 'Tahap 6', title: 'Go-Live', status: 'PENDING', page_key: 'golive', enabled: true },
+        { phase: 'Tahap 7', title: 'BAST', status: 'PENDING', page_key: 'bast', enabled: true }
+      ]
+    }
+  });
+  assert.strictEqual(msSync.ok, true);
+  assert.deepStrictEqual(msSync.page_order, ['kickoff', 'proposal', 'invoice', 'data', 'revisi', 'uat', 'golive', 'bast']);
+
+  const cliE2E = callPost({ action: 'verifyClientPin', accessToken: mkE2E.access_token, clientPin: '445566' });
+  const subP = callPost({
+    action: 'saveSubmission',
+    clientToken: cliE2E.clientToken,
+    pageKey: 'proposal',
+    mode: 'SUBMIT',
+    clientName: 'E2E Smooth Co',
+    payload: { agreed: true, signatureMode: 'type', signatureTypedName: 'CEO E2E' }
+  });
+  assert.strictEqual(subP.ok, true);
+
+  // Approving proposal marks linked milestone 'proposal' -> DONE and advances next active milestone ('invoice') to IN_PROGRESS
+  const appP = callPost({
+    action: 'adminSetPageReview',
+    adminToken,
+    projectId: 'PRJ-E2E-FLOW',
+    pageKey: 'proposal',
+    submissionId: subP.submission_id,
+    reviewStatus: 'APPROVED'
+  });
+  assert.strictEqual(appP.ok, true);
+
+  let ovFlow = callPost({ action: 'adminGetOverview', adminToken });
+  let prjFlow = ovFlow.projects.find(p => p.project_id === 'PRJ-E2E-FLOW');
+  assert.strictEqual(prjFlow.milestones.phases[1].status, 'DONE');
+  assert.strictEqual(prjFlow.milestones.phases[2].status, 'IN_PROGRESS');
+
+  // Create DP (PAID) and Pelunasan (UNPAID) invoices; marking DP PAID marks invoice milestone DONE & advances data to IN_PROGRESS
+  const invDp = callPost({
+    action: 'adminSaveInvoice',
+    adminToken,
+    invoice: {
+      project_id: 'PRJ-E2E-FLOW',
+      title: 'DP 50%',
+      status: 'PAID',
+      items: [{ description: 'Termin DP', qty: 1, unit_price: 6000000 }]
+    }
+  });
+  assert.strictEqual(invDp.ok, true);
+
+  const invFinal = callPost({
+    action: 'adminSaveInvoice',
+    adminToken,
+    invoice: {
+      project_id: 'PRJ-E2E-FLOW',
+      title: 'Pelunasan 50%',
+      status: 'UNPAID',
+      items: [{ description: 'Pelunasan', qty: 1, unit_price: 6000000 }]
+    }
+  });
+  assert.strictEqual(invFinal.ok, true);
+
+  ovFlow = callPost({ action: 'adminGetOverview', adminToken });
+  prjFlow = ovFlow.projects.find(p => p.project_id === 'PRJ-E2E-FLOW');
+  assert.strictEqual(prjFlow.milestones.phases[2].status, 'DONE');
+  assert.strictEqual(prjFlow.milestones.phases[3].status, 'IN_PROGRESS');
+  assert.deepStrictEqual(prjFlow.project_config.page_order, ['kickoff', 'proposal', 'invoice', 'data', 'revisi', 'uat', 'golive', 'bast']);
+});
+
+assert(passed >= 66, 'At least 66 backend tests must execute');
 console.log('ALL_' + passed + '_BACKEND_TESTS: PASSED');

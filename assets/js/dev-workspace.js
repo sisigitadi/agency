@@ -109,6 +109,63 @@
     return items;
   }
 
+  function syncDevMilestonesOrderToPageOrder(pageItems, pid) {
+    const msList = Api.HubState.devMilestones;
+    if (!Array.isArray(msList) || !msList.length || !Array.isArray(pageItems) || !pageItems.length) return;
+    const orderRank = {};
+    pageItems.forEach((it, idx) => {
+      if (it && it.key) orderRank[String(it.key).trim().toLowerCase()] = idx;
+    });
+    const slotIndices = [];
+    const linkedEntries = [];
+    msList.forEach((ph, idx) => {
+      const pk = String((ph && ph.page_key) || '').trim().toLowerCase();
+      if (pk && orderRank[pk] !== undefined) {
+        slotIndices.push(idx);
+        linkedEntries.push({ ph: ph, rank: orderRank[pk], origIdx: idx });
+      }
+    });
+    if (linkedEntries.length < 2) return;
+    linkedEntries.sort((a, b) => (a.rank - b.rank) || (a.origIdx - b.origIdx));
+    let changed = false;
+    slotIndices.forEach((slotIdx, i) => {
+      if (msList[slotIdx] !== linkedEntries[i].ph) changed = true;
+      msList[slotIdx] = linkedEntries[i].ph;
+    });
+    if (changed) {
+      syncDevMilestoneNumbers();
+      if (pid) devMilestonesDirtyPid = pid;
+    }
+  }
+
+  function syncDevPageItemsOrderToMilestones(msList) {
+    const items = Api.HubState.devPageItems;
+    if (!Array.isArray(items) || !items.length || !Array.isArray(msList) || !msList.length) return;
+    const msRank = {};
+    let rankCounter = 0;
+    msList.forEach((ph) => {
+      const pk = String((ph && ph.page_key) || '').trim().toLowerCase();
+      if (pk && msRank[pk] === undefined) {
+        msRank[pk] = rankCounter++;
+      }
+    });
+    if (rankCounter < 2) return;
+    const slotIndices = [];
+    const matchedItems = [];
+    items.forEach((it, idx) => {
+      const k = String((it && it.key) || '').trim().toLowerCase();
+      if (k && msRank[k] !== undefined) {
+        slotIndices.push(idx);
+        matchedItems.push({ it: it, rank: msRank[k], origIdx: idx });
+      }
+    });
+    if (matchedItems.length < 2) return;
+    matchedItems.sort((a, b) => (a.rank - b.rank) || (a.origIdx - b.origIdx));
+    slotIndices.forEach((slotIdx, i) => {
+      items[slotIdx] = matchedItems[i].it;
+    });
+  }
+
   function moveDevStageItem(fromIdx, toIdx) {
     const items = Api.HubState.devPageItems;
     if (!Array.isArray(items)) return;
@@ -116,9 +173,11 @@
     const moved = items.splice(fromIdx, 1)[0];
     items.splice(toIdx, 0, moved);
     const pid = document.getElementById('adm-project-select') ? document.getElementById('adm-project-select').value : '';
+    syncDevMilestonesOrderToPageOrder(items, pid);
     const ov = Api.HubState.adminOverview || {};
     const proj = (ov.projects || []).find(p => p.project_id === pid) || null;
     renderDevPageToggles(proj);
+    renderDevMilestonesEditor(proj);
   }
 
   const MILESTONE_PRESETS = {
@@ -1485,18 +1544,33 @@
     const msEditor = document.getElementById('adm-milestones-editor');
     if (!msEditor) return;
     const list = Array.isArray(Api.HubState.devMilestones) ? Api.HubState.devMilestones : [];
-    const activePages = (proj && proj.active_pages) || {};
+    const activePages = {};
+    if (proj && proj.active_pages) {
+      Object.assign(activePages, proj.active_pages);
+    }
+    if (Array.isArray(Api.HubState.devPageItems) && Api.HubState.devPageItems.length) {
+      Api.HubState.devPageItems.forEach(it => {
+        if (it && it.key) activePages[it.key] = Boolean(it.active);
+      });
+    }
+    const pageChoices = (Array.isArray(Api.HubState.devPageItems) && Api.HubState.devPageItems.length)
+      ? Api.HubState.devPageItems.map((it, i) => ({ key: it.key, label: (i + 1) + '. ' + U.stripOrderPrefix(it.title) }))
+      : C.PAGES.map(pg => ({ key: pg.key, label: pg.label }));
     msEditor.innerHTML = list.map((ph, idx) => {
       const linkedKey = String(ph.page_key || '').trim();
       const pageDisabled = Boolean(linkedKey && activePages[linkedKey] === false);
       const isEnabled = ph.enabled !== false && !pageDisabled;
-      const linkedMeta = linkedKey ? C.PAGES.find(x => x.key === linkedKey) : null;
+      const linkedMeta = linkedKey ? pageChoices.find(x => x.key === linkedKey) : null;
+      const revSt = (linkedKey && proj && proj.review_status && proj.review_status[linkedKey]) ? proj.review_status[linkedKey].status : '';
+      const pageSelectOpts = '<option value="">' + U.escapeHtml(isEn() ? '(Internal studio milestone)' : '(Tahap pengerjaan internal studio)') + '</option>' +
+        pageChoices.map(ch => '<option value="' + U.escapeHtml(ch.key) + '"' + (linkedKey === ch.key ? ' selected' : '') + '>' + U.escapeHtml(ch.label) + '</option>').join('');
       return '<div class="repeat-card ms-sortable-card" draggable="true" data-ms-card-idx="' + idx + '" style="padding:10px 12px; margin-bottom:8px;">' +
         '<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px;">' +
           '<div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">' +
             '<span class="stage-drag-handle" title="Seret untuk memindahkan urutan tahapan" aria-label="Seret untuk memindahkan urutan tahapan">&#x22EE;&#x22EE;</span>' +
             '<span class="stage-order-num">#' + (idx + 1) + '</span>' +
             '<strong>' + U.escapeHtml(ph.phase || ('Tahap ' + (idx + 1))) + '</strong>' +
+            (revSt === 'APPROVED' ? '<span class="badge badge-ok">' + U.escapeHtml(U.translateStatusLabel('APPROVED')) + '</span>' : '') +
             (pageDisabled && linkedMeta ? '<span class="badge badge-neutral">' + U.escapeHtml(isEn() ? ('Hidden (Tab "' + linkedMeta.label + '" off)') : ('Nonaktif (Tab "' + linkedMeta.label + '" nonaktif)')) + '</span>' : '') +
           '</div>' +
           '<div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">' +
@@ -1520,7 +1594,8 @@
           '</select></div>' +
           '<div class="field"><label for="ms-b-' + idx + '">' + U.escapeHtml(isEn() ? 'Milestone Tag' : 'Label Termin') + '</label><input id="ms-b-' + idx + '" type="text" value="' + U.escapeHtml(ph.termin_badge || '') + '" data-ms-idx="' + idx + '" data-ms-key="termin_badge"></div>' +
           '<div class="field"><label for="ms-d-' + idx + '">' + U.escapeHtml(isEn() ? 'Target Date' : 'Tanggal Target') + '</label><input id="ms-d-' + idx + '" type="text" data-date-picker="1" placeholder="DD/MM/YYYY" maxlength="10" inputmode="numeric" autocomplete="off" value="' + U.escapeHtml(U.formatDdMmYyyy(ph.target_date)) + '" data-ms-idx="' + idx + '" data-ms-key="target_date"></div>' +
-          '<div class="field"><label for="ms-n-' + idx + '">' + U.escapeHtml(isEn() ? 'Notes' : 'Catatan') + '</label><input id="ms-n-' + idx + '" type="text" value="' + U.escapeHtml(ph.notes || '') + '" data-ms-idx="' + idx + '" data-ms-key="notes"></div>' +
+          '<div class="field"><label for="ms-pk-' + idx + '">' + U.escapeHtml(isEn() ? 'Linked Portal Stage' : 'Tautan Tahap Portal') + '</label><select id="ms-pk-' + idx + '" data-ms-idx="' + idx + '" data-ms-key="page_key">' + pageSelectOpts + '</select></div>' +
+          '<div class="field col-span-3"><label for="ms-n-' + idx + '">' + U.escapeHtml(isEn() ? 'Notes' : 'Catatan') + '</label><input id="ms-n-' + idx + '" type="text" value="' + U.escapeHtml(ph.notes || '') + '" data-ms-idx="' + idx + '" data-ms-key="notes"></div>' +
         '</div>' +
       '</div>';
     }).join('');
@@ -1545,11 +1620,13 @@
     const moved = items.splice(fromIdx, 1)[0];
     items.splice(toIdx, 0, moved);
     syncDevMilestoneNumbers();
+    syncDevPageItemsOrderToMilestones(items);
     const pid = document.getElementById('adm-project-select') ? document.getElementById('adm-project-select').value : '';
     if (pid) devMilestonesDirtyPid = pid;
     const ov = Api.HubState.adminOverview || {};
     const proj = (ov.projects || []).find(p => p.project_id === pid) || null;
     renderDevMilestonesEditor(proj);
+    renderDevPageToggles(proj);
   }
 
   function populateDevMilestonesForm(projectId) {
@@ -3364,6 +3441,10 @@
         const match = items.find(x => x.key === doneKey);
         if (match) match.done = Boolean(e.target.checked);
       }
+      const pid = document.getElementById('adm-project-select') ? document.getElementById('adm-project-select').value : '';
+      const ov = Api.HubState.adminOverview || {};
+      const proj = (ov.projects || []).find(p => p.project_id === pid) || null;
+      renderDevMilestonesEditor(proj);
     });
     togglesWrap.addEventListener('click', (e) => {
       const moveBtn = e.target.closest('[data-stage-move]');
@@ -3820,6 +3901,7 @@
             } else {
               populateAdminProjectForm(pid);
               if (projectPayload.milestones) populateDevMilestonesForm(pid);
+              else renderDevMilestonesEditor(savedProj || existing);
               U.showToast('Pengaturan proyek ' + pid + ' disimpan & terverifikasi.');
             }
             showGeneratedClientPin(res.generated_client_pin || newClientPin || '', pid);
@@ -3901,6 +3983,13 @@
           : (key === 'enabled' ? Boolean(e.target.checked) : e.target.value);
         const pid = document.getElementById('adm-project-select') ? document.getElementById('adm-project-select').value : '';
         if (pid) devMilestonesDirtyPid = pid;
+        if (key === 'status' || key === 'enabled' || key === 'page_key') {
+          const ov = Api.HubState.adminOverview || {};
+          const proj = (ov.projects || []).find(p => p.project_id === pid) || null;
+          if (key === 'page_key') syncDevPageItemsOrderToMilestones(Api.HubState.devMilestones);
+          renderDevMilestonesEditor(proj);
+          if (key === 'page_key') renderDevPageToggles(proj);
+        }
       }
     });
     msEditorEl.addEventListener('click', (e) => {
@@ -4091,11 +4180,15 @@
     document.getElementById('btn-save-milestones').addEventListener('click', async function () {
       const pid = document.getElementById('adm-project-select').value;
       if (!pid) { U.showToast('Pilih atau buat proyek terlebih dahulu.'); return; }
+      const pageOrderPayload = (Array.isArray(Api.HubState.devPageItems) && Api.HubState.devPageItems.length)
+        ? Api.HubState.devPageItems.map(x => x.key)
+        : undefined;
       await U.withButtonLock(this, 'Menyimpan...', async () => {
         try {
           const res = await Api.apiCall('adminSaveMilestones', {
             adminToken: Api.getAdminToken(),
             projectId: pid,
+            page_order: pageOrderPayload,
             milestones: {
               urls: {
                 design: document.getElementById('ms-url-design').value.trim(),
@@ -4110,10 +4203,21 @@
           if (res && res.ok) {
             devMilestonesDirtyPid = '';
             await loadAdminOverview({ preserveForms: true });
-            if (Api.HubState.isLiveApi && !res.backend_rev) {
+            const savedProj = ((Api.HubState.adminOverview && Api.HubState.adminOverview.projects) || []).find(p => p.project_id === pid) || null;
+            const persistedOrder = (res.page_order && Array.isArray(res.page_order))
+              ? res.page_order
+              : ((savedProj && savedProj.project_config && Array.isArray(savedProj.project_config.page_order)) ? savedProj.project_config.page_order : []);
+            const msOrderMismatch = Api.HubState.isLiveApi && pageOrderPayload && JSON.stringify(persistedOrder) !== JSON.stringify(pageOrderPayload);
+            if (Api.HubState.isLiveApi && (!res.backend_rev || msOrderMismatch)) {
               document.getElementById('dev-backend-upgrade-banner').classList.remove('hidden');
+              U.showToast('Milestone disimpan, namun server GAS belum versi terbaru untuk sinkronisasi urutan tahapan ke Mode Klien.');
+            } else {
+              if (savedProj) {
+                populateAdminProjectForm(pid);
+                populateDevMilestonesForm(pid);
+              }
+              U.showToast('Milestone & urutan tahapan proyek ' + pid + ' disimpan & disinkronkan ke Mode Klien.');
             }
-            U.showToast('Milestone proyek ' + pid + ' disimpan.');
           }
           else U.showToast((res && res.error) ? res.error : 'Gagal menyimpan milestone.');
         } catch (err) { U.showToast('Kendala koneksi: ' + err.message); }

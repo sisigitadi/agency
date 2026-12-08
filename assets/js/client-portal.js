@@ -117,25 +117,55 @@
     return ordered;
   }
 
+  function resolveClientPhasePageKey(ph, idx) {
+    if (!ph || typeof ph !== 'object') return '';
+    return String(ph.page_key !== undefined ? (ph.page_key || '') : (DEFAULT_PHASE_PAGE_KEYS[idx] || '')).trim().toLowerCase();
+  }
+
+  function isLinkedMilestoneDone(pageKey, data) {
+    if (!pageKey || !data || !data.milestones || !Array.isArray(data.milestones.phases)) return false;
+    return data.milestones.phases.some((ph, idx) => {
+      if (!ph || ph.enabled === false) return false;
+      return resolveClientPhasePageKey(ph, idx) === pageKey && ph.status === 'DONE';
+    });
+  }
+
   function isClientPageStageDone(pageKey, data) {
     if (!data || typeof data !== 'object') return false;
-    const custom = findCustomStage(pageKey, data);
-    if (custom) return Boolean(custom.done);
-    if (pageKey === 'kickoff') return true;
     const rev = data.review_status || {};
     const states = data.latest_states || {};
     const stRev = rev[pageKey] && rev[pageKey].status;
     if (stRev === 'REVISION_NEEDED') return false;
+
+    const custom = findCustomStage(pageKey, data);
+    if (custom) return Boolean(custom.done) || isLinkedMilestoneDone(pageKey, data);
     if (stRev === 'APPROVED') return true;
+    if (isLinkedMilestoneDone(pageKey, data)) return true;
+    if (pageKey === 'kickoff') return true;
 
     if (pageKey === 'proposal') {
-      return Boolean(data.proposal_agreed_for_contact) || Boolean(data.commercial && data.commercial.price_agreed);
+      return Boolean(data.proposal_agreed_for_contact) ||
+        Boolean(data.commercial && data.commercial.price_agreed) ||
+        Boolean(states.proposal && states.proposal.mode === 'SUBMIT');
     }
     if (pageKey === 'invoice') {
       const pubInvs = Array.isArray(data.invoices) ? data.invoices.filter(x => x.status !== 'DRAFT' && x.status !== 'VOID') : [];
-      return pubInvs.length > 0 && pubInvs.every(inv => inv.status === 'PAID');
+      const com = (data.commercial && typeof data.commercial === 'object') ? data.commercial : {};
+      const numericPrice = U.parseIdrNumber ? U.parseIdrNumber(com.package_price) : 0;
+      const isAgreed = U.isProjectPriceAgreed ? U.isProjectPriceAgreed(data, pubInvs) : Boolean(com.price_agreed);
+      if (pubInvs.length === 0) {
+        return Boolean(isAgreed || numericPrice <= 0);
+      }
+      if (pubInvs.every(inv => inv.status === 'PAID')) return true;
+      if (pubInvs.some(inv => inv.status === 'PAID')) {
+        const orderedEnabled = getOrderedClientStages(data).filter(p => p.active === true && p.key !== 'revisi');
+        const invIdx = orderedEnabled.findIndex(p => p.key === 'invoice');
+        const hasPreLaunchAfter = invIdx !== -1 && orderedEnabled.slice(invIdx + 1).some(p => ['data', 'uat'].indexOf(p.key) !== -1 || p.isCustom);
+        if (hasPreLaunchAfter) return true;
+      }
+      return false;
     }
-    if (pageKey === 'data' || pageKey === 'golive' || pageKey === 'revisi') {
+    if (pageKey === 'data' || pageKey === 'uat' || pageKey === 'golive' || pageKey === 'revisi' || pageKey === 'bast') {
       return Boolean(states[pageKey] && states[pageKey].mode === 'SUBMIT');
     }
     return false;
@@ -181,14 +211,14 @@
     const enabledPhases = [];
     rawPhases.forEach((ph, idx) => {
       if (!ph || ph.enabled === false) return;
-      const linkedKey = String(ph.page_key !== undefined ? (ph.page_key || '') : (DEFAULT_PHASE_PAGE_KEYS[idx] || '')).trim();
+      const linkedKey = resolveClientPhasePageKey(ph, idx);
       if (linkedKey && activePages[linkedKey] === false) return;
       const isPortalDone = linkedKey
         ? (linkedKey === 'proposal'
             ? (isClientPageStageDone('proposal', data) && (!activePages.invoice || isClientPageStageDone('invoice', data)))
             : isClientPageStageDone(linkedKey, data))
         : false;
-      const isDone = ph.status === 'DONE' || (isPortalDone && ph.status !== 'IN_PROGRESS');
+      const isDone = ph.status === 'DONE' || isPortalDone;
       const isInProgress = !isDone && ph.status === 'IN_PROGRESS';
       enabledPhases.push({
         phase: ph,
@@ -1635,11 +1665,12 @@
     }
 
     const visiblePages = getVisibleClientPages(data);
-    const active = {};
-    visiblePages.forEach(p => { active[p.key] = true; });
     const states = data.latest_states || {};
     const rev = data.review_status || {};
     const invoices = Array.isArray(data.invoices) ? data.invoices.filter(x => x.status !== 'DRAFT' && x.status !== 'VOID') : [];
+    const com = (data.commercial && typeof data.commercial === 'object') ? data.commercial : {};
+    const isAgreed = U.isProjectPriceAgreed ? U.isProjectPriceAgreed(data, invoices) : Boolean(com.price_agreed);
+    const numericPrice = U.parseIdrNumber ? U.parseIdrNumber(com.package_price) : 0;
 
     let targetPage = '';
     let message = '';
@@ -1648,27 +1679,67 @@
     if (revNeed) {
       targetPage = revNeed.key;
       message = t('next.revision', 'Ada catatan penyesuaian dari pengembang pada salah satu dokumen.') + ' (' + getPageLabel(targetPage) + ')';
-    } else if (active.proposal && (!states.proposal || states.proposal.mode !== 'SUBMIT')) {
-      targetPage = 'proposal';
-      message = t('next.proposal', 'Langkah berikut: Tinjau dan setujui proposal kerja sama proyek.');
-    } else if (active.invoice && invoices.some(inv => inv.status !== 'PAID' && inv.status !== 'VERIFYING')) {
-      targetPage = 'invoice';
-      message = t('next.invoice', 'Langkah berikut: Selesaikan pembayaran tagihan yang aktif agar pengerjaan berlanjut.');
-    } else if (active.data && (!states.data || states.data.mode !== 'SUBMIT')) {
-      targetPage = 'data';
-      message = t('next.data', 'Langkah berikut: Lengkapi materi dan informasi bisnis yang diperlukan tim studio.');
-    } else if (active.uat && (!states.uat || states.uat.mode !== 'SUBMIT')) {
-      targetPage = 'uat';
-      message = t('next.uat', 'Langkah berikut: Uji hasil pengerjaan dan beri persetujuan sebelum rilis.');
-    } else if (active.golive && (!states.golive || states.golive.mode !== 'SUBMIT')) {
-      targetPage = 'golive';
-      message = t('next.golive', 'Langkah berikut: Periksa daftar kesiapan peluncuran website.');
-    } else if (active.bast && (!states.bast || states.bast.mode !== 'SUBMIT')) {
-      targetPage = 'bast';
-      message = t('next.bast', 'Langkah berikut: Konfirmasi serah terima akhir proyek (BAST).');
     } else {
-      targetPage = '';
-      message = t('next.all_good', 'Semua dokumen tahap aktif sudah terkirim. Pantau progres terbaru di Ringkasan.');
+      for (let i = 0; i < visiblePages.length; i++) {
+        const p = visiblePages[i];
+        if (p.key === 'kickoff' || p.key === 'revisi') continue;
+        if (p.isCustom) {
+          if (!isClientPageStageDone(p.key, data)) {
+            targetPage = p.key;
+            message = isEn()
+              ? ('Current active stage: ' + getPageLabel(p.key) + ' (in progress by the studio).')
+              : ('Tahap aktif saat ini: ' + getPageLabel(p.key) + ' (sedang dikerjakan oleh tim studio).');
+            break;
+          }
+          continue;
+        }
+        if (p.key === 'proposal' && (!states.proposal || states.proposal.mode !== 'SUBMIT') && !isClientPageStageDone('proposal', data)) {
+          targetPage = 'proposal';
+          message = t('next.proposal', 'Langkah berikut: Tinjau dan setujui proposal kerja sama proyek.');
+          break;
+        }
+        if (p.key === 'invoice') {
+          if (!isAgreed && numericPrice > 0) {
+            targetPage = 'invoice';
+            message = isEn() ? 'Next step: Confirm the agreed package price/fee in Invoice.' : 'Langkah berikut: Konfirmasikan kesepakatan harga/biaya proyek di menu Tagihan.';
+            break;
+          }
+          if (invoices.some(inv => inv.status !== 'PAID' && inv.status !== 'VERIFYING')) {
+            targetPage = 'invoice';
+            message = t('next.invoice', 'Langkah berikut: Selesaikan pembayaran tagihan yang aktif agar pengerjaan berlanjut.');
+            break;
+          }
+          if (invoices.some(inv => inv.status === 'VERIFYING') && !isClientPageStageDone('invoice', data)) {
+            targetPage = 'invoice';
+            message = isEn() ? 'Payment proof received and is being verified by the studio.' : 'Bukti pembayaran telah dikirim dan sedang diverifikasi oleh tim studio.';
+            break;
+          }
+          continue;
+        }
+        if (p.key === 'data' && (!states.data || states.data.mode !== 'SUBMIT') && !isClientPageStageDone('data', data)) {
+          targetPage = 'data';
+          message = t('next.data', 'Langkah berikut: Lengkapi materi dan informasi bisnis yang diperlukan tim studio.');
+          break;
+        }
+        if (p.key === 'uat' && (!states.uat || states.uat.mode !== 'SUBMIT') && !isClientPageStageDone('uat', data)) {
+          targetPage = 'uat';
+          message = t('next.uat', 'Langkah berikut: Uji hasil pengerjaan dan beri persetujuan sebelum rilis.');
+          break;
+        }
+        if (p.key === 'golive' && (!states.golive || states.golive.mode !== 'SUBMIT') && !isClientPageStageDone('golive', data)) {
+          targetPage = 'golive';
+          message = t('next.golive', 'Langkah berikut: Periksa daftar kesiapan peluncuran website.');
+          break;
+        }
+        if (p.key === 'bast' && (!states.bast || states.bast.mode !== 'SUBMIT') && !isClientPageStageDone('bast', data)) {
+          targetPage = 'bast';
+          message = t('next.bast', 'Langkah berikut: Konfirmasi serah terima akhir proyek (BAST).');
+          break;
+        }
+      }
+      if (!targetPage && !message) {
+        message = t('next.all_good', 'Semua dokumen tahap aktif sudah terkirim. Pantau progres terbaru di Ringkasan.');
+      }
     }
 
     bar.classList.remove('hidden');
@@ -1874,16 +1945,29 @@
     renderPortalNav();
     renderClientStudioContactBar(res);
     renderClientNextActionBar(res);
+    applyPreviewReadOnlyState(Boolean(res.is_archived));
+    applyProposalLockState(res);
 
     const visiblePages = getVisibleClientPages(res);
     const curPage = Api.HubState.currentPage;
     if (curPage && !visiblePages.some(p => p.key === curPage)) {
-      switchPortalPage(curPage);
+      if (visiblePages.length) {
+        const nextBtnTarget = (document.getElementById('btn-client-next-action') || {}).dataset ? document.getElementById('btn-client-next-action').dataset.targetPage : '';
+        const fallbackKey = (nextBtnTarget && visiblePages.some(p => p.key === nextBtnTarget)) ? nextBtnTarget : visiblePages[0].key;
+        switchPortalPage(fallbackKey);
+        U.showToast(isEn()
+          ? ('Active stage updated by developer. Switched to ' + getPageLabel(fallbackKey, res) + '.')
+          : ('Tahapan aktif diperbarui pengembang. Dialihkan ke ' + getPageLabel(fallbackKey, res) + '.'));
+      } else {
+        switchPortalPage(curPage);
+      }
     } else if (!curPage) {
       const target = (Api.HubState.requestedPage && visiblePages.some(p => p.key === Api.HubState.requestedPage))
         ? Api.HubState.requestedPage
         : ((visiblePages[0] && visiblePages[0].key) || 'kickoff');
-      switchPortalPage(target);
+      if (visiblePages.length) switchPortalPage(target);
+    } else if (curPage && curPage.startsWith('custom_')) {
+      switchPortalPage(curPage);
     }
 
     if (o.manual) {
@@ -1898,8 +1982,9 @@
       return;
     }
     const view = document.getElementById('client-workspace-view');
-    const pagesWrap = document.getElementById('portal-pages-wrap');
-    if (!view || view.classList.contains('hidden') || !pagesWrap || pagesWrap.classList.contains('hidden')) return;
+    const pinGate = document.getElementById('gate-client-pin');
+    if (!view || view.classList.contains('hidden')) return;
+    if (pinGate && !pinGate.classList.contains('hidden')) return;
     if (document.visibilityState && document.visibilityState !== 'visible') return;
     const token = Api.getClientToken(Api.HubState.accessToken);
     if (!token || !Api.HubState.portalData || Api.HubState.portalData.preview) return;
@@ -2971,6 +3056,8 @@
             }
             lastClientSyncCheckAt = Date.now();
             renderClientInvoices(Api.HubState.portalData);
+            renderClientKickoff(Api.HubState.portalData);
+            renderPortalNav();
             renderClientNextActionBar(Api.HubState.portalData);
             U.showToast(isEn() ? 'Payment confirmation sent. Status is now Verifying.' : 'Konfirmasi pembayaran terkirim. Status menjadi Menunggu Verifikasi.');
           } else if (res && res.authExpired) {
@@ -3021,6 +3108,8 @@
             }
             lastClientSyncCheckAt = Date.now();
             renderClientInvoices(Api.HubState.portalData);
+            renderClientKickoff(Api.HubState.portalData);
+            renderPortalNav();
             renderClientNextActionBar(Api.HubState.portalData);
             U.showToast(isEn() ? 'Price agreement confirmed.' : 'Kesepakatan harga & biaya disetujui.');
           } catch (err) {

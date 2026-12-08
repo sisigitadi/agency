@@ -943,14 +943,14 @@ function defaultMilestones_() {
       admin: ''
     },
     phases: [
-      { phase: 'Fase 0', title: 'Discovery Brief & Kualifikasi', status: 'DONE', termin_badge: '', target_date: '', notes: 'Permintaan proyek diterima dan disepakati ruang lingkupnya.' },
-      { phase: 'Fase 1', title: 'Persetujuan Proposal & Pembayaran DP', status: 'IN_PROGRESS', termin_badge: 'DP 50%', target_date: '', notes: 'Tanda tangan Proposal/SOW dan pelunasan termin DP.' },
-      { phase: 'Fase 2', title: 'Pengumpulan Data & Aset Konten', status: 'PENDING', termin_badge: '', target_date: '', notes: 'Pengisian Form Data modular dan unggah materi visual.' },
-      { phase: 'Fase 3', title: 'Desain UI & Pengembangan Sistem', status: 'PENDING', termin_badge: '', target_date: '', notes: 'Eksekusi desain responsif, struktur halaman, dan fitur utama.' },
-      { phase: 'Fase 4', title: 'Review Klien & Change Request', status: 'PENDING', termin_badge: '', target_date: '', notes: 'Peninjauan hasil staging dan penyesuaian sesuai ruang lingkup.' },
-      { phase: 'Fase 5', title: 'QA / UAT Sign-Off', status: 'PENDING', termin_badge: '', target_date: '', notes: 'Pengujian skenario fungsional dan tampilan bersama klien.' },
-      { phase: 'Fase 6', title: 'Pelunasan & Cutover Go-Live', status: 'PENDING', termin_badge: 'Pelunasan', target_date: '', notes: 'Pelunasan akhir, konfigurasi domain produksi, dan publikasi.' },
-      { phase: 'Fase 7', title: 'BAST Serah Terima & Masa Garansi SLA', status: 'PENDING', termin_badge: '', target_date: '', notes: 'Penandatanganan BAST dan aktivasi dukungan garansi.' }
+      { phase: 'Fase 0', title: 'Discovery Brief & Kualifikasi', status: 'DONE', termin_badge: '', target_date: '', notes: 'Permintaan proyek diterima dan disepakati ruang lingkupnya.', page_key: 'kickoff', enabled: true },
+      { phase: 'Fase 1', title: 'Persetujuan Proposal & Pembayaran DP', status: 'IN_PROGRESS', termin_badge: 'DP 50%', target_date: '', notes: 'Tanda tangan Proposal/SOW dan pelunasan termin DP.', page_key: 'proposal', enabled: true },
+      { phase: 'Fase 2', title: 'Pengumpulan Data & Aset Konten', status: 'PENDING', termin_badge: '', target_date: '', notes: 'Pengisian Form Data modular dan unggah materi visual.', page_key: 'data', enabled: true },
+      { phase: 'Fase 3', title: 'Desain UI & Pengembangan Sistem', status: 'PENDING', termin_badge: '', target_date: '', notes: 'Eksekusi desain responsif, struktur halaman, dan fitur utama.', page_key: '', enabled: true },
+      { phase: 'Fase 4', title: 'Review Klien & Change Request', status: 'PENDING', termin_badge: '', target_date: '', notes: 'Peninjauan hasil staging dan penyesuaian sesuai ruang lingkup.', page_key: 'revisi', enabled: true },
+      { phase: 'Fase 5', title: 'QA / UAT Sign-Off', status: 'PENDING', termin_badge: '', target_date: '', notes: 'Pengujian skenario fungsional dan tampilan bersama klien.', page_key: 'uat', enabled: true },
+      { phase: 'Fase 6', title: 'Pelunasan & Cutover Go-Live', status: 'PENDING', termin_badge: 'Pelunasan', target_date: '', notes: 'Pelunasan akhir, konfigurasi domain produksi, dan publikasi.', page_key: 'golive', enabled: true },
+      { phase: 'Fase 7', title: 'BAST Serah Terima & Masa Garansi SLA', status: 'PENDING', termin_badge: '', target_date: '', notes: 'Penandatanganan BAST dan aktivasi dukungan garansi.', page_key: 'bast', enabled: true }
     ]
   };
 }
@@ -4478,6 +4478,41 @@ function handleAdminSaveProject_(body) {
   return out;
 }
 
+const DEFAULT_PHASE_LINK_KEYS_ = ['kickoff', 'proposal', 'data', '', 'revisi', 'uat', 'golive', 'bast'];
+
+function syncMilestoneStatusForPage_(milestonesObj, pageKey, nextStatus, advanceNext) {
+  if (!milestonesObj || !Array.isArray(milestonesObj.phases) || !pageKey) return false;
+  let changed = false;
+  let matchedIdx = -1;
+  for (let i = 0; i < milestonesObj.phases.length; i++) {
+    const ph = milestonesObj.phases[i];
+    if (!ph || typeof ph !== 'object') continue;
+    const pk = String(ph.page_key !== undefined ? (ph.page_key || '') : (DEFAULT_PHASE_LINK_KEYS_[i] || '')).trim().toLowerCase();
+    if (pk === pageKey) {
+      if (nextStatus && ph.status !== nextStatus) {
+        if (nextStatus === 'IN_PROGRESS' || ph.status !== 'DONE') {
+          ph.status = nextStatus;
+          changed = true;
+        }
+      }
+      matchedIdx = i;
+      break;
+    }
+  }
+  if (advanceNext && matchedIdx !== -1 && nextStatus === 'DONE') {
+    for (let j = matchedIdx + 1; j < milestonesObj.phases.length; j++) {
+      const nextPh = milestonesObj.phases[j];
+      if (!nextPh || nextPh.enabled === false) continue;
+      if (nextPh.status === 'PENDING') {
+        nextPh.status = 'IN_PROGRESS';
+        changed = true;
+      }
+      break;
+    }
+  }
+  return changed;
+}
+
 function handleAdminSaveMilestones_(body) {
   if (!verifyAdminToken_(body.adminToken)) {
     return errOut_('AUTH_EXPIRED', 'Sesi pengembang telah berakhir. Silakan masuk ulang.', { authExpired: true });
@@ -4501,6 +4536,10 @@ function handleAdminSaveMilestones_(body) {
   const sizeErr = assertCellSizeLimit_(msJson, 'milestone');
   if (sizeErr) return errOut_('VALIDATION', sizeErr);
 
+  const reqPageOrder = Array.isArray(body.page_order)
+    ? body.page_order.map(function (k) { return asString_(k).trim().toLowerCase(); }).filter(function (k) { return /^[a-z0-9_-]{1,64}$/.test(k); })
+    : null;
+
   return withScriptLock_(function () {
     const project = findProjectRow_(pid);
     if (!project) return errOut_('NOT_FOUND', 'Proyek tidak ditemukan.');
@@ -4508,11 +4547,28 @@ function handleAdminSaveMilestones_(body) {
     const sheet = ensureSheet_(ss, PORTAL_SHEETS.PROJECTS, HEADERS_PROJECTS);
     const col = getHeaderColMap_(sheet, HEADERS_PROJECTS);
     const now = nowWib_();
+    let savedPageOrder = project.project_config && Array.isArray(project.project_config.page_order) ? project.project_config.page_order : [];
+    if (reqPageOrder && reqPageOrder.length) {
+      const cfg = Object.assign({}, project.project_config || normalizeProjectConfig_('', null), { page_order: reqPageOrder });
+      const cfgJson = JSON.stringify(cfg);
+      if (assertCellSizeLimit_(cfgJson, 'konfigurasi proyek')) {
+        return errOut_('VALIDATION', 'Ukuran konfigurasi urutan melebihi batas sel.');
+      }
+      sheet.getRange(project.rowIndex, colIdx_(col, 'project_config_json', COL_AH_PROJECTS.PROJECT_CONFIG_JSON) + 1).setValue(cfgJson);
+      savedPageOrder = reqPageOrder;
+    }
     sheet.getRange(project.rowIndex, colIdx_(col, 'milestones_json', COL_AH_PROJECTS.MILESTONES_JSON) + 1).setValue(msJson);
     sheet.getRange(project.rowIndex, colIdx_(col, 'updated_at', COL_AH_PROJECTS.UPDATED_AT) + 1).setValue(now);
     SpreadsheetApp.flush();
     bumpSyncVersion_(project.project_id);
-    return { ok: true, backend_version: BACKEND_VERSION, backend_rev: BACKEND_REVISION, project_id: project.project_id, updated_at: now };
+    return {
+      ok: true,
+      backend_version: BACKEND_VERSION,
+      backend_rev: BACKEND_REVISION,
+      project_id: project.project_id,
+      page_order: savedPageOrder,
+      updated_at: now
+    };
   });
 }
 
@@ -4724,6 +4780,14 @@ function handleAdminSaveInvoice_(body) {
     } else {
       sheet.appendRow(rowValues);
     }
+    if (status === 'PAID' && project.milestones && Array.isArray(project.milestones.phases)) {
+      const nextMs = JSON.parse(JSON.stringify(project.milestones));
+      if (syncMilestoneStatusForPage_(nextMs, 'invoice', 'DONE', true)) {
+        const projSheet = ensureSheet_(ss, PORTAL_SHEETS.PROJECTS, HEADERS_PROJECTS);
+        const pCol = getHeaderColMap_(projSheet, HEADERS_PROJECTS);
+        projSheet.getRange(project.rowIndex, colIdx_(pCol, 'milestones_json', COL_AH_PROJECTS.MILESTONES_JSON) + 1).setValue(JSON.stringify(nextMs));
+      }
+    }
     SpreadsheetApp.flush();
 
     return {
@@ -4925,6 +4989,13 @@ function handleAdminSetPageReview_(body) {
         updatedCom.price_agreed_at = now;
         updatedCom.price_agreed_by = project.client_name || 'Proposal Disetujui';
         projSheet.getRange(project.rowIndex, colIdx_(pCol, 'commercial_json', COL_AH_PROJECTS.COMMERCIAL_JSON) + 1).setValue(JSON.stringify(updatedCom));
+      }
+    }
+    if (project.milestones && Array.isArray(project.milestones.phases)) {
+      const msCopy = JSON.parse(JSON.stringify(project.milestones));
+      const msNext = reviewStatus === 'APPROVED' ? 'DONE' : (reviewStatus === 'REVISION_NEEDED' ? 'IN_PROGRESS' : '');
+      if (msNext && syncMilestoneStatusForPage_(msCopy, pageKey, msNext, reviewStatus === 'APPROVED')) {
+        projSheet.getRange(project.rowIndex, colIdx_(pCol, 'milestones_json', COL_AH_PROJECTS.MILESTONES_JSON) + 1).setValue(JSON.stringify(msCopy));
       }
     }
     projSheet.getRange(project.rowIndex, colIdx_(pCol, 'updated_at', COL_AH_PROJECTS.UPDATED_AT) + 1).setValue(now);

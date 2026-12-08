@@ -1945,10 +1945,19 @@
       const pid = String(payload.projectId || '').trim().toUpperCase();
       if (!db.projects[pid]) return mockErr('NOT_FOUND', 'Proyek tidak ditemukan.');
       db.projects[pid].milestones = payload.milestones;
+      let savedPageOrder = (db.projects[pid].project_config && Array.isArray(db.projects[pid].project_config.page_order))
+        ? db.projects[pid].project_config.page_order
+        : [];
+      if (Array.isArray(payload.page_order) && payload.page_order.length) {
+        db.projects[pid].project_config = Object.assign({}, db.projects[pid].project_config || {}, {
+          page_order: payload.page_order.map(k => String(k || '').trim().toLowerCase()).filter(Boolean)
+        });
+        savedPageOrder = db.projects[pid].project_config.page_order;
+      }
       db.projects[pid].updated_at = now;
       bumpMockSyncVersion(db, pid);
       saveMockDb(db);
-      return { ok: true, backend_version: C.APP_VERSION, backend_rev: '2026-12-08-r72', project_id: pid, updated_at: now };
+      return { ok: true, backend_version: C.APP_VERSION, backend_rev: '2026-12-08-r72', project_id: pid, page_order: savedPageOrder, updated_at: now };
     }
 
     if (action === 'adminSaveBlueprint') {
@@ -2043,6 +2052,22 @@
       };
       if (idx !== -1) db.invoices[idx] = record;
       else db.invoices.unshift(record);
+      if (status === 'PAID' && db.projects[pid] && db.projects[pid].milestones && Array.isArray(db.projects[pid].milestones.phases)) {
+        const msDef = ['kickoff', 'proposal', 'data', '', 'revisi', 'uat', 'golive', 'bast'];
+        const phases = db.projects[pid].milestones.phases;
+        for (let i = 0; i < phases.length; i++) {
+          const ph = phases[i];
+          if (!ph) continue;
+          const pk = String(ph.page_key !== undefined ? (ph.page_key || '') : (msDef[i] || '')).trim().toLowerCase();
+          if (pk === 'invoice') {
+            ph.status = 'DONE';
+            for (let j = i + 1; j < phases.length; j++) {
+              if (phases[j] && phases[j].enabled !== false && phases[j].status === 'PENDING') { phases[j].status = 'IN_PROGRESS'; break; }
+            }
+            break;
+          }
+        }
+      }
       bumpMockSyncVersion(db, pid);
       saveMockDb(db);
       return { ok: true, backend_version: C.APP_VERSION, invoice_no: no, grand_total: grand, status, email_status: 'MOCK_OK' };
@@ -2098,6 +2123,26 @@
           proj.commercial.price_agreed = true;
           proj.commercial.price_agreed_at = now;
           proj.commercial.price_agreed_by = proj.client_name || 'Proposal Disetujui';
+        }
+      }
+      if (proj.milestones && Array.isArray(proj.milestones.phases)) {
+        const msDef = ['kickoff', 'proposal', 'data', '', 'revisi', 'uat', 'golive', 'bast'];
+        for (let i = 0; i < proj.milestones.phases.length; i++) {
+          const ph = proj.milestones.phases[i];
+          if (!ph) continue;
+          const pk = String(ph.page_key !== undefined ? (ph.page_key || '') : (msDef[i] || '')).trim().toLowerCase();
+          if (pk === pageKey) {
+            if (revStatus === 'APPROVED') {
+              ph.status = 'DONE';
+              for (let j = i + 1; j < proj.milestones.phases.length; j++) {
+                const nph = proj.milestones.phases[j];
+                if (nph && nph.enabled !== false && nph.status === 'PENDING') { nph.status = 'IN_PROGRESS'; break; }
+              }
+            } else if (revStatus === 'REVISION_NEEDED' && ph.status === 'DONE') {
+              ph.status = 'IN_PROGRESS';
+            }
+            break;
+          }
         }
       }
       proj.updated_at = now;
