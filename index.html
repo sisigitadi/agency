@@ -579,10 +579,35 @@
         <!-- Halaman 5: Tagihan & Invoice Resmi -->
         <section id="page-invoice" class="portal-page hidden" role="tabpanel" aria-label="Tagihan dan Invoice">
           <div id="review-banner-invoice" class="review-banner"></div>
-          <div class="card invoice-list-panel">
+          <div id="client-price-agreement-card" class="card">
             <div class="card-head">
               <div>
-                <h1 data-i18n="inv.title">Tagihan &amp; Invoice Resmi Proyek</h1>
+                <h1 data-i18n="inv.agree_title">Informasi Kesepakatan Harga &amp; Biaya</h1>
+                <div class="card-sub" data-i18n="inv.agree_sub">Rincian biaya paket dan skema pembayaran yang disepakati sebagai dasar penerbitan invoice proyek.</div>
+              </div>
+              <span id="client-price-agree-badge" class="badge badge-warn" data-i18n="inv.unagreed_badge">Menunggu Kesepakatan</span>
+            </div>
+            <div class="inv-balance-grid" style="margin-bottom:12px;">
+              <div class="inv-balance-cell">
+                <span class="hint" data-i18n="inv.agree_price_lbl">Nilai Paket / Biaya Proyek</span>
+                <strong id="client-agree-price" class="tabular-nums">-</strong>
+              </div>
+              <div class="inv-balance-cell">
+                <span class="hint" data-i18n="inv.agree_dp_lbl">Skema Termin Pembayaran</span>
+                <strong id="client-agree-dp">-</strong>
+              </div>
+              <div class="inv-balance-cell">
+                <span class="hint" data-i18n="inv.agree_terms_lbl">Ketentuan Pembayaran</span>
+                <span id="client-agree-terms" class="hint" style="color:var(--ink);"></span>
+              </div>
+            </div>
+            <div id="client-agree-action-bar" class="alert alert-info hidden" style="margin-bottom:0;"></div>
+          </div>
+
+          <div id="client-invoice-list-card" class="card invoice-list-panel">
+            <div class="card-head">
+              <div>
+                <h2 data-i18n="inv.title">Tagihan &amp; Invoice Resmi Proyek</h2>
                 <div class="card-sub" data-i18n="inv.sub">Daftar termin pembayaran aktif, rincian rekening tujuan transfer, cetak PDF, dan unggah bukti transfer.</div>
               </div>
             </div>
@@ -1182,9 +1207,32 @@
 
       <!-- Tab 4: Tagihan & Invoice -->
       <section id="dev-panel-invoices" class="dev-tab-panel hidden">
-        <div class="card">
+        <div id="dev-price-agreement-card" class="card">
           <div class="card-head">
-            <div><h1 data-i18n="dev.inv_list_title">Daftar Tagihan &amp; Invoice Proyek</h1><div class="card-sub" data-i18n="dev.inv_list_sub">Kelola tagihan, cetak PDF, kirim pengingat WhatsApp, dan periksa bukti pembayaran klien.</div></div>
+            <div>
+              <h1 data-i18n="dev.agree_title">Informasi &amp; Kesepakatan Harga / Biaya Proyek</h1>
+              <div class="card-sub" data-i18n="dev.agree_sub">Tetapkan dan sepakati biaya proyek sebelum menerbitkan invoice. Daftar dan form invoice proyek akan tampil setelah disepakati.</div>
+            </div>
+            <span id="dev-agree-status-badge" class="badge badge-warn">Belum Disepakati</span>
+          </div>
+          <div class="grid-3" style="margin-bottom:12px;">
+            <div class="field"><label for="inv-agree-project" data-i18n="dev.inv_b_proj">Kode Proyek *</label><select id="inv-agree-project"></select></div>
+            <div class="field"><label for="inv-agree-price" data-i18n="dev.pkg_price_lbl">Harga Paket Proyek</label><input type="text" id="inv-agree-price" data-i18n-placeholder="dev.pkg_price_ph" placeholder="6000000 atau Rp 6.000.000"></div>
+            <div class="field"><label for="inv-agree-dp" data-i18n="prop.dp">Tahap Pembayaran</label><input type="text" id="inv-agree-dp" data-i18n-placeholder="dev.dp_ph" placeholder="DP 50% / Pelunasan 50%"></div>
+            <div class="field col-span-2"><label for="inv-agree-terms" data-i18n="dev.pay_terms_lbl">Ketentuan Pembayaran di Proposal</label><input type="text" id="inv-agree-terms"></div>
+            <div class="field" style="justify-content:flex-end;">
+              <div class="actions-row">
+                <button type="button" class="btn btn-primary" id="btn-dev-confirm-price-agreement" data-i18n="dev.agree_confirm_btn">Simpan &amp; Sepakati Harga</button>
+                <button type="button" class="btn btn-sm hidden" id="btn-dev-revoke-price-agreement" data-i18n="dev.agree_revoke_btn">Batalkan</button>
+              </div>
+            </div>
+          </div>
+          <div id="dev-agree-meta" class="hint hidden"></div>
+        </div>
+
+        <div id="dev-invoices-list-card" class="card">
+          <div class="card-head">
+            <div><h2 data-i18n="dev.inv_list_title">Daftar Tagihan &amp; Invoice Proyek</h2><div class="card-sub" data-i18n="dev.inv_list_sub">Kelola tagihan, cetak PDF, kirim pengingat WhatsApp, dan periksa bukti pembayaran klien.</div></div>
             <div class="actions-row">
               <input type="search" id="inv-search-input" class="filter-select" data-i18n-placeholder="dev.inv_search_ph" placeholder="Cari no. invoice / klien / WA..." autocomplete="off">
               <select id="inv-filter-project" data-i18n-aria="dev.inv_filter_aria" aria-label="Filter proyek invoice" class="filter-select"><option value="" data-i18n="dev.opt_all_projects">Semua Proyek</option></select>
@@ -1195,7 +1243,12 @@
           <div class="table-wrap"><table class="reflow-table"><thead><tr><th data-i18n="inv.col_no">No. Invoice</th><th data-i18n="dev.col_proj_title">Proyek &amp; Judul</th><th data-i18n="inv.col_due">Jatuh Tempo</th><th data-i18n="inv.col_total">Total</th><th data-i18n="inv.col_status">Status</th><th data-i18n="dev.col_proof">Bukti</th><th data-i18n="inv.col_action">Aksi</th></tr></thead><tbody id="adm-invoices-tbody"></tbody></table></div>
         </div>
 
-        <div class="card has-paperclip" id="dev-invoice-builder-card">
+        <div id="dev-invoice-locked-notice" class="card alert alert-warn hidden" style="margin-bottom:16px;">
+          <strong data-i18n="dev.inv_locked_title">Kesepakatan Harga / Biaya Diperlukan Sebelum Membuat Invoice</strong>
+          <div class="hint" style="margin-top:4px; color:var(--ink);" data-i18n="dev.inv_locked_notice">Lengkapi nilai harga dan klik "Simpan &amp; Sepakati Harga" pada panel Informasi &amp; Kesepakatan Harga di atas (atau setujui Proposal klien) untuk memunculkan form pembuatan dan daftar invoice proyek ini.</div>
+        </div>
+
+        <div class="card has-paperclip hidden" id="dev-invoice-builder-card">
           <div class="card-head">
             <div><h2 id="inv-builder-heading" data-i18n="dev.inv_builder_title">Buat Tagihan Baru</h2><div class="card-sub" data-i18n="dev.inv_builder_sub">Isi beberapa item sekaligus dengan jumlah, harga satuan, dan keterangan opsional tiap item. Subtotal dan total dihitung otomatis.</div></div>
             <div class="actions-row">

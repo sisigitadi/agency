@@ -1674,5 +1674,89 @@ test('60. Realtime sync_version return values, client_wa in getPortalState, & co
   assert.strictEqual(bfProj.client_wa, '628111222333');
 });
 
-assert(passed >= 60, 'At least 60 backend tests must execute');
+test('61. Converted projects start with price_agreed:false and confirmClientPriceAgreement unlocks it once priced', () => {
+  const lead2 = callPost({
+    action: 'submitProjectRequest',
+    clientName: 'Negosiasi Co',
+    clientEmail: 'nego@co.id',
+    clientWa: '628123456000',
+    blueprintId: 'COMPANY_PROFILE',
+    briefSummary: 'Butuh website company profile'
+  });
+  assert.strictEqual(lead2.ok, true);
+  const conv2 = callPost({
+    action: 'adminConvertLeadToProject',
+    adminToken,
+    requestId: lead2.request_id,
+    options: { project_id: 'PRJ-AGREE-01', access_pin: '112233', package_price: 'Ditentukan Setelah Discovery Brief' }
+  });
+  assert.strictEqual(conv2.ok, true);
+
+  let ov = callPost({ action: 'adminGetOverview', adminToken });
+  let prj = ov.projects.find(p => p.project_id === 'PRJ-AGREE-01');
+  assert.strictEqual(prj.commercial.price_agreed, false);
+
+  const login2 = callPost({ action: 'verifyClientPin', accessToken: conv2.access_token, clientPin: '112233' });
+  assert.strictEqual(login2.ok, true);
+
+  const rejectEmpty = callPost({ action: 'confirmClientPriceAgreement', clientToken: login2.clientToken });
+  assert.strictEqual(rejectEmpty.ok, false);
+
+  const setPrice = callPost({
+    action: 'adminSaveProject',
+    adminToken,
+    project: {
+      project_id: 'PRJ-AGREE-01',
+      commercial: Object.assign({}, prj.commercial, { package_price: 'Rp 7.500.000' })
+    }
+  });
+  assert.strictEqual(setPrice.ok, true);
+
+  const okAgree = callPost({ action: 'confirmClientPriceAgreement', clientToken: login2.clientToken, clientName: 'Andi Negosiasi' });
+  assert.strictEqual(okAgree.ok, true);
+  assert.strictEqual(okAgree.commercial.price_agreed, true);
+  assert.strictEqual(okAgree.commercial.price_agreed_by, 'Andi Negosiasi');
+  assert(okAgree.sync_version && okAgree.sync_version.includes(':'));
+});
+
+test('62. Approving proposal review automatically marks commercial.price_agreed true', () => {
+  const conv3 = callPost({
+    action: 'adminSaveProject',
+    adminToken,
+    project: {
+      project_id: 'PRJ-AGREE-PROP',
+      client_name: 'Prop Agree Co',
+      access_pin: '223344',
+      commercial: { sow_number: 'SOW/PROP/1', package_price: 'Rp 9.000.000', price_agreed: false },
+      active_pages: { kickoff: true, proposal: true, invoice: true }
+    }
+  });
+  assert.strictEqual(conv3.ok, true);
+  const cli3 = callPost({ action: 'verifyClientPin', accessToken: conv3.access_token, clientPin: '223344' });
+  const subProp = callPost({
+    action: 'saveSubmission',
+    clientToken: cli3.clientToken,
+    pageKey: 'proposal',
+    mode: 'SUBMIT',
+    clientName: 'Prop Agree Co',
+    payload: { agreed: true, signatureMode: 'type', signatureTypedName: 'PIC' }
+  });
+  assert.strictEqual(subProp.ok, true);
+
+  const rev = callPost({
+    action: 'adminSetPageReview',
+    adminToken,
+    projectId: 'PRJ-AGREE-PROP',
+    pageKey: 'proposal',
+    submissionId: subProp.submission_id,
+    reviewStatus: 'APPROVED'
+  });
+  assert.strictEqual(rev.ok, true);
+
+  const ov = callPost({ action: 'adminGetOverview', adminToken });
+  const prj3 = ov.projects.find(p => p.project_id === 'PRJ-AGREE-PROP');
+  assert.strictEqual(prj3.commercial.price_agreed, true);
+});
+
+assert(passed >= 62, 'At least 62 backend tests must execute');
 console.log('ALL_' + passed + '_BACKEND_TESTS: PASSED');

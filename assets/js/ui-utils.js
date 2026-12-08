@@ -926,6 +926,18 @@
     openModalAccessible('project-summary-modal', 'btn-summary-download-pdf');
   }
 
+  function isProjectPriceAgreed(proj, invoicesOpt) {
+    if (!proj || typeof proj !== 'object') return false;
+    const com = proj.commercial || {};
+    if (com.price_agreed === true) return true;
+    if (com.price_agreed === false) return false;
+    const revMap = proj.review_status || {};
+    if (revMap.proposal && String(revMap.proposal.status || '').toUpperCase() === 'APPROVED') return true;
+    const invList = Array.isArray(invoicesOpt) ? invoicesOpt : (Array.isArray(proj.invoices) ? proj.invoices : []);
+    if (invList.some(inv => inv && String(inv.status || '').toUpperCase() !== 'DRAFT')) return true;
+    return false;
+  }
+
   function resolveStudioCommercial(com, agencyName, agencyWa) {
     const out = Object.assign({}, com || {});
     const studioWa = String(agencyWa || '').trim();
@@ -1294,6 +1306,7 @@
     setSyncBadge,
     refreshSyncBadgeLang,
     applyStudioBranding,
+    isProjectPriceAgreed,
     resolveStudioCommercial,
     updateLiveGreetings,
     computeLatestProgressDate,

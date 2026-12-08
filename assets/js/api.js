@@ -316,7 +316,8 @@
             dp_percent: 'DP 50% / Pelunasan 50%',
             timeline_note: '10 - 14 Hari Kerja setelah materi lengkap',
             payment_terms: 'Pembayaran termin DP 50% di awal pengerjaan dan Pelunasan 50% sebelum Go-Live & BAST.',
-            brief_notes: ''
+            brief_notes: '',
+            price_agreed: true
           },
           project_config: {
             in_scope: companyBp.scope.in_scope.slice(),
@@ -1442,6 +1443,33 @@
       };
     }
 
+    if (action === 'confirmClientPriceAgreement') {
+      const sess = verifyMockSession(db, 'client', payload.clientToken);
+      if (!sess) return mockErr('AUTH_EXPIRED', 'Sesi portal klien berakhir.', { authExpired: true });
+      const proj = db.projects[sess.rec.project_id];
+      if (!proj || !proj.is_portal_active) return mockErr('PORTAL_DISABLED', 'Portal proyek dinonaktifkan.');
+      if (!proj.active_pages || proj.active_pages.invoice !== true) return mockErr('VALIDATION', 'Halaman Tagihan & Invoice sedang dinonaktifkan.');
+      const resolvedCom = resolveMockCommercial(proj.commercial, db.settings);
+      const digits = String(resolvedCom.package_price || '').replace(/[^\d]/g, '');
+      if (!(digits && Number(digits) > 0)) {
+        return mockErr('VALIDATION', 'Nominal harga/biaya proyek belum ditetapkan oleh tim studio.');
+      }
+      resolvedCom.price_agreed = true;
+      resolvedCom.price_agreed_at = now;
+      resolvedCom.price_agreed_by = String(payload.clientName || proj.client_name || 'Klien').trim();
+      proj.commercial = resolvedCom;
+      proj.updated_at = now;
+      bumpMockSyncVersion(db, proj.project_id);
+      saveMockDb(db);
+      return {
+        ok: true,
+        backend_version: C.APP_VERSION,
+        sync_version: getMockSyncVersion(db, proj.project_id),
+        commercial: resolvedCom,
+        agreed_at: now
+      };
+    }
+
     if (action === 'adminGetSyncStatus') {
       const syncSess = verifyMockSession(db, 'admin', payload.adminToken, true);
       if (!syncSess) {
@@ -1678,7 +1706,8 @@
           dp_percent: String(opts.dp_percent || bp.default_dp_percent || 'DP 50% / Pelunasan 50%'),
           timeline_note: String(opts.timeline_note || lead.target_deadline || bp.default_timeline || 'Menyesuaikan Hasil Discovery Brief'),
           payment_terms: String(opts.payment_terms || ''),
-          brief_notes: lead.brief_summary || ''
+          brief_notes: lead.brief_summary || '',
+          price_agreed: false
         },
         project_config: {
           in_scope: bp.scope.in_scope.slice(),
@@ -1952,6 +1981,14 @@
       }
       if (!proj.review_status) proj.review_status = {};
       proj.review_status[pageKey] = { status: revStatus, note: payload.reviewNote || '', reviewed_at: now };
+      if (pageKey === 'proposal' && revStatus === 'APPROVED') {
+        proj.commercial = proj.commercial || {};
+        if (proj.commercial.price_agreed !== true) {
+          proj.commercial.price_agreed = true;
+          proj.commercial.price_agreed_at = now;
+          proj.commercial.price_agreed_by = proj.client_name || 'Proposal Disetujui';
+        }
+      }
       proj.updated_at = now;
 
       const stKey = pid + '__' + pageKey;

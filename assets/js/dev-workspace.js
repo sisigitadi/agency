@@ -639,11 +639,13 @@
 
   function syncProjectDropdowns(pid) {
     if (pid) devExplicitProjectId = pid;
-    ['adm-project-select', 'inv-b-project', 'inv-filter-project', 'sub-filter-project'].forEach(id => {
+    ['adm-project-select', 'inv-agree-project', 'inv-b-project', 'inv-filter-project', 'sub-filter-project'].forEach(id => {
       const el = document.getElementById(id);
       if (el && Array.from(el.options).some(o => o.value === pid)) el.value = pid;
     });
     updateDevHeaderClientPill(pid);
+    renderDevPriceAgreementPanel(pid);
+    renderInvoiceProjectBalance(pid);
   }
 
   function renderQueueSummary() {
@@ -778,9 +780,17 @@
     const activePid = refreshAdminProjectSelect(devExplicitProjectId || (sel && sel.value) || '');
 
     const invProj = document.getElementById('inv-b-project');
-    const prevInvProj = invProj.value || activePid || (projects[0] ? projects[0].project_id : '');
-    invProj.innerHTML = allOptsHtml;
-    if (projects.some(p => p.project_id === prevInvProj)) invProj.value = prevInvProj;
+    const prevInvProj = (invProj && invProj.value) || activePid || (projects[0] ? projects[0].project_id : '');
+    if (invProj) {
+      invProj.innerHTML = allOptsHtml;
+      if (projects.some(p => p.project_id === prevInvProj)) invProj.value = prevInvProj;
+    }
+
+    const invAgreeProj = document.getElementById('inv-agree-project');
+    if (invAgreeProj) {
+      invAgreeProj.innerHTML = allOptsHtml;
+      if (projects.some(p => p.project_id === prevInvProj)) invAgreeProj.value = prevInvProj;
+    }
 
     const invFilter = document.getElementById('inv-filter-project');
     const prevInvFilt = invFilter.value;
@@ -815,7 +825,9 @@
     }
     renderDevInvoicesTable();
     renderDevSubmissionsTable();
-    renderInvoiceProjectBalance(document.getElementById('inv-b-project').value || activePid);
+    const activeInvPid = (invProj && invProj.value) || activePid;
+    renderDevPriceAgreementPanel(activeInvPid, { preserveInputs: preserveForms });
+    renderInvoiceProjectBalance(activeInvPid);
 
     if (!preserveForms) {
       document.getElementById('adm-agency-name').value = agencyName;
@@ -1202,6 +1214,61 @@
     };
   }
 
+  function renderDevPriceAgreementPanel(projectId, opts) {
+    const o = opts || {};
+    const ov = Api.HubState.adminOverview || {};
+    const projects = ov.projects || [];
+    const invoices = ov.invoices || [];
+    const pid = projectId || (document.getElementById('inv-agree-project') && document.getElementById('inv-agree-project').value) || (document.getElementById('inv-b-project') && document.getElementById('inv-b-project').value) || '';
+    const proj = projects.find(p => p.project_id === pid) || null;
+    const com = (proj && proj.commercial) || {};
+    const projInvs = pid ? invoices.filter(i => i.project_id === pid) : [];
+    const agreed = Boolean(proj && U.isProjectPriceAgreed(proj, projInvs));
+
+    const badge = document.getElementById('dev-agree-status-badge');
+    const meta = document.getElementById('dev-agree-meta');
+    const priceIn = document.getElementById('inv-agree-price');
+    const dpIn = document.getElementById('inv-agree-dp');
+    const termsIn = document.getElementById('inv-agree-terms');
+    const btnConfirm = document.getElementById('btn-dev-confirm-price-agreement');
+    const btnRevoke = document.getElementById('btn-dev-revoke-price-agreement');
+    const builderCard = document.getElementById('dev-invoice-builder-card');
+    const lockedNotice = document.getElementById('dev-invoice-locked-notice');
+
+    if (!o.preserveInputs || (typeof document !== 'undefined' && [priceIn, dpIn, termsIn].indexOf(document.activeElement) === -1)) {
+      if (priceIn) priceIn.value = com.package_price || '';
+      if (dpIn) dpIn.value = com.dp_percent || 'DP 50% / Pelunasan 50%';
+      if (termsIn) termsIn.value = com.payment_terms || '';
+    }
+
+    if (badge) {
+      badge.textContent = agreed
+        ? (isEn() ? 'Price Agreed' : 'Harga Disepakati')
+        : (isEn() ? 'Pending Agreement' : 'Belum Disepakati');
+      badge.className = 'badge ' + (agreed ? 'badge-ok' : 'badge-warn');
+    }
+    if (meta) {
+      if (agreed && com.price_agreed_at) {
+        meta.textContent = (isEn() ? 'Agreed on ' : 'Disepakati pada ') + com.price_agreed_at + (com.price_agreed_by ? (' (' + com.price_agreed_by + ')') : '');
+        meta.classList.remove('hidden');
+      } else {
+        meta.textContent = '';
+        meta.classList.add('hidden');
+      }
+    }
+    if (btnConfirm) {
+      btnConfirm.disabled = !proj;
+      btnConfirm.textContent = agreed
+        ? (isEn() ? 'Update Agreement' : 'Perbarui Kesepakatan')
+        : (isEn() ? 'Save & Agree Price' : 'Simpan & Sepakati Harga');
+    }
+    if (btnRevoke) {
+      btnRevoke.classList.toggle('hidden', !agreed || !proj);
+    }
+    if (builderCard) builderCard.classList.toggle('hidden', !proj || !agreed);
+    if (lockedNotice) lockedNotice.classList.toggle('hidden', !proj || agreed);
+  }
+
   function renderInvoiceProjectBalance(projectId) {
     const box = document.getElementById('inv-project-balance-bar');
     if (!box) return;
@@ -1380,7 +1447,11 @@
     const rawQ = invSearchEl ? invSearchEl.value.trim() : '';
     const qLower = rawQ.toLowerCase();
     const qDigits = normalizePhoneDigits(rawQ);
-    let invoices = fProj ? all.filter(x => x.project_id === fProj) : all;
+    const agreedByPid = {};
+    projects.forEach(p => {
+      agreedByPid[p.project_id] = U.isProjectPriceAgreed(p, all.filter(x => x.project_id === p.project_id));
+    });
+    let invoices = (fProj ? all.filter(x => x.project_id === fProj) : all).filter(x => agreedByPid[x.project_id]);
     if (rawQ) {
       invoices = invoices.filter(inv => {
         const proj = projects.find(p => p.project_id === inv.project_id) || {};
@@ -1391,6 +1462,15 @@
       });
     }
     if (!invoices.length) {
+      if (fProj && projects.some(p => p.project_id === fProj) && !agreedByPid[fProj]) {
+        renderTableEmptyRow(tbody, 7, {
+          title: isEn() ? 'Awaiting Price Agreement' : 'Kesepakatan Harga Belum Disetujui',
+          desc: isEn()
+            ? 'Confirm the project fee above first before creating or displaying invoices for this project.'
+            : 'Sepakati informasi harga/biaya proyek pada panel di atas untuk memunculkan daftar & pembuatan invoice.'
+        });
+        return;
+      }
       if ((fProj || rawQ) && all.length) {
         renderTableEmptyRow(tbody, 7, {
           title: 'Tidak ada invoice yang cocok',
@@ -2681,7 +2761,8 @@
                 dp_percent: bp.default_dp_percent || 'DP 50% / Pelunasan 50%',
                 timeline_note: bp.default_timeline || 'Menyesuaikan Hasil Discovery Brief',
                 developer_name: (ov.settings && ov.settings.AGENCY_NAME) || document.getElementById('adm-agency-name').value || agencyName,
-                developer_contact: (ov.settings && ov.settings.AGENCY_WHATSAPP) || document.getElementById('adm-agency-wa').value || ''
+                developer_contact: (ov.settings && ov.settings.AGENCY_WHATSAPP) || document.getElementById('adm-agency-wa').value || '',
+                price_agreed: false
               },
               milestones: { urls: {}, phases: JSON.parse(JSON.stringify(C.DEFAULT_MILESTONES_SEED)) }
             }
@@ -2829,7 +2910,10 @@
           developer_contact: document.getElementById('adm-dev-contact').value.trim() || fallbackDevContact,
           client_wa: clientWaVal,
           payment_terms: document.getElementById('adm-payment-terms').value.trim(),
-          brief_notes: existingCom.brief_notes || ''
+          brief_notes: existingCom.brief_notes || '',
+          price_agreed: existingCom.price_agreed,
+          price_agreed_at: existingCom.price_agreed_at || '',
+          price_agreed_by: existingCom.price_agreed_by || ''
         }
       };
       if (newClientPin) projectPayload.access_pin = newClientPin;
@@ -2987,9 +3071,100 @@
     }
     const invProjSel = document.getElementById('inv-b-project');
     if (invProjSel) {
-      invProjSel.addEventListener('change', (e) => renderInvoiceProjectBalance(e.target.value));
+      invProjSel.addEventListener('change', (e) => {
+        const agreeSel = document.getElementById('inv-agree-project');
+        if (agreeSel) agreeSel.value = e.target.value;
+        renderDevPriceAgreementPanel(e.target.value);
+        renderInvoiceProjectBalance(e.target.value);
+      });
+    }
+    const invAgreeProjSel = document.getElementById('inv-agree-project');
+    if (invAgreeProjSel) {
+      invAgreeProjSel.addEventListener('change', (e) => {
+        if (invProjSel) invProjSel.value = e.target.value;
+        renderDevPriceAgreementPanel(e.target.value);
+        renderInvoiceProjectBalance(e.target.value);
+      });
+    }
+    async function saveDevPriceAgreement(agreedFlag, triggerBtn) {
+      const agreeCardEl = document.getElementById('dev-price-agreement-card');
+      if (agreeCardEl) U.clearFieldErrors(agreeCardEl);
+      const pid = (document.getElementById('inv-agree-project') && document.getElementById('inv-agree-project').value) || (invProjSel && invProjSel.value) || '';
+      if (!pid) { U.showToast(isEn() ? 'Select a project first.' : 'Pilih proyek terlebih dahulu.'); return; }
+      const priceVal = (document.getElementById('inv-agree-price') && document.getElementById('inv-agree-price').value.trim()) || '';
+      const dpVal = (document.getElementById('inv-agree-dp') && document.getElementById('inv-agree-dp').value.trim()) || 'DP 50% / Pelunasan 50%';
+      const termsVal = (document.getElementById('inv-agree-terms') && document.getElementById('inv-agree-terms').value.trim()) || '';
+      if (agreedFlag && !(U.parseIdrNumber(priceVal) > 0)) {
+        const pEl = document.getElementById('inv-agree-price');
+        if (pEl) {
+          U.setFieldError(pEl, isEn() ? 'Enter a valid numeric project price (e.g. 6000000).' : 'Masukkan nominal harga/biaya proyek yang valid (mis. 6000000).');
+          pEl.focus();
+        }
+        U.showToast(isEn() ? 'Enter agreed price before activating invoices.' : 'Isi nominal harga sebelum menyepakati.');
+        return;
+      }
+      const ov = Api.HubState.adminOverview || {};
+      const proj = (ov.projects || []).find(p => p.project_id === pid) || {};
+      const curCom = Object.assign({}, proj.commercial || {});
+      curCom.package_price = priceVal || curCom.package_price || '';
+      curCom.dp_percent = dpVal;
+      curCom.payment_terms = termsVal;
+      curCom.price_agreed = Boolean(agreedFlag);
+      if (agreedFlag) {
+        const nowD = new Date();
+        curCom.price_agreed_at = nowD.toISOString().slice(0, 10) + ' ' + String(nowD.getHours()).padStart(2, '0') + ':' + String(nowD.getMinutes()).padStart(2, '0');
+        curCom.price_agreed_by = 'Studio';
+      } else {
+        curCom.price_agreed_at = '';
+        curCom.price_agreed_by = '';
+      }
+      await U.withButtonLock(triggerBtn, isEn() ? 'Saving...' : 'Menyimpan...', async () => {
+        try {
+          const res = await Api.apiCall('adminSaveProject', {
+            adminToken: Api.getAdminToken(),
+            project: { project_id: pid, commercial: curCom }
+          }, 'POST');
+          if (checkAuthExpiredResponse(res)) return;
+          if (res && res.ok) {
+            await loadAdminOverview({ preserveForms: true });
+            if (document.getElementById('adm-project-select') && document.getElementById('adm-project-select').value === pid) {
+              populateAdminProjectForm(pid);
+            }
+            renderDevPriceAgreementPanel(pid);
+            renderInvoiceProjectBalance(pid);
+            renderDevInvoicesTable();
+            U.showToast(agreedFlag
+              ? (isEn() ? 'Price agreement saved. Invoice creation unlocked.' : 'Harga disepakati. Pembuatan & daftar invoice kini aktif.')
+              : (isEn() ? 'Price agreement cancelled.' : 'Status kesepakatan harga dibatalkan.'));
+          } else {
+            U.showToast((res && res.error) ? res.error : 'Gagal menyimpan kesepakatan harga.');
+          }
+        } catch (err) {
+          U.showToast('Kendala koneksi: ' + err.message);
+        }
+      });
+    }
+    const devAgreeBtn = document.getElementById('btn-dev-confirm-price-agreement');
+    if (devAgreeBtn) {
+      devAgreeBtn.addEventListener('click', function () { saveDevPriceAgreement(true, this); });
+    }
+    const devRevokeBtn = document.getElementById('btn-dev-revoke-price-agreement');
+    if (devRevokeBtn) {
+      devRevokeBtn.addEventListener('click', function () { saveDevPriceAgreement(false, this); });
     }
     document.getElementById('btn-new-invoice-form').addEventListener('click', () => {
+      const pid = (invProjSel && invProjSel.value) || (invAgreeProjSel && invAgreeProjSel.value) || '';
+      const ov = Api.HubState.adminOverview || {};
+      const proj = (ov.projects || []).find(p => p.project_id === pid);
+      const projInvs = (ov.invoices || []).filter(x => x.project_id === pid);
+      if (proj && !U.isProjectPriceAgreed(proj, projInvs)) {
+        const agreeCard = document.getElementById('dev-price-agreement-card');
+        if (agreeCard) agreeCard.scrollIntoView({ behavior: 'smooth' });
+        const priceEl = document.getElementById('inv-agree-price');
+        if (priceEl) priceEl.focus();
+        U.showToast(isEn() ? 'Agree on the project price above first.' : 'Sepakati harga/biaya proyek di atas terlebih dahulu sebelum membuat invoice.');
+        return;
+      }
       renderInvoiceCatalogChips();
       resetInvoiceBuilder();
       document.getElementById('dev-invoice-builder-card').scrollIntoView({ behavior: 'smooth' });

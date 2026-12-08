@@ -3585,6 +3585,65 @@ function handleSubmitInvoicePayment_(body) {
   };
 }
 
+function handleConfirmClientPriceAgreement_(body) {
+  const sess = verifyClientToken_(body.clientToken);
+  if (!sess) {
+    return errOut_('AUTH_EXPIRED', 'Sesi portal klien telah berakhir. Masukkan PIN proyek ulang.', { authExpired: true });
+  }
+  const clientNameOverride = sanitizeSingleLine_(body.clientName || '', 120);
+  const settings = getSettingsMap_();
+
+  const writeRes = withScriptLock_(function () {
+    const project = findProjectByAccessToken_(sess.access_token);
+    if (!project || !project.is_portal_active) return errOut_('PORTAL_DISABLED', 'Portal proyek dinonaktifkan.');
+    if (project.active_pages.invoice !== true) return errOut_('VALIDATION', 'Halaman Tagihan & Invoice sedang dinonaktifkan.');
+
+    const resolvedCom = withResolvedStudioCommercial_(project.commercial, settings);
+    const digits = String(resolvedCom.package_price || '').replace(/[^\d]/g, '');
+    const numericPrice = digits ? Number(digits) : 0;
+    if (!(numericPrice > 0)) {
+      return errOut_('VALIDATION', 'Nominal harga/biaya proyek belum ditetapkan oleh tim studio.');
+    }
+
+    const now = nowWib_();
+    resolvedCom.price_agreed = true;
+    resolvedCom.price_agreed_at = now;
+    resolvedCom.price_agreed_by = clientNameOverride || project.client_name || 'Klien';
+
+    const ss = getPortalSpreadsheet_();
+    const projSheet = ensureSheet_(ss, PORTAL_SHEETS.PROJECTS, HEADERS_PROJECTS);
+    const pCol = getHeaderColMap_(projSheet, HEADERS_PROJECTS);
+    projSheet.getRange(project.rowIndex, colIdx_(pCol, 'commercial_json', COL_AH_PROJECTS.COMMERCIAL_JSON) + 1).setValue(JSON.stringify(resolvedCom));
+    projSheet.getRange(project.rowIndex, colIdx_(pCol, 'updated_at', COL_AH_PROJECTS.UPDATED_AT) + 1).setValue(now);
+    SpreadsheetApp.flush();
+
+    return { ok: true, project_id: project.project_id, commercial: resolvedCom, now: now };
+  });
+
+  if (!writeRes.ok) return writeRes;
+
+  try {
+    const adminEmail = resolveAdminEmail_(settings);
+    if (asBool_(settings.EMAIL_ENABLED, true) && adminEmail) {
+      MailApp.sendEmail({
+        to: adminEmail,
+        subject: '[' + sanitizeAgencyName_(settings.AGENCY_NAME) + '] Kesepakatan Harga Disetujui (' + writeRes.project_id + ')',
+        body: 'Klien menyetujui kesepakatan harga/biaya proyek ' + writeRes.project_id + ': ' + (writeRes.commercial.package_price || '-') + '\nOleh: ' + writeRes.commercial.price_agreed_by + '\nWaktu: ' + writeRes.now + ' WIB'
+      });
+    }
+    sendTelegramText_(settings, 'KESEPAKATAN HARGA DISETUJUI [' + writeRes.project_id + ']\nNilai: ' + (writeRes.commercial.package_price || '-') + '\nOleh: ' + writeRes.commercial.price_agreed_by);
+  } catch (e) { }
+
+  const syncVer = bumpSyncVersion_(writeRes.project_id);
+  return {
+    ok: true,
+    backend_version: BACKEND_VERSION,
+    sync_version: syncVer,
+    commercial: writeRes.commercial,
+    agreed_at: writeRes.now
+  };
+}
+
 /* Admin Endpoints */
 
 function handleAdminOverview_(body) {
@@ -3927,7 +3986,8 @@ function handleAdminConvertLeadToProject_(body) {
       dp_percent: sanitizeSingleLine_(opts.dp_percent || bp.default_dp_percent || 'DP 50% / Pelunasan 50%', 80),
       timeline_note: sanitizeSingleLine_(opts.timeline_note || lead.target_deadline || bp.default_timeline || 'Menyesuaikan Hasil Discovery Brief', 120),
       payment_terms: String(opts.payment_terms || '').trim().slice(0, 1000),
-      brief_notes: lead.brief_summary || ''
+      brief_notes: lead.brief_summary || '',
+      price_agreed: false
     };
     const projectConfig = buildProjectConfigFromBlueprint_(bp);
     const milestones = defaultMilestones_();
@@ -4672,6 +4732,15 @@ function handleAdminSetPageReview_(body) {
     const revObj = Object.assign({}, project.review_status || {});
     revObj[pageKey] = { status: reviewStatus, note: reviewNote, reviewed_at: now };
     projSheet.getRange(project.rowIndex, colIdx_(pCol, 'review_status_json', COL_AH_PROJECTS.REVIEW_STATUS_JSON) + 1).setValue(JSON.stringify(revObj));
+    if (pageKey === 'proposal' && reviewStatus === 'APPROVED') {
+      const updatedCom = Object.assign({}, project.commercial || {});
+      if (updatedCom.price_agreed !== true) {
+        updatedCom.price_agreed = true;
+        updatedCom.price_agreed_at = now;
+        updatedCom.price_agreed_by = project.client_name || 'Proposal Disetujui';
+        projSheet.getRange(project.rowIndex, colIdx_(pCol, 'commercial_json', COL_AH_PROJECTS.COMMERCIAL_JSON) + 1).setValue(JSON.stringify(updatedCom));
+      }
+    }
     projSheet.getRange(project.rowIndex, colIdx_(pCol, 'updated_at', COL_AH_PROJECTS.UPDATED_AT) + 1).setValue(now);
     SpreadsheetApp.flush();
 
@@ -5239,6 +5308,7 @@ function doPost(e) {
     if (action === 'saveSubmission') return jsonOut_(handleSaveSubmission_(body));
     if (action === 'uploadClientAsset') return jsonOut_(handleUploadClientAsset_(body));
     if (action === 'submitInvoicePayment') return jsonOut_(handleSubmitInvoicePayment_(body));
+    if (action === 'confirmClientPriceAgreement') return jsonOut_(handleConfirmClientPriceAgreement_(body));
 
     if (action === 'adminGetOverview') return jsonOut_(handleAdminOverview_(body));
     if (action === 'adminGetSyncStatus') return jsonOut_(handleAdminGetSyncStatus_(body));

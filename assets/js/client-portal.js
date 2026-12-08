@@ -466,7 +466,64 @@
   function renderClientInvoices(data) {
     const listEl = document.getElementById('client-invoice-list-wrap');
     const detailWrap = document.getElementById('client-invoice-detail-wrap');
-    const invoices = Array.isArray(data && data.invoices) ? data.invoices.filter(x => x.status !== 'DRAFT') : [];
+    const allInvs = Array.isArray(data && data.invoices) ? data.invoices : [];
+    const com = U.resolveStudioCommercial((data && data.commercial) || {}, (data && data.agency_name) || C.DEFAULT_AGENCY_NAME, (data && data.agency_whatsapp) || '');
+    const isAgreed = U.isProjectPriceAgreed(data, allInvs);
+
+    const agreeBadge = document.getElementById('client-price-agree-badge');
+    const agreePriceEl = document.getElementById('client-agree-price');
+    const agreeDpEl = document.getElementById('client-agree-dp');
+    const agreeTermsEl = document.getElementById('client-agree-terms');
+    const agreeBar = document.getElementById('client-agree-action-bar');
+    const numericAgreedPrice = U.parseIdrNumber(com.package_price);
+
+    if (agreePriceEl) agreePriceEl.textContent = U.formatPriceDisplay(com.package_price);
+    if (agreeDpEl) agreeDpEl.textContent = com.dp_percent || 'DP 50% / Pelunasan 50%';
+    if (agreeTermsEl) agreeTermsEl.textContent = com.payment_terms || t('prop.terms_default', 'Pembayaran dilakukan sesuai tahapan resmi proyek.');
+    if (agreeBadge) {
+      agreeBadge.textContent = isAgreed
+        ? t('inv.agreed_badge', isEn() ? 'Price Agreed' : 'Harga Disepakati')
+        : t('inv.unagreed_badge', isEn() ? 'Pending Agreement' : 'Menunggu Kesepakatan');
+      agreeBadge.className = 'badge ' + (isAgreed ? 'badge-ok' : 'badge-warn');
+    }
+    if (agreeBar) {
+      if (isAgreed) {
+        if (com.price_agreed_at) {
+          agreeBar.className = 'alert alert-ok';
+          agreeBar.innerHTML = '<strong>' + U.escapeHtml(isEn() ? 'Agreed & Active:' : 'Disepakati & Aktif:') + '</strong> ' +
+            U.escapeHtml((com.price_agreed_by ? com.price_agreed_by + ' | ' : '') + com.price_agreed_at);
+        } else {
+          agreeBar.classList.add('hidden');
+          agreeBar.innerHTML = '';
+        }
+      } else if (numericAgreedPrice > 0) {
+        agreeBar.className = 'alert alert-info';
+        agreeBar.innerHTML =
+          '<div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px;">' +
+            '<span>' + U.escapeHtml(isEn() ? 'Confirm the agreed package fee above to display and proceed with project invoices.' : 'Konfirmasikan kesepakatan harga/biaya proyek di atas untuk menampilkan tagihan invoice proyek Anda.') + '</span>' +
+            '<button type="button" class="btn btn-primary btn-sm" id="btn-client-agree-price"' + (isPreviewMode() ? ' disabled' : '') + '>' + U.escapeHtml(t('inv.agree_btn', isEn() ? 'Agree Price & Show Invoices' : 'Setujui Kesepakatan Harga & Tampilkan Invoice')) + '</button>' +
+          '</div>';
+      } else {
+        agreeBar.className = 'alert alert-warn';
+        agreeBar.innerHTML = U.escapeHtml(isEn()
+          ? 'The studio is currently finalizing your project package fee. Invoices will appear automatically once the price is set and agreed.'
+          : 'Tim studio sedang memfinalisasi rincian biaya paket proyek Anda. Invoice akan muncul setelah harga disepakati.');
+      }
+    }
+
+    if (!isAgreed) {
+      U.renderEmptyState(listEl, {
+        illus: 'empty',
+        title: isEn() ? 'Awaiting Price Agreement' : 'Menunggu Kesepakatan Harga',
+        desc: isEn()
+          ? 'Project invoices will appear here right after the package price/fee above is agreed.'
+          : 'Daftar tagihan dan lembar invoice akan tampil di sini setelah informasi kesepakatan harga/biaya di atas disepakati.'
+      });
+      detailWrap.classList.add('hidden');
+      return;
+    }
+
+    const invoices = allInvs.filter(x => x.status !== 'DRAFT');
 
     if (!invoices.length) {
       U.renderEmptyState(listEl, {
@@ -512,7 +569,6 @@
     if (!inv) { detailWrap.classList.add('hidden'); return; }
     detailWrap.classList.remove('hidden');
 
-    const com = U.resolveStudioCommercial(data.commercial, data.agency_name || C.DEFAULT_AGENCY_NAME, data.agency_whatsapp || '');
     const devBank = (data.developer_bank && typeof data.developer_bank === 'object') ? data.developer_bank : {};
     const invBank = (inv.payment_info && typeof inv.payment_info === 'object') ? inv.payment_info : {};
     const bank = {
@@ -2404,6 +2460,50 @@
         }
       });
     });
+
+    const clientAgreeBar = document.getElementById('client-agree-action-bar');
+    if (clientAgreeBar) {
+      clientAgreeBar.addEventListener('click', async (e) => {
+        const agreeBtn = e.target.closest('#btn-client-agree-price');
+        if (!agreeBtn) return;
+        if (isPreviewMode()) {
+          U.showToast(isEn() ? 'Developer preview mode is read-only.' : 'Mode pratinjau pengembang bersifat hanya-baca.');
+          return;
+        }
+        await U.withButtonLock(agreeBtn, isEn() ? 'Saving...' : 'Menyimpan...', async () => {
+          try {
+            const d = Api.HubState.portalData || {};
+            const res = await Api.apiCall('confirmClientPriceAgreement', {
+              clientToken: Api.getClientToken(Api.HubState.accessToken),
+              clientName: d.client_name || ''
+            }, 'POST');
+            if (!res || !res.ok) {
+              if (res && res.authExpired) {
+                Api.setClientToken(Api.HubState.accessToken, '');
+                U.showToast(res.error || 'Sesi portal berakhir.');
+                await loadPortal();
+                return;
+              }
+              U.showToast((res && res.error) ? res.error : (isEn() ? 'Failed to confirm price agreement.' : 'Gagal menyetujui kesepakatan harga.'));
+              return;
+            }
+            if (Api.HubState.portalData) {
+              Api.HubState.portalData.commercial = res.commercial || Object.assign({}, Api.HubState.portalData.commercial || {}, { price_agreed: true });
+            }
+            if (res.sync_version) Api.HubState.clientSyncVersion = res.sync_version;
+            if (Api.HubState.accessToken && !isPreviewMode()) {
+              writeSessionCache('agency_hub_portal_cache_v1_', Api.HubState.accessToken, Api.HubState.portalData);
+            }
+            lastClientSyncCheckAt = Date.now();
+            renderClientInvoices(Api.HubState.portalData);
+            renderClientNextActionBar(Api.HubState.portalData);
+            U.showToast(isEn() ? 'Price agreement confirmed.' : 'Kesepakatan harga & biaya disetujui.');
+          } catch (err) {
+            U.showToast((isEn() ? 'Connection issue: ' : 'Kendala koneksi: ') + err.message);
+          }
+        });
+      });
+    }
 
     const expBundleBtn = document.getElementById('btn-client-export-bundle');
     if (expBundleBtn) {
