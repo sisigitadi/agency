@@ -1414,6 +1414,9 @@ function normalizeProjectConfig_(rawJson, fallbackBlueprint) {
         };
       }).filter(Boolean)
     : [];
+  const dismissedInvoiceStages = Array.isArray(parsed.dismissed_invoice_stages)
+    ? parsed.dismissed_invoice_stages.map(function (k) { return asString_(k).trim().toUpperCase(); }).filter(Boolean)
+    : [];
   return {
     in_scope: Array.isArray(parsed.in_scope) ? parsed.in_scope : fallback.in_scope,
     out_scope: Array.isArray(parsed.out_scope) ? parsed.out_scope : fallback.out_scope,
@@ -1427,6 +1430,7 @@ function normalizeProjectConfig_(rawJson, fallbackBlueprint) {
     },
     page_order: pageOrder,
     custom_stages: customStages,
+    dismissed_invoice_stages: dismissedInvoiceStages,
     scope_field_order: scopeFieldOrder,
     data_block_order: dataBlockOrder,
     custom_data_blocks: customDataBlocks,
@@ -3121,6 +3125,14 @@ function handleVerifyClientPin_(body) {
 }
 
 function buildPortalPayload_(settings, project, requestedPage, isPreview) {
+  const workProject = Object.assign({}, project, {
+    active_pages: Object.assign({}, project.active_pages || {}),
+    project_config: project.project_config ? JSON.parse(JSON.stringify(project.project_config)) : project.project_config,
+    milestones: project.milestones ? JSON.parse(JSON.stringify(project.milestones)) : project.milestones
+  });
+  const allProjInvs = getInvoicesForProject_(workProject.project_id, false, false);
+  reconcileMissingInvoicesInMemory_(workProject, allProjInvs);
+
   const agencyName = sanitizeAgencyName_(settings.AGENCY_NAME);
   const agencyTagline = sanitizeSingleLine_(settings.AGENCY_TAGLINE || 'Client Request & Project Delivery Portal', 120);
   const reqPage = String(requestedPage || '').trim().toLowerCase();
@@ -3128,26 +3140,26 @@ function buildPortalPayload_(settings, project, requestedPage, isPreview) {
     !isPreview &&
     reqPage &&
     VALID_PAGES.indexOf(reqPage) !== -1 &&
-    project.active_pages[reqPage] !== true
+    workProject.active_pages[reqPage] !== true
   );
   const forClient = !isPreview;
-  const latestStates = getLatestStatesForProject_(project.project_id, isPreview ? null : project.active_pages, forClient);
+  const latestStates = getLatestStatesForProject_(workProject.project_id, isPreview ? null : workProject.active_pages, forClient);
   // In preview mode, include all active pages or all pages so admin can inspect
-  const previewStates = isPreview ? getLatestStatesForProject_(project.project_id, {
+  const previewStates = isPreview ? getLatestStatesForProject_(workProject.project_id, {
     kickoff: true, proposal: true, revisi: true, data: true, invoice: true, uat: true, golive: true, bast: true
   }, true) : latestStates;
 
-  const assets = getAssetsForProject_(project.project_id, forClient);
-  const invoices = (isPreview || hasActiveInvoiceStage_(project))
-    ? getInvoicesForProject_(project.project_id, false, forClient)
+  const assets = getAssetsForProject_(workProject.project_id, forClient);
+  const invoices = (isPreview || hasActiveInvoiceStage_(workProject))
+    ? getInvoicesForProject_(workProject.project_id, false, forClient)
     : [];
 
-  const resolvedCom = withResolvedStudioCommercial_(project.commercial, settings);
-  const srcLead = (!resolvedCom.client_wa && project.source_request_id) ? findLeadRow_(project.source_request_id) : null;
+  const resolvedCom = withResolvedStudioCommercial_(workProject.commercial, settings);
+  const srcLead = (!resolvedCom.client_wa && workProject.source_request_id) ? findLeadRow_(workProject.source_request_id) : null;
   const resolvedClientWa = sanitizeSingleLine_(resolvedCom.client_wa || (srcLead && srcLead.client_wa) || '', 40);
   if (resolvedClientWa && !resolvedCom.client_wa) resolvedCom.client_wa = resolvedClientWa;
 
-  const canRevealStudioWa = isProposalAgreedForStudioWa_(project, isPreview ? previewStates : latestStates);
+  const canRevealStudioWa = isProposalAgreedForStudioWa_(workProject, isPreview ? previewStates : latestStates);
   if (!canRevealStudioWa) {
     resolvedCom.developer_contact = '';
   }
@@ -3156,7 +3168,7 @@ function buildPortalPayload_(settings, project, requestedPage, isPreview) {
     ok: true,
     backend_version: BACKEND_VERSION,
     backend_rev: BACKEND_REVISION,
-    sync_version: getSyncVersion_(project.project_id),
+    sync_version: getSyncVersion_(workProject.project_id),
     preview: Boolean(isPreview),
     requiresClientPin: false,
     pinInvalid: false,
@@ -3169,29 +3181,29 @@ function buildPortalPayload_(settings, project, requestedPage, isPreview) {
     agency_email: resolvePrimaryStudioEmail_(settings),
     agency_whatsapp: canRevealStudioWa ? sanitizeSingleLine_(settings.AGENCY_WHATSAPP || '', 32) : '',
     proposal_agreed_for_contact: canRevealStudioWa,
-    proposal_finalized: isProposalFinalizedOnServer_(project, latestStates.proposal && latestStates.proposal.mode),
-    project_id: project.project_id,
-    source_request_id: project.source_request_id,
-    blueprint_id: project.blueprint_id,
-    client_name: project.client_name,
-    client_email: project.client_email,
+    proposal_finalized: isProposalFinalizedOnServer_(workProject, latestStates.proposal && latestStates.proposal.mode),
+    project_id: workProject.project_id,
+    source_request_id: workProject.source_request_id,
+    blueprint_id: workProject.blueprint_id,
+    client_name: workProject.client_name,
+    client_email: workProject.client_email,
     client_wa: resolvedClientWa,
-    has_access_pin: Boolean(project.access_pin_hash),
-    is_portal_active: project.is_portal_active,
-    is_archived: Boolean(project.project_config && project.project_config.is_archived),
-    archived_at: (project.project_config && project.project_config.archived_at) || '',
-    margin_notes: (project.project_config && Array.isArray(project.project_config.margin_notes)) ? project.project_config.margin_notes : [],
-    active_pages: project.active_pages,
+    has_access_pin: Boolean(workProject.access_pin_hash),
+    is_portal_active: workProject.is_portal_active,
+    is_archived: Boolean(workProject.project_config && workProject.project_config.is_archived),
+    archived_at: (workProject.project_config && workProject.project_config.archived_at) || '',
+    margin_notes: (workProject.project_config && Array.isArray(workProject.project_config.margin_notes)) ? workProject.project_config.margin_notes : [],
+    active_pages: workProject.active_pages,
     commercial: resolvedCom,
-    project_config: project.project_config,
-    milestones: project.milestones,
-    review_status: project.review_status,
+    project_config: workProject.project_config,
+    milestones: workProject.milestones,
+    review_status: workProject.review_status,
     latest_states: isPreview ? previewStates : latestStates,
     assets: assets,
     invoices: invoices,
     developer_bank: parseJsonSafe_(settings.DEVELOPER_BANK_JSON, defaultDeveloperBank_()),
     max_upload_mb: getClampedMaxUploadMb_(settings),
-    updated_at: project.updated_at || ''
+    updated_at: workProject.updated_at || ''
   };
 }
 
@@ -3847,6 +3859,8 @@ function handleAdminOverview_(body) {
         }
       }
       const mapped = mapProjectRow_(r, i + 1, pCol, bp);
+      const projInvs = getInvoicesForProject_(mapped.project_id, true, false);
+      reconcileMissingInvoicesInMemory_(mapped, projInvs);
       const resolvedCommercial = withResolvedStudioCommercial_(mapped.commercial, settings);
       const reqLookup = String(mapped.source_request_id || '').trim().toUpperCase();
       const resolvedClientWa = sanitizeSingleLine_(resolvedCommercial.client_wa || leadsByReqId[reqLookup] || '', 40);
@@ -4359,6 +4373,9 @@ function handleAdminSaveProject_(body) {
       if (p.project_config === undefined || p.project_config.custom_stages === undefined) {
         projectConfig.custom_stages = Array.isArray(existing.project_config.custom_stages) ? existing.project_config.custom_stages.slice() : [];
       }
+      if (p.project_config === undefined || p.project_config.dismissed_invoice_stages === undefined) {
+        projectConfig.dismissed_invoice_stages = Array.isArray(existing.project_config.dismissed_invoice_stages) ? existing.project_config.dismissed_invoice_stages.slice() : [];
+      }
       if (p.project_config === undefined || p.project_config.scope_field_order === undefined) {
         projectConfig.scope_field_order = Array.isArray(existing.project_config.scope_field_order) ? existing.project_config.scope_field_order.slice() : [];
       }
@@ -4788,19 +4805,87 @@ function syncInvoiceToProjectMilestones_(ss, project, invRecord, opts) {
 
   renumberMilestonesArray_(phases);
 
-  const projSheet = ensureSheet_(ss, PORTAL_SHEETS.PROJECTS, HEADERS_PROJECTS);
-  const pCol = getHeaderColMap_(projSheet, HEADERS_PROJECTS);
-  projSheet.getRange(project.rowIndex, colIdx_(pCol, 'milestones_json', COL_AH_PROJECTS.MILESTONES_JSON) + 1).setValue(JSON.stringify(nextMs));
+  if (Array.isArray(nextCfg.dismissed_invoice_stages) && nextCfg.dismissed_invoice_stages.indexOf(invNo) !== -1) {
+    nextCfg.dismissed_invoice_stages = nextCfg.dismissed_invoice_stages.filter(function (k) { return k !== invNo; });
+    cfgChanged = true;
+  }
+
+  project.milestones = nextMs;
   if (cfgChanged) {
     nextCfg.custom_stages = customStages;
     nextCfg.page_order = pageOrder;
-    projSheet.getRange(project.rowIndex, colIdx_(pCol, 'project_config_json', COL_AH_PROJECTS.PROJECT_CONFIG_JSON) + 1).setValue(JSON.stringify(nextCfg));
+    project.project_config = nextCfg;
   }
   if (assignedPageKey === 'invoice' && shouldEnable && (!project.active_pages || project.active_pages.invoice !== true)) {
     activePagesPatch = Object.assign({}, project.active_pages || normalizeActivePages_(null), { invoice: true });
-    projSheet.getRange(project.rowIndex, colIdx_(pCol, 'active_pages_json', COL_AH_PROJECTS.ACTIVE_PAGES_JSON) + 1).setValue(JSON.stringify(activePagesPatch));
+    project.active_pages = activePagesPatch;
+  }
+
+  if (ss && !o.memoryOnly && project.rowIndex) {
+    const projSheet = ensureSheet_(ss, PORTAL_SHEETS.PROJECTS, HEADERS_PROJECTS);
+    const pCol = getHeaderColMap_(projSheet, HEADERS_PROJECTS);
+    projSheet.getRange(project.rowIndex, colIdx_(pCol, 'milestones_json', COL_AH_PROJECTS.MILESTONES_JSON) + 1).setValue(JSON.stringify(nextMs));
+    if (cfgChanged) {
+      projSheet.getRange(project.rowIndex, colIdx_(pCol, 'project_config_json', COL_AH_PROJECTS.PROJECT_CONFIG_JSON) + 1).setValue(JSON.stringify(nextCfg));
+    }
+    if (activePagesPatch) {
+      projSheet.getRange(project.rowIndex, colIdx_(pCol, 'active_pages_json', COL_AH_PROJECTS.ACTIVE_PAGES_JSON) + 1).setValue(JSON.stringify(activePagesPatch));
+    }
   }
   return nextMs;
+}
+
+function reconcileMissingInvoicesInMemory_(project, projInvoices, opts) {
+  if (!project || !Array.isArray(projInvoices) || !projInvoices.length) return false;
+  const o = opts || {};
+  const basePhases = (project.milestones && Array.isArray(project.milestones.phases)) ? project.milestones.phases : [];
+  // Do not inject into explicit legacy-8-without-invoice test fixtures
+  const supportsInvoiceSync = basePhases.length >= 9 || basePhases.some(function (ph) {
+    const pk = String((ph && ph.page_key) || '').trim().toLowerCase();
+    return pk === 'invoice' || pk.indexOf('custom_inv_') === 0;
+  });
+  if (!supportsInvoiceSync) return false;
+
+  const dismissedSet = {};
+  const cfgDismissed = (project.project_config && Array.isArray(project.project_config.dismissed_invoice_stages))
+    ? project.project_config.dismissed_invoice_stages
+    : [];
+  cfgDismissed.forEach(function (k) {
+    if (k) dismissedSet[String(k).trim().toUpperCase()] = true;
+  });
+  const excludeNo = String(o.excludeInvNo || '').trim().toUpperCase();
+  const candidates = projInvoices.filter(function (inv) {
+    if (!inv || !inv.invoice_no) return false;
+    const no = String(inv.invoice_no).trim().toUpperCase();
+    const st = String(inv.status || 'UNPAID').trim().toUpperCase();
+    if (st === 'VOID' || st === 'DRAFT') return false;
+    if (excludeNo && no === excludeNo) return false;
+    if (dismissedSet[no]) return false;
+    return true;
+  }).slice().sort(function (a, b) {
+    const ca = String(a.created_at || '');
+    const cb = String(b.created_at || '');
+    if (ca !== cb) return ca < cb ? -1 : 1;
+    return String(a.invoice_no || '').localeCompare(String(b.invoice_no || ''));
+  });
+
+  let anySynced = false;
+  for (let i = 0; i < candidates.length; i++) {
+    const inv = candidates[i];
+    const no = String(inv.invoice_no).trim().toUpperCase();
+    const curPhases = (project.milestones && Array.isArray(project.milestones.phases)) ? project.milestones.phases : [];
+    const curCustom = (project.project_config && Array.isArray(project.project_config.custom_stages)) ? project.project_config.custom_stages : [];
+    const hasStage = curPhases.some(function (ph) { return ph && String(ph.invoice_no || '').trim().toUpperCase() === no; }) ||
+      curCustom.some(function (c) { return c && String(c.invoice_no || '').trim().toUpperCase() === no; });
+    if (!hasStage) {
+      syncInvoiceToProjectMilestones_(o.ss || null, project, inv, {
+        memoryOnly: !o.persist,
+        preserveExistingEnabled: false
+      });
+      anySynced = true;
+    }
+  }
+  return anySynced;
 }
 
 function removeDeletedInvoiceFromMilestones_(ss, project, invNo) {
@@ -4926,6 +5011,12 @@ function handleAdminSaveMilestones_(body) {
     }
     if (reqCustomStages !== null) {
       savedConfig = Object.assign({}, savedConfig, { custom_stages: reqCustomStages });
+      configDirty = true;
+    }
+    if (Array.isArray(body.dismissed_invoice_stages)) {
+      savedConfig = Object.assign({}, savedConfig, {
+        dismissed_invoice_stages: body.dismissed_invoice_stages.map(function (k) { return asString_(k).trim().toUpperCase(); }).filter(Boolean)
+      });
       configDirty = true;
     }
     if (configDirty) {
@@ -5166,6 +5257,8 @@ function handleAdminSaveInvoice_(body) {
       sheet.appendRow(rowValues);
     }
     const mappedInv = mapInvoiceRow_(rowValues);
+    const allProjInvs = getInvoicesForProject_(project.project_id, true, false);
+    reconcileMissingInvoicesInMemory_(project, allProjInvs, { ss: ss, persist: true, excludeInvNo: invoiceNo });
     const updatedMs = syncInvoiceToProjectMilestones_(ss, project, mappedInv, {
       term_code: inv.term_code || '',
       preserveExistingEnabled: Boolean(existingInv && (existingInv.status === status || (status !== 'DRAFT' && status !== 'VOID' && existingInv.status !== 'DRAFT' && existingInv.status !== 'VOID')))

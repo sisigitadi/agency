@@ -2558,5 +2558,59 @@ test('72. Creating, updating, paying, and deleting invoices automatically syncs 
   assert(!restored.invoice_no, 'Deleting final invoice must restore unclaimed placeholder');
 });
 
-assert(passed >= 72, 'At least 72 backend tests must execute');
+test('73. Existing/legacy PAID invoice never disappears from stages when overview loads or when a new invoice is created', () => {
+  const mkLeg = callPost({
+    action: 'adminSaveProject',
+    adminToken,
+    project: {
+      project_id: 'PRJ-LEGACY-PAID',
+      client_name: 'Legacy Paid Client',
+      access_pin: '554433',
+      commercial: { package_price: 'Rp 8.000.000', price_agreed: true },
+      active_pages: { kickoff: true, proposal: true, invoice: true, data: true, revisi: false, uat: false, golive: true, bast: false }
+    }
+  });
+  assert.strictEqual(mkLeg.ok, true);
+
+  const paidOld = callPost({
+    action: 'adminSaveInvoice',
+    adminToken,
+    invoice: { project_id: 'PRJ-LEGACY-PAID', term_code: 'DP50', title: 'DP Awal Lunas', status: 'PAID', items: [{ description: 'DP 50%', qty: 1, unit_price: 4000000 }] }
+  });
+  assert.strictEqual(paidOld.ok, true);
+
+  // Simulate pre-R-083 unclaimed placeholder on disk (no invoice_no saved on milestones yet)
+  callPost({
+    action: 'adminSaveMilestones',
+    adminToken,
+    projectId: 'PRJ-LEGACY-PAID',
+    milestones: {
+      urls: {},
+      phases: ctx.defaultMilestones_().phases
+    }
+  });
+
+  // Overview & Client Portal read views reconcile missing legacy PAID invoice automatically
+  const ovRec = callPost({ action: 'adminGetOverview', adminToken });
+  const prjRec = ovRec.projects.find(p => p.project_id === 'PRJ-LEGACY-PAID');
+  const paidCardOnRead = prjRec.milestones.phases.find(p => p.invoice_no === paidOld.invoice_no);
+  assert(paidCardOnRead && paidCardOnRead.status === 'DONE' && paidCardOnRead.enabled === true, 'Legacy PAID invoice must reconcile on overview read');
+
+  // Adding a 2nd invoice preserves legacy PAID invoice on stage 2 and creates a separate stage for the 2nd invoice
+  const newTerm2 = callPost({
+    action: 'adminSaveInvoice',
+    adminToken,
+    invoice: { project_id: 'PRJ-LEGACY-PAID', term_code: 'PL50', title: 'Pelunasan Akhir', status: 'UNPAID', items: [{ description: 'Pelunasan', qty: 1, unit_price: 4000000 }] }
+  });
+  assert.strictEqual(newTerm2.ok, true);
+
+  const ovAfter2 = callPost({ action: 'adminGetOverview', adminToken });
+  const prjAfter2 = ovAfter2.projects.find(p => p.project_id === 'PRJ-LEGACY-PAID');
+  const paidStillThere = prjAfter2.milestones.phases.find(p => p.invoice_no === paidOld.invoice_no);
+  const term2Card = prjAfter2.milestones.phases.find(p => p.invoice_no === newTerm2.invoice_no);
+  assert(paidStillThere && paidStillThere.status === 'DONE' && paidStillThere.enabled === true, 'PAID invoice must remain visible after 2nd invoice created');
+  assert(term2Card && term2Card.page_key !== paidStillThere.page_key, '2nd invoice gets its own separate stage card & tab');
+});
+
+assert(passed >= 73, 'At least 73 backend tests must execute');
 console.log('ALL_' + passed + '_BACKEND_TESTS: PASSED');

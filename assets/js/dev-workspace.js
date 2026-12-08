@@ -238,7 +238,8 @@
     return {
       activePages: activePages,
       customStages: customStages,
-      pageOrder: pageOrder
+      pageOrder: pageOrder,
+      dismissedInvoiceStages: Array.isArray(Api.HubState.dismissedInvoiceStages) ? Api.HubState.dismissedInvoiceStages.slice() : []
     };
   }
 
@@ -779,6 +780,7 @@
             page_order: unifiedCur.pageOrder,
             active_pages: unifiedCur.activePages,
             custom_stages: unifiedCur.customStages,
+            dismissed_invoice_stages: unifiedCur.dismissedInvoiceStages,
             milestones: {
               urls: {
                 design: urlD ? urlD.value.trim() : '',
@@ -1290,6 +1292,9 @@
       populateDevMilestonesForm(activePid);
     } else if (activePid) {
       const activeProj = projects.find(p => p.project_id === activePid) || null;
+      if (devMilestonesDirtyPid !== activePid) {
+        populateDevMilestonesForm(activePid);
+      }
       const pinBadge = document.getElementById('adm-client-pin-status');
       if (pinBadge && activeProj) {
         pinBadge.textContent = activeProj.has_access_pin ? 'PIN Aktif' : 'Belum Diatur';
@@ -1778,6 +1783,9 @@
     const ms = proj.milestones || { urls: {}, phases: C.DEFAULT_MILESTONES_SEED };
     const urls = ms.urls || {};
     const ap = proj.active_pages || {};
+    Api.HubState.dismissedInvoiceStages = (proj.project_config && Array.isArray(proj.project_config.dismissed_invoice_stages))
+      ? proj.project_config.dismissed_invoice_stages.slice()
+      : [];
     Api.HubState.devPageItems = buildDevPageItemsFromProject(proj);
     const rawPhases = (Array.isArray(ms.phases) && ms.phases.length ? ms.phases : C.DEFAULT_MILESTONES_SEED);
     const fallbackMap = rawPhases.length <= 8 ? LEGACY_8_DEV_PHASE_KEYS : DEFAULT_DEV_PHASE_PAGE_KEYS;
@@ -3866,6 +3874,7 @@
         scope_field_order: scopeFieldOrder,
         page_order: devItemsOrder,
         custom_stages: customStagesPayload,
+        dismissed_invoice_stages: unifiedStage.dismissedInvoiceStages,
         margin_notes: Array.isArray(existingCfg.margin_notes) ? existingCfg.margin_notes : [],
         is_archived: Boolean(existingCfg.is_archived || existing.is_archived),
         archived_at: existingCfg.archived_at || existing.archived_at || '',
@@ -4144,6 +4153,13 @@
         const idx = Number(delBtn.getAttribute('data-ms-delete'));
         if (!isNaN(idx) && Array.isArray(Api.HubState.devMilestones) && Api.HubState.devMilestones.length > 1) {
           const removed = Api.HubState.devMilestones.splice(idx, 1)[0];
+          const remInvNo = removed && String(removed.invoice_no || '').trim().toUpperCase();
+          if (remInvNo) {
+            if (!Array.isArray(Api.HubState.dismissedInvoiceStages)) Api.HubState.dismissedInvoiceStages = [];
+            if (Api.HubState.dismissedInvoiceStages.indexOf(remInvNo) === -1) {
+              Api.HubState.dismissedInvoiceStages.push(remInvNo);
+            }
+          }
           const remPk = removed && String(removed.page_key || '').trim().toLowerCase();
           if (remPk && !Api.HubState.devMilestones.some(x => String(x.page_key || '').trim().toLowerCase() === remPk)) {
             if (remPk.startsWith('custom_')) {
@@ -4389,6 +4405,7 @@
             page_order: unified.pageOrder,
             active_pages: unified.activePages,
             custom_stages: unified.customStages,
+            dismissed_invoice_stages: unified.dismissedInvoiceStages,
             milestones: {
               urls: {
                 design: document.getElementById('ms-url-design').value.trim(),

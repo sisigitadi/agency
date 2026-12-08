@@ -719,7 +719,15 @@
     return customList.some(st => st && st.active !== false && inferMockCustomStageType(st) === 'invoice');
   }
 
-  function buildMockPortalPayload(db, proj, requestedPage, isPreview) {
+  function buildMockPortalPayload(db, origProj, requestedPage, isPreview) {
+    const proj = Object.assign({}, origProj, {
+      active_pages: Object.assign({}, origProj.active_pages || {}),
+      project_config: origProj.project_config ? JSON.parse(JSON.stringify(origProj.project_config)) : origProj.project_config,
+      milestones: origProj.milestones ? JSON.parse(JSON.stringify(origProj.milestones)) : origProj.milestones
+    });
+    const projInvoicesAll = (db.invoices || []).filter(i => i.project_id === proj.project_id);
+    reconcileMockMissingInvoices(proj, projInvoicesAll);
+
     const rawStates = {};
     Object.keys(proj.active_pages || {}).forEach(pk => {
       if (proj.active_pages[pk] && db.latestStates[proj.project_id + '__' + pk]) {
@@ -992,12 +1000,61 @@
     }
 
     renumberMockMilestones(phases);
+    if (Array.isArray(project.project_config.dismissed_invoice_stages) && project.project_config.dismissed_invoice_stages.indexOf(invNo) !== -1) {
+      project.project_config.dismissed_invoice_stages = project.project_config.dismissed_invoice_stages.filter(k => k !== invNo);
+    }
     project.project_config.custom_stages = customStages;
     project.project_config.page_order = pageOrder;
     if (assignedPageKey === 'invoice' && shouldEnable) {
       project.active_pages = Object.assign({}, project.active_pages || {}, { invoice: true });
     }
     return project.milestones;
+  }
+
+  function reconcileMockMissingInvoices(project, projInvoices, opts) {
+    if (!project || !Array.isArray(projInvoices) || !projInvoices.length) return false;
+    const o = opts || {};
+    const basePhases = (project.milestones && Array.isArray(project.milestones.phases)) ? project.milestones.phases : [];
+    const supportsInvoiceSync = basePhases.length >= 9 || basePhases.some(ph => {
+      const pk = String((ph && ph.page_key) || '').trim().toLowerCase();
+      return pk === 'invoice' || pk.startsWith('custom_inv_');
+    });
+    if (!supportsInvoiceSync) return false;
+
+    const dismissedSet = new Set(
+      (project.project_config && Array.isArray(project.project_config.dismissed_invoice_stages))
+        ? project.project_config.dismissed_invoice_stages.map(k => String(k || '').trim().toUpperCase()).filter(Boolean)
+        : []
+    );
+    const excludeNo = String(o.excludeInvNo || '').trim().toUpperCase();
+    const candidates = projInvoices.filter(inv => {
+      if (!inv || !inv.invoice_no) return false;
+      const no = String(inv.invoice_no).trim().toUpperCase();
+      const st = String(inv.status || 'UNPAID').trim().toUpperCase();
+      if (st === 'VOID' || st === 'DRAFT') return false;
+      if (excludeNo && no === excludeNo) return false;
+      if (dismissedSet.has(no)) return false;
+      return true;
+    }).slice().sort((a, b) => {
+      const ca = String(a.created_at || '');
+      const cb = String(b.created_at || '');
+      if (ca !== cb) return ca < cb ? -1 : 1;
+      return String(a.invoice_no || '').localeCompare(String(b.invoice_no || ''));
+    });
+
+    let changed = false;
+    candidates.forEach(inv => {
+      const no = String(inv.invoice_no).trim().toUpperCase();
+      const curPhases = (project.milestones && Array.isArray(project.milestones.phases)) ? project.milestones.phases : [];
+      const curCustom = (project.project_config && Array.isArray(project.project_config.custom_stages)) ? project.project_config.custom_stages : [];
+      const hasStage = curPhases.some(ph => ph && String(ph.invoice_no || '').trim().toUpperCase() === no) ||
+        curCustom.some(c => c && String(c.invoice_no || '').trim().toUpperCase() === no);
+      if (!hasStage) {
+        syncMockInvoiceToMilestones(project, inv, { preserveExistingEnabled: false });
+        changed = true;
+      }
+    });
+    return changed;
   }
 
   function removeMockInvoiceFromMilestones(project, invNo) {
@@ -1863,7 +1920,12 @@
         if (l && l.request_id && l.client_wa) leadWaById[String(l.request_id).trim().toUpperCase()] = l.client_wa;
       });
       const safeProjects = Object.keys(db.projects).map(k => {
-        const p = Object.assign({}, db.projects[k]);
+        const p = Object.assign({}, db.projects[k], {
+          active_pages: Object.assign({}, db.projects[k].active_pages || {}),
+          project_config: db.projects[k].project_config ? JSON.parse(JSON.stringify(db.projects[k].project_config)) : db.projects[k].project_config,
+          milestones: db.projects[k].milestones ? JSON.parse(JSON.stringify(db.projects[k].milestones)) : db.projects[k].milestones
+        });
+        reconcileMockMissingInvoices(p, (db.invoices || []).filter(i => i.project_id === p.project_id));
         delete p.access_pin;
         delete p.access_pin_salt;
         delete p.access_pin_hash;
@@ -2153,6 +2215,9 @@
         if (!Array.isArray(nextCfg.custom_data_blocks) && Array.isArray(prev.project_config.custom_data_blocks)) {
           nextCfg.custom_data_blocks = prev.project_config.custom_data_blocks.map(x => Object.assign({}, x));
         }
+        if (!Array.isArray(nextCfg.dismissed_invoice_stages) && Array.isArray(prev.project_config.dismissed_invoice_stages)) {
+          nextCfg.dismissed_invoice_stages = prev.project_config.dismissed_invoice_stages.slice();
+        }
       }
 
       const resolvedCommercial = resolveMockCommercial(
@@ -2243,6 +2308,9 @@
           active: st ? st.active !== false : true,
           done: Boolean(st && st.done)
         }));
+      }
+      if (Array.isArray(payload.dismissed_invoice_stages)) {
+        cfgPatch.dismissed_invoice_stages = payload.dismissed_invoice_stages.map(k => String(k || '').trim().toUpperCase()).filter(Boolean);
       }
       if (Object.keys(cfgPatch).length) {
         db.projects[pid].project_config = Object.assign({}, db.projects[pid].project_config || {}, cfgPatch);
@@ -2364,6 +2432,7 @@
       };
       if (idx !== -1) db.invoices[idx] = record;
       else db.invoices.unshift(record);
+      reconcileMockMissingInvoices(db.projects[pid], (db.invoices || []).filter(i => i.project_id === pid), { excludeInvNo: no });
       syncMockInvoiceToMilestones(db.projects[pid], record, {
         term_code: inv.term_code || '',
         preserveExistingEnabled: Boolean(existing && (existing.status === status || (status !== 'DRAFT' && status !== 'VOID' && existing.status !== 'DRAFT' && existing.status !== 'VOID')))
