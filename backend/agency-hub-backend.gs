@@ -4539,6 +4539,23 @@ function handleAdminSaveMilestones_(body) {
   const reqPageOrder = Array.isArray(body.page_order)
     ? body.page_order.map(function (k) { return asString_(k).trim().toLowerCase(); }).filter(function (k) { return /^[a-z0-9_-]{1,64}$/.test(k); })
     : null;
+  const reqActivePages = body.active_pages && typeof body.active_pages === 'object'
+    ? normalizeActivePages_(body.active_pages)
+    : null;
+  const reqCustomStages = Array.isArray(body.custom_stages)
+    ? body.custom_stages.map(function (st, idx) {
+        if (!st || typeof st !== 'object') return null;
+        const rawKey = asString_(st.key || ('custom_stage_' + (idx + 1))).trim().toLowerCase().replace(/[^a-z0-9_-]/g, '_');
+        if (!rawKey) return null;
+        return {
+          key: rawKey,
+          title: sanitizeSingleLine_(st.title || ('Tahap Tambahan ' + (idx + 1)), 120),
+          desc: sanitizeSingleLine_(st.desc || '', 500),
+          active: asBool_(st.active, true),
+          done: asBool_(st.done, false)
+        };
+      }).filter(Boolean)
+    : null;
 
   return withScriptLock_(function () {
     const project = findProjectRow_(pid);
@@ -4547,15 +4564,27 @@ function handleAdminSaveMilestones_(body) {
     const sheet = ensureSheet_(ss, PORTAL_SHEETS.PROJECTS, HEADERS_PROJECTS);
     const col = getHeaderColMap_(sheet, HEADERS_PROJECTS);
     const now = nowWib_();
-    let savedPageOrder = project.project_config && Array.isArray(project.project_config.page_order) ? project.project_config.page_order : [];
+    let savedConfig = project.project_config || normalizeProjectConfig_('', null);
+    let configDirty = false;
     if (reqPageOrder && reqPageOrder.length) {
-      const cfg = Object.assign({}, project.project_config || normalizeProjectConfig_('', null), { page_order: reqPageOrder });
-      const cfgJson = JSON.stringify(cfg);
+      savedConfig = Object.assign({}, savedConfig, { page_order: reqPageOrder });
+      configDirty = true;
+    }
+    if (reqCustomStages !== null) {
+      savedConfig = Object.assign({}, savedConfig, { custom_stages: reqCustomStages });
+      configDirty = true;
+    }
+    if (configDirty) {
+      const cfgJson = JSON.stringify(savedConfig);
       if (assertCellSizeLimit_(cfgJson, 'konfigurasi proyek')) {
-        return errOut_('VALIDATION', 'Ukuran konfigurasi urutan melebihi batas sel.');
+        return errOut_('VALIDATION', 'Ukuran konfigurasi tahapan melebihi batas sel.');
       }
       sheet.getRange(project.rowIndex, colIdx_(col, 'project_config_json', COL_AH_PROJECTS.PROJECT_CONFIG_JSON) + 1).setValue(cfgJson);
-      savedPageOrder = reqPageOrder;
+    }
+    let savedActivePages = project.active_pages;
+    if (reqActivePages) {
+      sheet.getRange(project.rowIndex, colIdx_(col, 'active_pages_json', COL_AH_PROJECTS.ACTIVE_PAGES_JSON) + 1).setValue(JSON.stringify(reqActivePages));
+      savedActivePages = reqActivePages;
     }
     sheet.getRange(project.rowIndex, colIdx_(col, 'milestones_json', COL_AH_PROJECTS.MILESTONES_JSON) + 1).setValue(msJson);
     sheet.getRange(project.rowIndex, colIdx_(col, 'updated_at', COL_AH_PROJECTS.UPDATED_AT) + 1).setValue(now);
@@ -4566,7 +4595,9 @@ function handleAdminSaveMilestones_(body) {
       backend_version: BACKEND_VERSION,
       backend_rev: BACKEND_REVISION,
       project_id: project.project_id,
-      page_order: savedPageOrder,
+      page_order: savedConfig.page_order || [],
+      active_pages: savedActivePages,
+      project_config: savedConfig,
       updated_at: now
     };
   });

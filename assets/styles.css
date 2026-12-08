@@ -48,7 +48,7 @@
 }
 
 *, *::before, *::after { box-sizing: border-box; }
-html { font-size: 16px; scroll-behavior: smooth; }
+html { font-size: 16px; scroll-behavior: smooth; scroll-padding-top: 132px; }
 
 body {
   margin: 0;
@@ -62,7 +62,7 @@ body {
   color: var(--ink);
   line-height: 1.55;
   -webkit-font-smoothing: antialiased;
-  overflow-x: hidden;
+  overflow-x: clip;
 }
 
 h1, h2, h3, .font-display,
@@ -437,9 +437,6 @@ code, .mono {
 }
 
 @media (min-width: 768px) {
-  .portal-header {
-    position: relative;
-  }
   .portal-header::before {
     content: "";
     position: absolute;
@@ -2410,10 +2407,27 @@ input:focus, select:focus, textarea:focus {
 }
 
 .dev-theme .portal-header {
+  position: sticky;
+  top: 0;
+  z-index: 60;
   background: var(--kraft);
   color: #241A0E;
   border-top: 4px solid var(--accent);
   border-bottom: 3px double var(--kraft-deep);
+  box-shadow: 0 4px 16px rgba(27, 23, 18, 0.1);
+}
+
+@media (max-width: 767px) {
+  .dev-theme .header-inner {
+    padding: 8px 12px;
+    gap: 8px;
+  }
+  .dev-theme .mobile-nav-select-wrap {
+    padding: 6px 12px;
+  }
+  .dev-theme .mobile-nav-select {
+    min-height: 40px;
+  }
 }
 
 .dev-theme .brand-mark {

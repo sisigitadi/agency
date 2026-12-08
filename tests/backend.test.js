@@ -2130,5 +2130,38 @@ test('66. End-to-end milestone status sync & zero-deadlock progression with admi
   assert.deepStrictEqual(prjFlow.project_config.page_order, ['kickoff', 'proposal', 'invoice', 'data', 'revisi', 'uat', 'golive', 'bast']);
 });
 
-assert(passed >= 66, 'At least 66 backend tests must execute');
+test('67. Unified Tab 3 adminSaveMilestones updates milestones, page_order, active_pages, and custom_stages together', () => {
+  const unifiedSave = callPost({
+    action: 'adminSaveMilestones',
+    adminToken,
+    projectId: 'PRJ-E2E-FLOW',
+    page_order: ['kickoff', 'proposal', 'custom_wireframe_unified', 'invoice', 'data', 'revisi', 'uat', 'golive', 'bast'],
+    active_pages: { kickoff: true, proposal: true, invoice: true, data: true, revisi: false, uat: true, golive: false, bast: false },
+    custom_stages: [
+      { key: 'custom_wireframe_unified', title: 'Wireframe Terpadu', desc: 'Tinjau tata letak awal', active: true, done: false }
+    ],
+    milestones: {
+      urls: { design: 'https://figma.com/file/unified' },
+      phases: [
+        { phase: 'Tahap 0', title: 'Kickoff', status: 'DONE', page_key: 'kickoff', enabled: true },
+        { phase: 'Tahap 1', title: 'Proposal', status: 'DONE', page_key: 'proposal', enabled: true },
+        { phase: 'Tahap 2', title: 'Wireframe Terpadu', status: 'IN_PROGRESS', page_key: 'custom_wireframe_unified', enabled: true }
+      ]
+    }
+  });
+  assert.strictEqual(unifiedSave.ok, true);
+  assert.deepStrictEqual(unifiedSave.page_order.slice(0, 3), ['kickoff', 'proposal', 'custom_wireframe_unified']);
+  assert.strictEqual(unifiedSave.active_pages.revisi, false);
+  assert.strictEqual(unifiedSave.active_pages.uat, true);
+  assert.strictEqual(unifiedSave.project_config.custom_stages[0].key, 'custom_wireframe_unified');
+
+  const ovUnified = callPost({ action: 'adminGetOverview', adminToken });
+  const prjUnified = ovUnified.projects.find(p => p.project_id === 'PRJ-E2E-FLOW');
+  assert.strictEqual(prjUnified.active_pages.uat, true);
+  assert.strictEqual(prjUnified.active_pages.golive, false);
+  assert.strictEqual(prjUnified.project_config.custom_stages[0].title, 'Wireframe Terpadu');
+  assert.strictEqual(prjUnified.milestones.phases[2].page_key, 'custom_wireframe_unified');
+});
+
+assert(passed >= 67, 'At least 67 backend tests must execute');
 console.log('ALL_' + passed + '_BACKEND_TESTS: PASSED');

@@ -29,29 +29,16 @@
   const DEV_SYNC_INTERVAL_MS = 15000;
   const DEV_SYNC_COOLDOWN_MS = 5000;
 
-  const CUSTOM_STAGE_PRESETS = {
-    wireframe: {
-      title: 'Wireframe & Konsep Desain',
-      desc: 'Tinjau tata letak, struktur navigasi, dan arahan visual sebelum masuk ke tahap implementasi penuh.'
-    },
-    development: {
-      title: 'Pengembangan & Integrasi Fitur',
-      desc: 'Tim studio sedang membangun fitur inti serta integrasi sistem yang disepakati.'
-    },
-    migration: {
-      title: 'Migrasi Data & Pengisian Konten Awal',
-      desc: 'Pemindahan konten, katalog, dan penataan struktur data awal pada sistem.'
-    },
-    training: {
-      title: 'Sesi Training Penggunaan Admin',
-      desc: 'Panduan penggunaan panel pengelola agar tim Anda siap memperbarui konten secara mandiri.'
-    },
-    maintenance: {
-      title: 'Dukungan & Pemeliharaan Pasca Rilis',
-      desc: 'Pemantauan performa, pencadangan berkala, dan dukungan teknis pasca peluncuran.'
-    }
+  const MILESTONE_PRESETS = {
+    wireframe: { phase: 'Tahap Desain', title: 'Wireframe & Konsep Desain', termin_badge: '', notes: 'Tinjau tata letak, struktur navigasi, dan arahan visual sebelum implementasi penuh.' },
+    development: { phase: 'Tahap Teknis', title: 'Pengembangan & Integrasi Fitur', termin_badge: '', notes: 'Pembangunan alur data, integrasi API, dan fitur inti sesuai kesepakatan.' },
+    migration: { phase: 'Tahap Konten', title: 'Migrasi Data & Pengisian Konten Awal', termin_badge: '', notes: 'Pemindahan konten katalog, artikel, dan materi awal ke dalam sistem.' },
+    training: { phase: 'Tahap Pelatihan', title: 'Sesi Pelatihan Admin Klien', termin_badge: '', notes: 'Pendampingan penggunaan panel admin agar tim Anda siap memperbarui konten mandiri.' },
+    maintenance: { phase: 'Tahap Pemeliharaan', title: 'Audit, Dukungan & Pemeliharaan', termin_badge: '', notes: 'Pemeriksaan kecepatan, keamanan HTTPS, pencadangan berkala, dan dukungan pasca rilis.' }
   };
-  let draggedStageIndex = -1;
+  const DEFAULT_DEV_PHASE_PAGE_KEYS = ['kickoff', 'proposal', 'data', '', 'revisi', 'uat', 'golive', 'bast'];
+  let draggedMilestoneIndex = -1;
+  let draggedBpBlockIndex = -1;
 
   function buildDevPageItemsFromProject(proj) {
     const p = proj || {};
@@ -109,35 +96,6 @@
     return items;
   }
 
-  function syncDevMilestonesOrderToPageOrder(pageItems, pid) {
-    const msList = Api.HubState.devMilestones;
-    if (!Array.isArray(msList) || !msList.length || !Array.isArray(pageItems) || !pageItems.length) return;
-    const orderRank = {};
-    pageItems.forEach((it, idx) => {
-      if (it && it.key) orderRank[String(it.key).trim().toLowerCase()] = idx;
-    });
-    const slotIndices = [];
-    const linkedEntries = [];
-    msList.forEach((ph, idx) => {
-      const pk = String((ph && ph.page_key) || '').trim().toLowerCase();
-      if (pk && orderRank[pk] !== undefined) {
-        slotIndices.push(idx);
-        linkedEntries.push({ ph: ph, rank: orderRank[pk], origIdx: idx });
-      }
-    });
-    if (linkedEntries.length < 2) return;
-    linkedEntries.sort((a, b) => (a.rank - b.rank) || (a.origIdx - b.origIdx));
-    let changed = false;
-    slotIndices.forEach((slotIdx, i) => {
-      if (msList[slotIdx] !== linkedEntries[i].ph) changed = true;
-      msList[slotIdx] = linkedEntries[i].ph;
-    });
-    if (changed) {
-      syncDevMilestoneNumbers();
-      if (pid) devMilestonesDirtyPid = pid;
-    }
-  }
-
   function syncDevPageItemsOrderToMilestones(msList) {
     const items = Api.HubState.devPageItems;
     if (!Array.isArray(items) || !items.length || !Array.isArray(msList) || !msList.length) return;
@@ -166,75 +124,79 @@
     });
   }
 
-  function moveDevStageItem(fromIdx, toIdx) {
-    const items = Api.HubState.devPageItems;
-    if (!Array.isArray(items)) return;
-    if (fromIdx < 0 || fromIdx >= items.length || toIdx < 0 || toIdx >= items.length || fromIdx === toIdx) return;
-    const moved = items.splice(fromIdx, 1)[0];
-    items.splice(toIdx, 0, moved);
-    const pid = document.getElementById('adm-project-select') ? document.getElementById('adm-project-select').value : '';
-    syncDevMilestonesOrderToPageOrder(items, pid);
-    const ov = Api.HubState.adminOverview || {};
-    const proj = (ov.projects || []).find(p => p.project_id === pid) || null;
-    renderDevPageToggles(proj);
-    renderDevMilestonesEditor(proj);
-  }
+  function computeUnifiedStagePayloadFromState(existingProj) {
+    const p = existingProj || {};
+    const pageItems = Array.isArray(Api.HubState.devPageItems) && Api.HubState.devPageItems.length
+      ? Api.HubState.devPageItems
+      : buildDevPageItemsFromProject(p);
+    const msList = Array.isArray(Api.HubState.devMilestones) ? Api.HubState.devMilestones : [];
 
-  const MILESTONE_PRESETS = {
-    wireframe: { phase: 'Tahap Desain', title: 'Riset & Wireframe UI/UX', termin_badge: '', notes: 'Pembuatan struktur tata letak, navigasi, dan konsep visual untuk ditinjau klien.' },
-    backend_api: { phase: 'Tahap Teknis', title: 'Pengembangan Backend & API', termin_badge: '', notes: 'Pembangunan alur data, integrasi API, dan logika sistem inti.' },
-    content_migration: { phase: 'Tahap Konten', title: 'Migrasi Data & Konten Awal', termin_badge: '', notes: 'Pengisian konten katalog, artikel, dan materi awal ke dalam sistem.' },
-    training: { phase: 'Tahap Pelatihan', title: 'Pelatihan Tim Admin Klien', termin_badge: '', notes: 'Pendampingan penggunaan panel admin dan cara memperbarui konten secara mandiri.' },
-    perf_audit: { phase: 'Tahap Optimasi', title: 'Audit Kecepatan & Keamanan', termin_badge: '', notes: 'Pemeriksaan performa muat halaman, sertifikat HTTPS, dan konfigurasi keamanan.' }
-  };
-  const DEFAULT_DEV_PHASE_PAGE_KEYS = ['kickoff', 'proposal', 'data', '', 'revisi', 'uat', 'golive', 'bast'];
-  let draggedMilestoneIndex = -1;
-  let draggedBpBlockIndex = -1;
+    const activePages = {};
+    C.PAGES.forEach(pg => {
+      const pi = pageItems.find(x => x.key === pg.key);
+      activePages[pg.key] = pi ? Boolean(pi.active) : Boolean(p.active_pages && p.active_pages[pg.key]);
+    });
 
-  function renderDevPageToggles(proj) {
-    const togglesWrap = document.getElementById('adm-page-toggles');
-    if (!togglesWrap) return;
-    const items = Array.isArray(Api.HubState.devPageItems) ? Api.HubState.devPageItems : [];
-    togglesWrap.innerHTML = items.map((item, idx) => {
-      const shareUrl = (!item.isCustom && proj && (proj.access_token || proj.client_name)) ? buildClientPortalUrl(proj, item.key) : '';
-      const displayTitle = (idx + 1) + '. ' + U.stripOrderPrefix(item.title);
-      return '<div class="switch-row stage-sortable" draggable="true" data-stage-idx="' + idx + '" data-stage-key="' + U.escapeHtml(item.key) + '">' +
-        '<div style="display:flex; align-items:flex-start; gap:10px; flex:1 1 230px; min-width:0;">' +
-          '<div class="stage-lead-controls">' +
-            '<span class="stage-drag-handle" title="Seret untuk memindahkan urutan" aria-label="Seret untuk memindahkan urutan">&#x22EE;&#x22EE;</span>' +
-            '<span class="stage-order-num">#' + (idx + 1) + '</span>' +
-          '</div>' +
-          '<div style="min-width:0;">' +
-            '<div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">' +
-              '<strong>' + U.escapeHtml(displayTitle) + '</strong>' +
-              (item.isCustom ? '<span class="badge badge-neutral">' + U.escapeHtml(isEn() ? 'Custom Stage' : 'Tambahan') + '</span>' : '') +
-            '</div>' +
-            (item.desc ? '<div class="hint">' + U.escapeHtml(item.desc) + '</div>' : '') +
-          '</div>' +
-        '</div>' +
-        '<div class="actions-row">' +
-          '<div class="stage-move-group" role="group" aria-label="Geser posisi tahapan">' +
-            '<button type="button" class="btn btn-sm stage-move-btn" data-stage-move="-1" data-stage-idx="' + idx + '" title="Geser naik" aria-label="Geser naik"' + (idx === 0 ? ' disabled' : '') + '>&#x2191;</button>' +
-            '<button type="button" class="btn btn-sm stage-move-btn" data-stage-move="1" data-stage-idx="' + idx + '" title="Geser turun" aria-label="Geser turun"' + (idx === items.length - 1 ? ' disabled' : '') + '>&#x2193;</button>' +
-          '</div>' +
-          (shareUrl ? '<a href="' + U.escapeHtml(shareUrl) + '" target="_blank" rel="noopener noreferrer" class="btn btn-sm">Buka Link</a>' : '') +
-          (shareUrl ? '<button type="button" class="btn btn-sm" data-copy-url="' + U.escapeHtml(shareUrl) + '" data-copy-lbl="Link ' + U.escapeHtml(displayTitle) + '">Salin Link</button>' : '') +
-          (item.isCustom
-            ? ('<label class="check-label" for="adm-custom-done-' + U.escapeHtml(item.key) + '" style="min-width:105px;">' +
-                '<input type="checkbox" id="adm-custom-done-' + U.escapeHtml(item.key) + '" data-adm-custom-done="' + U.escapeHtml(item.key) + '"' + (item.done ? ' checked' : '') + '>' +
-                '<span>' + U.escapeHtml(isEn() ? 'Done' : 'Selesai') + '</span>' +
-              '</label>')
-            : '') +
-          '<label class="check-label" for="adm-toggle-' + U.escapeHtml(item.key) + '" style="min-width:118px;">' +
-            '<input type="checkbox" id="adm-toggle-' + U.escapeHtml(item.key) + '" data-adm-page-toggle="' + U.escapeHtml(item.key) + '"' + (item.active ? ' checked' : '') + '>' +
-            '<span data-adm-toggle-label="' + U.escapeHtml(item.key) + '">' + (item.active ? 'Aktif' : 'Nonaktif') + '</span>' +
-          '</label>' +
-          (item.isCustom
-            ? '<button type="button" class="btn btn-sm btn-danger" data-adm-custom-delete="' + U.escapeHtml(item.key) + '">' + U.escapeHtml(isEn() ? 'Remove' : 'Hapus') + '</button>'
-            : '') +
-        '</div>' +
-      '</div>';
-    }).join('');
+    const itemByKey = {};
+    pageItems.forEach(it => {
+      if (it && it.key) itemByKey[it.key] = Object.assign({}, it);
+    });
+
+    msList.forEach(ph => {
+      if (!ph) return;
+      const pk = String(ph.page_key || '').trim().toLowerCase();
+      if (!pk) return;
+      const shown = ph.enabled !== false;
+      if (pk.startsWith('custom_')) {
+        if (!itemByKey[pk]) {
+          itemByKey[pk] = { key: pk, isCustom: true, title: ph.title || pk, desc: ph.notes || '', active: shown, done: ph.status === 'DONE' };
+        } else {
+          itemByKey[pk].title = ph.title || itemByKey[pk].title;
+          itemByKey[pk].desc = ph.notes !== undefined ? ph.notes : itemByKey[pk].desc;
+          itemByKey[pk].active = shown;
+          itemByKey[pk].done = ph.status === 'DONE';
+        }
+      } else if (activePages[pk] !== undefined) {
+        activePages[pk] = shown;
+        if (itemByKey[pk]) itemByKey[pk].active = shown;
+      }
+    });
+
+    const seenOrder = {};
+    const pageOrder = [];
+    msList.forEach(ph => {
+      const pk = String((ph && ph.page_key) || '').trim().toLowerCase();
+      if (pk && itemByKey[pk] && !seenOrder[pk]) {
+        pageOrder.push(pk);
+        seenOrder[pk] = true;
+      }
+    });
+    pageItems.forEach(it => {
+      if (it && it.key && !seenOrder[it.key]) {
+        pageOrder.push(it.key);
+        seenOrder[it.key] = true;
+      }
+    });
+
+    const customStages = [];
+    pageOrder.forEach(k => {
+      const it = itemByKey[k];
+      if (it && it.isCustom) {
+        customStages.push({
+          key: it.key,
+          title: it.title,
+          desc: it.desc || '',
+          active: Boolean(it.active),
+          done: Boolean(it.done)
+        });
+      }
+    });
+
+    return {
+      activePages: activePages,
+      customStages: customStages,
+      pageOrder: pageOrder
+    };
   }
 
   const CUSTOM_DATA_BLOCK_PRESETS = {
@@ -1518,7 +1480,6 @@
     applyScopeFieldOrder(Array.isArray(cfg.scope_field_order) ? cfg.scope_field_order : []);
 
     Api.HubState.devPageItems = buildDevPageItemsFromProject(proj);
-    renderDevPageToggles(proj);
 
     renderDevMarginNotes(proj.project_id);
     applyDevProposalLockState(proj, ov);
@@ -1542,27 +1503,34 @@
 
   function renderDevMilestonesEditor(proj) {
     const msEditor = document.getElementById('adm-milestones-editor');
+    const unlinkedStrip = document.getElementById('adm-unlinked-modules-strip');
     if (!msEditor) return;
     const list = Array.isArray(Api.HubState.devMilestones) ? Api.HubState.devMilestones : [];
     const activePages = {};
     if (proj && proj.active_pages) {
       Object.assign(activePages, proj.active_pages);
     }
-    if (Array.isArray(Api.HubState.devPageItems) && Api.HubState.devPageItems.length) {
-      Api.HubState.devPageItems.forEach(it => {
-        if (it && it.key) activePages[it.key] = Boolean(it.active);
-      });
-    }
-    const pageChoices = (Array.isArray(Api.HubState.devPageItems) && Api.HubState.devPageItems.length)
-      ? Api.HubState.devPageItems.map((it, i) => ({ key: it.key, label: (i + 1) + '. ' + U.stripOrderPrefix(it.title) }))
-      : C.PAGES.map(pg => ({ key: pg.key, label: pg.label }));
+    const pageItems = (Array.isArray(Api.HubState.devPageItems) && Api.HubState.devPageItems.length)
+      ? Api.HubState.devPageItems
+      : buildDevPageItemsFromProject(proj);
+    pageItems.forEach(it => {
+      if (it && it.key) activePages[it.key] = Boolean(it.active);
+    });
+    const pageChoices = pageItems.map((it, i) => ({
+      key: it.key,
+      label: (i + 1) + '. ' + U.stripOrderPrefix(it.title) + (it.isCustom ? ' (' + (isEn() ? 'Custom' : 'Kustom') + ')' : ''),
+      isCustom: Boolean(it.isCustom)
+    }));
+    const linkedSet = new Set();
+
     msEditor.innerHTML = list.map((ph, idx) => {
-      const linkedKey = String(ph.page_key || '').trim();
-      const pageDisabled = Boolean(linkedKey && activePages[linkedKey] === false);
-      const isEnabled = ph.enabled !== false && !pageDisabled;
+      const linkedKey = String(ph.page_key || '').trim().toLowerCase();
+      if (linkedKey) linkedSet.add(linkedKey);
+      const isEnabled = ph.enabled !== false;
       const linkedMeta = linkedKey ? pageChoices.find(x => x.key === linkedKey) : null;
       const revSt = (linkedKey && proj && proj.review_status && proj.review_status[linkedKey]) ? proj.review_status[linkedKey].status : '';
-      const pageSelectOpts = '<option value="">' + U.escapeHtml(isEn() ? '(Internal studio milestone)' : '(Tahap pengerjaan internal studio)') + '</option>' +
+      const shareUrl = (linkedKey && proj && (proj.access_token || proj.client_name)) ? buildClientPortalUrl(proj, linkedKey) : '';
+      const pageSelectOpts = '<option value="">' + U.escapeHtml(isEn() ? '(Timeline info only / internal studio)' : '(Hanya info linimasa / internal studio)') + '</option>' +
         pageChoices.map(ch => '<option value="' + U.escapeHtml(ch.key) + '"' + (linkedKey === ch.key ? ' selected' : '') + '>' + U.escapeHtml(ch.label) + '</option>').join('');
       return '<div class="repeat-card ms-sortable-card" draggable="true" data-ms-card-idx="' + idx + '" style="padding:10px 12px; margin-bottom:8px;">' +
         '<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px;">' +
@@ -1570,17 +1538,19 @@
             '<span class="stage-drag-handle" title="Seret untuk memindahkan urutan tahapan" aria-label="Seret untuk memindahkan urutan tahapan">&#x22EE;&#x22EE;</span>' +
             '<span class="stage-order-num">#' + (idx + 1) + '</span>' +
             '<strong>' + U.escapeHtml(ph.phase || ('Tahap ' + (idx + 1))) + '</strong>' +
+            (linkedKey && linkedKey.startsWith('custom_') ? '<span class="badge badge-neutral">' + U.escapeHtml(isEn() ? 'Custom Tab' : 'Tab Kustom') + '</span>' : '') +
             (revSt === 'APPROVED' ? '<span class="badge badge-ok">' + U.escapeHtml(U.translateStatusLabel('APPROVED')) + '</span>' : '') +
-            (pageDisabled && linkedMeta ? '<span class="badge badge-neutral">' + U.escapeHtml(isEn() ? ('Hidden (Tab "' + linkedMeta.label + '" off)') : ('Nonaktif (Tab "' + linkedMeta.label + '" nonaktif)')) + '</span>' : '') +
           '</div>' +
           '<div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">' +
             '<div class="stage-move-group" role="group" aria-label="Geser urutan tahapan pengerjaan">' +
               '<button type="button" class="btn btn-sm stage-move-btn" data-ms-move="-1" data-ms-idx="' + idx + '" title="Geser naik" aria-label="Geser naik"' + (idx === 0 ? ' disabled' : '') + '>&#x2191;</button>' +
               '<button type="button" class="btn btn-sm stage-move-btn" data-ms-move="1" data-ms-idx="' + idx + '" title="Geser turun" aria-label="Geser turun"' + (idx === list.length - 1 ? ' disabled' : '') + '>&#x2193;</button>' +
             '</div>' +
+            (shareUrl ? '<a href="' + U.escapeHtml(shareUrl) + '" target="_blank" rel="noopener noreferrer" class="btn btn-sm">' + U.escapeHtml(isEn() ? 'Open' : 'Buka Link') + '</a>' : '') +
+            (shareUrl ? '<button type="button" class="btn btn-sm" data-copy-url="' + U.escapeHtml(shareUrl) + '" data-copy-lbl="Link ' + U.escapeHtml((linkedMeta && linkedMeta.label) || ph.title) + '">' + U.escapeHtml(isEn() ? 'Copy' : 'Salin Link') + '</button>' : '') +
             '<label class="check-label" for="ms-en-' + idx + '" style="margin:0; font-size:12.5px;">' +
-              '<input id="ms-en-' + idx + '" type="checkbox" data-ms-idx="' + idx + '" data-ms-key="enabled"' + (isEnabled ? ' checked' : '') + (pageDisabled ? ' disabled' : '') + '>' +
-              '<span>' + U.escapeHtml(isEn() ? 'Show in Client' : 'Tampilkan di Klien') + '</span>' +
+              '<input id="ms-en-' + idx + '" type="checkbox" data-ms-idx="' + idx + '" data-ms-key="enabled"' + (isEnabled ? ' checked' : '') + '>' +
+              '<span>' + U.escapeHtml(isEn() ? 'Show in Client' : 'Tampilkan ke Klien') + '</span>' +
             '</label>' +
             '<span class="badge ' + (ph.status === 'DONE' ? 'badge-ok' : (ph.status === 'IN_PROGRESS' ? 'badge-warn' : 'badge-neutral')) + '">' + U.escapeHtml(U.translateStatusLabel(ph.status)) + '</span>' +
             (list.length > 1 ? '<button type="button" class="btn btn-sm btn-danger" data-ms-delete="' + idx + '">' + U.escapeHtml(isEn() ? 'Remove' : 'Hapus') + '</button>' : '') +
@@ -1594,11 +1564,42 @@
           '</select></div>' +
           '<div class="field"><label for="ms-b-' + idx + '">' + U.escapeHtml(isEn() ? 'Milestone Tag' : 'Label Termin') + '</label><input id="ms-b-' + idx + '" type="text" value="' + U.escapeHtml(ph.termin_badge || '') + '" data-ms-idx="' + idx + '" data-ms-key="termin_badge"></div>' +
           '<div class="field"><label for="ms-d-' + idx + '">' + U.escapeHtml(isEn() ? 'Target Date' : 'Tanggal Target') + '</label><input id="ms-d-' + idx + '" type="text" data-date-picker="1" placeholder="DD/MM/YYYY" maxlength="10" inputmode="numeric" autocomplete="off" value="' + U.escapeHtml(U.formatDdMmYyyy(ph.target_date)) + '" data-ms-idx="' + idx + '" data-ms-key="target_date"></div>' +
-          '<div class="field"><label for="ms-pk-' + idx + '">' + U.escapeHtml(isEn() ? 'Linked Portal Stage' : 'Tautan Tahap Portal') + '</label><select id="ms-pk-' + idx + '" data-ms-idx="' + idx + '" data-ms-key="page_key">' + pageSelectOpts + '</select></div>' +
-          '<div class="field col-span-3"><label for="ms-n-' + idx + '">' + U.escapeHtml(isEn() ? 'Notes' : 'Catatan') + '</label><input id="ms-n-' + idx + '" type="text" value="' + U.escapeHtml(ph.notes || '') + '" data-ms-idx="' + idx + '" data-ms-key="notes"></div>' +
+          '<div class="field"><label for="ms-pk-' + idx + '">' + U.escapeHtml(isEn() ? 'Linked Portal Page' : 'Tautan Halaman Portal') + '</label><select id="ms-pk-' + idx + '" data-ms-idx="' + idx + '" data-ms-key="page_key">' + pageSelectOpts + '</select></div>' +
+          '<div class="field col-span-3"><label for="ms-n-' + idx + '">' + U.escapeHtml(isEn() ? 'Notes / Client Description' : 'Catatan / Deskripsi Klien') + '</label><input id="ms-n-' + idx + '" type="text" value="' + U.escapeHtml(ph.notes || '') + '" data-ms-idx="' + idx + '" data-ms-key="notes"></div>' +
         '</div>' +
       '</div>';
     }).join('');
+
+    if (unlinkedStrip) {
+      const unlinked = pageItems.filter(it => it && it.key && !linkedSet.has(it.key));
+      if (!unlinked.length || !proj) {
+        unlinkedStrip.classList.add('hidden');
+        unlinkedStrip.innerHTML = '';
+      } else {
+        unlinkedStrip.classList.remove('hidden');
+        unlinkedStrip.innerHTML = '<strong class="field-label" style="display:block; margin-bottom:6px;">' +
+          U.escapeHtml(isEn() ? 'Other Portal Modules (Not Attached to a Timeline Card Yet)' : 'Modul Portal Lainnya (Belum Bertaut ke Kartu Tahapan)') + '</strong>' +
+          unlinked.map(it => {
+            const shareUrl = (proj && (proj.access_token || proj.client_name)) ? buildClientPortalUrl(proj, it.key) : '';
+            const cleanLbl = U.stripOrderPrefix(it.title);
+            return '<div class="switch-row" style="margin-bottom:6px; padding:8px 10px;">' +
+              '<div style="min-width:180px;"><strong>' + U.escapeHtml(cleanLbl) + '</strong>' +
+                (it.desc ? '<div class="hint">' + U.escapeHtml(it.desc) + '</div>' : '') +
+              '</div>' +
+              '<div class="actions-row">' +
+                (shareUrl ? '<a href="' + U.escapeHtml(shareUrl) + '" target="_blank" rel="noopener noreferrer" class="btn btn-sm">' + U.escapeHtml(isEn() ? 'Open' : 'Buka Link') + '</a>' : '') +
+                (shareUrl ? '<button type="button" class="btn btn-sm" data-copy-url="' + U.escapeHtml(shareUrl) + '" data-copy-lbl="Link ' + U.escapeHtml(cleanLbl) + '">' + U.escapeHtml(isEn() ? 'Copy' : 'Salin Link') + '</button>' : '') +
+                '<button type="button" class="btn btn-sm" data-unlinked-promote="' + U.escapeHtml(it.key) + '">+ ' + U.escapeHtml(isEn() ? 'Add Card' : 'Jadikan Kartu') + '</button>' +
+                '<label class="check-label" for="unlinked-tog-' + U.escapeHtml(it.key) + '" style="min-width:128px; margin:0;">' +
+                  '<input type="checkbox" id="unlinked-tog-' + U.escapeHtml(it.key) + '" data-unlinked-toggle="' + U.escapeHtml(it.key) + '"' + (it.active ? ' checked' : '') + '>' +
+                  '<span>' + U.escapeHtml(it.active ? (isEn() ? 'Shown' : 'Aktif di Klien') : (isEn() ? 'Hidden' : 'Nonaktif')) + '</span>' +
+                '</label>' +
+              '</div>' +
+            '</div>';
+          }).join('');
+      }
+    }
+
     if (typeof U.initDatePickers === 'function') U.initDatePickers(msEditor);
   }
 
@@ -1626,7 +1627,6 @@
     const ov = Api.HubState.adminOverview || {};
     const proj = (ov.projects || []).find(p => p.project_id === pid) || null;
     renderDevMilestonesEditor(proj);
-    renderDevPageToggles(proj);
   }
 
   function populateDevMilestonesForm(projectId) {
@@ -1644,16 +1644,25 @@
       Api.HubState.devMilestones = [];
       const ed = document.getElementById('adm-milestones-editor');
       if (ed) ed.innerHTML = '<div class="hint">' + (isEn() ? 'Select a client project in Tab 2 first.' : 'Pilih klien / proyek terlebih dahulu pada Tab 2 Proyek.') + '</div>';
+      const unlinked = document.getElementById('adm-unlinked-modules-strip');
+      if (unlinked) { unlinked.classList.add('hidden'); unlinked.innerHTML = ''; }
       return;
     }
     if (msLbl) msLbl.textContent = proj.client_name || proj.project_id;
     const ms = proj.milestones || { urls: {}, phases: C.DEFAULT_MILESTONES_SEED };
     const urls = ms.urls || {};
-    Api.HubState.devMilestones = (Array.isArray(ms.phases) && ms.phases.length ? ms.phases : C.DEFAULT_MILESTONES_SEED).map((x, idx) =>
-      Object.assign({}, x, {
-        page_key: x && x.page_key !== undefined ? String(x.page_key || '') : (DEFAULT_DEV_PHASE_PAGE_KEYS[idx] || '')
-      })
-    );
+    const ap = proj.active_pages || {};
+    Api.HubState.devPageItems = buildDevPageItemsFromProject(proj);
+    Api.HubState.devMilestones = (Array.isArray(ms.phases) && ms.phases.length ? ms.phases : C.DEFAULT_MILESTONES_SEED).map((x, idx) => {
+      const pk = x && x.page_key !== undefined ? String(x.page_key || '').trim().toLowerCase() : (DEFAULT_DEV_PHASE_PAGE_KEYS[idx] || '');
+      const effEnabled = x && x.enabled !== undefined
+        ? Boolean(x.enabled !== false && (!pk || ap[pk] !== false))
+        : (!pk || ap[pk] !== false);
+      return Object.assign({}, x, {
+        page_key: pk,
+        enabled: effEnabled
+      });
+    });
 
     document.getElementById('ms-url-design').value = urls.design || '';
     document.getElementById('ms-url-staging').value = urls.staging || '';
@@ -3426,138 +3435,10 @@
       });
     }
 
-    const togglesWrap = document.getElementById('adm-page-toggles');
-    togglesWrap.addEventListener('change', (e) => {
-      const items = Api.HubState.devPageItems || [];
-      const pk = e.target.getAttribute('data-adm-page-toggle');
-      if (pk) {
-        const lbl = document.querySelector('[data-adm-toggle-label="' + pk + '"]');
-        if (lbl) lbl.textContent = e.target.checked ? 'Aktif' : 'Nonaktif';
-        const match = items.find(x => x.key === pk);
-        if (match) match.active = Boolean(e.target.checked);
-      }
-      const doneKey = e.target.getAttribute('data-adm-custom-done');
-      if (doneKey) {
-        const match = items.find(x => x.key === doneKey);
-        if (match) match.done = Boolean(e.target.checked);
-      }
-      const pid = document.getElementById('adm-project-select') ? document.getElementById('adm-project-select').value : '';
-      const ov = Api.HubState.adminOverview || {};
-      const proj = (ov.projects || []).find(p => p.project_id === pid) || null;
-      renderDevMilestonesEditor(proj);
-    });
-    togglesWrap.addEventListener('click', (e) => {
-      const moveBtn = e.target.closest('[data-stage-move]');
-      if (moveBtn) {
-        const idx = Number(moveBtn.getAttribute('data-stage-idx'));
-        const delta = Number(moveBtn.getAttribute('data-stage-move'));
-        moveDevStageItem(idx, idx + delta);
-        return;
-      }
-      const delBtn = e.target.closest('[data-adm-custom-delete]');
-      if (delBtn) {
-        const delKey = delBtn.getAttribute('data-adm-custom-delete');
-        Api.HubState.devPageItems = (Api.HubState.devPageItems || []).filter(x => x.key !== delKey);
-        const pid = document.getElementById('adm-project-select').value;
-        const ov = Api.HubState.adminOverview || {};
-        const proj = (ov.projects || []).find(p => p.project_id === pid) || null;
-        renderDevPageToggles(proj);
-      }
-    });
-    togglesWrap.addEventListener('dragstart', (e) => {
-      const row = e.target.closest('.stage-sortable');
-      if (!row) return;
-      draggedStageIndex = Number(row.getAttribute('data-stage-idx'));
-      row.classList.add('is-dragging');
-      if (e.dataTransfer) {
-        e.dataTransfer.effectAllowed = 'move';
-        e.dataTransfer.setData('text/plain', String(draggedStageIndex));
-      }
-    });
-    togglesWrap.addEventListener('dragover', (e) => {
-      const row = e.target.closest('.stage-sortable');
-      if (!row || draggedStageIndex < 0) return;
-      e.preventDefault();
-      if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
-      const targetIdx = Number(row.getAttribute('data-stage-idx'));
-      togglesWrap.querySelectorAll('.stage-sortable').forEach(r => r.classList.remove('drag-over-above', 'drag-over-below'));
-      if (targetIdx !== draggedStageIndex) {
-        row.classList.add(targetIdx < draggedStageIndex ? 'drag-over-above' : 'drag-over-below');
-      }
-    });
-    togglesWrap.addEventListener('dragleave', (e) => {
-      const row = e.target.closest('.stage-sortable');
-      if (row) row.classList.remove('drag-over-above', 'drag-over-below');
-    });
-    togglesWrap.addEventListener('drop', (e) => {
-      const row = e.target.closest('.stage-sortable');
-      if (!row || draggedStageIndex < 0) return;
-      e.preventDefault();
-      const targetIdx = Number(row.getAttribute('data-stage-idx'));
-      const fromIdx = draggedStageIndex;
-      draggedStageIndex = -1;
-      togglesWrap.querySelectorAll('.stage-sortable').forEach(r => r.classList.remove('is-dragging', 'drag-over-above', 'drag-over-below'));
-      if (!isNaN(fromIdx) && !isNaN(targetIdx) && fromIdx !== targetIdx) {
-        moveDevStageItem(fromIdx, targetIdx);
-      }
-    });
-    togglesWrap.addEventListener('dragend', () => {
-      draggedStageIndex = -1;
-      togglesWrap.querySelectorAll('.stage-sortable').forEach(r => r.classList.remove('is-dragging', 'drag-over-above', 'drag-over-below'));
-    });
-
-    const stagePresetEl = document.getElementById('adm-add-stage-preset');
-    if (stagePresetEl) {
-      stagePresetEl.addEventListener('change', () => {
-        const preset = CUSTOM_STAGE_PRESETS[stagePresetEl.value];
-        if (!preset) return;
-        const titleEl = document.getElementById('adm-add-stage-title');
-        const descEl = document.getElementById('adm-add-stage-desc');
-        if (titleEl) titleEl.value = preset.title;
-        if (descEl) descEl.value = preset.desc;
-      });
-    }
-    const addStageBtn = document.getElementById('btn-adm-add-custom-stage');
-    if (addStageBtn) {
-      addStageBtn.addEventListener('click', () => {
-        const pid = document.getElementById('adm-project-select').value;
-        if (!pid) { U.showToast('Pilih atau buat proyek terlebih dahulu.'); return; }
-        const titleEl = document.getElementById('adm-add-stage-title');
-        const descEl = document.getElementById('adm-add-stage-desc');
-        const actEl = document.getElementById('adm-add-stage-active');
-        const presetEl = document.getElementById('adm-add-stage-preset');
-        const title = titleEl ? titleEl.value.trim() : '';
-        const desc = descEl ? descEl.value.trim() : '';
-        if (!title) {
-          U.showToast('Masukkan nama tahapan tambahan terlebih dahulu.');
-          if (titleEl) titleEl.focus();
-          return;
-        }
-        const items = Array.isArray(Api.HubState.devPageItems) ? Api.HubState.devPageItems : [];
-        const baseSlug = title.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 32) || 'tahap';
-        let key = 'custom_' + baseSlug;
-        let suffix = 2;
-        while (items.some(x => x.key === key)) {
-          key = 'custom_' + baseSlug + '_' + suffix;
-          suffix++;
-        }
-        items.push({
-          key: key,
-          isCustom: true,
-          title: title,
-          desc: desc,
-          active: actEl ? Boolean(actEl.checked) : true,
-          done: false
-        });
-        Api.HubState.devPageItems = items;
-        if (titleEl) titleEl.value = '';
-        if (descEl) descEl.value = '';
-        if (presetEl) presetEl.value = '';
-        if (actEl) actEl.checked = true;
-        const ov = Api.HubState.adminOverview || {};
-        const proj = (ov.projects || []).find(p => p.project_id === pid) || null;
-        renderDevPageToggles(proj);
-        U.showToast('Tahapan "' + title + '" ditambahkan. Klik Simpan Pengaturan Proyek untuk menyimpan permanen.');
+    const jumpStagesBtn = document.getElementById('btn-jump-to-stages');
+    if (jumpStagesBtn) {
+      jumpStagesBtn.addEventListener('click', () => {
+        switchDevTab('dev-milestones');
       });
     }
 
@@ -3768,14 +3649,10 @@
       const existing = (ov.projects || []).find(p => p.project_id === pid) || {};
       const existingChk = (existing.project_config && existing.project_config.checklists) || {};
       const existingCom = existing.commercial || {};
-      const devItems = Array.isArray(Api.HubState.devPageItems) && Api.HubState.devPageItems.length
-        ? Api.HubState.devPageItems
-        : buildDevPageItemsFromProject(existing);
-      const activePages = {};
-      C.PAGES.forEach(p => {
-        const chk = document.querySelector('[data-adm-page-toggle="' + p.key + '"]');
-        activePages[p.key] = Boolean(chk ? chk.checked : (devItems.find(x => x.key === p.key) || {}).active);
-      });
+      const unifiedStage = computeUnifiedStagePayloadFromState(existing);
+      const activePages = unifiedStage.activePages;
+      const customStagesPayload = unifiedStage.customStages;
+      const devItemsOrder = unifiedStage.pageOrder;
       const dbItems = Array.isArray(Api.HubState.devDataBlocks) && Api.HubState.devDataBlocks.length
         ? Api.HubState.devDataBlocks
         : buildDevDataBlocksFromProject(existing);
@@ -3791,13 +3668,6 @@
         ? Array.from(scopeGridSave.querySelectorAll('.scope-field-card')).map(el => el.getAttribute('data-scope-field-id')).filter(Boolean)
         : [];
       const existingCfg = existing.project_config || {};
-      const customStagesPayload = devItems.filter(x => x.isCustom).map(x => ({
-        key: x.key,
-        title: x.title,
-        desc: x.desc || '',
-        active: Boolean(x.active),
-        done: Boolean(x.done)
-      }));
       const projectConfig = {
         in_scope: document.getElementById('adm-cfg-in-scope').value.split(/\r?\n/).map(s => s.trim()).filter(Boolean),
         out_scope: document.getElementById('adm-cfg-out-scope').value.split(/\r?\n/).map(s => s.trim()).filter(Boolean),
@@ -3806,7 +3676,7 @@
         data_block_order: dbItems.map(x => x.key),
         custom_data_blocks: customDataBlocksPayload,
         scope_field_order: scopeFieldOrder,
-        page_order: devItems.map(x => x.key),
+        page_order: devItemsOrder,
         custom_stages: customStagesPayload,
         margin_notes: Array.isArray(existingCfg.margin_notes) ? existingCfg.margin_notes : [],
         is_archived: Boolean(existingCfg.is_archived || existing.is_archived),
@@ -3885,7 +3755,7 @@
               ? res.project_config
               : ((savedProj && savedProj.project_config) || {});
             const mismatch = C.PAGES.map(p => p.key).filter(k => Boolean(persistedPages[k]) !== Boolean(activePages[k]));
-            const expectedPageOrder = devItems.map(x => x.key);
+            const expectedPageOrder = devItemsOrder;
             const savedPageOrder = Array.isArray(savedCfg.page_order) ? savedCfg.page_order : [];
             const pageOrderMismatch = expectedPageOrder.length > 0 && JSON.stringify(savedPageOrder) !== JSON.stringify(expectedPageOrder);
             const savedScopeOrder = Array.isArray(savedCfg.scope_field_order) ? savedCfg.scope_field_order : [];
@@ -3978,20 +3848,67 @@
       const idx = e.target.getAttribute('data-ms-idx');
       const key = e.target.getAttribute('data-ms-key');
       if (idx !== null && Api.HubState.devMilestones[idx]) {
-        Api.HubState.devMilestones[idx][key] = key === 'target_date'
+        const curPh = Api.HubState.devMilestones[idx];
+        curPh[key] = key === 'target_date'
           ? U.toDateInputIso(e.target.value)
           : (key === 'enabled' ? Boolean(e.target.checked) : e.target.value);
         const pid = document.getElementById('adm-project-select') ? document.getElementById('adm-project-select').value : '';
         if (pid) devMilestonesDirtyPid = pid;
+        const pk = String(curPh.page_key || '').trim().toLowerCase();
+        if (pk && Array.isArray(Api.HubState.devPageItems)) {
+          const matchedItem = Api.HubState.devPageItems.find(x => x.key === pk);
+          if (matchedItem) {
+            if (key === 'enabled') matchedItem.active = Boolean(curPh.enabled !== false);
+            if (key === 'status' && matchedItem.isCustom) matchedItem.done = (curPh.status === 'DONE');
+          }
+        }
         if (key === 'status' || key === 'enabled' || key === 'page_key') {
           const ov = Api.HubState.adminOverview || {};
           const proj = (ov.projects || []).find(p => p.project_id === pid) || null;
           if (key === 'page_key') syncDevPageItemsOrderToMilestones(Api.HubState.devMilestones);
           renderDevMilestonesEditor(proj);
-          if (key === 'page_key') renderDevPageToggles(proj);
         }
       }
     });
+    const unlinkedStripEl = document.getElementById('adm-unlinked-modules-strip');
+    if (unlinkedStripEl) {
+      unlinkedStripEl.addEventListener('change', (e) => {
+        const key = e.target.getAttribute('data-unlinked-toggle');
+        if (!key) return;
+        const pid = document.getElementById('adm-project-select') ? document.getElementById('adm-project-select').value : '';
+        if (pid) devMilestonesDirtyPid = pid;
+        const item = (Api.HubState.devPageItems || []).find(x => x.key === key);
+        if (item) item.active = Boolean(e.target.checked);
+        const ov = Api.HubState.adminOverview || {};
+        const proj = (ov.projects || []).find(p => p.project_id === pid) || null;
+        renderDevMilestonesEditor(proj);
+      });
+      unlinkedStripEl.addEventListener('click', (e) => {
+        const promoBtn = e.target.closest('[data-unlinked-promote]');
+        if (!promoBtn) return;
+        const key = promoBtn.getAttribute('data-unlinked-promote');
+        const pid = document.getElementById('adm-project-select') ? document.getElementById('adm-project-select').value : '';
+        const item = (Api.HubState.devPageItems || []).find(x => x.key === key);
+        if (!item) return;
+        const list = Array.isArray(Api.HubState.devMilestones) ? Api.HubState.devMilestones : [];
+        list.push({
+          phase: 'Tahap ' + list.length,
+          title: U.stripOrderPrefix(item.title),
+          status: 'PENDING',
+          termin_badge: '',
+          target_date: '',
+          notes: item.desc || '',
+          enabled: Boolean(item.active),
+          page_key: item.key
+        });
+        Api.HubState.devMilestones = list;
+        syncDevMilestoneNumbers();
+        if (pid) devMilestonesDirtyPid = pid;
+        const ov = Api.HubState.adminOverview || {};
+        const proj = (ov.projects || []).find(p => p.project_id === pid) || null;
+        renderDevMilestonesEditor(proj);
+      });
+    }
     msEditorEl.addEventListener('click', (e) => {
       const moveBtn = e.target.closest('[data-ms-move]');
       if (moveBtn) {
@@ -4004,7 +3921,11 @@
       if (delBtn) {
         const idx = Number(delBtn.getAttribute('data-ms-delete'));
         if (!isNaN(idx) && Array.isArray(Api.HubState.devMilestones) && Api.HubState.devMilestones.length > 1) {
-          Api.HubState.devMilestones.splice(idx, 1);
+          const removed = Api.HubState.devMilestones.splice(idx, 1)[0];
+          const remPk = removed && String(removed.page_key || '').trim().toLowerCase();
+          if (remPk && remPk.startsWith('custom_') && !Api.HubState.devMilestones.some(x => String(x.page_key || '').toLowerCase() === remPk)) {
+            Api.HubState.devPageItems = (Api.HubState.devPageItems || []).filter(x => x.key !== remPk);
+          }
           syncDevMilestoneNumbers();
           const pid = document.getElementById('adm-project-select').value;
           if (pid) devMilestonesDirtyPid = pid;
@@ -4085,13 +4006,39 @@
         const bEl = document.getElementById('adm-add-ms-termin');
         const nEl = document.getElementById('adm-add-ms-notes');
         const presetEl = document.getElementById('adm-add-ms-preset');
+        const enEl = document.getElementById('adm-add-ms-enabled');
+        const tabEl = document.getElementById('adm-add-ms-create-tab');
         const title = tEl ? tEl.value.trim() : '';
         if (!title) {
           U.showToast('Masukkan judul tahapan terlebih dahulu.');
           if (tEl) tEl.focus();
           return;
         }
+        const notesVal = nEl ? nEl.value.trim() : '';
+        const isShown = enEl ? Boolean(enEl.checked) : true;
+        const createPortalTab = tabEl ? Boolean(tabEl.checked) : true;
         const list = Array.isArray(Api.HubState.devMilestones) ? Api.HubState.devMilestones : [];
+        const pageItems = Array.isArray(Api.HubState.devPageItems) ? Api.HubState.devPageItems : [];
+        let pageKeyVal = '';
+        if (createPortalTab) {
+          const baseSlug = title.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 32) || 'tahap';
+          let ck = 'custom_' + baseSlug;
+          let suffix = 2;
+          while (pageItems.some(x => x.key === ck)) {
+            ck = 'custom_' + baseSlug + '_' + suffix;
+            suffix++;
+          }
+          pageItems.push({
+            key: ck,
+            isCustom: true,
+            title: title,
+            desc: notesVal,
+            active: isShown,
+            done: false
+          });
+          Api.HubState.devPageItems = pageItems;
+          pageKeyVal = ck;
+        }
         const phaseLabel = (pEl && pEl.value.trim()) || ('Tahap ' + list.length);
         list.push({
           phase: phaseLabel,
@@ -4099,9 +4046,9 @@
           status: 'PENDING',
           termin_badge: bEl ? bEl.value.trim() : '',
           target_date: '',
-          notes: nEl ? nEl.value.trim() : '',
-          enabled: true,
-          page_key: ''
+          notes: notesVal,
+          enabled: isShown,
+          page_key: pageKeyVal
         });
         Api.HubState.devMilestones = list;
         syncDevMilestoneNumbers();
@@ -4111,10 +4058,12 @@
         if (bEl) bEl.value = '';
         if (nEl) nEl.value = '';
         if (presetEl) presetEl.value = '';
+        if (enEl) enEl.checked = true;
+        if (tabEl) tabEl.checked = true;
         const ov = Api.HubState.adminOverview || {};
         const proj = (ov.projects || []).find(p => p.project_id === pid) || null;
         renderDevMilestonesEditor(proj);
-        U.showToast('Tahapan "' + title + '" ditambahkan. Klik Simpan Tahapan untuk menyinkronkan ke Mode Klien.');
+        U.showToast('Tahapan "' + title + '" ditambahkan. Klik Simpan Tahapan & Sinkronkan ke Klien.');
       });
     }
 
@@ -4180,15 +4129,17 @@
     document.getElementById('btn-save-milestones').addEventListener('click', async function () {
       const pid = document.getElementById('adm-project-select').value;
       if (!pid) { U.showToast('Pilih atau buat proyek terlebih dahulu.'); return; }
-      const pageOrderPayload = (Array.isArray(Api.HubState.devPageItems) && Api.HubState.devPageItems.length)
-        ? Api.HubState.devPageItems.map(x => x.key)
-        : undefined;
+      const ov = Api.HubState.adminOverview || {};
+      const existing = (ov.projects || []).find(p => p.project_id === pid) || {};
+      const unified = computeUnifiedStagePayloadFromState(existing);
       await U.withButtonLock(this, 'Menyimpan...', async () => {
         try {
           const res = await Api.apiCall('adminSaveMilestones', {
             adminToken: Api.getAdminToken(),
             projectId: pid,
-            page_order: pageOrderPayload,
+            page_order: unified.pageOrder,
+            active_pages: unified.activePages,
+            custom_stages: unified.customStages,
             milestones: {
               urls: {
                 design: document.getElementById('ms-url-design').value.trim(),
@@ -4207,16 +4158,16 @@
             const persistedOrder = (res.page_order && Array.isArray(res.page_order))
               ? res.page_order
               : ((savedProj && savedProj.project_config && Array.isArray(savedProj.project_config.page_order)) ? savedProj.project_config.page_order : []);
-            const msOrderMismatch = Api.HubState.isLiveApi && pageOrderPayload && JSON.stringify(persistedOrder) !== JSON.stringify(pageOrderPayload);
+            const msOrderMismatch = Api.HubState.isLiveApi && unified.pageOrder.length > 0 && JSON.stringify(persistedOrder) !== JSON.stringify(unified.pageOrder);
             if (Api.HubState.isLiveApi && (!res.backend_rev || msOrderMismatch)) {
               document.getElementById('dev-backend-upgrade-banner').classList.remove('hidden');
-              U.showToast('Milestone disimpan, namun server GAS belum versi terbaru untuk sinkronisasi urutan tahapan ke Mode Klien.');
+              U.showToast('Milestone disimpan, namun server GAS belum versi terbaru untuk sinkronisasi urutan tahapan & halaman portal ke Mode Klien.');
             } else {
               if (savedProj) {
                 populateAdminProjectForm(pid);
                 populateDevMilestonesForm(pid);
               }
-              U.showToast('Milestone & urutan tahapan proyek ' + pid + ' disimpan & disinkronkan ke Mode Klien.');
+              U.showToast('Tahapan, akses halaman, & tautan kerja proyek ' + pid + ' disimpan & disinkronkan ke Mode Klien.');
             }
           }
           else U.showToast((res && res.error) ? res.error : 'Gagal menyimpan milestone.');

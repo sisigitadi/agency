@@ -1945,19 +1945,45 @@
       const pid = String(payload.projectId || '').trim().toUpperCase();
       if (!db.projects[pid]) return mockErr('NOT_FOUND', 'Proyek tidak ditemukan.');
       db.projects[pid].milestones = payload.milestones;
-      let savedPageOrder = (db.projects[pid].project_config && Array.isArray(db.projects[pid].project_config.page_order))
+      const cfgPatch = {};
+      if (Array.isArray(payload.page_order) && payload.page_order.length) {
+        cfgPatch.page_order = payload.page_order.map(k => String(k || '').trim().toLowerCase()).filter(Boolean);
+      }
+      if (Array.isArray(payload.custom_stages)) {
+        cfgPatch.custom_stages = payload.custom_stages.map((st, idx) => ({
+          key: String((st && st.key) || ('custom_stage_' + (idx + 1))).trim().toLowerCase(),
+          title: String((st && st.title) || ('Tahap Tambahan ' + (idx + 1))).trim(),
+          desc: String((st && st.desc) || '').trim(),
+          active: st ? st.active !== false : true,
+          done: Boolean(st && st.done)
+        }));
+      }
+      if (Object.keys(cfgPatch).length) {
+        db.projects[pid].project_config = Object.assign({}, db.projects[pid].project_config || {}, cfgPatch);
+      }
+      if (payload.active_pages && typeof payload.active_pages === 'object') {
+        const nextAp = Object.assign({}, db.projects[pid].active_pages || {});
+        VALID_PAGES.forEach(pk => {
+          if (payload.active_pages[pk] !== undefined) nextAp[pk] = Boolean(payload.active_pages[pk]);
+        });
+        db.projects[pid].active_pages = nextAp;
+      }
+      const savedPageOrder = (db.projects[pid].project_config && Array.isArray(db.projects[pid].project_config.page_order))
         ? db.projects[pid].project_config.page_order
         : [];
-      if (Array.isArray(payload.page_order) && payload.page_order.length) {
-        db.projects[pid].project_config = Object.assign({}, db.projects[pid].project_config || {}, {
-          page_order: payload.page_order.map(k => String(k || '').trim().toLowerCase()).filter(Boolean)
-        });
-        savedPageOrder = db.projects[pid].project_config.page_order;
-      }
       db.projects[pid].updated_at = now;
       bumpMockSyncVersion(db, pid);
       saveMockDb(db);
-      return { ok: true, backend_version: C.APP_VERSION, backend_rev: '2026-12-08-r72', project_id: pid, page_order: savedPageOrder, updated_at: now };
+      return {
+        ok: true,
+        backend_version: C.APP_VERSION,
+        backend_rev: '2026-12-08-r72',
+        project_id: pid,
+        page_order: savedPageOrder,
+        active_pages: db.projects[pid].active_pages,
+        project_config: db.projects[pid].project_config,
+        updated_at: now
+      };
     }
 
     if (action === 'adminSaveBlueprint') {
