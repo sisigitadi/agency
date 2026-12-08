@@ -610,7 +610,10 @@
                   <div class="card-subtle" style="margin-bottom:0;">
                     <div class="hint" style="text-transform:uppercase; font-weight:700; letter-spacing:0.04em; margin-bottom:6px;" data-i18n="inv.transfer_to">Tujuan Transfer Pembayaran</div>
                     <div id="inv-sheet-payment-info" style="font-size:13.5px;"></div>
-                    <button type="button" class="btn btn-sm no-print hidden" id="btn-copy-inv-account" style="margin-top:10px;" data-i18n="inv.copy_acc">Salin No. Rekening</button>
+                    <div class="actions-row no-print" style="margin-top:10px;">
+                      <button type="button" class="btn btn-sm hidden" id="btn-copy-inv-account" data-i18n="inv.copy_acc">Salin No. Rekening</button>
+                      <button type="button" class="btn btn-sm hidden" id="btn-copy-inv-no" data-i18n="inv.copy_no">Salin No. Invoice</button>
+                    </div>
                   </div>
                   <div class="invoice-totals-box tabular-nums">
                     <div><span data-i18n="inv.lbl_subtotal">Subtotal:</span> <strong id="inv-sheet-subtotal">Rp 0</strong></div>

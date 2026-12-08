@@ -589,6 +589,16 @@
       }
     }
 
+    const copyInvNoBtn = document.getElementById('btn-copy-inv-no');
+    if (copyInvNoBtn) {
+      if (inv.invoice_no) {
+        copyInvNoBtn.classList.remove('hidden');
+        copyInvNoBtn.onclick = () => U.copyText(inv.invoice_no, isEn() ? 'Invoice number' : 'Nomor invoice');
+      } else {
+        copyInvNoBtn.classList.add('hidden');
+      }
+    }
+
     const noteBox = document.getElementById('inv-sheet-admin-note-box');
     if (inv.admin_note) {
       noteBox.classList.remove('hidden');
