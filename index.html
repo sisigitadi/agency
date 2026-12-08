@@ -178,8 +178,9 @@
         <h1 style="margin:0 0 6px; font-size:20px;"><span data-i18n="intake.ticket_label">Nomor Pengajuan Anda:</span> <code id="intake-ticket-id">REQ-202612-001</code></h1>
         <p id="intake-ticket-summary" class="card-sub" style="margin:0 0 16px;"></p>
         <p style="font-size:14px;" data-i18n="intake.success_desc">Permintaan Anda beserta lampirannya sudah kami terima. Setelah ditinjau oleh tim studio, Anda akan menerima tautan Portal Proyek khusus serta kode PIN akses untuk melihat Proposal, Tagihan Uang Muka, dan pengisian materi.</p>
+        <div class="alert alert-info" style="margin-top:12px; margin-bottom:0;" id="intake-pdp-note" data-i18n="intake.pdp_notice">Demi perlindungan data pribadi (PDP), seluruh komunikasi awal dilakukan melalui email resmi studio. Nomor WhatsApp pengembang akan terbuka setelah Proposal &amp; Kesepakatan Kerja disetujui.</div>
         <div class="actions-row" style="margin-top:16px;">
-          <a id="btn-intake-wa-confirm" href="#" target="_blank" rel="noopener noreferrer" class="btn btn-primary" data-i18n="intake.wa_confirm">Konfirmasi via WhatsApp Studio</a>
+          <a id="btn-intake-email-confirm" href="#" class="btn btn-primary" data-i18n="intake.email_confirm">Konfirmasi via Email Resmi Studio</a>
           <button type="button" class="btn" id="btn-intake-new-another" data-i18n="intake.new_another">Ajukan Permintaan Lain</button>
         </div>
       </section>
@@ -291,6 +292,7 @@
           <span id="client-next-action-text"></span>
           <button type="button" class="btn btn-sm btn-primary hidden" id="btn-client-next-action" data-i18n="next.goto_btn">Buka Halaman Ini</button>
         </div>
+        <div id="client-studio-contact-bar" class="card-subtle hidden no-print" style="margin-bottom:14px;"></div>
         <!-- Halaman 1: Progres & Tautan Kerja -->
         <section id="page-kickoff" class="portal-page hidden" role="tabpanel" aria-label="Progres dan Panduan">
           <div id="review-banner-kickoff" class="review-banner"></div>

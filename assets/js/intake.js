@@ -499,13 +499,24 @@
               : ('Layanan: ' + f.projectType + ' | Biaya & estimasi waktu akan disiapkan setelah diskusi discovery brief.');
 
             const studioName = res.agency_name || (Api.HubState.requestConfig && Api.HubState.requestConfig.agency_name) || C.DEFAULT_AGENCY_NAME;
-            const waBtn = document.getElementById('btn-intake-wa-confirm');
-            const devWa = String(res.agency_whatsapp || (Api.HubState.requestConfig && Api.HubState.requestConfig.agency_whatsapp) || '').replace(/[^0-9]/g, '');
-            const waMsg = isEn()
-              ? ('Hello ' + studioName + ', I am ' + f.clientName + (f.companyName ? ' (' + f.companyName + ')' : '') + ' and just submitted a project request (' + res.request_id + ') for ' + f.projectType + '. Please let me know the next steps.')
-              : ('Halo ' + studioName + ', saya ' + f.clientName + (f.companyName ? ' (' + f.companyName + ')' : '') + ' baru saja mengirim permintaan proyek (' + res.request_id + ') untuk layanan ' + f.projectType + '. Mohon ditindaklanjuti ya.');
-            const waHref = devWa ? ('https://wa.me/' + devWa + '?text=' + encodeURIComponent(waMsg)) : ('https://wa.me/?text=' + encodeURIComponent(waMsg));
-            waBtn.href = U.sanitizeHttpUrl(waHref) || '#';
+            const emailBtn = document.getElementById('btn-intake-email-confirm');
+            const devEmail = String(res.agency_email || (Api.HubState.requestConfig && Api.HubState.requestConfig.agency_email) || '').trim();
+            const pdpNoteEl = document.getElementById('intake-pdp-note');
+            if (pdpNoteEl && devEmail) {
+              pdpNoteEl.textContent = isEn()
+                ? ('For personal data protection (PDP), initial communication uses our official email (' + devEmail + '). Developer WhatsApp contact unlocks after the Proposal & Work Agreement is agreed.')
+                : ('Demi perlindungan data pribadi (PDP), komunikasi awal dilakukan melalui email resmi (' + devEmail + '). Nomor WhatsApp pengembang akan terbuka setelah Proposal & Kesepakatan Kerja disetujui.');
+            }
+            const subj = isEn()
+              ? ('[' + studioName + '] Project Request Confirmation ' + res.request_id)
+              : ('[' + studioName + '] Konfirmasi Permintaan Proyek ' + res.request_id);
+            const mailBody = isEn()
+              ? ('Hello ' + studioName + ',\n\nI am ' + f.clientName + (f.companyName ? ' (' + f.companyName + ')' : '') + ' and just submitted a project request (' + res.request_id + ') for ' + f.projectType + '.\nPlease let me know the next steps.\n')
+              : ('Halo ' + studioName + ',\n\nSaya ' + f.clientName + (f.companyName ? ' (' + f.companyName + ')' : '') + ' baru saja mengirim permintaan proyek (' + res.request_id + ') untuk layanan ' + f.projectType + '.\nMohon informasikan tindak lanjutnya melalui email resmi ini.\n');
+            if (emailBtn) {
+              const mailHref = 'mailto:' + devEmail + '?subject=' + encodeURIComponent(subj) + '&body=' + encodeURIComponent(mailBody);
+              emailBtn.href = mailHref;
+            }
             U.showToast((isEn() ? 'Project request ' : 'Permintaan proyek ') + res.request_id + (isEn() ? ' sent.' : ' berhasil dikirim.'));
           } catch (err) {
             showIntakeFormError((isEn() ? 'Connection issue while sending: ' : 'Kendala koneksi saat mengirim: ') + err.message);

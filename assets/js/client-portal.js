@@ -588,7 +588,14 @@
     };
 
     document.getElementById('inv-sheet-agency').textContent = data.agency_name || C.DEFAULT_AGENCY_NAME;
-    document.getElementById('inv-sheet-dev-contact').textContent = (com.developer_name || '') + (com.developer_contact ? ' | WA: ' + com.developer_contact : '');
+    const isWaUnlocked = Boolean(data.proposal_agreed_for_contact);
+    const invDevWa = isWaUnlocked ? String(com.developer_contact || data.agency_whatsapp || '').trim() : '';
+    const invDevEmail = String(data.agency_email || '').trim();
+    const invContactParts = [];
+    if (com.developer_name) invContactParts.push(com.developer_name);
+    if (invDevEmail) invContactParts.push('Email: ' + invDevEmail);
+    if (invDevWa) invContactParts.push('WA: ' + invDevWa);
+    document.getElementById('inv-sheet-dev-contact').textContent = invContactParts.join(' | ');
     document.getElementById('inv-sheet-no').textContent = inv.invoice_no;
     const stBadge = document.getElementById('inv-sheet-status-badge');
     stBadge.textContent = U.translateStatusLabel(inv.status);
@@ -1210,6 +1217,46 @@
     }
   }
 
+  function renderClientStudioContactBar(data) {
+    const bar = document.getElementById('client-studio-contact-bar');
+    if (!bar) return;
+    if (!data || typeof data !== 'object') {
+      bar.classList.add('hidden');
+      bar.innerHTML = '';
+      return;
+    }
+    bar.classList.remove('hidden');
+    const en = isEn();
+    const email = String(data.agency_email || '').trim();
+    const com = U.resolveStudioCommercial(data.commercial || {}, data.agency_name || C.DEFAULT_AGENCY_NAME, data.agency_whatsapp || '');
+    const waAllowed = Boolean(data.proposal_agreed_for_contact);
+    const waRaw = waAllowed ? String(data.agency_whatsapp || com.developer_contact || '').trim() : '';
+    const waDigits = waRaw.replace(/[^\d]/g, '');
+    const waNorm = waDigits.startsWith('0') ? ('62' + waDigits.slice(1)) : waDigits;
+    const subj = encodeURIComponent('[' + (data.agency_name || C.DEFAULT_AGENCY_NAME) + '] ' + (data.project_id || '') + ' - ' + (data.client_name || ''));
+    const mailHref = email ? ('mailto:' + email + '?subject=' + subj) : '';
+    const waHref = waNorm ? U.sanitizeHttpUrl('https://wa.me/' + waNorm + '?text=' + encodeURIComponent((en ? 'Hello ' : 'Halo ') + (data.agency_name || C.DEFAULT_AGENCY_NAME) + ' (' + (data.project_id || '') + ')'), false) : '';
+
+    bar.innerHTML =
+      '<div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px;">' +
+        '<div>' +
+          '<strong style="font-size:13px;">' + U.escapeHtml(en ? 'Official Studio Communication Channels' : 'Kanal Komunikasi Resmi Studio') + '</strong> ' +
+          '<span class="badge ' + (waAllowed ? 'badge-ok' : 'badge-neutral') + '">' +
+            U.escapeHtml(waAllowed ? (en ? 'Email & WhatsApp Active' : 'Email Resmi & WhatsApp Aktif') : (en ? 'Official Email Only (PDP)' : 'Email Resmi Saja (PDP)')) +
+          '</span>' +
+        '</div>' +
+        '<div class="actions-row">' +
+          (mailHref ? '<a href="' + U.escapeHtml(mailHref) + '" class="btn btn-sm">' + U.escapeHtml(en ? 'Official Email: ' : 'Email Resmi: ') + U.escapeHtml(email) + '</a>' : '') +
+          (waAllowed && waRaw ? (waHref ? '<a href="' + U.escapeHtml(waHref) + '" target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-primary">WhatsApp: ' + U.escapeHtml(waRaw) + '</a>' : '<span>WhatsApp: <strong>' + U.escapeHtml(waRaw) + '</strong></span>') : '') +
+        '</div>' +
+      '</div>' +
+      (!waAllowed
+        ? '<div class="hint" style="margin-top:6px;">' + U.escapeHtml(en
+            ? 'For personal data protection (PDP), initial communication uses the studio official email above. Developer WhatsApp contact unlocks automatically after you agree to the Proposal & Work Agreement.'
+            : 'Untuk menjaga perlindungan data pribadi (PDP), komunikasi awal dilakukan melalui email resmi studio di atas. Nomor WhatsApp pengembang akan terbuka otomatis setelah Anda menyetujui Proposal & Kesepakatan Kerja.') + '</div>'
+        : '');
+  }
+
   function renderClientNextActionBar(data) {
     const bar = document.getElementById('client-next-action-bar');
     const txtEl = document.getElementById('client-next-action-text');
@@ -1444,6 +1491,7 @@
     prefillClientContactDefaults(res);
     updateDataProgress();
     renderPortalNav();
+    renderClientStudioContactBar(res);
     renderClientNextActionBar(res);
 
     const curPage = Api.HubState.currentPage;
@@ -1715,10 +1763,21 @@
             clearTimeout(pageDraftTimer);
             try { sessionStorage.removeItem(getClientDraftKey(Api.HubState.projectId, pageKey)); } catch (e) { }
           }
+          if (res.proposal_agreed_for_contact !== undefined) {
+            Api.HubState.portalData.proposal_agreed_for_contact = Boolean(res.proposal_agreed_for_contact);
+          }
+          if (res.agency_email !== undefined) Api.HubState.portalData.agency_email = res.agency_email;
+          if (res.agency_whatsapp !== undefined) Api.HubState.portalData.agency_whatsapp = res.agency_whatsapp;
+          if (res.developer_contact !== undefined) {
+            Api.HubState.portalData.commercial = Api.HubState.portalData.commercial || {};
+            Api.HubState.portalData.commercial.developer_contact = res.developer_contact;
+          }
           prefillClientContactDefaults(Api.HubState.portalData);
           renderReviewBanners(Api.HubState.portalData);
           renderPortalNav();
+          renderClientStudioContactBar(Api.HubState.portalData);
           renderClientNextActionBar(Api.HubState.portalData);
+          renderClientInvoices(Api.HubState.portalData);
           if (res.sync_version) Api.HubState.clientSyncVersion = res.sync_version;
           if (Api.HubState.accessToken && !isPreviewMode()) {
             writeSessionCache('agency_hub_portal_cache_v1_', Api.HubState.accessToken, Api.HubState.portalData);
@@ -1770,6 +1829,7 @@
     prefillClientContactDefaults(res);
     renderClientKickoff(res);
     renderClientAssetsList();
+    renderClientStudioContactBar(res);
     renderClientInvoices(res);
     renderReviewBanners(res);
     applySavedState(res.latest_states);
@@ -2692,6 +2752,7 @@
       renderReviewBanners(d);
       renderClientKickoff(d);
       renderClientAssetsList();
+      renderClientStudioContactBar(d);
       renderClientInvoices(d);
       updateDataProgress();
       renderClientNextActionBar(d);

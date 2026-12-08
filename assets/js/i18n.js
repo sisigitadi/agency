@@ -92,8 +92,9 @@
       'intake.submit_btn': 'Kirim Permintaan Proyek',
       'intake.success_alert': 'Permintaan Proyek Berhasil Dikirim!',
       'intake.ticket_label': 'Nomor Pengajuan Anda:',
-      'intake.success_desc': 'Permintaan Anda beserta lampirannya sudah kami terima. Setelah ditinjau oleh tim studio, Anda akan menerima tautan Portal Proyek khusus serta kode PIN akses untuk melihat Proposal, Tagihan Uang Muka, dan pengisian materi.',
-      'intake.wa_confirm': 'Konfirmasi via WhatsApp Studio',
+      'intake.success_desc': 'Permintaan Anda beserta lampirannya sudah kami terima. Setelah ditinjau oleh tim studio, Anda akan menerima tautan Portal Proyek khusus serta kode PIN akses melalui email resmi studio untuk melihat Proposal & Kesepakatan Kerja.',
+      'intake.pdp_notice': 'Demi perlindungan data pribadi (PDP), seluruh komunikasi awal dilakukan melalui email resmi studio. Nomor WhatsApp pengembang akan terbuka setelah Proposal & Kesepakatan Kerja disetujui.',
+      'intake.email_confirm': 'Konfirmasi via Email Resmi Studio',
       'intake.new_another': 'Ajukan Permintaan Lain',
 
       // Client Portal Gates & Banners
@@ -794,8 +795,9 @@
       'intake.submit_btn': 'Submit Project Request',
       'intake.success_alert': 'Project Request Submitted Successfully!',
       'intake.ticket_label': 'Your Request Number:',
-      'intake.success_desc': 'Your request and attachments have been received. Once reviewed by the studio, you will receive a private Project Portal link and access PIN to view the Proposal, Down Payment Invoice, and onboarding forms.',
-      'intake.wa_confirm': 'Confirm via Studio WhatsApp',
+      'intake.success_desc': 'Your request and attachments have been received. Once reviewed by the studio, you will receive a private Project Portal link and access PIN via our official email to review the Proposal & Work Agreement.',
+      'intake.pdp_notice': 'For personal data protection (PDP), all initial communication uses the studio official email. Developer WhatsApp contact unlocks after the Proposal & Work Agreement is approved.',
+      'intake.email_confirm': 'Confirm via Studio Official Email',
       'intake.new_another': 'Submit Another Request',
 
       // Client Portal Gates & Banners

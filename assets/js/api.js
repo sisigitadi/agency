@@ -676,6 +676,25 @@
     return out;
   }
 
+  function resolveMockPrimaryEmail(settings) {
+    const raw = String((settings && settings.ADMIN_EMAIL) || '').trim();
+    if (!raw) return '';
+    return raw.split(/[,;]+/)[0].trim();
+  }
+
+  function isMockProposalAgreedForWa(db, proj) {
+    if (!proj || typeof proj !== 'object') return false;
+    const rev = proj.review_status || {};
+    const propRevStatus = rev.proposal ? String(rev.proposal.status || '').trim().toUpperCase() : '';
+    if (propRevStatus === 'APPROVED') return true;
+    const st = db && db.latestStates ? db.latestStates[proj.project_id + '__proposal'] : null;
+    if (st && String(st.mode || '').toUpperCase() === 'SUBMIT' && propRevStatus !== 'REVISION_NEEDED') {
+      const p = st.payload || {};
+      if (p.agreed !== false) return true;
+    }
+    return false;
+  }
+
   function buildMockPortalPayload(db, proj, requestedPage, isPreview) {
     const rawStates = {};
     Object.keys(proj.active_pages || {}).forEach(pk => {
@@ -693,6 +712,11 @@
     const resolvedClientWa = String(proj.client_wa || resolvedCom.client_wa || (srcLead && srcLead.client_wa) || '').trim();
     if (resolvedClientWa && !resolvedCom.client_wa) resolvedCom.client_wa = resolvedClientWa;
 
+    const canRevealStudioWa = isMockProposalAgreedForWa(db, proj);
+    if (!canRevealStudioWa) {
+      resolvedCom.developer_contact = '';
+    }
+
     return {
       ok: true,
       backend_version: C.APP_VERSION,
@@ -702,7 +726,9 @@
       requested_page: reqPg,
       agency_name: db.settings.AGENCY_NAME || C.DEFAULT_AGENCY_NAME,
       agency_tagline: db.settings.AGENCY_TAGLINE || C.DEFAULT_AGENCY_TAGLINE,
-      agency_whatsapp: db.settings.AGENCY_WHATSAPP || '',
+      agency_email: resolveMockPrimaryEmail(db.settings),
+      agency_whatsapp: canRevealStudioWa ? (db.settings.AGENCY_WHATSAPP || '') : '',
+      proposal_agreed_for_contact: canRevealStudioWa,
       project_id: proj.project_id,
       source_request_id: proj.source_request_id || '',
       blueprint_id: proj.blueprint_id,
@@ -964,7 +990,8 @@
           backend_version: C.APP_VERSION,
           agency_name: db.settings.AGENCY_NAME || C.DEFAULT_AGENCY_NAME,
           agency_tagline: db.settings.AGENCY_TAGLINE || C.DEFAULT_AGENCY_TAGLINE,
-          agency_whatsapp: db.settings.AGENCY_WHATSAPP || '',
+          agency_email: resolveMockPrimaryEmail(db.settings),
+          agency_whatsapp: '',
           public_request_enabled: db.settings.PUBLIC_REQUEST_ENABLED !== false,
           requires_passcode: false,
           passcode_verified: true,
@@ -1031,7 +1058,8 @@
         backend_version: C.APP_VERSION,
         agency_name: db.settings.AGENCY_NAME || C.DEFAULT_AGENCY_NAME,
         agency_tagline: db.settings.AGENCY_TAGLINE || C.DEFAULT_AGENCY_TAGLINE,
-        agency_whatsapp: db.settings.AGENCY_WHATSAPP || '',
+        agency_email: resolveMockPrimaryEmail(db.settings),
+        agency_whatsapp: '',
         public_request_enabled: true,
         requires_passcode: requiresPass,
         passcode_verified: true,
@@ -1159,7 +1187,8 @@
         email_status: 'MOCK_OK',
         telegram_status: 'MOCK_DISABLED',
         agency_name: db.settings.AGENCY_NAME || C.DEFAULT_AGENCY_NAME,
-        agency_whatsapp: db.settings.AGENCY_WHATSAPP || ''
+        agency_email: resolveMockPrimaryEmail(db.settings),
+        agency_whatsapp: ''
       };
     }
 
@@ -1322,6 +1351,8 @@
       proj.updated_at = now;
       bumpMockSyncVersion(db, proj.project_id);
       saveMockDb(db);
+      const canRevealWa = isMockProposalAgreedForWa(db, proj);
+      const resolvedComAfter = resolveMockCommercial(proj.commercial, db.settings);
       return {
         ok: true,
         backend_version: C.APP_VERSION,
@@ -1331,7 +1362,11 @@
         review_status: nextRevStatus,
         signature_stored_in_drive: sigStoredInDrive,
         email_status: 'MOCK_OK',
-        telegram_status: 'MOCK_DISABLED'
+        telegram_status: 'MOCK_DISABLED',
+        proposal_agreed_for_contact: canRevealWa,
+        agency_email: resolveMockPrimaryEmail(db.settings),
+        agency_whatsapp: canRevealWa ? (db.settings.AGENCY_WHATSAPP || '') : '',
+        developer_contact: canRevealWa ? (resolvedComAfter.developer_contact || db.settings.AGENCY_WHATSAPP || '') : ''
       };
     }
 

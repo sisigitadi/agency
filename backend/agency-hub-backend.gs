@@ -1926,6 +1926,25 @@ function resolveAdminEmail_(settings) {
   }
 }
 
+function resolvePrimaryStudioEmail_(settings) {
+  const resolved = resolveAdminEmail_(settings);
+  if (!resolved) return '';
+  return String(resolved).split(/[,;]+/)[0].trim();
+}
+
+function isProposalAgreedForStudioWa_(project, latestStates) {
+  if (!project || typeof project !== 'object') return false;
+  const rev = project.review_status || {};
+  const propRevStatus = rev.proposal ? String(rev.proposal.status || '').trim().toUpperCase() : '';
+  if (propRevStatus === 'APPROVED') return true;
+  const propState = (latestStates && latestStates.proposal) ? latestStates.proposal : null;
+  if (propState && String(propState.mode || '').toUpperCase() === 'SUBMIT' && propRevStatus !== 'REVISION_NEEDED') {
+    const p = propState.payload || {};
+    if (p.agreed !== false) return true;
+  }
+  return false;
+}
+
 function sendTelegramText_(settings, text) {
   if (!asBool_(settings.TELEGRAM_ENABLED, false)) return 'DISABLED';
   const token = String(PropertiesService.getScriptProperties().getProperty(PROP_KEYS.TELEGRAM_BOT_TOKEN) || '').trim();
@@ -2384,7 +2403,8 @@ function handleGetRequestConfig_(body) {
       backend_version: BACKEND_VERSION,
       agency_name: agencyName,
       agency_tagline: agencyTagline,
-      agency_whatsapp: sanitizeSingleLine_(settings.AGENCY_WHATSAPP || '', 32),
+      agency_email: resolvePrimaryStudioEmail_(settings),
+      agency_whatsapp: '',
       public_request_enabled: enabled,
       requires_passcode: false,
       passcode_verified: true,
@@ -2411,6 +2431,7 @@ function handleGetRequestConfig_(body) {
       backend_version: BACKEND_VERSION,
       agency_name: agencyName,
       agency_tagline: agencyTagline,
+      agency_email: '',
       agency_whatsapp: '',
       public_request_enabled: false,
       requires_passcode: false,
@@ -2428,6 +2449,7 @@ function handleGetRequestConfig_(body) {
       backend_version: BACKEND_VERSION,
       agency_name: agencyName,
       agency_tagline: agencyTagline,
+      agency_email: '',
       agency_whatsapp: '',
       public_request_enabled: true,
       requires_passcode: true,
@@ -2451,7 +2473,8 @@ function handleGetRequestConfig_(body) {
     backend_version: BACKEND_VERSION,
     agency_name: agencyName,
     agency_tagline: agencyTagline,
-    agency_whatsapp: sanitizeSingleLine_(settings.AGENCY_WHATSAPP || '', 32),
+    agency_email: resolvePrimaryStudioEmail_(settings),
+    agency_whatsapp: '',
     public_request_enabled: true,
     requires_passcode: passcodeRequired,
     passcode_verified: true,
@@ -2779,7 +2802,8 @@ function handleSubmitProjectRequest_(body) {
     email_status: emailStatus,
     telegram_status: tgStatus,
     agency_name: sanitizeAgencyName_(settings.AGENCY_NAME),
-    agency_whatsapp: sanitizeSingleLine_(settings.AGENCY_WHATSAPP || '', 32)
+    agency_email: resolvePrimaryStudioEmail_(settings),
+    agency_whatsapp: ''
   };
 }
 
@@ -3022,6 +3046,11 @@ function buildPortalPayload_(settings, project, requestedPage, isPreview) {
   const resolvedClientWa = sanitizeSingleLine_(resolvedCom.client_wa || (srcLead && srcLead.client_wa) || '', 40);
   if (resolvedClientWa && !resolvedCom.client_wa) resolvedCom.client_wa = resolvedClientWa;
 
+  const canRevealStudioWa = isProposalAgreedForStudioWa_(project, isPreview ? previewStates : latestStates);
+  if (!canRevealStudioWa) {
+    resolvedCom.developer_contact = '';
+  }
+
   return {
     ok: true,
     backend_version: BACKEND_VERSION,
@@ -3035,7 +3064,9 @@ function buildPortalPayload_(settings, project, requestedPage, isPreview) {
     requested_page: reqPage,
     agency_name: agencyName,
     agency_tagline: agencyTagline,
-    agency_whatsapp: sanitizeSingleLine_(settings.AGENCY_WHATSAPP || '', 32),
+    agency_email: resolvePrimaryStudioEmail_(settings),
+    agency_whatsapp: canRevealStudioWa ? sanitizeSingleLine_(settings.AGENCY_WHATSAPP || '', 32) : '',
+    proposal_agreed_for_contact: canRevealStudioWa,
     project_id: project.project_id,
     source_request_id: project.source_request_id,
     blueprint_id: project.blueprint_id,
@@ -3332,6 +3363,10 @@ function handleSaveSubmission_(body) {
   });
 
   bumpSyncVersion_(writeRes.projectId);
+  const refreshedProject = findProjectRow_(writeRes.projectId);
+  const refreshedStates = refreshedProject ? getLatestStatesForProject_(refreshedProject.project_id, refreshedProject.active_pages, true) : {};
+  const canRevealWa = isProposalAgreedForStudioWa_(refreshedProject, refreshedStates);
+  const unlockedCom = refreshedProject ? withResolvedStudioCommercial_(refreshedProject.commercial, settings) : {};
 
   return {
     ok: true,
@@ -3342,7 +3377,11 @@ function handleSaveSubmission_(body) {
     review_status: writeRes.reviewStatus,
     signature_stored_in_drive: sigStoredInDrive,
     email_status: emailStatus,
-    telegram_status: tgStatus
+    telegram_status: tgStatus,
+    proposal_agreed_for_contact: canRevealWa,
+    agency_email: resolvePrimaryStudioEmail_(settings),
+    agency_whatsapp: canRevealWa ? sanitizeSingleLine_(settings.AGENCY_WHATSAPP || '', 32) : '',
+    developer_contact: canRevealWa ? sanitizeSingleLine_(unlockedCom.developer_contact || settings.AGENCY_WHATSAPP || '', 32) : ''
   };
 }
 

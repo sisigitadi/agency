@@ -1758,5 +1758,97 @@ test('62. Approving proposal review automatically marks commercial.price_agreed 
   assert.strictEqual(prj3.commercial.price_agreed, true);
 });
 
-assert(passed >= 62, 'At least 62 backend tests must execute');
+test('63. PDP guard hides developer WhatsApp & uses official email until client agrees to Proposal', () => {
+  callPost({ action: 'adminSaveSettings', adminToken, settings: { AGENCY_WHATSAPP: '6285788889999', ADMIN_EMAIL: 'official@studio.id' } });
+
+  const pubCfg = callPost({ action: 'getRequestConfig' });
+  assert.strictEqual(pubCfg.ok, true);
+  assert.strictEqual(pubCfg.agency_whatsapp, '');
+  assert.strictEqual(pubCfg.agency_email, 'official@studio.id');
+
+  const leadPdp = callPost({
+    action: 'submitProjectRequest',
+    clientName: 'Klien PDP',
+    clientEmail: 'pdp@client.id',
+    clientWa: '628123450001',
+    blueprintId: 'COMPANY_PROFILE',
+    briefSummary: 'Cek proteksi PDP nomor WA pengembang'
+  });
+  assert.strictEqual(leadPdp.ok, true);
+  assert.strictEqual(leadPdp.agency_whatsapp, '');
+  assert.strictEqual(leadPdp.agency_email, 'official@studio.id');
+
+  const convPdp = callPost({
+    action: 'adminConvertLeadToProject',
+    adminToken,
+    requestId: leadPdp.request_id,
+    options: { project_id: 'PRJ-PDP-01', access_pin: '778899' }
+  });
+  assert.strictEqual(convPdp.ok, true);
+
+  const cliSess = callPost({ action: 'verifyClientPin', accessToken: convPdp.access_token, clientPin: '778899' });
+  assert.strictEqual(cliSess.ok, true);
+
+  // Before Proposal submission: WA must be hidden; official email visible
+  const preState = callPost({ action: 'getPortalState', clientToken: cliSess.clientToken, page: 'proposal' });
+  assert.strictEqual(preState.ok, true);
+  assert.strictEqual(preState.proposal_agreed_for_contact, false);
+  assert.strictEqual(preState.agency_whatsapp, '');
+  assert.strictEqual(preState.commercial.developer_contact, '');
+  assert.strictEqual(preState.agency_email, 'official@studio.id');
+
+  // After Client submits signed Proposal agreement: WA unlocks alongside official email
+  const propSub = callPost({
+    action: 'saveSubmission',
+    clientToken: cliSess.clientToken,
+    pageKey: 'proposal',
+    mode: 'SUBMIT',
+    clientName: 'Klien PDP',
+    clientEmail: 'pdp@client.id',
+    payload: { agreed: true, picName: 'Klien PDP', signatureMode: 'type', signatureTypedName: 'Klien PDP' }
+  });
+  assert.strictEqual(propSub.ok, true);
+  assert.strictEqual(propSub.proposal_agreed_for_contact, true);
+  assert.strictEqual(propSub.agency_whatsapp, '6285788889999');
+  assert.strictEqual(propSub.developer_contact, '6285788889999');
+  assert.strictEqual(propSub.agency_email, 'official@studio.id');
+
+  const postState = callPost({ action: 'getPortalState', clientToken: cliSess.clientToken, page: 'proposal' });
+  assert.strictEqual(postState.proposal_agreed_for_contact, true);
+  assert.strictEqual(postState.agency_whatsapp, '6285788889999');
+  assert.strictEqual(postState.commercial.developer_contact, '6285788889999');
+  assert.strictEqual(postState.agency_email, 'official@studio.id');
+
+  // Revision requested -> re-masks WA until re-agreed/approved
+  callPost({
+    action: 'adminSetPageReview',
+    adminToken,
+    projectId: 'PRJ-PDP-01',
+    pageKey: 'proposal',
+    submissionId: propSub.submission_id,
+    reviewStatus: 'REVISION_NEEDED',
+    reviewNote: 'Revisi PIC'
+  });
+  const revState = callPost({ action: 'getPortalState', clientToken: cliSess.clientToken, page: 'proposal' });
+  assert.strictEqual(revState.proposal_agreed_for_contact, false);
+  assert.strictEqual(revState.agency_whatsapp, '');
+  assert.strictEqual(revState.commercial.developer_contact, '');
+
+  // Approved -> WA visible alongside email
+  callPost({
+    action: 'adminSetPageReview',
+    adminToken,
+    projectId: 'PRJ-PDP-01',
+    pageKey: 'proposal',
+    submissionId: propSub.submission_id,
+    reviewStatus: 'APPROVED'
+  });
+  const appState = callPost({ action: 'getPortalState', clientToken: cliSess.clientToken, page: 'proposal' });
+  assert.strictEqual(appState.proposal_agreed_for_contact, true);
+  assert.strictEqual(appState.agency_whatsapp, '6285788889999');
+  assert.strictEqual(appState.commercial.developer_contact, '6285788889999');
+  assert.strictEqual(appState.agency_email, 'official@studio.id');
+});
+
+assert(passed >= 63, 'At least 63 backend tests must execute');
 console.log('ALL_' + passed + '_BACKEND_TESTS: PASSED');
