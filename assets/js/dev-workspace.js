@@ -4431,6 +4431,7 @@
       curCom.dp_percent = dpVal;
       curCom.payment_terms = termsVal;
       curCom.price_agreed = Boolean(agreedFlag);
+      curCom.price_agreement_revoked = !agreedFlag;
       if (agreedFlag) {
         const nowD = new Date();
         curCom.price_agreed_at = nowD.toISOString().slice(0, 10) + ' ' + String(nowD.getHours()).padStart(2, '0') + ':' + String(nowD.getMinutes()).padStart(2, '0');

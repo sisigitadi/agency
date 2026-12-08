@@ -24,27 +24,40 @@
     return /\b(tagihan|invoice|pembayaran|pelunasan|termin|billing|payment)\b/i.test(String(stageMeta.title || ''));
   }
 
-  function findMatchingInvoiceNoForStage(pageKey, stageMeta, data) {
-    const allInvs = Array.isArray(data && data.invoices) ? data.invoices.filter(x => x.status !== 'DRAFT') : [];
-    if (!allInvs.length) return '';
+  let clientInvoiceShowAllOverride = false;
+
+  function findMatchingInvoicesForStage(pageKey, stageMeta, data) {
+    const allInvs = Array.isArray(data && data.invoices) ? data.invoices.filter(x => x.status !== 'DRAFT' && x.status !== 'VOID') : [];
+    if (!allInvs.length) return { matched: [], all: [] };
     const phases = (data && data.milestones && Array.isArray(data.milestones.phases)) ? data.milestones.phases : [];
     const linkedPh = phases.find(ph => ph && String(ph.page_key || '').trim().toLowerCase() === pageKey);
     const badgeHint = linkedPh ? String(linkedPh.termin_badge || '').trim().toLowerCase() : '';
     const titleHint = String((stageMeta && stageMeta.title) || '').trim().toLowerCase();
+    const matchByNeedle = (needle) => {
+      if (!needle) return [];
+      return allInvs.filter(inv => (String(inv.title || '') + ' ' + String(inv.term_code || '') + ' ' + String(inv.invoice_no || '')).toLowerCase().indexOf(needle) !== -1);
+    };
     if (badgeHint) {
-      const byBadge = allInvs.find(inv => (String(inv.title || '') + ' ' + String(inv.term_code || '') + ' ' + String(inv.invoice_no || '')).toLowerCase().indexOf(badgeHint) !== -1);
-      if (byBadge) return byBadge.invoice_no;
+      const byBadge = matchByNeedle(badgeHint);
+      if (byBadge.length) return { matched: byBadge, all: allInvs };
     }
-    const keywords = ['pelunasan', 'termin 2', 'termin 3', 'termin 4', 'tahap 2', 'tahap 3', 'dp', 'final'];
+    const keywords = ['pelunasan', 'termin 4', 'termin 3', 'termin 2', 'termin 1', 'tahap 4', 'tahap 3', 'tahap 2', 'tahap 1', 'dp', 'uang muka', 'final', 't30', 'pl'];
     for (let i = 0; i < keywords.length; i++) {
       const kw = keywords[i];
       if (titleHint.indexOf(kw) !== -1) {
-        const byKw = allInvs.find(inv => (String(inv.title || '') + ' ' + String(inv.term_code || '') + ' ' + String(inv.invoice_no || '')).toLowerCase().indexOf(kw) !== -1);
-        if (byKw) return byKw.invoice_no;
+        const byKw = matchByNeedle(kw);
+        if (byKw.length) return { matched: byKw, all: allInvs };
       }
     }
-    const unpaidFirst = allInvs.find(inv => inv.status === 'UNPAID' || inv.status === 'OVERDUE' || inv.status === 'VERIFYING');
-    return unpaidFirst ? unpaidFirst.invoice_no : allInvs[0].invoice_no;
+    return { matched: [], all: allInvs };
+  }
+
+  function findMatchingInvoiceNoForStage(pageKey, stageMeta, data) {
+    const res = findMatchingInvoicesForStage(pageKey, stageMeta, data);
+    const pool = res.matched.length ? res.matched : res.all;
+    if (!pool.length) return '';
+    const unpaidFirst = pool.find(inv => inv.status === 'UNPAID' || inv.status === 'OVERDUE' || inv.status === 'VERIFYING');
+    return unpaidFirst ? unpaidFirst.invoice_no : pool[0].invoice_no;
   }
 
   function findCustomStage(pageKey, data) {
@@ -175,7 +188,11 @@
     const custom = findCustomStage(pageKey, data);
     if (custom) {
       if (custom.done || isLinkedMilestoneDone(pageKey, data)) return true;
-      if (isCustomInvoiceStage(custom)) return isClientPageStageDone('invoice', data);
+      if (isCustomInvoiceStage(custom)) {
+        const matched = findMatchingInvoicesForStage(pageKey, custom, data);
+        if (matched.matched.length > 0) return matched.matched.every(inv => inv.status === 'PAID');
+        return matched.all.length > 0 && matched.all.every(inv => inv.status === 'PAID');
+      }
       return false;
     }
     if (stRev === 'APPROVED') return true;
@@ -867,13 +884,14 @@
     }
     if (agreeBar) {
       if (isAgreed) {
+        agreeBar.classList.remove('hidden');
+        agreeBar.className = 'alert alert-ok';
         if (com.price_agreed_at) {
-          agreeBar.className = 'alert alert-ok';
           agreeBar.innerHTML = '<strong>' + U.escapeHtml(isEn() ? 'Agreed & Active:' : 'Disepakati & Aktif:') + '</strong> ' +
             U.escapeHtml((com.price_agreed_by ? com.price_agreed_by + ' | ' : '') + com.price_agreed_at);
         } else {
-          agreeBar.classList.add('hidden');
-          agreeBar.innerHTML = '';
+          agreeBar.innerHTML = '<strong>' + U.escapeHtml(isEn() ? 'Agreed & Active:' : 'Disepakati & Aktif:') + '</strong> ' +
+            U.escapeHtml(isEn() ? 'Taken from approved Proposal & Scope Agreement' : 'Mengambil persetujuan dari Proposal & Kesepakatan');
         }
       } else if (numericAgreedPrice > 0) {
         agreeBar.className = 'alert alert-info';
@@ -902,7 +920,13 @@
       return;
     }
 
-    const invoices = allInvs.filter(x => x.status !== 'DRAFT');
+    const allVisibleInvs = allInvs.filter(x => x.status !== 'DRAFT');
+    const curPageKey = Api.HubState.currentPage || 'invoice';
+    const curStageMeta = getOrderedClientStages(data).find(x => x.key === curPageKey) || null;
+    const isCustomBillingView = Boolean(curStageMeta && curStageMeta.isCustom && isCustomInvoiceStage(curStageMeta));
+    const termMatchRes = isCustomBillingView ? findMatchingInvoicesForStage(curPageKey, curStageMeta, data) : { matched: [], all: allVisibleInvs };
+    const hasScopedMatch = Boolean(isCustomBillingView && termMatchRes.matched.length > 0 && termMatchRes.matched.length < allVisibleInvs.length);
+    const invoices = (hasScopedMatch && !clientInvoiceShowAllOverride) ? termMatchRes.matched : allVisibleInvs;
 
     if (!invoices.length) {
       U.renderEmptyState(listEl, {
@@ -927,7 +951,21 @@
     const colStatus = t('inv.col_status', 'Status');
     const colAct = t('inv.col_action', 'Aksi');
 
-    listEl.innerHTML = '<div class="table-wrap"><table class="reflow-table"><thead><tr>' +
+    const termFilterBanner = hasScopedMatch
+      ? '<div class="actions-row" style="justify-content:space-between; align-items:center; margin-bottom:10px; padding:8px 12px; background:var(--subtle); border:1px solid var(--line); border-radius:var(--radius-md);">' +
+          '<span class="hint" style="margin:0;">' + U.escapeHtml(clientInvoiceShowAllOverride
+            ? (isEn() ? 'Showing all project billing terms (' + allVisibleInvs.length + ').' : 'Menampilkan semua termin tagihan proyek (' + allVisibleInvs.length + ').')
+            : (isEn() ? 'Showing invoice(s) for this payment term (' + termMatchRes.matched.length + ' of ' + allVisibleInvs.length + ').' : 'Menampilkan tagihan khusus untuk termin ini (' + termMatchRes.matched.length + ' dari ' + allVisibleInvs.length + ').')) +
+          '</span>' +
+          '<button type="button" class="btn btn-sm" data-inv-show-all="' + (clientInvoiceShowAllOverride ? '0' : '1') + '">' +
+            U.escapeHtml(clientInvoiceShowAllOverride
+              ? (isEn() ? 'Focus This Term (' + termMatchRes.matched.length + ')' : 'Fokus Termin Ini (' + termMatchRes.matched.length + ')')
+              : (isEn() ? 'Show All Terms (' + allVisibleInvs.length + ')' : 'Lihat Semua Termin (' + allVisibleInvs.length + ')')) +
+          '</button>' +
+        '</div>'
+      : '';
+
+    listEl.innerHTML = termFilterBanner + '<div class="table-wrap"><table class="reflow-table"><thead><tr>' +
       '<th>' + U.escapeHtml(colNo) + '</th><th>' + U.escapeHtml(colTitle) + '</th><th>' + U.escapeHtml(colDue) + '</th><th>' + U.escapeHtml(colTotal) + '</th><th>' + U.escapeHtml(colStatus) + '</th><th>' + U.escapeHtml(colAct) + '</th>' +
       '</tr></thead><tbody>' +
       invoices.map(inv => {
@@ -1767,6 +1805,37 @@
     }
   }
 
+  function findNextHiddenDeveloperStage(data, curPageKey) {
+    if (!data || !curPageKey) return null;
+    const orderedAll = getOrderedClientStages(data);
+    const activeSet = new Set(orderedAll.filter(p => p.active === true).map(p => p.key));
+    const ms = (data.milestones && Array.isArray(data.milestones.phases)) ? data.milestones.phases : [];
+    if (ms.length) {
+      const mapped = ms.map((ph, idx) => ({
+        title: String((ph && (ph.title || ph.phase)) || '').trim(),
+        enabled: ph && ph.enabled !== false,
+        page_key: resolveClientPhasePageKey(ph, idx, ms.length)
+      })).filter(x => x.title);
+      const curMsIdx = mapped.findIndex(x => x.page_key === curPageKey);
+      if (curMsIdx !== -1) {
+        for (let i = curMsIdx + 1; i < mapped.length; i++) {
+          const cand = mapped[i];
+          const isUnshown = !cand.enabled || (cand.page_key && !activeSet.has(cand.page_key));
+          if (isUnshown) return { title: cand.title };
+        }
+      }
+    }
+    const curAllIdx = orderedAll.findIndex(p => p.key === curPageKey);
+    if (curAllIdx !== -1) {
+      for (let i = curAllIdx + 1; i < orderedAll.length; i++) {
+        if (orderedAll[i] && orderedAll[i].active !== true) {
+          return { title: orderedAll[i].title || orderedAll[i].label || orderedAll[i].key };
+        }
+      }
+    }
+    return null;
+  }
+
   function renderClientPager(activeList) {
     const bar = document.getElementById('client-pager-bar');
     const prevBtn = document.getElementById('btn-client-page-prev');
@@ -1793,7 +1862,16 @@
 
     nextBtn.disabled = !nextPage;
     nextBtn.dataset.targetPage = nextPage ? nextPage.key : '';
-    if (nextLbl) nextLbl.textContent = nextPage ? getPageShortLabel(nextPage.key) : (isEn() ? 'Final step' : 'Tahap akhir');
+    if (nextLbl) {
+      if (nextPage) {
+        nextLbl.textContent = getPageShortLabel(nextPage.key);
+      } else {
+        const nextHidden = findNextHiddenDeveloperStage(Api.HubState.portalData, Api.HubState.currentPage);
+        nextLbl.textContent = nextHidden
+          ? ((U.stripOrderPrefix ? U.stripOrderPrefix(nextHidden.title) : nextHidden.title) + ' (' + (isEn() ? 'Not shown yet' : 'Belum diaktifkan') + ')')
+          : (isEn() ? 'Final step' : 'Tahap akhir');
+      }
+    }
 
     if (statusEl) {
       statusEl.textContent = isEn()
@@ -2120,6 +2198,7 @@
   }
 
   function switchPortalPage(pageKey) {
+    clientInvoiceShowAllOverride = false;
     const data = Api.HubState.portalData;
     const orderedAll = getOrderedClientStages(data);
     const stageMeta = orderedAll.find(p => p.key === pageKey) || null;
@@ -2856,6 +2935,12 @@
         const invBtn = e.target.closest('[data-select-client-inv]');
         if (invBtn) {
           Api.HubState.selectedInvoiceNo = invBtn.getAttribute('data-select-client-inv');
+          renderClientInvoices(Api.HubState.portalData);
+          return;
+        }
+        const showAllInvBtn = e.target.closest('[data-inv-show-all]');
+        if (showAllInvBtn) {
+          clientInvoiceShowAllOverride = showAllInvBtn.getAttribute('data-inv-show-all') === '1';
           renderClientInvoices(Api.HubState.portalData);
           return;
         }

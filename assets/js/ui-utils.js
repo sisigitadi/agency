@@ -1102,9 +1102,15 @@
     if (!proj || typeof proj !== 'object') return false;
     const com = proj.commercial || {};
     if (com.price_agreed === true) return true;
-    if (com.price_agreed === false) return false;
+    if (com.price_agreement_revoked === true) return false;
+    if (proj.proposal_agreed_for_contact === true || proj.proposal_finalized === true) return true;
     const revMap = proj.review_status || {};
-    if (revMap.proposal && String(revMap.proposal.status || '').toUpperCase() === 'APPROVED') return true;
+    const propRev = revMap.proposal && String(revMap.proposal.status || '').toUpperCase();
+    if (propRev === 'APPROVED') return true;
+    const statesMap = proj.latest_states || {};
+    if (statesMap.proposal && String(statesMap.proposal.mode || '').toUpperCase() === 'SUBMIT' && propRev !== 'REVISION_NEEDED') {
+      return true;
+    }
     const invList = Array.isArray(invoicesOpt) ? invoicesOpt : (Array.isArray(proj.invoices) ? proj.invoices : []);
     if (invList.some(inv => inv && String(inv.status || '').toUpperCase() !== 'DRAFT')) return true;
     return false;

@@ -1376,6 +1376,13 @@
           proj.commercial = proj.commercial || {};
           if (!String(proj.commercial.client_wa || '').trim()) proj.commercial.client_wa = submittedWa;
         }
+        if (pageKey === 'proposal') {
+          proj.commercial = proj.commercial || {};
+          proj.commercial.price_agreed = true;
+          proj.commercial.price_agreed_at = proj.commercial.price_agreed_at || now;
+          proj.commercial.price_agreed_by = proj.commercial.price_agreed_by || String(payload.signatureName || payload.clientName || proj.client_name || 'Proposal & Kesepakatan Disetujui').trim();
+          proj.commercial.price_agreement_revoked = false;
+        }
       }
       proj.updated_at = now;
       bumpMockSyncVersion(db, proj.project_id);

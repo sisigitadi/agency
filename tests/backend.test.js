@@ -2372,5 +2372,47 @@ test('70. Custom billing stage (stage_type: invoice) exposes full invoices and a
   assert.strictEqual(prjAfterPaid.milestones.phases[2].status, 'DONE');
 });
 
-assert(passed >= 70, 'At least 70 backend tests must execute');
+test('71. Submitting proposal automatically sets commercial.price_agreed across all multi-termin billing stages', () => {
+  callPost({
+    action: 'adminSaveProject',
+    adminToken,
+    project: {
+      project_id: 'PRJ-MULTI-TERM',
+      client_name: 'PT Multi Termin',
+      access_pin: '135790',
+      active_pages: { kickoff: true, proposal: true, invoice: true, data: true, revisi: false, uat: false, golive: false, bast: false },
+      commercial: {
+        package_price: 'Rp 9.000.000',
+        dp_percent: 'DP 40% / Termin 30% / Pelunasan 30%',
+        price_agreed: false
+      }
+    }
+  });
+  const ovMulti = callPost({ action: 'adminGetOverview', adminToken });
+  const prjMulti = ovMulti.projects.find(p => p.project_id === 'PRJ-MULTI-TERM');
+  const pinMulti = callPost({ action: 'verifyClientPin', accessToken: prjMulti.access_token, pin: '135790', includePortal: true });
+  assert.strictEqual(pinMulti.ok, true);
+  assert.strictEqual(pinMulti.portal.commercial.price_agreed, false);
+
+  const subProp = callPost({
+    action: 'saveSubmission',
+    clientToken: pinMulti.clientToken,
+    pageKey: 'proposal',
+    mode: 'SUBMIT',
+    clientName: 'Budi Santoso',
+    clientEmail: 'budi@multitermin.co.id',
+    signatureName: 'Budi Santoso',
+    summaryText: 'Setuju proposal dan 3 termin pembayaran',
+    payload: { agreed: true, signatureDataUrl: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==' }
+  });
+  assert.strictEqual(subProp.ok, true);
+
+  const stateAfterProp = callPost({ action: 'getPortalState', clientToken: pinMulti.clientToken });
+  assert.strictEqual(stateAfterProp.ok, true);
+  assert.strictEqual(stateAfterProp.commercial.price_agreed, true);
+  assert.strictEqual(stateAfterProp.commercial.price_agreed_by, 'Budi Santoso');
+  assert(Boolean(stateAfterProp.commercial.price_agreed_at), 'price_agreed_at should be recorded from proposal submission');
+});
+
+assert(passed >= 71, 'At least 71 backend tests must execute');
 console.log('ALL_' + passed + '_BACKEND_TESTS: PASSED');

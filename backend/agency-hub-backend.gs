@@ -3430,8 +3430,19 @@ function handleSaveSubmission_(body) {
         }
         const submittedWa = sanitizeSingleLine_((payloadObj && (payloadObj.wa || (payloadObj.fields && payloadObj.fields.WA_NUMBER))) || '', 40);
         const curCom = Object.assign({}, project.commercial || {});
+        let comChanged = false;
         if (!String(curCom.client_wa || '').trim() && submittedWa) {
           curCom.client_wa = submittedWa;
+          comChanged = true;
+        }
+        if (pageKey === 'proposal') {
+          curCom.price_agreed = true;
+          curCom.price_agreed_at = curCom.price_agreed_at || timestamp;
+          curCom.price_agreed_by = curCom.price_agreed_by || signatureName || clientName || 'Proposal & Kesepakatan Disetujui';
+          curCom.price_agreement_revoked = false;
+          comChanged = true;
+        }
+        if (comChanged) {
           projSheet.getRange(project.rowIndex, colIdx_(pCol, 'commercial_json', COL_AH_PROJECTS.COMMERCIAL_JSON) + 1).setValue(JSON.stringify(curCom));
         }
       }
