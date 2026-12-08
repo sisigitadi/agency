@@ -2201,13 +2201,6 @@
         if (draftBtn) { submitPageAction(draftBtn.getAttribute('data-save-draft'), 'DRAFT', draftBtn); return; }
         const submitBtn = e.target.closest('[data-submit-final]');
         if (submitBtn) { submitPageAction(submitBtn.getAttribute('data-submit-final'), 'SUBMIT', submitBtn); return; }
-        const expBtn = e.target.closest('[data-export-txt]');
-        if (expBtn) {
-          const expKey = expBtn.getAttribute('data-export-txt');
-          const c = collectPagePayload(expKey);
-          if (c) U.downloadTextFile(Api.HubState.projectId + '-' + expKey + '.txt', 'text/plain;charset=utf-8;', c.summaryText);
-          return;
-        }
         const printBtn = e.target.closest('[data-print-page]');
         if (printBtn) {
           triggerIsolatedPrint(printBtn.getAttribute('data-print-page'));
@@ -2408,6 +2401,13 @@
           ...Object.keys(states).map(k => states[k] && states[k].updated_at),
           ...invs.map(i => i.updated_at)
         ]);
+        const lblPhase = isEn() ? 'Phase' : 'Tahap';
+        const lblTitle = isEn() ? 'Title' : 'Judul';
+        const lblTarget = 'Target';
+        const lblPage = isEn() ? 'Page' : 'Halaman';
+        const lblUpdated = isEn() ? 'Updated' : 'Pembaruan';
+        const lblDue = isEn() ? 'Due' : 'Jatuh Tempo';
+        const lblNotes = isEn() ? 'Notes' : 'Keterangan';
         const bodyHtml =
           '<div class="summary-box">' +
             '<div><strong>' + U.escapeHtml(brandName) + '</strong> (' + U.escapeHtml(d.project_id || '') + ') | ' + U.escapeHtml(d.client_email || '-') + '</div>' +
@@ -2415,25 +2415,25 @@
             (d.is_archived ? '<div style="margin-top:6px;"><span class="badge">' + U.escapeHtml(isEn() ? 'ARCHIVED' : 'ARSIP SELESAI') + ' (' + U.escapeHtml(d.archived_at || '-') + ')</span></div>' : '') +
           '</div>' +
           '<div class="summary-box"><h3>' + U.escapeHtml(isEn() ? 'Milestones & Progress' : 'Tahapan & Progres') + '</h3>' +
-            '<table class="summary-table"><thead><tr><th>' + U.escapeHtml(isEn() ? 'Phase' : 'Tahap') + '</th><th>' + U.escapeHtml(isEn() ? 'Title' : 'Judul') + '</th><th>' + U.escapeHtml(isEn() ? 'Target' : 'Target') + '</th><th>Status</th></tr></thead><tbody>' +
-            phases.map(p => '<tr><td>' + U.escapeHtml(p.phase || '-') + '</td><td>' + U.escapeHtml(p.title || '-') + '</td><td>' + U.escapeHtml(p.target_date || '-') + '</td><td>' + U.escapeHtml(U.translateStatusLabel(p.status)) + '</td></tr>').join('') +
-            '</tbody></table></div>' +
+            '<div class="summary-table-wrap"><table class="summary-table"><thead><tr><th>' + U.escapeHtml(lblPhase) + '</th><th>' + U.escapeHtml(lblTitle) + '</th><th>' + U.escapeHtml(lblTarget) + '</th><th>Status</th></tr></thead><tbody>' +
+            phases.map(p => '<tr><td data-label="' + U.escapeHtml(lblPhase) + '">' + U.escapeHtml(p.phase || '-') + '</td><td data-label="' + U.escapeHtml(lblTitle) + '">' + U.escapeHtml(p.title || '-') + '</td><td data-label="' + U.escapeHtml(lblTarget) + '">' + U.escapeHtml(p.target_date || '-') + '</td><td data-label="Status">' + U.escapeHtml(U.translateStatusLabel(p.status)) + '</td></tr>').join('') +
+            '</tbody></table></div></div>' +
           (notes.length ? '<div class="summary-box"><h3>' + U.escapeHtml(isEn() ? 'Studio Field Notes' : 'Catatan Lapangan Studio') + '</h3><ul>' +
             notes.map(n => '<li><strong>[' + U.escapeHtml(n.tag || 'CATATAN') + ']</strong> ' + U.escapeHtml(n.text || '') + ' <small>(' + U.escapeHtml(n.author || 'Studio') + ' | ' + U.escapeHtml(n.created_at || '-') + ')</small></li>').join('') +
             '</ul></div>' : '') +
           '<div class="summary-box"><h3>' + U.escapeHtml(isEn() ? 'Client Document Status' : 'Status Dokumen Klien') + '</h3>' +
-            '<table class="summary-table"><thead><tr><th>' + U.escapeHtml(isEn() ? 'Page' : 'Halaman') + '</th><th>Status</th><th>' + U.escapeHtml(isEn() ? 'Updated' : 'Pembaruan') + '</th></tr></thead><tbody>' +
+            '<div class="summary-table-wrap"><table class="summary-table"><thead><tr><th>' + U.escapeHtml(lblPage) + '</th><th>Status</th><th>' + U.escapeHtml(lblUpdated) + '</th></tr></thead><tbody>' +
             C.PAGES.map(pg => {
               const st = states[pg.key] || {};
               const rv = (revMap[pg.key] && revMap[pg.key].status) || st.review_status || st.mode || '-';
-              return '<tr><td>' + U.escapeHtml(getPageLabel(pg.key)) + '</td><td>' + U.escapeHtml(U.translateStatusLabel(rv)) + '</td><td>' + U.escapeHtml(st.updated_at || '-') + '</td></tr>';
+              return '<tr><td data-label="' + U.escapeHtml(lblPage) + '">' + U.escapeHtml(getPageLabel(pg.key)) + '</td><td data-label="Status">' + U.escapeHtml(U.translateStatusLabel(rv)) + '</td><td data-label="' + U.escapeHtml(lblUpdated) + '">' + U.escapeHtml(st.updated_at || '-') + '</td></tr>';
             }).join('') +
-            '</tbody></table></div>' +
+            '</tbody></table></div></div>' +
           '<div class="summary-box"><h3>' + U.escapeHtml(isEn() ? 'Invoices History' : 'Riwayat Tagihan (Invoices)') + '</h3>' +
             (invs.length
-              ? '<table class="summary-table"><thead><tr><th>No. Invoice</th><th>' + U.escapeHtml(isEn() ? 'Title' : 'Judul') + '</th><th>' + U.escapeHtml(isEn() ? 'Due' : 'Jatuh Tempo') + '</th><th>Total</th><th>Status</th><th>' + U.escapeHtml(isEn() ? 'Notes' : 'Keterangan') + '</th></tr></thead><tbody>' +
-                invs.map(inv => '<tr><td>' + U.escapeHtml(inv.invoice_no) + '</td><td>' + U.escapeHtml(inv.title) + '</td><td>' + U.escapeHtml(inv.due_date || '-') + '</td><td>' + U.escapeHtml(U.formatIdr(inv.grand_total)) + '</td><td>' + U.escapeHtml(U.translateStatusLabel(inv.status)) + '</td><td>' + U.escapeHtml(inv.admin_note || '-') + '</td></tr>').join('') +
-                '</tbody></table>'
+              ? '<div class="summary-table-wrap"><table class="summary-table"><thead><tr><th>No. Invoice</th><th>' + U.escapeHtml(lblTitle) + '</th><th>' + U.escapeHtml(lblDue) + '</th><th>Total</th><th>Status</th><th>' + U.escapeHtml(lblNotes) + '</th></tr></thead><tbody>' +
+                invs.map(inv => '<tr><td data-label="No. Invoice">' + U.escapeHtml(inv.invoice_no) + '</td><td data-label="' + U.escapeHtml(lblTitle) + '">' + U.escapeHtml(inv.title) + '</td><td data-label="' + U.escapeHtml(lblDue) + '">' + U.escapeHtml(inv.due_date || '-') + '</td><td data-label="Total">' + U.escapeHtml(U.formatIdr(inv.grand_total)) + '</td><td data-label="Status">' + U.escapeHtml(U.translateStatusLabel(inv.status)) + '</td><td data-label="' + U.escapeHtml(lblNotes) + '">' + U.escapeHtml(inv.admin_note || '-') + '</td></tr>').join('') +
+                '</tbody></table></div>'
               : '<p>' + U.escapeHtml(isEn() ? 'No invoices issued yet.' : 'Belum ada tagihan diterbitkan.') + '</p>') +
           '</div>' +
           '<div class="summary-box"><h3>' + U.escapeHtml(isEn() ? 'Files & Assets' : 'Berkas & Aset') + ' (' + assets.length + ')</h3>' +
