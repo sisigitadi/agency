@@ -942,47 +942,44 @@
 
   function toDateInputIso(raw) {
     const s = String(raw || '').trim();
-    const m = s.match(/^(\d{4}-\d{2}-\d{2})/);
-    return m ? m[1] : '';
+    if (!s) return '';
+    let y = 0;
+    let m = 0;
+    let d = 0;
+    const isoMatch = s.match(/^(\d{4})-(\d{2})-(\d{2})(?:$|[\sT])/);
+    if (isoMatch) {
+      y = Number(isoMatch[1]);
+      m = Number(isoMatch[2]);
+      d = Number(isoMatch[3]);
+    } else {
+      const dmMatch = s.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
+      if (!dmMatch) return '';
+      d = Number(dmMatch[1]);
+      m = Number(dmMatch[2]);
+      y = Number(dmMatch[3]);
+    }
+    if (!y || m < 1 || m > 12 || d < 1 || d > 31) return '';
+    const dt = new Date(y, m - 1, d);
+    if (dt.getFullYear() !== y || dt.getMonth() !== m - 1 || dt.getDate() !== d) return '';
+    return String(y).padStart(4, '0') + '-' + String(m).padStart(2, '0') + '-' + String(d).padStart(2, '0');
   }
 
-  function getDeviceDateLocale() {
-    try {
-      const loc = Intl.DateTimeFormat().resolvedOptions().locale;
-      if (loc) return String(loc).trim();
-    } catch (e) { }
-    try {
-      if (typeof navigator !== 'undefined') {
-        const fallback = (Array.isArray(navigator.languages) && navigator.languages[0]) || navigator.language || '';
-        if (fallback) return String(fallback).trim();
-      }
-    } catch (e) { }
-    return '';
-  }
-
-  function syncDatePickerLocales(root) {
-    if (typeof document === 'undefined') return;
-    const scope = root || document;
-    const devLoc = getDeviceDateLocale();
-    if (!devLoc || typeof scope.querySelectorAll !== 'function') return;
-    scope.querySelectorAll('input[type="date"]').forEach(inp => {
-      if (inp.getAttribute('lang') !== devLoc) {
-        inp.setAttribute('lang', devLoc);
-      }
-    });
+  function formatDdMmYyyy(raw) {
+    const iso = toDateInputIso(raw);
+    if (!iso) return '';
+    const parts = iso.split('-');
+    return parts[2] + '/' + parts[1] + '/' + parts[0];
   }
 
   function formatDateDisplay(raw, emptyFallback) {
     const fallback = emptyFallback !== undefined ? String(emptyFallback) : '-';
-    const s = String(raw || '').trim();
-    if (!s) return fallback;
-    const m = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
-    if (!m) return s;
-    const y = Number(m[1]);
-    const mo = Number(m[2]);
-    const day = Number(m[3]);
-    const d = new Date(y, mo - 1, day);
-    if (isNaN(d.getTime())) return s;
+    const iso = toDateInputIso(raw);
+    if (!iso) {
+      const s = String(raw || '').trim();
+      return s || fallback;
+    }
+    const parts = iso.split('-');
+    const d = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
     const fallbackMonths = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
     let out = d.getDate() + ' ' + fallbackMonths[d.getMonth()] + ' ' + d.getFullYear();
     try {
@@ -991,15 +988,273 @@
     return out;
   }
 
-  if (typeof document !== 'undefined') {
-    syncDatePickerLocales(document);
+  let activeDateInput = null;
+  let datePopYear = new Date().getFullYear();
+  let datePopMonth = new Date().getMonth();
+  let datePickerGlobalBound = false;
+
+  function isDatePickerEn() {
+    return Boolean(global.AgencyHubI18n && typeof global.AgencyHubI18n.getLang === 'function' && global.AgencyHubI18n.getLang() === 'en');
+  }
+
+  function ensureDatePopoverEl() {
+    if (typeof document === 'undefined') return null;
+    let pop = document.getElementById('ah-date-popover');
+    if (pop) return pop;
+    pop = document.createElement('div');
+    pop.id = 'ah-date-popover';
+    pop.className = 'ah-date-popover no-print hidden';
+    pop.setAttribute('role', 'dialog');
+    pop.setAttribute('aria-label', isDatePickerEn() ? 'Calendar' : 'Kalender');
+    document.body.appendChild(pop);
+    return pop;
+  }
+
+  function closeDatePopover() {
+    if (typeof document === 'undefined') return;
+    const pop = document.getElementById('ah-date-popover');
+    if (pop) pop.classList.add('hidden');
+    activeDateInput = null;
+  }
+
+  function positionDatePopover(pop, anchorEl) {
+    if (!pop || !anchorEl || typeof anchorEl.getBoundingClientRect !== 'function') return;
+    const rect = anchorEl.getBoundingClientRect();
+    const popW = 284;
+    const estH = 310;
+    const vw = window.innerWidth || 1024;
+    const vh = window.innerHeight || 768;
+    let left = rect.left;
+    if (left + popW > vw - 8) left = Math.max(8, vw - popW - 8);
+    if (left < 8) left = 8;
+    let top = rect.bottom + 6;
+    if (top + estH > vh - 8 && rect.top > estH + 8) {
+      top = Math.max(8, rect.top - estH - 6);
+    }
+    pop.style.left = Math.round(left) + 'px';
+    pop.style.top = Math.round(top) + 'px';
+  }
+
+  function setDateInputAndNotify(inp, ddMmYyyy) {
+    if (!inp) return;
+    inp.value = ddMmYyyy;
+    try {
+      inp.dispatchEvent(new Event('input', { bubbles: true }));
+      inp.dispatchEvent(new Event('change', { bubbles: true }));
+    } catch (e) { }
+  }
+
+  function renderDatePopover() {
+    const pop = ensureDatePopoverEl();
+    if (!pop || !activeDateInput) return;
+    const en = isDatePickerEn();
+    const months = en
+      ? ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
+      : ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+    const wk = en
+      ? ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
+      : ['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'];
+
+    const selectedIso = toDateInputIso(activeDateInput.value);
+    const now = new Date();
+    const todayIso = String(now.getFullYear()).padStart(4, '0') + '-' + String(now.getMonth() + 1).padStart(2, '0') + '-' + String(now.getDate()).padStart(2, '0');
+
+    const minYear = Math.min(datePopYear - 5, now.getFullYear() - 5);
+    const maxYear = Math.max(datePopYear + 5, now.getFullYear() + 10);
+    let yearOpts = '';
+    for (let y = minYear; y <= maxYear; y++) {
+      yearOpts += '<option value="' + y + '"' + (y === datePopYear ? ' selected' : '') + '>' + y + '</option>';
+    }
+    const monthOpts = months.map((mName, idx) =>
+      '<option value="' + idx + '"' + (idx === datePopMonth ? ' selected' : '') + '>' + escapeHtml(mName) + '</option>'
+    ).join('');
+
+    const firstDay = new Date(datePopYear, datePopMonth, 1);
+    const startOffset = (firstDay.getDay() + 6) % 7; // Monday = 0
+    const gridStart = new Date(datePopYear, datePopMonth, 1 - startOffset);
+
+    let cellsHtml = '';
+    for (let i = 0; i < 42; i++) {
+      const cDate = new Date(gridStart.getFullYear(), gridStart.getMonth(), gridStart.getDate() + i);
+      const cIso = String(cDate.getFullYear()).padStart(4, '0') + '-' + String(cDate.getMonth() + 1).padStart(2, '0') + '-' + String(cDate.getDate()).padStart(2, '0');
+      const outside = cDate.getMonth() !== datePopMonth;
+      const cls = ['ah-date-cell'];
+      if (outside) cls.push('is-outside');
+      if (cIso === todayIso) cls.push('is-today');
+      if (cIso === selectedIso) cls.push('is-selected');
+      cellsHtml += '<button type="button" class="' + cls.join(' ') + '" data-cal-iso="' + cIso + '">' + cDate.getDate() + '</button>';
+    }
+
+    pop.setAttribute('aria-label', en ? 'Calendar' : 'Kalender');
+    pop.innerHTML =
+      '<div class="ah-date-head">' +
+        '<button type="button" class="ah-date-nav" data-cal-nav="-1" aria-label="' + (en ? 'Previous month' : 'Bulan sebelumnya') + '">&#8249;</button>' +
+        '<div class="ah-date-ym">' +
+          '<select aria-label="' + (en ? 'Month' : 'Bulan') + '" data-cal-sel="month">' + monthOpts + '</select>' +
+          '<select aria-label="' + (en ? 'Year' : 'Tahun') + '" data-cal-sel="year">' + yearOpts + '</select>' +
+        '</div>' +
+        '<button type="button" class="ah-date-nav" data-cal-nav="1" aria-label="' + (en ? 'Next month' : 'Bulan berikutnya') + '">&#8250;</button>' +
+      '</div>' +
+      '<div class="ah-date-weekdays">' + wk.map(w => '<span>' + w + '</span>').join('') + '</div>' +
+      '<div class="ah-date-grid">' + cellsHtml + '</div>' +
+      '<div class="ah-date-foot">' +
+        '<button type="button" class="btn btn-sm" data-cal-action="clear">' + (en ? 'Clear' : 'Kosongkan') + '</button>' +
+        '<button type="button" class="btn btn-sm btn-dark" data-cal-action="today">' + (en ? 'Today' : 'Hari Ini') + '</button>' +
+      '</div>';
+
+    pop.classList.remove('hidden');
+    positionDatePopover(pop, activeDateInput.closest('.ah-date-wrap') || activeDateInput);
+  }
+
+  function openDatePopoverFor(inp) {
+    if (!inp || inp.disabled || inp.readOnly) return;
+    activeDateInput = inp;
+    const iso = toDateInputIso(inp.value);
+    if (iso) {
+      const parts = iso.split('-');
+      datePopYear = Number(parts[0]);
+      datePopMonth = Number(parts[1]) - 1;
+    } else {
+      const now = new Date();
+      datePopYear = now.getFullYear();
+      datePopMonth = now.getMonth();
+    }
+    renderDatePopover();
+  }
+
+  function applyDdMmYyyyMask(val) {
+    const digits = String(val || '').replace(/[^\d]/g, '').slice(0, 8);
+    if (digits.length <= 2) return digits;
+    if (digits.length <= 4) return digits.slice(0, 2) + '/' + digits.slice(2);
+    return digits.slice(0, 2) + '/' + digits.slice(2, 4) + '/' + digits.slice(4);
+  }
+
+  function bindGlobalDatePopoverEvents() {
+    if (datePickerGlobalBound || typeof document === 'undefined') return;
+    datePickerGlobalBound = true;
+
     document.addEventListener('click', (e) => {
-      const inp = e.target && e.target.closest && e.target.closest('input[type="date"]');
-      if (!inp || inp.disabled || inp.readOnly) return;
-      if (typeof inp.showPicker === 'function') {
-        try { inp.showPicker(); } catch (err) { }
+      const pop = document.getElementById('ah-date-popover');
+      if (!pop || pop.classList.contains('hidden')) return;
+      if (pop.contains(e.target)) {
+        const navBtn = e.target.closest('[data-cal-nav]');
+        if (navBtn) {
+          const delta = Number(navBtn.getAttribute('data-cal-nav')) || 0;
+          const d = new Date(datePopYear, datePopMonth + delta, 1);
+          datePopYear = d.getFullYear();
+          datePopMonth = d.getMonth();
+          renderDatePopover();
+          return;
+        }
+        const dayBtn = e.target.closest('[data-cal-iso]');
+        if (dayBtn && activeDateInput) {
+          const iso = dayBtn.getAttribute('data-cal-iso');
+          setDateInputAndNotify(activeDateInput, formatDdMmYyyy(iso));
+          closeDatePopover();
+          return;
+        }
+        const actBtn = e.target.closest('[data-cal-action]');
+        if (actBtn && activeDateInput) {
+          const act = actBtn.getAttribute('data-cal-action');
+          if (act === 'clear') {
+            setDateInputAndNotify(activeDateInput, '');
+          } else if (act === 'today') {
+            const now = new Date();
+            const todayIso = String(now.getFullYear()).padStart(4, '0') + '-' + String(now.getMonth() + 1).padStart(2, '0') + '-' + String(now.getDate()).padStart(2, '0');
+            setDateInputAndNotify(activeDateInput, formatDdMmYyyy(todayIso));
+          }
+          closeDatePopover();
+          return;
+        }
+        return;
+      }
+      if (e.target.closest('.ah-date-wrap')) return;
+      closeDatePopover();
+    });
+
+    document.addEventListener('change', (e) => {
+      const pop = document.getElementById('ah-date-popover');
+      if (!pop || !pop.contains(e.target)) return;
+      const selKind = e.target.getAttribute('data-cal-sel');
+      if (selKind === 'month') {
+        datePopMonth = Number(e.target.value) || 0;
+        renderDatePopover();
+      } else if (selKind === 'year') {
+        datePopYear = Number(e.target.value) || datePopYear;
+        renderDatePopover();
       }
     });
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') closeDatePopover();
+    });
+
+    global.addEventListener('resize', () => {
+      const pop = document.getElementById('ah-date-popover');
+      if (pop && !pop.classList.contains('hidden') && activeDateInput) {
+        positionDatePopover(pop, activeDateInput.closest('.ah-date-wrap') || activeDateInput);
+      }
+    });
+  }
+
+  function initDatePickers(root) {
+    if (typeof document === 'undefined') return;
+    bindGlobalDatePopoverEvents();
+    const scope = root || document;
+    if (typeof scope.querySelectorAll !== 'function') return;
+    scope.querySelectorAll('input[data-date-picker="1"]').forEach(inp => {
+      if (inp.value) {
+        const formatted = formatDdMmYyyy(inp.value);
+        if (formatted) inp.value = formatted;
+      }
+      if (inp.dataset.ahDateBound === '1') return;
+      inp.dataset.ahDateBound = '1';
+
+      const parent = inp.parentElement;
+      if (parent && !parent.classList.contains('ah-date-wrap')) {
+        const wrap = document.createElement('div');
+        wrap.className = 'ah-date-wrap';
+        parent.insertBefore(wrap, inp);
+        wrap.appendChild(inp);
+
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'ah-date-btn no-print';
+        btn.setAttribute('aria-label', isDatePickerEn() ? 'Open calendar' : 'Buka kalender');
+        btn.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>';
+        wrap.appendChild(btn);
+
+        btn.addEventListener('click', (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          const pop = document.getElementById('ah-date-popover');
+          if (pop && !pop.classList.contains('hidden') && activeDateInput === inp) {
+            closeDatePopover();
+          } else {
+            openDatePopoverFor(inp);
+          }
+        });
+      }
+
+      inp.addEventListener('click', () => {
+        openDatePopoverFor(inp);
+      });
+      inp.addEventListener('input', (e) => {
+        if (e.inputType === 'deleteContentBackward' && inp.value.endsWith('/')) {
+          return;
+        }
+        const masked = applyDdMmYyyyMask(inp.value);
+        if (inp.value !== masked) inp.value = masked;
+      });
+      inp.addEventListener('blur', () => {
+        const canonical = formatDdMmYyyy(inp.value);
+        if (canonical && inp.value !== canonical) inp.value = canonical;
+      });
+    });
+  }
+
+  if (typeof document !== 'undefined') {
+    initDatePickers(document);
   }
 
   global.AgencyHubUtils = {
@@ -1018,8 +1273,8 @@
     formatPriceDisplay,
     addDaysIso,
     toDateInputIso,
-    getDeviceDateLocale,
-    syncDatePickerLocales,
+    formatDdMmYyyy,
+    initDatePickers,
     formatDateDisplay,
     showToast,
     withButtonLock,

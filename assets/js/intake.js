@@ -107,7 +107,7 @@
       goals: document.getElementById('req-goals').value.trim(),
       briefSummary: document.getElementById('req-brief-summary').value.trim(),
       budgetRange: budgetEl ? budgetEl.value : '',
-      targetDeadline: document.getElementById('req-target-deadline').value.trim(),
+      targetDeadline: U.toDateInputIso(document.getElementById('req-target-deadline').value),
       referenceUrls: document.getElementById('req-reference-urls').value.trim(),
       existingDomain: document.getElementById('req-existing-domain').value.trim()
     };
@@ -132,7 +132,9 @@
     };
     Object.keys(map).forEach(id => {
       const el = document.getElementById(id);
-      if (el && map[id] !== undefined && map[id] !== '') el.value = map[id];
+      if (el && map[id] !== undefined && map[id] !== '') {
+        el.value = (id === 'req-target-deadline') ? (U.formatDdMmYyyy(map[id]) || map[id]) : map[id];
+      }
     });
     if (d.blueprintId) {
       const bpEl = document.getElementById('req-blueprint-id');

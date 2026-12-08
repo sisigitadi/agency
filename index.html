@@ -139,7 +139,7 @@
             <div class="details-card-body">
               <div class="grid-2" style="margin-bottom:14px;">
                 <div class="field"><label for="req-client-email" data-i18n="intake.email_label">Email Resmi (untuk salinan proposal)</label><input type="email" id="req-client-email" data-i18n-placeholder="intake.email_ph" placeholder="nama@perusahaan.com"></div>
-                <div class="field"><label for="req-target-deadline" data-i18n="intake.deadline_label">Target Tanggal Selesai</label><input type="date" id="req-target-deadline"></div>
+                <div class="field"><label for="req-target-deadline" data-i18n="intake.deadline_label">Target Tanggal Selesai</label><input type="text" id="req-target-deadline" data-date-picker="1" data-i18n-placeholder="intake.deadline_ph" placeholder="DD/MM/YYYY" maxlength="10" inputmode="numeric" autocomplete="off"></div>
                 <div class="field"><label for="req-industry" data-i18n="intake.industry_label">Bidang Usaha / Industri</label><input type="text" id="req-industry" data-i18n-placeholder="intake.industry_ph" placeholder="Contoh: Konstruksi, Klinik, Konsultan, Kuliner, Edukasi"></div>
                 <div class="field"><label for="req-existing-domain" data-i18n="intake.domain_label">Alamat Website Saat Ini (Jika Ada)</label><input type="text" id="req-existing-domain" data-i18n-placeholder="intake.domain_ph" placeholder="https://brandanda.com atau Belum ada"></div>
                 <div class="field"><label for="req-reference-urls" data-i18n="intake.ref_label">Contoh Website Referensi yang Disukai</label><input type="text" id="req-reference-urls" data-i18n-placeholder="intake.ref_ph" placeholder="https://contoh1.com, https://contoh2.com"></div>
@@ -1225,8 +1225,8 @@
               </select>
             </div>
             <div class="field col-span-2"><label for="inv-b-title" data-i18n="dev.inv_b_title">Judul Tagihan *</label><input type="text" id="inv-b-title" data-i18n-placeholder="dev.inv_b_title_ph" placeholder="Contoh: Termin Pengembangan Website &amp; Setup Domain"></div>
-            <div class="field"><label for="inv-b-issue" data-i18n="dev.inv_b_issue">Tanggal Terbit</label><input type="date" id="inv-b-issue"></div>
-            <div class="field"><label for="inv-b-due" data-i18n="inv.col_due">Jatuh Tempo</label><input type="date" id="inv-b-due"></div>
+            <div class="field"><label for="inv-b-issue" data-i18n="dev.inv_b_issue">Tanggal Terbit</label><input type="text" id="inv-b-issue" data-date-picker="1" placeholder="DD/MM/YYYY" maxlength="10" inputmode="numeric" autocomplete="off"></div>
+            <div class="field"><label for="inv-b-due" data-i18n="inv.col_due">Jatuh Tempo</label><input type="text" id="inv-b-due" data-date-picker="1" placeholder="DD/MM/YYYY" maxlength="10" inputmode="numeric" autocomplete="off"></div>
             <div class="field"><label for="inv-b-discount" data-i18n="dev.inv_b_disc">Diskon (Rp)</label><input type="number" id="inv-b-discount" value="0" min="0"></div>
             <div class="field"><label for="inv-b-tax" data-i18n="dev.inv_b_tax">Pajak (%)</label><input type="number" id="inv-b-tax" value="0" min="0" step="0.1"></div>
           </div>

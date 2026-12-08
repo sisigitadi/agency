@@ -77,7 +77,7 @@
       'intake.goals_label': 'Tujuan Utama & Target Pengunjung',
       'intake.goals_ph': 'Contoh: Meningkatkan kepercayaan mitra bisnis & pesan WhatsApp',
       'intake.deadline_label': 'Target Tanggal Selesai',
-      'intake.deadline_ph': 'YYYY-MM-DD',
+      'intake.deadline_ph': 'DD/MM/YYYY',
       'intake.domain_label': 'Alamat Website Saat Ini (Jika Ada)',
       'intake.domain_ph': 'https://brandanda.com atau Belum ada',
       'intake.ref_label': 'Contoh Website Referensi yang Disukai',
@@ -764,7 +764,7 @@
       'intake.goals_label': 'Main Goal & Target Audience',
       'intake.goals_ph': 'Example: Increase partner trust and WhatsApp inquiries',
       'intake.deadline_label': 'Target Completion Date',
-      'intake.deadline_ph': 'YYYY-MM-DD',
+      'intake.deadline_ph': 'DD/MM/YYYY',
       'intake.domain_label': 'Current Website (If Any)',
       'intake.domain_ph': 'https://yourbrand.com or None yet',
       'intake.ref_label': 'Favorite Reference Websites',
@@ -1431,8 +1431,8 @@
     if (typeof document !== 'undefined' && document.documentElement) {
       document.documentElement.lang = currentLang;
     }
-    if (global.AgencyHubUtils && typeof global.AgencyHubUtils.syncDatePickerLocales === 'function') {
-      global.AgencyHubUtils.syncDatePickerLocales(scope);
+    if (global.AgencyHubUtils && typeof global.AgencyHubUtils.initDatePickers === 'function') {
+      global.AgencyHubUtils.initDatePickers(scope);
     }
 
     scope.querySelectorAll('[data-i18n]').forEach(el => {

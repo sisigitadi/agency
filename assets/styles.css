@@ -2541,6 +2541,148 @@ input:focus, select:focus, textarea:focus {
   }
 }
 
+.ah-date-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+}
+.ah-date-wrap input[data-date-picker="1"] {
+  padding-right: 42px;
+  cursor: pointer;
+  font-variant-numeric: tabular-nums;
+}
+.ah-date-btn {
+  position: absolute;
+  right: 4px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 34px;
+  height: 34px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  background: transparent;
+  color: var(--ink-soft);
+  cursor: pointer;
+  padding: 0;
+  border-radius: 3px;
+}
+.ah-date-btn:hover,
+.ah-date-btn:focus-visible {
+  background: var(--subtle);
+  color: var(--ink);
+  outline: none;
+}
+.ah-date-popover {
+  position: fixed;
+  z-index: 9999;
+  width: 284px;
+  max-width: calc(100vw - 16px);
+  background: var(--paper);
+  border: 2px solid var(--ink);
+  box-shadow: 4px 4px 0 rgba(27, 23, 18, 0.22);
+  padding: 10px;
+  color: var(--ink);
+}
+.ah-date-popover.hidden {
+  display: none;
+}
+.ah-date-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+.ah-date-nav {
+  width: 30px;
+  height: 30px;
+  border: 1.5px solid var(--ink);
+  background: var(--card);
+  color: var(--ink);
+  font-weight: 700;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+}
+.ah-date-nav:hover {
+  background: var(--ink);
+  color: var(--paper);
+}
+.ah-date-ym {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.ah-date-ym select {
+  min-height: 30px;
+  height: 30px;
+  padding: 2px 6px;
+  font-size: 12.5px;
+  font-weight: 600;
+  border-width: 1.5px;
+}
+.ah-date-weekdays,
+.ah-date-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 2px;
+  text-align: center;
+}
+.ah-date-weekdays {
+  margin-bottom: 4px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--ink-soft);
+  text-transform: uppercase;
+}
+.ah-date-cell {
+  height: 32px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ink);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+}
+.ah-date-cell:hover {
+  background: var(--subtle);
+  border-color: var(--line);
+}
+.ah-date-cell.is-outside {
+  color: var(--ink-soft);
+  opacity: 0.48;
+}
+.ah-date-cell.is-today {
+  border-color: var(--accent);
+  font-weight: 700;
+}
+.ah-date-cell.is-selected {
+  background: var(--ink);
+  color: var(--paper);
+  border-color: var(--ink);
+  font-weight: 700;
+}
+.ah-date-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+
 @page {
   size: auto;
   margin: 12mm;

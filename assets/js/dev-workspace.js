@@ -1139,12 +1139,12 @@
             ['PENDING', 'IN_PROGRESS', 'DONE'].map(st => '<option value="' + st + '"' + (ph.status === st ? ' selected' : '') + '>' + U.escapeHtml(U.translateStatusLabel(st)) + '</option>').join('') +
           '</select></div>' +
           '<div class="field"><label for="ms-b-' + idx + '">' + U.escapeHtml(isEn() ? 'Milestone Tag' : 'Label Termin') + '</label><input id="ms-b-' + idx + '" type="text" value="' + U.escapeHtml(ph.termin_badge || '') + '" data-ms-idx="' + idx + '" data-ms-key="termin_badge"></div>' +
-          '<div class="field"><label for="ms-d-' + idx + '">' + U.escapeHtml(isEn() ? 'Target Date' : 'Tanggal Target') + '</label><input id="ms-d-' + idx + '" type="date" value="' + U.escapeHtml(U.toDateInputIso(ph.target_date)) + '" data-ms-idx="' + idx + '" data-ms-key="target_date"></div>' +
+          '<div class="field"><label for="ms-d-' + idx + '">' + U.escapeHtml(isEn() ? 'Target Date' : 'Tanggal Target') + '</label><input id="ms-d-' + idx + '" type="text" data-date-picker="1" placeholder="DD/MM/YYYY" maxlength="10" inputmode="numeric" autocomplete="off" value="' + U.escapeHtml(U.formatDdMmYyyy(ph.target_date)) + '" data-ms-idx="' + idx + '" data-ms-key="target_date"></div>' +
           '<div class="field col-span-2"><label for="ms-n-' + idx + '">' + U.escapeHtml(isEn() ? 'Notes' : 'Catatan') + '</label><input id="ms-n-' + idx + '" type="text" value="' + U.escapeHtml(ph.notes || '') + '" data-ms-idx="' + idx + '" data-ms-key="notes"></div>' +
         '</div>' +
       '</div>'
     ).join('');
-    if (typeof U.syncDatePickerLocales === 'function') U.syncDatePickerLocales(msEditor);
+    if (typeof U.initDatePickers === 'function') U.initDatePickers(msEditor);
   }
 
   function prefillInvoiceBuilderBank(bankDef) {
@@ -1279,8 +1279,8 @@
     noInput.setAttribute('placeholder', isEn() ? 'Auto INV-YYYYMM-XXX' : 'Otomatis INV-YYYYMM-XXX');
     document.getElementById('inv-b-title').value = '';
     document.getElementById('inv-b-status').value = 'UNPAID';
-    document.getElementById('inv-b-issue').value = today;
-    document.getElementById('inv-b-due').value = U.addDaysIso(today, 7);
+    document.getElementById('inv-b-issue').value = U.formatDdMmYyyy(today);
+    document.getElementById('inv-b-due').value = U.formatDdMmYyyy(U.addDaysIso(today, 7));
     document.getElementById('inv-b-discount').value = '0';
     document.getElementById('inv-b-tax').value = '0';
     document.getElementById('inv-b-admin-note').value = '';
@@ -1307,8 +1307,8 @@
     noInput.readOnly = false;
     document.getElementById('inv-b-project').value = pid;
     document.getElementById('inv-b-status').value = 'UNPAID';
-    document.getElementById('inv-b-issue').value = today;
-    document.getElementById('inv-b-due').value = U.addDaysIso(today, 7);
+    document.getElementById('inv-b-issue').value = U.formatDdMmYyyy(today);
+    document.getElementById('inv-b-due').value = U.formatDdMmYyyy(U.addDaysIso(today, 7));
     document.getElementById('inv-b-discount').value = '0';
     document.getElementById('inv-b-tax').value = '0';
 
@@ -2060,8 +2060,8 @@
         document.getElementById('inv-b-project').value = inv.project_id;
         document.getElementById('inv-b-title').value = inv.title || '';
         document.getElementById('inv-b-status').value = inv.status || 'UNPAID';
-        document.getElementById('inv-b-issue').value = U.toDateInputIso(inv.issue_date);
-        document.getElementById('inv-b-due').value = U.toDateInputIso(inv.due_date);
+        document.getElementById('inv-b-issue').value = U.formatDdMmYyyy(inv.issue_date);
+        document.getElementById('inv-b-due').value = U.formatDdMmYyyy(inv.due_date);
         document.getElementById('inv-b-discount').value = inv.discount || 0;
         document.getElementById('inv-b-tax').value = inv.tax_pct || 0;
         document.getElementById('inv-b-notify-client').checked = false;
@@ -2918,12 +2918,16 @@
     document.getElementById('adm-milestones-editor').addEventListener('input', (e) => {
       const idx = e.target.getAttribute('data-ms-idx');
       const key = e.target.getAttribute('data-ms-key');
-      if (idx !== null && Api.HubState.devMilestones[idx]) Api.HubState.devMilestones[idx][key] = e.target.value;
+      if (idx !== null && Api.HubState.devMilestones[idx]) {
+        Api.HubState.devMilestones[idx][key] = key === 'target_date' ? U.toDateInputIso(e.target.value) : e.target.value;
+      }
     });
     document.getElementById('adm-milestones-editor').addEventListener('change', (e) => {
       const idx = e.target.getAttribute('data-ms-idx');
       const key = e.target.getAttribute('data-ms-key');
-      if (idx !== null && Api.HubState.devMilestones[idx]) Api.HubState.devMilestones[idx][key] = e.target.value;
+      if (idx !== null && Api.HubState.devMilestones[idx]) {
+        Api.HubState.devMilestones[idx][key] = key === 'target_date' ? U.toDateInputIso(e.target.value) : e.target.value;
+      }
     });
     document.getElementById('btn-save-milestones').addEventListener('click', async function () {
       const pid = document.getElementById('adm-project-select').value;
@@ -3066,8 +3070,8 @@
               term_code: pendingInvoiceTermCode,
               project_id: projId,
               title,
-              issue_date: document.getElementById('inv-b-issue').value,
-              due_date: document.getElementById('inv-b-due').value,
+              issue_date: U.toDateInputIso(document.getElementById('inv-b-issue').value),
+              due_date: U.toDateInputIso(document.getElementById('inv-b-due').value),
               items: validItems,
               discount: Number(document.getElementById('inv-b-discount').value) || 0,
               tax_pct: Number(document.getElementById('inv-b-tax').value) || 0,
