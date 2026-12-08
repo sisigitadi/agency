@@ -68,14 +68,13 @@
     return parts.length ? (base + '?' + parts.join('&')) : base;
   }
 
-  function buildClientPortalUrl(proj, pinVal, pageKey, extraParams) {
+  function buildClientPortalUrl(proj, pageKey, extraParams) {
     const base = window.location.origin + window.location.pathname;
     const slug = (Api.slugifyClientBrand && proj && proj.client_name) ? Api.slugifyClientBrand(proj.client_name) : '';
     const parts = [];
     if (slug) parts.push(encodeURIComponent(slug));
     else if (proj && proj.access_token) parts.push('p=' + encodeURIComponent(proj.access_token));
     else return '';
-    if (pinVal) parts.push('pin=' + encodeURIComponent(pinVal));
     if (pageKey) parts.push('page=' + encodeURIComponent(pageKey));
     if (extraParams) {
       Object.keys(extraParams).forEach(k => {
@@ -554,7 +553,7 @@
     const waLinkEl = document.getElementById('btn-send-client-wa-link');
 
     const pinVal = sessionPlainPins[proj.project_id] || '';
-    const portalUrl = (proj.access_token || proj.client_name) ? buildClientPortalUrl(proj, pinVal) : '';
+    const portalUrl = (proj.access_token || proj.client_name) ? buildClientPortalUrl(proj) : '';
     const oneLiner = portalUrl ? buildClientAccessOneLiner(proj, portalUrl, pinVal) : '';
 
     if (linkEl) linkEl.value = portalUrl;
@@ -896,10 +895,9 @@
     ).join('');
 
     const togglesWrap = document.getElementById('adm-page-toggles');
-    const projPin = sessionPlainPins[proj.project_id] || '';
     togglesWrap.innerHTML = C.PAGES.map(p => {
       const isActive = Boolean(proj.active_pages && proj.active_pages[p.key]);
-      const shareUrl = (proj.access_token || proj.client_name) ? buildClientPortalUrl(proj, projPin, p.key) : '';
+      const shareUrl = (proj.access_token || proj.client_name) ? buildClientPortalUrl(proj, p.key) : '';
       return '<div class="switch-row">' +
         '<div style="flex:1 1 210px; min-width:0;">' +
           '<strong>' + U.escapeHtml(p.label) + '</strong>' +
@@ -1220,8 +1218,7 @@
     tbody.innerHTML = invoices.map(inv => {
       const stCls = inv.status === 'PAID' ? 'badge-ok' : (inv.status === 'OVERDUE' ? 'badge-err' : (inv.status === 'DRAFT' || inv.status === 'VOID' ? 'badge-neutral' : 'badge-warn'));
       const proj = projects.find(p => p.project_id === inv.project_id) || {};
-      const invPin = proj.project_id ? (sessionPlainPins[proj.project_id] || '') : '';
-      const invUrl = (proj.access_token || proj.client_name) ? buildClientPortalUrl(proj, invPin, 'invoice', { invoice: inv.invoice_no }) : '';
+      const invUrl = (proj.access_token || proj.client_name) ? buildClientPortalUrl(proj, 'invoice', { invoice: inv.invoice_no }) : '';
       const safeProofUrl = U.sanitizeHttpUrl(inv.payment_proof_url, false);
       const proofHtml = safeProofUrl
         ? '<a href="' + U.escapeHtml(safeProofUrl) + '" target="_blank" rel="noopener noreferrer" class="btn btn-sm">Buka Bukti</a><br>'
@@ -1940,8 +1937,7 @@
           return;
         }
         const pi = inv.payment_info || getDeveloperBankDefault();
-        const invPin = proj.project_id ? (sessionPlainPins[proj.project_id] || '') : '';
-        const url = buildClientPortalUrl(proj, invPin, 'invoice', { invoice: inv.invoice_no });
+        const url = buildClientPortalUrl(proj, 'invoice', { invoice: inv.invoice_no });
         const msg = 'Halo ' + (proj.client_name || inv.project_id) + ',\nBerikut tagihan proyek Anda:\nNo. Invoice: ' + inv.invoice_no + '\nJudul: ' + inv.title + '\nTotal: ' + U.formatIdr(inv.grand_total) + '\nJatuh Tempo: ' + (inv.due_date || '-') + '\nTransfer ke ' + (pi.bank || '-') + ' ' + (pi.account_no || '-') + ' a.n. ' + (pi.holder_name || '-') + '\nDetail & unggah bukti bayar:\n' + url;
         const waHref = U.sanitizeHttpUrl('https://wa.me/?text=' + encodeURIComponent(msg), false);
         if (waHref) window.open(waHref, '_blank', 'noopener,noreferrer');
@@ -2687,8 +2683,7 @@
         U.showToast('Token akses proyek belum tersedia. Simpan atau muat ulang proyek.');
         return;
       }
-      const pinVal = sessionPlainPins[pid] || '';
-      U.copyText(buildClientPortalUrl(proj, pinVal), 'Link Portal Privat (' + (proj.client_name || pid) + ')');
+      U.copyText(buildClientPortalUrl(proj), 'Link Portal Privat (' + (proj.client_name || pid) + ')');
     });
 
     const copyWaInviteBtn = document.getElementById('btn-copy-client-wa-invite');
@@ -2704,7 +2699,7 @@
         }
         const oneLinerEl = document.getElementById('adm-access-one-liner');
         const pinVal = sessionPlainPins[pid] || '';
-        const url = buildClientPortalUrl(proj, pinVal);
+        const url = buildClientPortalUrl(proj);
         const msg = (oneLinerEl && oneLinerEl.value.trim()) || buildClientAccessOneLiner(proj, url, pinVal);
         U.copyText(msg, isEn() ? 'Access Message' : 'Kalimat Akses Klien');
       });

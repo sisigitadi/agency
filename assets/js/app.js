@@ -47,8 +47,7 @@
         global.AgencyHubClient.loadPortal({
           accessToken: r.accessToken || '',
           legacyProjectId: r.legacyProjectId || '',
-          pageKey: r.pageKey || '',
-          pin: r.pin || ''
+          pageKey: r.pageKey || ''
         });
         return;
       }
@@ -69,8 +68,8 @@
 
     const portalLookupKey = pParam || clientSlugParam;
     if (portalLookupKey && !isNewMode && !inviteParam) {
-      Api.HubState.returnRoute = { type: 'portal', accessToken: portalLookupKey, pageKey: pageParam, pin: pinParam };
-      global.AgencyHubClient.loadPortal({ accessToken: portalLookupKey, pageKey: pageParam, pin: pinParam });
+      Api.HubState.returnRoute = { type: 'portal', accessToken: portalLookupKey, pageKey: pageParam };
+      global.AgencyHubClient.loadPortal({ accessToken: portalLookupKey, pageKey: pageParam });
     } else if (legacyProjectParam && !isNewMode) {
       Api.HubState.returnRoute = { type: 'portal', legacyProjectId: legacyProjectParam.toUpperCase(), pageKey: pageParam };
       global.AgencyHubClient.loadPortal({ legacyProjectId: legacyProjectParam.toUpperCase(), pageKey: pageParam });
