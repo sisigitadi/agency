@@ -298,6 +298,7 @@
           blueprint_id: 'COMPANY_PROFILE',
           client_name: 'Nusantara Arch Studio',
           client_email: 'hello@nusantaraarch.id',
+          client_wa: '6281377788899',
           access_pin_salt: demoSalt,
           access_pin_hash: demoPinHash,
           access_pin_iters: 200,
@@ -1473,6 +1474,10 @@
       const bankJsonStr = typeof db.settings.DEVELOPER_BANK_JSON === 'string'
         ? db.settings.DEVELOPER_BANK_JSON
         : JSON.stringify(db.settings.DEVELOPER_BANK_JSON || {});
+      const leadWaById = {};
+      (db.leads || []).forEach(l => {
+        if (l && l.request_id && l.client_wa) leadWaById[String(l.request_id).trim().toUpperCase()] = l.client_wa;
+      });
       const safeProjects = Object.keys(db.projects).map(k => {
         const p = Object.assign({}, db.projects[k]);
         delete p.access_pin;
@@ -1481,6 +1486,10 @@
         delete p.access_pin_iters;
         p.has_access_pin = true;
         p.commercial = resolveMockCommercial(p.commercial, db.settings);
+        const reqKey = String(p.source_request_id || '').trim().toUpperCase();
+        const resolvedWa = String(p.client_wa || p.commercial.client_wa || leadWaById[reqKey] || '').trim();
+        p.client_wa = resolvedWa;
+        if (resolvedWa && !p.commercial.client_wa) p.commercial.client_wa = resolvedWa;
         p.is_archived = Boolean(p.project_config && p.project_config.is_archived);
         p.archived_at = (p.project_config && p.project_config.archived_at) || '';
         p.margin_notes = (p.project_config && Array.isArray(p.project_config.margin_notes)) ? p.project_config.margin_notes : [];
@@ -1637,6 +1646,7 @@
         blueprint_id: bpId,
         client_name: lead.company_name || lead.client_name || pid,
         client_email: lead.client_email || '',
+        client_wa: lead.client_wa || '',
         access_pin_salt: salt,
         access_pin_hash: hashSecretIterative(effectivePin, salt, 200),
         access_pin_iters: 200,
@@ -1647,6 +1657,7 @@
           sow_number: 'SOW/' + pid + '/' + yearStr,
           developer_name: db.settings.AGENCY_NAME || C.DEFAULT_AGENCY_NAME,
           developer_contact: db.settings.AGENCY_WHATSAPP || '',
+          client_wa: lead.client_wa || '',
           package_price: String(opts.package_price || bp.default_price || 'Ditentukan Setelah Discovery Brief'),
           dp_percent: String(opts.dp_percent || bp.default_dp_percent || 'DP 50% / Pelunasan 50%'),
           timeline_note: String(opts.timeline_note || lead.target_deadline || bp.default_timeline || 'Menyesuaikan Hasil Discovery Brief'),
@@ -1735,10 +1746,16 @@
         p.commercial !== undefined ? p.commercial : (prev ? prev.commercial : {}),
         db.settings
       );
+      const nextClientWa = p.client_wa !== undefined
+        ? String(p.client_wa || '').trim()
+        : (resolvedCommercial.client_wa !== undefined ? String(resolvedCommercial.client_wa || '').trim() : String((prev && prev.client_wa) || '').trim());
+      if (nextClientWa) resolvedCommercial.client_wa = nextClientWa;
+      else delete resolvedCommercial.client_wa;
       const savedProj = Object.assign({}, prev || {}, p, {
         project_id: rawPid,
         access_token: accessToken,
         blueprint_id: p.blueprint_id || (prev && prev.blueprint_id) || bp.blueprint_id,
+        client_wa: nextClientWa,
         is_portal_active: isActive,
         access_pin_salt: salt,
         access_pin_hash: pinHash,

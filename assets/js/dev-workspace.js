@@ -523,11 +523,13 @@
     const hits = [];
 
     projects.forEach(p => {
-      const lead = p.source_request_id ? leads.find(l => l.request_id === p.source_request_id) : null;
+      const reqIdKey = String(p.source_request_id || '').trim().toUpperCase();
+      const lead = reqIdKey ? leads.find(l => String(l.request_id || '').trim().toUpperCase() === reqIdKey) : null;
+      const clientWa = getResolvedProjectClientWa(p, ov);
       const bp = blueprints.find(b => b.blueprint_id === p.blueprint_id);
       const matched = [
-        p.project_id, p.client_name, p.client_email, p.blueprint_id, bp && bp.name,
-        p.commercial && p.commercial.sow_number, lead && lead.company_name, lead && lead.project_type, lead && lead.client_wa
+        p.project_id, p.client_name, p.client_email, clientWa, p.blueprint_id, bp && bp.name,
+        p.commercial && p.commercial.sow_number, lead && lead.company_name, lead && lead.project_type
       ].some(c => matchesSearchField(c, qLower, qDigits));
       if (matched) {
         hits.push({
@@ -535,16 +537,16 @@
           id: p.project_id,
           badge: isEn() ? 'PROJECT' : 'PROYEK',
           title: (p.client_name || '-') + ' (' + p.project_id + ')',
-          meta: ((bp && bp.name) || (lead && lead.project_type) || p.blueprint_id) + (lead && lead.client_wa ? ' | WA: ' + lead.client_wa : '')
+          meta: ((bp && bp.name) || (lead && lead.project_type) || p.blueprint_id) + (clientWa ? ' | WA: ' + clientWa : '')
         });
       }
     });
 
     invoices.forEach(inv => {
       const proj = projects.find(p => p.project_id === inv.project_id) || {};
-      const lead = proj.source_request_id ? leads.find(l => l.request_id === proj.source_request_id) : null;
+      const clientWa = getResolvedProjectClientWa(proj, ov);
       const matched = [
-        inv.invoice_no, inv.title, inv.project_id, proj.client_name, lead && lead.client_wa
+        inv.invoice_no, inv.title, inv.project_id, proj.client_name, clientWa
       ].some(c => matchesSearchField(c, qLower, qDigits));
       if (matched) {
         hits.push({
@@ -668,7 +670,24 @@
       (pinVal ? (' dengan PIN akses: ' + pinVal + '.') : ' menggunakan PIN akses proyek Anda.');
   }
 
-  function renderClientAccessCard(proj) {
+  function getResolvedProjectClientWa(proj, ov) {
+    if (!proj) return '';
+    const direct = String(proj.client_wa || (proj.commercial && proj.commercial.client_wa) || '').trim();
+    if (direct) return direct;
+    const reqKey = String(proj.source_request_id || '').trim().toUpperCase();
+    if (!reqKey) return '';
+    const stateOv = ov || Api.HubState.adminOverview || {};
+    const srcLead = (stateOv.leads || []).find(l => String(l.request_id || '').trim().toUpperCase() === reqKey);
+    return srcLead && srcLead.client_wa ? String(srcLead.client_wa).trim() : '';
+  }
+
+  function normalizeClientWaDigits(raw) {
+    const digits = String(raw || '').replace(/[^\d]/g, '');
+    if (!digits) return '';
+    return digits.startsWith('0') ? ('62' + digits.slice(1)) : digits;
+  }
+
+  function renderClientAccessCard(proj, waOverride) {
     const card = document.getElementById('adm-client-access-card');
     if (!card) return;
     if (!proj) {
@@ -693,11 +712,8 @@
 
     if (waLinkEl) {
       const ov = Api.HubState.adminOverview || {};
-      const srcLead = proj.source_request_id
-        ? (ov.leads || []).find(l => l.request_id === proj.source_request_id)
-        : null;
-      const waRaw = (srcLead && srcLead.client_wa) ? String(srcLead.client_wa).replace(/[^\d]/g, '') : '';
-      const targetWa = waRaw.startsWith('0') ? ('62' + waRaw.slice(1)) : waRaw;
+      const rawWa = waOverride !== undefined ? waOverride : getResolvedProjectClientWa(proj, ov);
+      const targetWa = normalizeClientWaDigits(rawWa);
       waLinkEl.href = oneLiner
         ? ('https://wa.me/' + targetWa + '?text=' + encodeURIComponent(oneLiner))
         : '#';
@@ -969,7 +985,7 @@
       if (archBtn) { archBtn.disabled = true; archBtn.textContent = isEn() ? 'Archive Project' : 'Arsipkan Proyek'; }
       if (delProjBtn) delProjBtn.disabled = true;
       if (expBtn) expBtn.disabled = true;
-      ['adm-client-name', 'adm-client-email', 'adm-client-pin', 'adm-sow-number', 'adm-package-price', 'adm-dp-percent', 'adm-timeline', 'adm-dev-name', 'adm-dev-contact', 'adm-payment-terms'].forEach(id => {
+      ['adm-client-name', 'adm-client-wa', 'adm-client-email', 'adm-client-pin', 'adm-sow-number', 'adm-package-price', 'adm-dp-percent', 'adm-timeline', 'adm-dev-name', 'adm-dev-contact', 'adm-payment-terms'].forEach(id => {
         const el = document.getElementById(id);
         if (el) el.value = '';
       });
@@ -978,7 +994,12 @@
     }
     devExplicitProjectId = proj.project_id;
     updateDevHeaderClientPill(proj.project_id);
-    renderClientAccessCard(proj);
+    const resolvedWa = getResolvedProjectClientWa(proj, ov);
+    document.getElementById('adm-client-name').value = proj.client_name || '';
+    const waInput = document.getElementById('adm-client-wa');
+    if (waInput) waInput.value = resolvedWa;
+    document.getElementById('adm-client-email').value = proj.client_email || '';
+    renderClientAccessCard(proj, resolvedWa);
     if (archBtn) {
       archBtn.disabled = false;
       archBtn.textContent = proj.is_archived
@@ -988,8 +1009,6 @@
     }
     if (delProjBtn) delProjBtn.disabled = false;
     if (expBtn) expBtn.disabled = false;
-    document.getElementById('adm-client-name').value = proj.client_name || '';
-    document.getElementById('adm-client-email').value = proj.client_email || '';
     document.getElementById('adm-client-pin').value = '';
     const pinBadge = document.getElementById('adm-client-pin-status');
     if (pinBadge) {
@@ -1351,9 +1370,9 @@
     if (rawQ) {
       invoices = invoices.filter(inv => {
         const proj = projects.find(p => p.project_id === inv.project_id) || {};
-        const lead = proj.source_request_id ? leads.find(l => l.request_id === proj.source_request_id) : null;
+        const clientWa = getResolvedProjectClientWa(proj, ov);
         return [
-          inv.invoice_no, inv.title, inv.project_id, proj.client_name, lead && lead.client_wa
+          inv.invoice_no, inv.title, inv.project_id, proj.client_name, clientWa
         ].some(c => matchesSearchField(c, qLower, qDigits));
       });
     }
@@ -2079,8 +2098,9 @@
         }
         const pi = inv.payment_info || getDeveloperBankDefault();
         const url = buildClientPortalUrl(proj, 'invoice', { invoice: inv.invoice_no });
+        const targetWa = normalizeClientWaDigits(getResolvedProjectClientWa(proj, ov));
         const msg = 'Halo ' + (proj.client_name || inv.project_id) + ',\nBerikut tagihan proyek Anda:\nNo. Invoice: ' + inv.invoice_no + '\nJudul: ' + inv.title + '\nTotal: ' + U.formatIdr(inv.grand_total) + '\nJatuh Tempo: ' + (inv.due_date || '-') + '\nTransfer ke ' + (pi.bank || '-') + ' ' + (pi.account_no || '-') + ' a.n. ' + (pi.holder_name || '-') + '\nDetail & unggah bukti bayar:\n' + url;
-        const waHref = U.sanitizeHttpUrl('https://wa.me/?text=' + encodeURIComponent(msg), false);
+        const waHref = U.sanitizeHttpUrl('https://wa.me/' + targetWa + '?text=' + encodeURIComponent(msg), false);
         if (waHref) window.open(waHref, '_blank', 'noopener,noreferrer');
         return;
       }
@@ -2774,10 +2794,13 @@
       const ovSettings = (Api.HubState.adminOverview && Api.HubState.adminOverview.settings) || {};
       const fallbackDevName = String(ovSettings.AGENCY_NAME || document.getElementById('adm-agency-name').value || C.DEFAULT_AGENCY_NAME).trim();
       const fallbackDevContact = String(ovSettings.AGENCY_WHATSAPP || document.getElementById('adm-agency-wa').value || '').trim();
+      const clientWaInput = document.getElementById('adm-client-wa');
+      const clientWaVal = clientWaInput ? clientWaInput.value.trim() : '';
       const projectPayload = {
         project_id: pid,
         blueprint_id: document.getElementById('adm-proj-bp').value,
         client_name: document.getElementById('adm-client-name').value.trim(),
+        client_wa: clientWaVal,
         client_email: document.getElementById('adm-client-email').value.trim(),
         is_portal_active: document.getElementById('adm-portal-active').checked,
         active_pages: activePages,
@@ -2789,6 +2812,7 @@
           timeline_note: document.getElementById('adm-timeline').value.trim(),
           developer_name: document.getElementById('adm-dev-name').value.trim() || fallbackDevName,
           developer_contact: document.getElementById('adm-dev-contact').value.trim() || fallbackDevContact,
+          client_wa: clientWaVal,
           payment_terms: document.getElementById('adm-payment-terms').value.trim(),
           brief_notes: existingCom.brief_notes || ''
         }
@@ -2854,6 +2878,16 @@
         const url = buildClientPortalUrl(proj);
         const msg = (oneLinerEl && oneLinerEl.value.trim()) || buildClientAccessOneLiner(proj, url, pinVal);
         U.copyText(msg, isEn() ? 'Access Message' : 'Kalimat Akses Klien');
+      });
+    }
+
+    const admClientWaEl = document.getElementById('adm-client-wa');
+    if (admClientWaEl) {
+      admClientWaEl.addEventListener('input', () => {
+        const pid = document.getElementById('adm-project-select').value;
+        const ov = Api.HubState.adminOverview || {};
+        const proj = pid ? (ov.projects || []).find(p => p.project_id === pid) : null;
+        if (proj) renderClientAccessCard(proj, admClientWaEl.value);
       });
     }
 

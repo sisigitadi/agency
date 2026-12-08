@@ -1032,13 +1032,16 @@
             <div class="field" style="justify-content:flex-end;"><button type="button" class="btn btn-dark" id="btn-create-project" data-i18n="dev.create_proj_btn">+ Buat Proyek Baru</button></div>
           </div>
 
-          <div class="grid-3" style="margin-bottom:12px;">
+          <div class="grid-2" style="margin-bottom:12px;">
             <div class="field"><label for="adm-client-name" data-i18n="dev.client_name_lbl">Nama Klien / Brand</label><input type="text" id="adm-client-name"></div>
+            <div class="field"><label for="adm-client-wa" data-i18n="dev.client_wa_lbl">Nomor WhatsApp Klien (Kirim Akses &amp; Tagihan)</label><input type="tel" id="adm-client-wa" data-i18n-placeholder="intake.wa_ph" placeholder="Contoh: 6281234567890"></div>
             <div class="field"><label for="adm-client-email" data-i18n="dev.client_email_lbl">Email Klien (Notifikasi Invoice &amp; Review)</label><input type="email" id="adm-client-email"></div>
             <div class="field">
               <label for="adm-client-pin"><span data-i18n="dev.client_pin_lbl">Atur Ulang PIN Klien (Min. 6 karakter)</span> <span id="adm-client-pin-status" class="badge badge-neutral" style="margin-left:4px;">PIN</span></label>
               <input type="password" id="adm-client-pin" data-i18n-placeholder="dev.client_pin_ph" placeholder="Kosong = pertahankan PIN saat ini" autocomplete="new-password">
             </div>
+          </div>
+          <div class="grid-3" style="margin-bottom:12px;">
             <div class="field"><label for="adm-proj-bp" data-i18n="dev.base_bp_lbl">Paket Layanan Dasar</label><select id="adm-proj-bp"></select></div>
             <div class="field" style="justify-content:flex-end;">
               <div class="actions-row">

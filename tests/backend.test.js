@@ -1602,5 +1602,27 @@ test('58. Updating AGENCY_WHATSAPP in Settings syncs non-overridden project comm
   assert.strictEqual(pCust.commercial.developer_contact, '628999777666');
 });
 
-assert(passed >= 58, 'At least 58 backend tests must execute');
+test('59. Project preserves & exposes client_wa from initial request and manual adminSaveProject edits', () => {
+  const ov = callPost({ action: 'adminGetOverview', adminToken });
+  const convertedProj = ov.projects.find(p => p.project_id === convRes.project_id);
+  assert(convertedProj && convertedProj.client_wa, 'Converted project must expose client_wa from lead');
+
+  const manualProj = callPost({
+    action: 'adminSaveProject',
+    adminToken,
+    project: {
+      project_id: 'PRJ-CLIENT-WA',
+      client_name: 'Klien Manual WA',
+      client_wa: '081299988877',
+      commercial: { sow_number: 'SOW/CWA/1' }
+    }
+  });
+  assert.strictEqual(manualProj.ok, true);
+  const ovAfter = callPost({ action: 'adminGetOverview', adminToken });
+  const savedManual = ovAfter.projects.find(p => p.project_id === 'PRJ-CLIENT-WA');
+  assert.strictEqual(savedManual.client_wa, '081299988877');
+  assert.strictEqual(savedManual.commercial.client_wa, '081299988877');
+});
+
+assert(passed >= 59, 'At least 59 backend tests must execute');
 console.log('ALL_' + passed + '_BACKEND_TESTS: PASSED');

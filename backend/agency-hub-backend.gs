@@ -3584,6 +3584,13 @@ function handleAdminOverview_(body) {
   const leads = getAllLeads_();
 
   const projectsSheet = ss.getSheetByName(PORTAL_SHEETS.PROJECTS);
+  const leadsByReqId = {};
+  for (let lIdx = 0; lIdx < leads.length; lIdx++) {
+    const ld = leads[lIdx];
+    if (ld && ld.request_id && ld.client_wa) {
+      leadsByReqId[String(ld.request_id).trim().toUpperCase()] = sanitizeSingleLine_(ld.client_wa, 40);
+    }
+  }
   const projects = [];
   if (projectsSheet && projectsSheet.getLastRow() > 0) {
     const pCol = getHeaderColMap_(projectsSheet, HEADERS_PROJECTS);
@@ -3601,12 +3608,17 @@ function handleAdminOverview_(body) {
         }
       }
       const mapped = mapProjectRow_(r, i + 1, pCol, bp);
+      const resolvedCommercial = withResolvedStudioCommercial_(mapped.commercial, settings);
+      const reqLookup = String(mapped.source_request_id || '').trim().toUpperCase();
+      const resolvedClientWa = sanitizeSingleLine_(resolvedCommercial.client_wa || leadsByReqId[reqLookup] || '', 40);
+      if (resolvedClientWa && !resolvedCommercial.client_wa) resolvedCommercial.client_wa = resolvedClientWa;
       projects.push({
         project_id: mapped.project_id,
         source_request_id: mapped.source_request_id,
         blueprint_id: mapped.blueprint_id,
         client_name: mapped.client_name,
         client_email: mapped.client_email,
+        client_wa: resolvedClientWa,
         access_token: mapped.access_token,
         has_access_pin: Boolean(mapped.access_pin_hash),
         is_portal_active: mapped.is_portal_active,
@@ -3614,7 +3626,7 @@ function handleAdminOverview_(body) {
         archived_at: (mapped.project_config && mapped.project_config.archived_at) || '',
         margin_notes: (mapped.project_config && Array.isArray(mapped.project_config.margin_notes)) ? mapped.project_config.margin_notes : [],
         active_pages: mapped.active_pages,
-        commercial: withResolvedStudioCommercial_(mapped.commercial, settings),
+        commercial: resolvedCommercial,
         project_config: mapped.project_config,
         milestones: mapped.milestones,
         review_status: mapped.review_status,
@@ -3894,6 +3906,7 @@ function handleAdminConvertLeadToProject_(body) {
       sow_number: 'SOW/' + projectId + '/' + yearWib_(),
       developer_name: sanitizeAgencyName_(settings.AGENCY_NAME),
       developer_contact: sanitizeSingleLine_(settings.AGENCY_WHATSAPP || '', 32),
+      client_wa: sanitizeSingleLine_(lead.client_wa || '', 40),
       package_price: sanitizeSingleLine_(opts.package_price || bp.default_price || 'Ditentukan Setelah Discovery Brief', 80),
       dp_percent: sanitizeSingleLine_(opts.dp_percent || bp.default_dp_percent || 'DP 50% / Pelunasan 50%', 80),
       timeline_note: sanitizeSingleLine_(opts.timeline_note || lead.target_deadline || bp.default_timeline || 'Menyesuaikan Hasil Discovery Brief', 120),
@@ -4043,6 +4056,13 @@ function handleAdminSaveProject_(body) {
       p.commercial !== undefined ? p.commercial : (existing ? existing.commercial : {}),
       currentSettings
     );
+    if (p.client_wa !== undefined) {
+      const cleanWa = sanitizeSingleLine_(p.client_wa || '', 40);
+      if (cleanWa) commercial.client_wa = cleanWa;
+      else delete commercial.client_wa;
+    } else if (!commercial.client_wa && existing && existing.commercial && existing.commercial.client_wa) {
+      commercial.client_wa = sanitizeSingleLine_(existing.commercial.client_wa, 40);
+    }
     let projectConfig = p.project_config !== undefined
       ? normalizeProjectConfig_(p.project_config, bp)
       : (existing ? existing.project_config : buildProjectConfigFromBlueprint_(bp));
