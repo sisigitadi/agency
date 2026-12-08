@@ -543,7 +543,6 @@
       ? tr(mappedKey, textOrKey)
       : String(textOrKey || '');
     const badges = [
-      document.getElementById('hdr-sync-badge'),
       document.getElementById('intake-sync-badge'),
       document.getElementById('dev-sync-badge')
     ];

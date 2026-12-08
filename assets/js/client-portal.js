@@ -200,13 +200,6 @@
     const urls = ms.urls || {};
     const phases = (Array.isArray(ms.phases) && ms.phases.length) ? ms.phases : C.DEFAULT_MILESTONES_SEED;
 
-    const statusBadgeEl = document.getElementById('portal-kickoff-status-badge');
-    if (statusBadgeEl) {
-      const active = data && data.is_portal_active !== false;
-      statusBadgeEl.textContent = active ? t('kickoff.portal_active', 'Portal Aktif') : t('kickoff.portal_inactive', 'Portal Nonaktif');
-      statusBadgeEl.className = 'badge ' + (active ? 'badge-ok' : 'badge-neutral');
-    }
-
     const linksWrap = document.getElementById('kickoff-env-links');
     const items = [
       { label: t('kickoff.env_design', 'Pratinjau Desain'), url: U.sanitizeHttpUrl(urls.design) },
