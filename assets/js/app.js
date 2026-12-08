@@ -46,10 +46,6 @@
   function refreshDevPwaInstallUi() {
     const installed = isStandalonePwa();
     const inDev = Boolean((Api && Api.HubState && Api.HubState.isDeveloperMode) || isCurrentDevUrl());
-    const headerBtn = document.getElementById('btn-dev-install-pwa');
-    if (headerBtn) {
-      headerBtn.classList.toggle('hidden', installed || !(Api && Api.HubState && Api.HubState.isDeveloperMode));
-    }
     const loginWrap = document.getElementById('dev-login-pwa-wrap');
     if (loginWrap) {
       loginWrap.classList.toggle('hidden', installed || !inDev);

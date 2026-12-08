@@ -41,7 +41,7 @@ Repository memakai workflow `.github/workflows/deploy-pages.yml` yang otomatis m
 ## 4. Konfigurasi Awal Setelah Live
 
 1. Buka `https://agency.sigitadi.id/?developer` atau `https://agency.sigitadi.id/dev/` (tautan ke Workspace Pengembang tidak ditampilkan di halaman klien maupun halaman permintaan awal).
-2. **Opsional (Pasang sebagai PWA Mode Pengembang)**: saat membuka `/?developer`, browser otomatis memuat manifes `manifest-dev.webmanifest` (`Agency Hub Developer` / ikon `DEV </>`) dan mendaftarkan `sw.js`. Klik tombol ikon **Pasang Aplikasi (PWA)** pada dialog login atau bilah header Workspace Pengembang (atau menu browser *Install app* / *Add to Home Screen* di Android/iOS Safari) untuk memasang Mode Pengembang sebagai aplikasi mandiri dengan pintasan langsung ke tab `Permintaan`, `Proyek`, `Progres`, dan `Invoice`.
+2. **Opsional (Pasang sebagai PWA Mode Pengembang)**: saat membuka `/?developer`, browser otomatis memuat manifes `manifest-dev.webmanifest` (`Agency Hub Developer` / ikon `DEV </>`) dan mendaftarkan `sw.js`. Klik tombol **Pasang Aplikasi (PWA)** pada dialog login (atau menu browser *Install app* / *Add to Home Screen* di Android/iOS Safari) untuk memasang Mode Pengembang sebagai aplikasi mandiri dengan pintasan langsung ke tab `Permintaan`, `Proyek`, `Progres`, dan `Invoice`.
 3. Jika belum pernah diatur, modal login otomatis menampilkan formulir **Atur Password Pengembang** (minimal 10 karakter), kolom opsional **Nama Studio**, dan kolom opsional **Email Pengembang Penerima Form Calon Klien** (dapat diisi 1 sampai 5 alamat email dipisahkan koma).
 4. Masuk ke Workspace Pengembang lalu buka **Tab 7. Pengaturan & GAS** untuk melengkapi:
    - Nama Studio, Tagline, dan Nomor WhatsApp resmi.

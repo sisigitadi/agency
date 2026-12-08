@@ -2672,14 +2672,6 @@
 
     document.getElementById('btn-dev-preview-client').addEventListener('click', previewAsClient);
     document.getElementById('btn-return-dev-workspace').addEventListener('click', returnToDeveloperWorkspace);
-    const devInstallBtn = document.getElementById('btn-dev-install-pwa');
-    if (devInstallBtn) {
-      devInstallBtn.addEventListener('click', () => {
-        if (global.AgencyHubApp && typeof global.AgencyHubApp.promptDevPwaInstall === 'function') {
-          global.AgencyHubApp.promptDevPwaInstall();
-        }
-      });
-    }
     const devLoginInstallBtn = document.getElementById('btn-dev-login-install-pwa');
     if (devLoginInstallBtn) {
       devLoginInstallBtn.addEventListener('click', () => {
@@ -2692,7 +2684,6 @@
     if (closePwaGuideBtn) {
       closePwaGuideBtn.addEventListener('click', () => U.closeModalAccessible('dev-pwa-guide-modal'));
     }
-    document.getElementById('btn-dev-logout').addEventListener('click', exitDeveloperWorkspace);
     document.getElementById('btn-dev-refresh').addEventListener('click', async function () {
       await U.withButtonLock(this, 'Memuat...', async () => {
         const ok = await loadAdminOverview();

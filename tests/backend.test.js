@@ -2852,7 +2852,9 @@ test('76. Developer Mode PWA manifest, service worker, icons, and GitHub Pages w
   new vm.Script(swSrc, { filename: 'sw.js' });
   const indexHtml = fs.readFileSync(path.join(rootDir, 'index.html'), 'utf8');
   assert(indexHtml.includes('manifest-dev.webmanifest'), 'index.html switches to manifest-dev.webmanifest for developer mode');
-  assert(indexHtml.includes('btn-dev-install-pwa'), 'index.html renders Developer PWA install button');
+  assert(indexHtml.includes('btn-dev-login-install-pwa'), 'index.html renders Developer PWA install button in login dialog');
+  assert(!indexHtml.includes('btn-dev-install-pwa'), 'Developer header keeps clean toolbar without PWA icon');
+  assert(!indexHtml.includes('btn-dev-logout'), 'Developer header keeps clean toolbar without logout icon');
   assert(swSrc.includes('manifest-dev.webmanifest'), 'sw.js precaches manifest-dev.webmanifest');
   assert(swSrc.includes('dev-icon-192.png'), 'sw.js precaches dev icon');
 
