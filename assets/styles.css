@@ -37,7 +37,7 @@
   --err-border: #B3261E;
   --info-bg: #E7F2F5;
   --info-ink: #1D5C85;
-  --info-border: #6FA8C9;
+  --info-border: #2D6E96;
   --radius-lg: 0px;
   --radius-md: 0px;
   --radius-sm: 3px;
@@ -2035,8 +2035,12 @@ input:focus, select:focus, textarea:focus {
   fill: #DC2626;
   display: inline-block;
   flex-shrink: 0;
-  animation: heartBeat 1.35s ease-in-out infinite;
+  animation: heartBeat 1.35s ease-in-out 2;
   transform-origin: center;
+}
+
+.footer-credit:hover .heart-beat-icon {
+  animation: heartBeat 1.2s ease-in-out 2;
 }
 
 /* Accordion card & next-action guidance */

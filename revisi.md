@@ -2,11 +2,23 @@
 
 **Status Saat Ini:** **Tidak ada revisi tertunda.**
 
-Seluruh item revisi hingga **`R-067`** sudah diterapkan, diverifikasi (`ALL_56_BACKEND_TESTS: PASSED`, `node --check`, DOM ID check, label `for` check, CSS brace check, pemeriksaan kunci i18n `ID`/`EN`, dan pengecekan bebas em dash), dan disinkronkan ke Zona Bawah [prd.md](prd.md) serta [CHANGELOG.md](CHANGELOG.md).
+Seluruh item revisi hingga **`R-088`** sudah diterapkan, diverifikasi (`ALL_76_BACKEND_TESTS: PASSED`, `node --check` seluruh JS & `sw.js`, verifikasi kontras `contrast-check.py`, dan pengecekan bebas em dash), dan disinkronkan ke Zona Bawah [prd.md](prd.md), [DESIGN.md](DESIGN.md), [RetroBOT.md](RetroBOT.md), serta [CHANGELOG.md](CHANGELOG.md).
 
 ---
 
-## Ringkasan Log Eksekusi Terbaru (`R-067`)
+## Ringkasan Log Eksekusi Terbaru (`R-088`)
+
+- **`R-088` (Perbaikan Kontras `--info-border`, Animasi Non-Loop `.heart-beat-icon`, & Sinkronisasi Dokumen)**:
+  - Mengubah `--info-border` di `assets/styles.css` menjadi `#2D6E96` (`4.87:1` PASS WCAG AA/non-teks di atas `#E7F2F5`), menjaga `--sky: #6FA8C9` hanya untuk ornamen non-kritis.
+  - Mengubah animasi `.heart-beat-icon` dari `infinite` menjadi 2 ketukan saat muat dan saat hover `.footer-credit:hover .heart-beat-icon` (patuh R-19/R-39 dan `@media (prefers-reduced-motion: reduce)`).
+  - Memperbarui cache-busting aset CSS/JS di `index.html` dan `SW_CACHE_NAME` di `sw.js` ke `20261211r88`.
+  - Memperbarui [DESIGN.md](DESIGN.md) ke acuan §1 s.d. §12 bebas em dash yang selaras dengan `R-087`/`R-088`, meningkatkan [RetroBOT.md](RetroBOT.md) ke Gateway Stub `v5.0.0`, serta menyinkronkan log di [prd.md](prd.md), [CHANGELOG.md](CHANGELOG.md), dan `revisi.md` (`ALL_76_BACKEND_TESTS: PASSED`).
+
+## Ringkasan Log Eksekusi Sebelumnya (`R-068` s.d. `R-087`)
+
+- **`R-068` s.d. `R-087`** (tercatat lengkap di [CHANGELOG.md](CHANGELOG.md) dan Zona Bawah [prd.md](prd.md)): sinkronisasi WA & datepicker `DD/MM/YYYY`, proteksi PDP, cetak PDF anti-terpotong + OG preview per-mode/klien, drag-and-drop tahapan & blok, penguncian proposal final, pusat tahapan Tab 3 tunggal, isolasi 1 invoice = 1 tahapan & rekonsiliasi `PAID`, keselarasan status `PENDING`/`IN_PROGRESS`/`DONE`, PWA khusus Mode Pengembang (`sw.js`, `manifest-dev.webmanifest`, ikon dev), serta perapian header pengembang (`ALL_76_BACKEND_TESTS: PASSED`).
+
+## Ringkasan Log Eksekusi Terdahulu (`R-067`)
 
 - **`R-067` (Tautan Pendek `?new` / `?developer` / `?<brand>`, Undangan Ber-PIN, & Header Versi/Tanggal Cetak PDF di Modal Progres)**:
   - **Skema URL Mudah Tulis (`assets/js/app.js`, `assets/js/dev-workspace.js`, `assets/js/api.js`, `backend/agency-hub-backend.gs`)**: Mengubah generator & router tautan menjadi `?new` (mode request publik), `?developer` (mode pengembang), `?<nama-klien-brand>` (portal klien dengan `slugifyClientBrand_`, tanpa menempelkan PIN pada URL sehingga klien mengisi sendiri PIN yang dikirim terpisah di gate), serta `?invite=<token>&pin=<invite_pin>` (tautan undangan khusus dengan PIN 6 digit acak) sambil mempertahankan kompatibilitas `?mode=request`, `?admin=1`, `?p=`, dan menolak `PRJ-...` secara ketat.
