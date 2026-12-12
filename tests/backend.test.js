@@ -86,13 +86,14 @@ function makeFolder(id, name, registry) {
     files: [],
     getId: () => f.id,
     getName: () => f.name,
+    setName: (n) => { f.name = String(n || ''); },
     getFoldersByName: (n) => {
       const matches = f.children.filter(c => c.name === n);
       let idx = 0;
       return { hasNext: () => idx < matches.length, next: () => matches[idx++] };
     },
     createFolder: (n) => {
-      const child = makeFolder('fld_' + (registry.nextId++), n, registry);
+      const child = makeFolder('fld_' + String(registry.nextId++).padStart(7, '0'), n, registry);
       f.children.push(child);
       registry.folders[child.id] = child;
       return child;
@@ -218,7 +219,7 @@ const ctx = {
       return registry.files[id];
     },
     getFoldersByName: () => ({ hasNext: () => false }),
-    createFolder: (n) => makeFolder('fld_' + (registry.nextId++), n, registry),
+    createFolder: (n) => makeFolder('fld_' + String(registry.nextId++).padStart(7, '0'), n, registry),
     Access: { ANYONE_WITH_LINK: 'ANYONE', PRIVATE: 'PRIVATE' },
     Permission: { VIEW: 'VIEW', NONE: 'NONE' }
   },
@@ -3292,7 +3293,7 @@ test('86. api.js MockDB parity & revision alignment', () => {
   ].forEach(act => {
     assert(apiSrc.includes("action === '" + act + "'"), 'api.js handles mock action: ' + act);
   });
-  assert(apiSrc.includes('2026-12-12-r90'), 'api.js mock backend_rev aligned');
+  assert(apiSrc.includes('2026-12-12-r91'), 'api.js mock backend_rev aligned');
 });
 
 test('87. Frontend getClientBrandDisplayName & formatClientHeaderIdentity read payload.fields.BRAND_NAME (Edelweiss vs Croosfaith Devotion)', () => {
@@ -3481,6 +3482,99 @@ test('90. GAS Backend & MockDB Unify rename stores legacy slug_aliases so old ?e
   assert.strictEqual(metaNew.project_id, brandProjId);
 });
 
+test('91. GAS Backend adminSaveProject supports custom Google Drive folder URL/ID & routes uploads into it', () => {
+  const customFldId = '1CustomProjDriveFolder91';
+  const customFld = makeFolder(customFldId, 'Client Custom Drive Folder', registry);
+  registry.folders[customFldId] = customFld;
+
+  const badSave = callPost({
+    action: 'adminSaveProject',
+    adminToken,
+    project: {
+      project_id: 'PRJ-DRV-CUST',
+      client_name: 'Drive Custom',
+      blueprint_id: 'COMPANY_PROFILE',
+      drive_folder_id: 'bad'
+    }
+  });
+  assert.strictEqual(badSave.ok, false);
+
+  const okSave = callPost({
+    action: 'adminSaveProject',
+    adminToken,
+    project: {
+      project_id: 'PRJ-DRV-CUST',
+      client_name: 'Drive Custom',
+      blueprint_id: 'COMPANY_PROFILE',
+      access_pin: '777888',
+      drive_folder_id: 'https://drive.google.com/drive/folders/' + customFldId + '?usp=sharing',
+      active_pages: { kickoff: true, data: true }
+    }
+  });
+  assert.strictEqual(okSave.ok, true);
+  assert.strictEqual(okSave.drive_folder_id, customFldId);
+
+  const vPin = callPost({ action: 'verifyClientPin', accessToken: 'drive-custom', clientPin: '777888' });
+  assert.strictEqual(vPin.ok, true);
+
+  const up = callPost({
+    action: 'uploadClientAsset',
+    clientToken: vPin.clientToken,
+    category: 'logo',
+    fileName: 'logo-custom.png',
+    mimeType: 'image/png',
+    base64Data: PNG_B64
+  });
+  assert.strictEqual(up.ok, true);
+
+  const assetsSub = customFld.children.find(c => c.name === '02_Client_Assets');
+  assert(assetsSub, 'Custom Drive folder has 02_Client_Assets subfolder');
+  assert(assetsSub.files.some(f => String(f.name || '').endsWith('logo-custom.png')), 'Uploaded file saved inside custom Drive folder 02_Client_Assets');
+});
+
+test('92. GAS Backend auto-renames portal-created folder on client_name change without touching custom folders', () => {
+  const autoSave = callPost({
+    action: 'adminSaveProject',
+    adminToken,
+    project: {
+      project_id: 'PRJ-DRV-AUTO',
+      client_name: 'PRJ-DRV-AUTO',
+      blueprint_id: 'COMPANY_PROFILE',
+      access_pin: '666777'
+    }
+  });
+  assert.strictEqual(autoSave.ok, true);
+  const autoFldId = autoSave.drive_folder_id;
+  assert(autoFldId && registry.folders[autoFldId], 'Auto Drive folder created');
+  assert.strictEqual(registry.folders[autoFldId].getName(), 'PRJ-DRV-AUTO_PRJ-DRV-AUTO');
+
+  const renameSave = callPost({
+    action: 'adminSaveProject',
+    adminToken,
+    project: {
+      project_id: 'PRJ-DRV-AUTO',
+      client_name: 'Brand Baru',
+      drive_folder_id: autoFldId
+    }
+  });
+  assert.strictEqual(renameSave.ok, true);
+  assert.strictEqual(registry.folders[autoFldId].getName(), 'PRJ-DRV-AUTO_Brand_Baru');
+
+  // Custom folder from test 91 must keep its exact user-defined name even when client_name changes
+  const customFld = registry.folders['1CustomProjDriveFolder91'];
+  const customRename = callPost({
+    action: 'adminSaveProject',
+    adminToken,
+    project: {
+      project_id: 'PRJ-DRV-CUST',
+      client_name: 'Drive Custom Updated',
+      drive_folder_id: '1CustomProjDriveFolder91'
+    }
+  });
+  assert.strictEqual(customRename.ok, true);
+  assert.strictEqual(customFld.getName(), 'Client Custom Drive Folder');
+});
+
 (async () => {
   // Verify MockDB parity in api.js
   const noop = () => {};
@@ -3549,9 +3643,22 @@ test('90. GAS Backend & MockDB Unify rename stores legacy slug_aliases so old ?e
   assert.strictEqual(mMetaOld.ok, true);
   assert.strictEqual(mMetaOld.project_id, 'PRJ-M-EDEL');
   assert.strictEqual(mMetaOld.client_name, 'Croosfaith Devotion');
+
+  const mDriveBad = await MockApi.apiCall('adminSaveProject', {
+    adminToken: aTok,
+    project: { project_id: 'PRJ-M-EDEL', drive_folder_id: 'bad' }
+  }, 'POST');
+  assert.strictEqual(mDriveBad.ok, false);
+
+  const mDriveOk = await MockApi.apiCall('adminSaveProject', {
+    adminToken: aTok,
+    project: { project_id: 'PRJ-M-EDEL', drive_folder_id: 'https://drive.google.com/drive/folders/1MockCustomDriveFolder91?usp=sharing' }
+  }, 'POST');
+  assert.strictEqual(mDriveOk.ok, true);
+  assert.strictEqual(mDriveOk.drive_folder_id, '1MockCustomDriveFolder91');
   passed += 1;
 
-  assert(passed >= 91, 'At least 91 backend & parity checks must execute');
+  assert(passed >= 93, 'At least 93 backend & parity checks must execute');
   console.log('ALL_' + passed + '_BACKEND_TESTS: PASSED');
 })().catch((err) => {
   console.error('ASYNC_TEST_FAILED:', err);

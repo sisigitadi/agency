@@ -2,11 +2,17 @@
 
 **Status Saat Ini:** **Tidak ada revisi tertunda.**
 
-Seluruh item revisi hingga **`R-090`** sudah diterapkan, diverifikasi (`ALL_91_BACKEND_TESTS: PASSED`, `node --check` seluruh JS & `sw.js`, uji alur live Chrome desktop & mobile, dan pengecekan bebas em dash), serta disinkronkan ke [CHANGELOG.md](CHANGELOG.md) dan `revisi.md`.
+Seluruh item revisi hingga **`R-091`** sudah diterapkan, diverifikasi (`ALL_93_BACKEND_TESTS: PASSED`, `node --check` seluruh JS & `sw.js`, uji alur live Chrome desktop & mobile, dan pengecekan bebas em dash), serta disinkronkan ke [CHANGELOG.md](CHANGELOG.md), [DEPLOYMENT.md](DEPLOYMENT.md), [README.md](README.md), [prd.md](prd.md), dan `revisi.md`.
 
 ---
 
-## Ringkasan Log Eksekusi Terbaru (`R-090`)
+## Ringkasan Log Eksekusi Terbaru (`R-091`)
+
+- **`R-091` (Kontrol Folder Google Drive Per-Proyek & Auto-Rename Folder Otomatis)**:
+  - **Backend & MockDB (`backend/agency-hub-backend.gs`, `assets/js/api.js`, `BACKEND_REVISION: 2026-12-12-r91`)**: Memperbarui `handleAdminSaveProject_` (dan paritas MockDB `api.js`) untuk menerima dan memvalidasi tautan atau ID folder Google Drive kustom per proyek (`drive_folder_id`), memverifikasi akses via `DriveApp.getFolderById` (untuk memindahkan unggahan klien `01_Brief_&_Proposal`..`05_Deliverables_BAST` ke folder pilihan Anda bila diinginkan), menyiapkan 5 subfolder otomatis di folder tersebut, serta me-rename otomatis folder buatan portal (yang bernama `<project_id>_...`) ketika `client_name` berubah tanpa menyentuh folder kustom milik pengembang.
+  - **Workspace Pengembang (`index.html`, `assets/js/i18n.js`, `assets/js/dev-workspace.js`, `sw.js`, `tests/backend.test.js`)**: Menambahkan kolom **Folder Google Drive Proyek (Link / ID)** (`#adm-drive-folder-id`) + tombol **Buka Drive** (`#btn-open-project-drive`) dan petunjuk status (`#adm-drive-folder-hint`) di Tab `2. Proyek`, memperbarui cache-busting `?v=20261212r91` dan `SW_CACHE_NAME = 'agency-hub-shell-v20261212r91'`, serta menambah uji otomatis #91-#92 + paritas MockDB (`ALL_93_BACKEND_TESTS: PASSED`, lulus uji live Chrome desktop & mobile `390x844` tanpa console error).
+
+## Ringkasan Log Eksekusi Sebelumnya (`R-090`)
 
 - **`R-090` (Audit & Revisi Klarifikasi Identitas Klien Spreadsheet vs Nama Brand Website, Kasus `Edelweiss` vs `Croosfaith Devotion`)**:
   - **Backend & MockDB (`backend/agency-hub-backend.gs`, `assets/js/api.js`, `BACKEND_REVISION: 2026-12-12-r90`)**: Menambahkan properti `brand_name`, `brand_clarified_for`, dan `slug_aliases` pada `project_config` (tanpa mengubah skema kolom Sheet `Projects`), deteksi otomatis perbedaan antara `Projects.client_name` dan `payload.fields.BRAND_NAME` / `proposal.company` via `extractSubmittedBrandFromPayload_`, `computeProjectBrandAudit_`, dan `getLatestProjectOverviewMeta_` (`brand_mismatch`, `submitted_brand_name`, `submitted_brand_source`), Pass 3 `slug_aliases` pada `findProjectByAccessToken_` dan `findMockProjectByAccessToken` agar link lama (seperti `?edelweiss`) tetap aktif setelah perubahan nama, serta pencatatan alias slug otomatis di `handleAdminSaveProject_` termasuk saat proposal terkunci.

@@ -5,7 +5,7 @@
  */
 
 const BACKEND_VERSION = '2.0.0';
-const BACKEND_REVISION = '2026-12-12-r90';
+const BACKEND_REVISION = '2026-12-12-r91';
 const DEFAULT_AGENCY_NAME = 'Agency Hub Studio';
 const DEFAULT_ROOT_DRIVE_FOLDER_ID = '1VGmPryh-6vOveD7knxisdwwh2QeiIiaY';
 const DEFAULT_SPREADSHEET_ID = '1lhNvGJajzoDgKyyUM8AGN9Nsoy60wmiT-lyVogHW3zk';
@@ -5124,6 +5124,28 @@ function handleAdminSaveProject_(body) {
     return errOut_('VALIDATION', 'PIN akses klien minimal 6 karakter.');
   }
 
+  let explicitDriveFolderAction = null;
+  if (p.drive_folder_id !== undefined) {
+    const rawFolderInput = String(p.drive_folder_id || '').trim();
+    if (!rawFolderInput) {
+      explicitDriveFolderAction = { mode: 'clear', id: '' };
+    } else {
+      const parsedFolderId = extractGoogleResourceId_(rawFolderInput, 'folder');
+      if (!parsedFolderId) {
+        return errOut_('VALIDATION', 'Format link atau ID Folder Google Drive proyek tidak valid.');
+      }
+      try {
+        const checkFld = DriveApp.getFolderById(parsedFolderId);
+        if (!checkFld || !checkFld.getId()) {
+          return errOut_('VALIDATION', 'Folder Google Drive proyek tidak ditemukan.');
+        }
+        explicitDriveFolderAction = { mode: 'set', id: parsedFolderId };
+      } catch (e) {
+        return errOut_('VALIDATION', 'Folder Google Drive proyek tidak ditemukan atau akun GAS tidak memiliki akses ke folder tersebut.');
+      }
+    }
+  }
+
   const lockRes = withScriptLock_(function () {
     const ss = getPortalSpreadsheet_();
     const sheet = ensureSheet_(ss, PORTAL_SHEETS.PROJECTS, HEADERS_PROJECTS);
@@ -5235,7 +5257,9 @@ function handleAdminSaveProject_(body) {
 
     const milestones = p.milestones !== undefined ? p.milestones : (existing ? existing.milestones : defaultMilestones_());
     const reviewStatus = existing ? existing.review_status : {};
-    const driveFolderId = existing ? existing.drive_folder_id : '';
+    const driveFolderId = explicitDriveFolderAction
+      ? explicitDriveFolderAction.id
+      : (existing ? existing.drive_folder_id : '');
     const sourceRequestId = p.source_request_id !== undefined ? String(p.source_request_id) : (existing ? existing.source_request_id : '');
     const isActive = p.is_portal_active !== undefined
       ? asBool_(p.is_portal_active, true)
@@ -5289,6 +5313,10 @@ function handleAdminSaveProject_(body) {
       return {
         ok: true,
         isNew: false,
+        prevClientName: existing.client_name || '',
+        clientName: clientNameVal,
+        driveFolderId: driveFolderId,
+        driveFolderChanged: Boolean(explicitDriveFolderAction && explicitDriveFolderAction.id !== String(existing.drive_folder_id || '').trim()),
         project_id: projectId,
         access_token: accessToken,
         generated_client_pin: generatedPin,
@@ -5311,7 +5339,7 @@ function handleAdminSaveProject_(body) {
       configJson,
       msJson,
       JSON.stringify({}),
-      '',
+      driveFolderId,
       now,
       accessToken,
       pinSalt,
@@ -5323,7 +5351,10 @@ function handleAdminSaveProject_(body) {
       ok: true,
       isNew: true,
       newRowNum: newRowNum,
+      prevClientName: '',
       clientName: clientNameVal,
+      driveFolderId: driveFolderId,
+      driveFolderChanged: Boolean(explicitDriveFolderAction && explicitDriveFolderAction.mode === 'set'),
       project_id: projectId,
       access_token: accessToken,
       generated_client_pin: generatedPin,
@@ -5336,12 +5367,18 @@ function handleAdminSaveProject_(body) {
   if (!lockRes.ok) return lockRes;
 
   let driveWarning = '';
+  let finalDriveFolderId = lockRes.driveFolderId || '';
   if (lockRes.isNew) {
     try {
       const settings = getSettingsMap_();
-      const tree = getOrCreateProjectDriveTree_(settings, { project_id: projectId, client_name: lockRes.clientName || projectId });
+      const tree = getOrCreateProjectDriveTree_(settings, {
+        project_id: projectId,
+        client_name: lockRes.clientName || projectId,
+        drive_folder_id: finalDriveFolderId
+      });
       const createdId = tree.root.getId();
-      if (createdId) {
+      if (createdId && !finalDriveFolderId) {
+        finalDriveFolderId = createdId;
         withScriptLock_(function () {
           const ss = getPortalSpreadsheet_();
           const sheet = ss.getSheetByName(PORTAL_SHEETS.PROJECTS);
@@ -5355,6 +5392,32 @@ function handleAdminSaveProject_(body) {
     } catch (e) {
       driveWarning = 'Folder Drive proyek gagal dibuat otomatis (' + e.message + ').';
     }
+  } else if (finalDriveFolderId && !lockRes.driveFolderChanged) {
+    const prevNm = String(lockRes.prevClientName || '').trim().toLowerCase();
+    const nextNm = String(lockRes.clientName || '').trim().toLowerCase();
+    if (nextNm && prevNm !== nextNm) {
+      try {
+        const curFld = DriveApp.getFolderById(finalDriveFolderId);
+        const curName = String(curFld.getName() || '');
+        const expectedLabel = sanitizeFolderLabel_(projectId + '_' + (lockRes.clientName || 'Client'));
+        if (curName.indexOf(projectId + '_') === 0 && expectedLabel && curName !== expectedLabel) {
+          curFld.setName(expectedLabel);
+        }
+      } catch (e) {
+        // Ignore rename error if folder is not writable
+      }
+    }
+  } else if (finalDriveFolderId && lockRes.driveFolderChanged) {
+    try {
+      const settings = getSettingsMap_();
+      getOrCreateProjectDriveTree_(settings, {
+        project_id: projectId,
+        client_name: lockRes.clientName || projectId,
+        drive_folder_id: finalDriveFolderId
+      });
+    } catch (e) {
+      driveWarning = 'Subfolder Drive proyek gagal disiapkan (' + e.message + ').';
+    }
   }
 
   bumpSyncVersion_(lockRes.project_id);
@@ -5366,6 +5429,7 @@ function handleAdminSaveProject_(body) {
     project_id: lockRes.project_id,
     access_token: lockRes.access_token,
     has_access_pin: true,
+    drive_folder_id: finalDriveFolderId,
     active_pages: lockRes.active_pages,
     project_config: lockRes.project_config,
     updated_at: lockRes.updated_at

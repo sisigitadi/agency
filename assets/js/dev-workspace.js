@@ -1672,6 +1672,43 @@
     }).join('');
   }
 
+  function parseDriveFolderId(raw) {
+    const s = String(raw || '').trim();
+    if (!s) return '';
+    const m = s.match(/\/folders\/([a-zA-Z0-9_-]{10,})/) || s.match(/[?&]id=([a-zA-Z0-9_-]{10,})/);
+    if (m) return m[1];
+    if (/^[a-zA-Z0-9_-]{10,}$/.test(s)) return s;
+    return '';
+  }
+
+  function updateProjectDriveFolderUI(rawVal) {
+    const btn = document.getElementById('btn-open-project-drive');
+    const hint = document.getElementById('adm-drive-folder-hint');
+    const val = String(rawVal || '').trim();
+    const fid = parseDriveFolderId(val);
+    const isMock = Boolean(fid && /^mock_/i.test(fid));
+    if (btn) {
+      if (fid && !isMock) {
+        btn.href = U.sanitizeHttpUrl('https://drive.google.com/drive/folders/' + encodeURIComponent(fid), false);
+        btn.classList.remove('hidden');
+      } else {
+        btn.href = '#';
+        btn.classList.add('hidden');
+      }
+    }
+    if (hint) {
+      if (isMock) {
+        hint.textContent = (isEn() ? 'Local mock folder ID: ' : 'ID folder mode lokal: ') + fid;
+      } else if (fid) {
+        hint.textContent = t('dev.drive_folder_hint_set', isEn() ? 'Client uploads & subfolders go directly inside this Drive folder.' : 'Upload klien & subfolder otomatis diarahkan ke folder Drive ini.');
+      } else if (val) {
+        hint.textContent = isEn() ? 'Enter a valid Google Drive folder URL or ID.' : 'Masukkan URL atau ID folder Google Drive yang valid.';
+      } else {
+        hint.textContent = t('dev.drive_folder_hint_auto', isEn() ? 'Leave blank to auto-create the project folder in 02_Active_Projects.' : 'Kosongkan agar sistem membuat folder proyek otomatis di 02_Active_Projects.');
+      }
+    }
+  }
+
   function populateAdminProjectForm(projectId) {
     const ov = Api.HubState.adminOverview;
     if (!ov) return;
@@ -1685,10 +1722,11 @@
       if (archBtn) { archBtn.disabled = true; archBtn.textContent = isEn() ? 'Archive Project' : 'Arsipkan Proyek'; }
       if (delProjBtn) delProjBtn.disabled = true;
       if (expBtn) expBtn.disabled = true;
-      ['adm-client-name', 'adm-brand-name', 'adm-client-wa', 'adm-client-email', 'adm-client-pin', 'adm-sow-number', 'adm-package-price', 'adm-dp-percent', 'adm-timeline', 'adm-dev-name', 'adm-dev-contact', 'adm-payment-terms'].forEach(id => {
+      ['adm-client-name', 'adm-brand-name', 'adm-client-wa', 'adm-client-email', 'adm-client-pin', 'adm-drive-folder-id', 'adm-sow-number', 'adm-package-price', 'adm-dp-percent', 'adm-timeline', 'adm-dev-name', 'adm-dev-contact', 'adm-payment-terms'].forEach(id => {
         const el = document.getElementById(id);
         if (el) el.value = '';
       });
+      updateProjectDriveFolderUI('');
       renderBrandMismatchBanner(null);
       renderDevMarginNotes('');
       applyDevProposalLockState(null, ov);
@@ -1700,6 +1738,9 @@
     document.getElementById('adm-client-name').value = proj.client_name || '';
     const admBrandEl = document.getElementById('adm-brand-name');
     if (admBrandEl) admBrandEl.value = proj.brand_name || (proj.project_config && proj.project_config.brand_name) || '';
+    const admDriveEl = document.getElementById('adm-drive-folder-id');
+    if (admDriveEl) admDriveEl.value = proj.drive_folder_id || '';
+    updateProjectDriveFolderUI(proj.drive_folder_id || '');
     renderBrandMismatchBanner(proj);
     const waInput = document.getElementById('adm-client-wa');
     if (waInput) waInput.value = resolvedWa;
@@ -4588,6 +4629,16 @@
         return;
       }
 
+      const driveFolderInput = document.getElementById('adm-drive-folder-id');
+      const driveFolderRaw = driveFolderInput ? driveFolderInput.value.trim() : '';
+      if (driveFolderRaw && !parseDriveFolderId(driveFolderRaw)) {
+        const msg = isEn() ? 'Invalid Google Drive folder URL or ID format.' : 'Format link atau ID Folder Google Drive proyek tidak valid.';
+        U.setFieldError(driveFolderInput, msg);
+        U.renderFormErrorSummary('project-form-error', msg);
+        driveFolderInput.focus();
+        return;
+      }
+
       const ov = Api.HubState.adminOverview || {};
       const existing = (ov.projects || []).find(p => p.project_id === pid) || {};
       const existingChk = (existing.project_config && existing.project_config.checklists) || {};
@@ -4653,6 +4704,7 @@
         client_name: document.getElementById('adm-client-name').value.trim(),
         client_wa: clientWaVal,
         client_email: document.getElementById('adm-client-email').value.trim(),
+        drive_folder_id: driveFolderRaw,
         is_portal_active: document.getElementById('adm-portal-active').checked,
         active_pages: activePages,
         project_config: projectConfig,
@@ -4765,6 +4817,13 @@
         const url = buildClientPortalUrl(proj);
         const msg = (oneLinerEl && oneLinerEl.value.trim()) || buildClientAccessOneLiner(proj, url, pinVal);
         U.copyText(msg, isEn() ? 'Access Message' : 'Kalimat Akses Klien');
+      });
+    }
+
+    const admDriveFolderEl = document.getElementById('adm-drive-folder-id');
+    if (admDriveFolderEl) {
+      admDriveFolderEl.addEventListener('input', () => {
+        updateProjectDriveFolderUI(admDriveFolderEl.value);
       });
     }
 
