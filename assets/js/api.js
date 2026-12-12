@@ -719,6 +719,48 @@
     return customList.some(st => st && st.active !== false && inferMockCustomStageType(st) === 'invoice');
   }
 
+  function extractMockSubmittedBrand(db, projectId) {
+    const ls = (db && db.latestStates) || {};
+    const dataRec = ls[projectId + '__data'];
+    const dataPayload = dataRec && dataRec.payload;
+    if (dataPayload && typeof dataPayload === 'object') {
+      const f = dataPayload.fields && typeof dataPayload.fields === 'object' ? dataPayload.fields : {};
+      const b = String(f.BRAND_NAME || dataPayload.BRAND_NAME || '').trim().slice(0, 120);
+      if (b) return { name: b, source: 'data' };
+    }
+    const propRec = ls[projectId + '__proposal'];
+    const propPayload = propRec && propRec.payload;
+    if (propPayload && typeof propPayload === 'object') {
+      const comp = String(propPayload.company || '').trim().slice(0, 120);
+      if (comp) return { name: comp, source: 'proposal' };
+    }
+    return { name: '', source: '' };
+  }
+
+  function computeMockBrandAudit(proj, db) {
+    const norm = s => String(s || '').trim().replace(/\s+/g, ' ').toLowerCase();
+    const cfg = (proj && proj.project_config) || {};
+    const explicitBrand = String(cfg.brand_name || '').trim().slice(0, 120);
+    const clarifiedFor = String(cfg.brand_clarified_for || '').trim().slice(0, 120);
+    const subInfo = extractMockSubmittedBrand(db, proj && proj.project_id);
+    const submittedName = subInfo.name;
+    const clientNorm = norm(proj && proj.client_name);
+    const subNorm = norm(submittedName);
+    const mismatch = Boolean(
+      subNorm &&
+      subNorm !== clientNorm &&
+      subNorm !== norm(explicitBrand) &&
+      subNorm !== norm(clarifiedFor)
+    );
+    return {
+      brand_name: explicitBrand,
+      submitted_brand_name: submittedName,
+      submitted_brand_source: submittedName ? subInfo.source : '',
+      brand_mismatch: mismatch,
+      slug_aliases: Array.isArray(cfg.slug_aliases) ? cfg.slug_aliases.slice() : []
+    };
+  }
+
   function buildMockPortalPayload(db, origProj, requestedPage, isPreview) {
     const proj = Object.assign({}, origProj, {
       active_pages: Object.assign({}, origProj.active_pages || {}),
@@ -748,11 +790,12 @@
     if (!canRevealStudioWa) {
       resolvedCom.developer_contact = '';
     }
+    const brandAudit = computeMockBrandAudit(proj, db);
 
     return {
       ok: true,
       backend_version: C.APP_VERSION,
-      backend_rev: '2026-12-08-r72',
+      backend_rev: '2026-12-12-r90',
       sync_version: getMockSyncVersion(db, proj.project_id),
       preview: Boolean(isPreview),
       page_locked: pageLocked,
@@ -767,6 +810,11 @@
       source_request_id: proj.source_request_id || '',
       blueprint_id: proj.blueprint_id,
       client_name: proj.client_name,
+      brand_name: brandAudit.brand_name,
+      submitted_brand_name: brandAudit.submitted_brand_name,
+      submitted_brand_source: brandAudit.submitted_brand_source,
+      brand_mismatch: brandAudit.brand_mismatch,
+      slug_aliases: brandAudit.slug_aliases,
       client_email: proj.client_email,
       client_wa: resolvedClientWa,
       has_access_pin: true,
@@ -1099,6 +1147,74 @@
     }
   }
 
+  function sanitizeMockFileName(rawName, mimeType) {
+    const extMap = {
+      'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/gif': 'gif',
+      'application/pdf': 'pdf', 'video/mp4': 'mp4', 'video/webm': 'webm', 'video/quicktime': 'mov',
+      'audio/mpeg': 'mp3', 'audio/mp3': 'mp3', 'audio/wav': 'wav', 'audio/ogg': 'ogg', 'audio/mp4': 'm4a',
+      'application/msword': 'doc', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'docx',
+      'application/vnd.ms-excel': 'xls', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': 'xlsx',
+      'application/zip': 'zip', 'text/csv': 'csv', 'text/plain': 'txt'
+    };
+    const m = String(rawName || '').trim().match(/\.([A-Za-z0-9]{1,8})$/);
+    const origExt = m ? m[1].toLowerCase() : '';
+    const expectedExt = extMap[mimeType] || origExt || 'bin';
+    let base = String(rawName || 'lampiran').replace(/^.*[\\/]/, '').replace(/[\\/:*?"<>|\x00-\x1F]/g, '_').replace(/\.+/g, '.').trim();
+    base = base.replace(/\.[a-z0-9]+$/i, '').replace(/^[._]+/, '').slice(0, 64) || 'lampiran';
+    return base + '.' + expectedExt;
+  }
+
+  function reconcileMockLatestStateFromSubmissions(db, proj, pageKey) {
+    const latestSub = (db.submissions || []).find(s => s.project_id === proj.project_id && s.page_key === pageKey);
+    const stKey = proj.project_id + '__' + pageKey;
+    if (latestSub) {
+      let parsedPayload = {};
+      try { parsedPayload = JSON.parse(latestSub.payload_json || '{}'); } catch (e) { }
+      db.latestStates[stKey] = {
+        mode: latestSub.mode || 'SUBMIT',
+        payload: parsedPayload,
+        updated_at: latestSub.submitted_at,
+        review_status: latestSub.review_status || 'PENDING_REVIEW',
+        review_note: latestSub.review_note || '',
+        reviewed_at: latestSub.reviewed_at || ''
+      };
+      if (!proj.review_status) proj.review_status = {};
+      proj.review_status[pageKey] = {
+        status: latestSub.review_status || (latestSub.mode === 'SUBMIT' ? 'PENDING_REVIEW' : 'DRAFT'),
+        note: latestSub.review_note || '',
+        reviewed_at: latestSub.reviewed_at || ''
+      };
+      return db.latestStates[stKey];
+    }
+    delete db.latestStates[stKey];
+    if (proj.review_status && proj.review_status[pageKey]) {
+      delete proj.review_status[pageKey];
+    }
+    return null;
+  }
+
+  function resolveMockAssetCaller(db, payload) {
+    let proj = null;
+    let isAdminCaller = false;
+    if (payload.adminToken) {
+      const admSess = verifyMockSession(db, 'admin', payload.adminToken);
+      if (!admSess) return { ok: false, err: mockErr('AUTH_EXPIRED', 'Sesi pengembang telah berakhir.', { authExpired: true }) };
+      isAdminCaller = true;
+      proj = db.projects[String(payload.projectId || payload.project_id || '').trim().toUpperCase()];
+    } else {
+      const cliSess = verifyMockSession(db, 'client', payload.clientToken);
+      if (!cliSess) return { ok: false, err: mockErr('AUTH_EXPIRED', 'Sesi portal klien telah berakhir.', { authExpired: true }) };
+      proj = db.projects[cliSess.rec.project_id];
+    }
+    if (!proj || (!isAdminCaller && !proj.is_portal_active)) {
+      return { ok: false, err: mockErr('NOT_FOUND', 'Proyek tidak ditemukan atau portal dinonaktifkan.') };
+    }
+    if (!isAdminCaller && proj.project_config && proj.project_config.is_archived) {
+      return { ok: false, err: mockErr('VALIDATION', 'Proyek ini sudah berstatus Arsip Selesai (hanya-baca).') };
+    }
+    return { ok: true, isAdmin: isAdminCaller, proj };
+  }
+
   function validateMockUpload(db, payload) {
     let mime = String(payload.mimeType || '').trim().toLowerCase();
     const rawName = String(payload.fileName || 'berkas').trim();
@@ -1172,7 +1288,17 @@
         if (!fallback) fallback = p;
       }
     }
-    return fallback;
+    if (fallback) return fallback;
+    let aliasFallback = null;
+    for (let i = keys.length - 1; i >= 0; i--) {
+      const p = db.projects[keys[i]];
+      const aliases = (p && p.project_config && Array.isArray(p.project_config.slug_aliases)) ? p.project_config.slug_aliases : [];
+      if (aliases.some(a => slugifyClientBrand(a) === slugTarget)) {
+        if (!(p.project_config && p.project_config.is_archived)) return p;
+        if (!aliasFallback) aliasFallback = p;
+      }
+    }
+    return aliasFallback;
   }
 
   function findMockInviteByToken(db, inviteToken) {
@@ -1448,6 +1574,46 @@
       };
     }
 
+    if (action === 'updateRequestAttachment' || action === 'deleteRequestAttachment') {
+      const invTok = String(payload.inviteToken || '').trim();
+      const inv = invTok ? findMockInviteByToken(db, invTok) : null;
+      if (invTok && (!inv || inv.status !== 'OPEN')) {
+        return mockErr('INVITE_INVALID', 'Undangan tidak valid atau sudah digunakan.', { inviteInvalid: true });
+      }
+      if (!inv) {
+        if (db.settings.PUBLIC_REQUEST_ENABLED === false) {
+          return mockErr('VALIDATION', 'Formulir permintaan proyek umum sedang dinonaktifkan.');
+        }
+        if (db.settings.PUBLIC_REQUEST_PASSCODE_HASH) {
+          const sess = verifyMockSession(db, 'intake', payload.intakeToken);
+          if (!sess) return mockErr('AUTH_EXPIRED', 'Sesi kode akses tidak valid atau kedaluwarsa.', { authExpired: true });
+        }
+      }
+      const fileId = String(payload.driveFileId || payload.drive_file_id || '').trim();
+      if (!fileId || !db.uploadedTempFiles[fileId]) {
+        return mockErr('NOT_FOUND', 'Lampiran tidak ditemukan atau sesi unggahan sudah berakhir.');
+      }
+      if (action === 'deleteRequestAttachment') {
+        delete db.uploadedTempFiles[fileId];
+        saveMockDb(db);
+        return { ok: true, backend_version: C.APP_VERSION, deleted_drive_file_id: fileId };
+      }
+      const rawName = String(payload.fileName || payload.file_name || '').trim();
+      if (!rawName) return mockErr('VALIDATION', 'Nama lampiran wajib diisi.');
+      const rec = db.uploadedTempFiles[fileId];
+      const cleanName = sanitizeMockFileName(rawName, rec.mime_type || '');
+      rec.file_name = cleanName;
+      saveMockDb(db);
+      return {
+        ok: true,
+        backend_version: C.APP_VERSION,
+        drive_file_id: fileId,
+        file_name: cleanName,
+        mime_type: rec.mime_type || '',
+        uploaded_at: rec.uploaded_at || ''
+      };
+    }
+
     if (action === 'submitProjectRequest') {
       const invTok = String(payload.inviteToken || '').trim();
       const inv = invTok ? findMockInviteByToken(db, invTok) : null;
@@ -1547,6 +1713,7 @@
         requiresClientPin: true,
         project_id: proj.project_id,
         client_name: proj.client_name,
+        brand_name: (proj.project_config && proj.project_config.brand_name) || '',
         updated_at: proj.updated_at || '',
         agency_name: db.settings.AGENCY_NAME || C.DEFAULT_AGENCY_NAME,
         agency_tagline: db.settings.AGENCY_TAGLINE || C.DEFAULT_AGENCY_TAGLINE
@@ -1725,6 +1892,61 @@
       };
     }
 
+    if (action === 'deleteClientDraft') {
+      const sess = verifyMockSession(db, 'client', payload.clientToken);
+      if (!sess) return mockErr('AUTH_EXPIRED', 'Sesi portal klien telah berakhir. Masukkan PIN kembali.', { authExpired: true });
+      const proj = db.projects[sess.rec.project_id];
+      if (!proj || !proj.is_portal_active) return mockErr('PORTAL_DISABLED', 'Portal proyek tidak ditemukan atau dinonaktifkan.');
+      if (proj.project_config && proj.project_config.is_archived) {
+        return mockErr('VALIDATION', 'Proyek ini sudah berstatus Arsip Selesai (hanya-baca).');
+      }
+      const pageKey = String(payload.pageKey || payload.page_key || '').trim().toLowerCase();
+      if (VALID_PAGES.indexOf(pageKey) === -1 || pageKey === 'kickoff' || pageKey === 'invoice') {
+        return mockErr('VALIDATION', 'Halaman draf tidak valid.');
+      }
+      if (!proj.active_pages || proj.active_pages[pageKey] !== true) {
+        return mockErr('VALIDATION', 'Halaman ini sedang dinonaktifkan oleh pengembang.');
+      }
+      if (pageKey === 'proposal' && isMockProposalFinalized(db, proj)) {
+        return mockErr('VALIDATION', 'Proposal sudah disetujui dan dikirim final sehingga tidak dapat dihapus.');
+      }
+      const curRev = proj.review_status && proj.review_status[pageKey];
+      if (SIGNOFF_LOCK_PAGES.indexOf(pageKey) !== -1 && curRev && curRev.status === 'APPROVED') {
+        return mockErr('VALIDATION', 'Dokumen ini sudah disetujui dan terkunci.');
+      }
+      const stKey = proj.project_id + '__' + pageKey;
+      const curState = db.latestStates[stKey];
+      if (!curState || String(curState.mode || '').toUpperCase() !== 'DRAFT') {
+        return mockErr('VALIDATION', 'Hanya draf yang belum dikirim final yang dapat dihapus.');
+      }
+      const nextSubs = [];
+      let hitSubmit = false;
+      (db.submissions || []).forEach(s => {
+        if (!hitSubmit && s.project_id === proj.project_id && s.page_key === pageKey) {
+          if (String(s.mode || '').toUpperCase() === 'SUBMIT') {
+            hitSubmit = true;
+            nextSubs.push(s);
+          } else if (String(s.mode || '').toUpperCase() === 'DRAFT') {
+            return;
+          }
+        }
+        nextSubs.push(s);
+      });
+      db.submissions = nextSubs;
+      const restored = reconcileMockLatestStateFromSubmissions(db, proj, pageKey);
+      proj.updated_at = now;
+      bumpMockSyncVersion(db, proj.project_id);
+      saveMockDb(db);
+      return {
+        ok: true,
+        backend_version: C.APP_VERSION,
+        backend_rev: '2026-12-12-r90',
+        sync_version: getMockSyncVersion(db, proj.project_id),
+        page_key: pageKey,
+        restored_state: restored ? sanitizeMockLatestStates({ x: restored }).x : null
+      };
+    }
+
     if (action === 'uploadClientAsset') {
       let proj = null;
       let isAdminCaller = false;
@@ -1779,8 +2001,77 @@
       if (isAdminCaller) {
         out.file_url = rec.file_url;
         out.view_url = rec.view_url;
+        out.drive_file_id = rec.drive_file_id;
       }
       return out;
+    }
+
+    if (action === 'updateClientAsset') {
+      const caller = resolveMockAssetCaller(db, payload);
+      if (!caller.ok) return caller.err;
+      const proj = caller.proj;
+      const isAdminCaller = caller.isAdmin;
+      const assetId = String(payload.assetId || payload.asset_id || '').trim().toUpperCase();
+      const asset = (db.assets || []).find(a => a.asset_id === assetId && a.project_id === proj.project_id);
+      if (!asset) return mockErr('NOT_FOUND', 'Aset tidak ditemukan pada proyek ini.');
+      if (!isAdminCaller && (asset.category === 'deliverable' || asset.category === 'payment_proof')) {
+        return mockErr('VALIDATION', 'Berkas ini hanya dapat diubah oleh pengembang.');
+      }
+      const hasCat = payload.category !== undefined && String(payload.category).trim() !== '';
+      const nextCat = hasCat ? String(payload.category).trim().toLowerCase() : asset.category;
+      if (ALLOWED_ASSET_CATEGORIES.indexOf(nextCat) === -1 || (!isAdminCaller && (nextCat === 'deliverable' || nextCat === 'payment_proof'))) {
+        return mockErr('VALIDATION', 'Kategori aset tidak valid.');
+      }
+      const rawName = String(payload.fileName || payload.file_name || '').trim();
+      if (!rawName && !hasCat) return mockErr('VALIDATION', 'Nama berkas atau kategori baru wajib diisi.');
+      asset.category = nextCat;
+      if (rawName) asset.file_name = sanitizeMockFileName(rawName, asset.mime_type || '');
+      bumpMockSyncVersion(db, proj.project_id);
+      saveMockDb(db);
+      const outAsset = {
+        asset_id: asset.asset_id,
+        project_id: asset.project_id,
+        category: asset.category,
+        file_name: asset.file_name,
+        mime_type: asset.mime_type,
+        uploaded_by: asset.uploaded_by,
+        uploaded_at: asset.uploaded_at
+      };
+      if (isAdminCaller) {
+        outAsset.file_url = asset.file_url;
+        outAsset.view_url = asset.view_url;
+        outAsset.drive_file_id = asset.drive_file_id;
+      }
+      return {
+        ok: true,
+        backend_version: C.APP_VERSION,
+        backend_rev: '2026-12-12-r90',
+        sync_version: getMockSyncVersion(db, proj.project_id),
+        asset: outAsset
+      };
+    }
+
+    if (action === 'deleteClientAsset') {
+      const caller = resolveMockAssetCaller(db, payload);
+      if (!caller.ok) return caller.err;
+      const proj = caller.proj;
+      const isAdminCaller = caller.isAdmin;
+      const assetId = String(payload.assetId || payload.asset_id || '').trim().toUpperCase();
+      const idx = (db.assets || []).findIndex(a => a.asset_id === assetId && a.project_id === proj.project_id);
+      if (idx === -1) return mockErr('NOT_FOUND', 'Aset tidak ditemukan pada proyek ini.');
+      if (!isAdminCaller && (db.assets[idx].category === 'deliverable' || db.assets[idx].category === 'payment_proof')) {
+        return mockErr('VALIDATION', 'Berkas ini hanya dapat dihapus oleh pengembang.');
+      }
+      db.assets.splice(idx, 1);
+      bumpMockSyncVersion(db, proj.project_id);
+      saveMockDb(db);
+      return {
+        ok: true,
+        backend_version: C.APP_VERSION,
+        backend_rev: '2026-12-12-r90',
+        sync_version: getMockSyncVersion(db, proj.project_id),
+        deleted_asset_id: assetId
+      };
     }
 
     if (action === 'submitInvoicePayment') {
@@ -1800,6 +2091,7 @@
 
       const proofAssetId = String(payload.paymentProofAssetId || '').trim().toUpperCase();
       const proofUrlInput = String(payload.paymentProofUrl || '').trim();
+      const keepExistingProof = Boolean(payload.keepExistingProof);
       let proofUrl = '';
       let proofName = '';
       if (proofAssetId) {
@@ -1814,6 +2106,9 @@
         }
         proofUrl = safeUrl;
         proofName = 'Tautan bukti eksternal';
+      } else if (keepExistingProof && (inv.payment_proof_url || inv.payment_proof_name)) {
+        proofUrl = inv.payment_proof_url || '';
+        proofName = inv.payment_proof_name || 'Terunggah di Drive';
       } else {
         return mockErr('VALIDATION', 'Bukti pembayaran wajib dilampirkan.');
       }
@@ -1836,6 +2131,55 @@
         has_payment_proof: true,
         email_status: 'MOCK_OK',
         telegram_status: 'MOCK_DISABLED'
+      };
+    }
+
+    if (action === 'deleteInvoicePaymentProof') {
+      const sess = verifyMockSession(db, 'client', payload.clientToken);
+      if (!sess) return mockErr('AUTH_EXPIRED', 'Sesi portal klien telah berakhir.', { authExpired: true });
+      const proj = db.projects[sess.rec.project_id];
+      if (!proj || !proj.is_portal_active) return mockErr('PORTAL_DISABLED', 'Portal proyek dinonaktifkan.');
+      if (proj.project_config && proj.project_config.is_archived) {
+        return mockErr('VALIDATION', 'Proyek ini sudah berstatus Arsip Selesai (hanya-baca).');
+      }
+      if (!hasMockActiveInvoiceStage(proj)) {
+        return mockErr('VALIDATION', 'Halaman invoice sedang dinonaktifkan oleh pengembang.');
+      }
+      const invNo = String(payload.invoiceNo || '').trim().toUpperCase();
+      const inv = (db.invoices || []).find(x => x.invoice_no === invNo && x.project_id === proj.project_id);
+      if (!inv) return mockErr('NOT_FOUND', 'Invoice tidak ditemukan pada proyek ini.');
+      if (inv.status === 'PAID' || inv.status === 'VOID') {
+        return mockErr('VALIDATION', 'Bukti bayar untuk invoice berstatus ' + inv.status + ' tidak dapat dihapus.');
+      }
+      const oldUrl = inv.payment_proof_url || '';
+      const todayIso = now.slice(0, 10);
+      let nextStatus = inv.status;
+      if (inv.status === 'VERIFYING') {
+        const dueStr = String(inv.due_date || '').trim().slice(0, 10);
+        nextStatus = (/^\d{4}-\d{2}-\d{2}$/.test(dueStr) && dueStr < todayIso) ? 'OVERDUE' : 'UNPAID';
+      }
+      inv.status = nextStatus;
+      inv.payment_proof_url = '';
+      inv.payment_proof_name = '';
+      inv.client_note = '';
+      inv.updated_at = now;
+      if (oldUrl) {
+        db.assets = (db.assets || []).filter(a => !(a.project_id === proj.project_id && a.category === 'payment_proof' && (a.file_url === oldUrl || a.view_url === oldUrl)));
+      }
+      syncMockInvoiceToMilestones(proj, inv, { term_code: '', preserveExistingEnabled: true });
+      bumpMockSyncVersion(db, proj.project_id);
+      saveMockDb(db);
+      return {
+        ok: true,
+        backend_version: C.APP_VERSION,
+        backend_rev: '2026-12-12-r90',
+        sync_version: getMockSyncVersion(db, proj.project_id),
+        invoice_no: inv.invoice_no,
+        status: nextStatus,
+        has_payment_proof: false,
+        payment_proof_name: '',
+        client_note: '',
+        updated_at: now
       };
     }
 
@@ -1874,7 +2218,7 @@
       return {
         ok: true,
         backend_version: C.APP_VERSION,
-        backend_rev: '2026-12-08-r72',
+        backend_rev: '2026-12-12-r90',
         sync_version: getMockSyncVersion(db, 'admin'),
         server_time: now
       };
@@ -1940,6 +2284,12 @@
         p.archived_at = (p.project_config && p.project_config.archived_at) || '';
         p.margin_notes = (p.project_config && Array.isArray(p.project_config.margin_notes)) ? p.project_config.margin_notes : [];
         p.proposal_finalized = isMockProposalFinalized(db, db.projects[k]);
+        const brandAudit = computeMockBrandAudit(p, db);
+        p.brand_name = brandAudit.brand_name;
+        p.submitted_brand_name = brandAudit.submitted_brand_name;
+        p.submitted_brand_source = brandAudit.submitted_brand_source;
+        p.brand_mismatch = brandAudit.brand_mismatch;
+        p.slug_aliases = brandAudit.slug_aliases;
         return p;
       });
       const safeSubs = (db.submissions || []).slice(0, 100).map(s => {
@@ -1951,7 +2301,7 @@
       return {
         ok: true,
         backend_version: C.APP_VERSION,
-        backend_rev: '2026-12-08-r72',
+        backend_rev: '2026-12-12-r90',
         sync_version: getMockSyncVersion(db, 'admin'),
         spreadsheet_url: ssUrl,
         root_drive_url: 'https://drive.google.com/drive/folders/' + rootDriveId,
@@ -2037,6 +2387,35 @@
       return { ok: true, backend_version: C.APP_VERSION, invite_code: code, invite_token: token, invite_pin: invitePin, created_at: now };
     }
 
+    if (action === 'adminUpdateInvite') {
+      const inv = payload.invite || payload;
+      const code = String(payload.inviteCode || inv.invite_code || '').trim().toUpperCase();
+      const rec = (db.invites || []).find(x => x.invite_code === code);
+      if (!rec) return mockErr('NOT_FOUND', 'Undangan tidak ditemukan.');
+      if (inv.prospect_name !== undefined) rec.prospect_name = String(inv.prospect_name || '').trim();
+      if (inv.prospect_email !== undefined) rec.prospect_email = String(inv.prospect_email || '').trim();
+      if (inv.prospect_wa !== undefined) rec.prospect_wa = String(inv.prospect_wa || '').trim();
+      if (inv.preset_blueprint_id !== undefined) rec.preset_blueprint_id = String(inv.preset_blueprint_id || 'COMPANY_PROFILE').trim().toUpperCase();
+      if (inv.custom_note !== undefined) rec.custom_note = String(inv.custom_note || '').trim();
+      if (inv.status && rec.status !== 'USED') {
+        const st = String(inv.status).trim().toUpperCase();
+        if (st === 'OPEN' || st === 'EXPIRED') rec.status = st;
+      }
+      bumpMockSyncVersion(db, '__ADMIN_ONLY__');
+      saveMockDb(db);
+      return { ok: true, backend_version: C.APP_VERSION, backend_rev: '2026-12-12-r90', invite_code: code, status: rec.status };
+    }
+
+    if (action === 'adminDeleteInvite') {
+      const code = String(payload.inviteCode || payload.invite_code || '').trim().toUpperCase();
+      const before = (db.invites || []).length;
+      db.invites = (db.invites || []).filter(x => x.invite_code !== code);
+      if (db.invites.length === before) return mockErr('NOT_FOUND', 'Undangan tidak ditemukan.');
+      bumpMockSyncVersion(db, '__ADMIN_ONLY__');
+      saveMockDb(db);
+      return { ok: true, backend_version: C.APP_VERSION, backend_rev: '2026-12-12-r90', deleted_invite_code: code };
+    }
+
     if (action === 'adminUpdateLeadStatus') {
       const lead = (db.leads || []).find(l => l.request_id === String(payload.requestId || '').trim().toUpperCase());
       if (!lead) return mockErr('NOT_FOUND', 'Lead tidak ditemukan.');
@@ -2048,6 +2427,44 @@
       bumpMockSyncVersion(db, '__ADMIN_ONLY__');
       saveMockDb(db);
       return { ok: true, backend_version: C.APP_VERSION, request_id: lead.request_id, status: lead.status };
+    }
+
+    if (action === 'adminUpdateLead') {
+      const lData = payload.lead || payload;
+      const reqId = String(payload.requestId || lData.request_id || '').trim().toUpperCase();
+      const lead = (db.leads || []).find(l => l.request_id === reqId);
+      if (!lead) return mockErr('NOT_FOUND', 'Permintaan tidak ditemukan.');
+      const clientName = String(lData.client_name !== undefined ? lData.client_name : lead.client_name).trim();
+      const briefSummary = String(lData.brief_summary !== undefined ? lData.brief_summary : lead.brief_summary).trim();
+      if (!clientName) return mockErr('VALIDATION', 'Nama calon klien wajib diisi.');
+      if (!briefSummary) return mockErr('VALIDATION', 'Ringkasan kebutuhan proyek wajib diisi.');
+      lead.client_name = clientName;
+      if (lData.company_name !== undefined) lead.company_name = String(lData.company_name || '').trim();
+      if (lData.client_email !== undefined) lead.client_email = String(lData.client_email || '').trim();
+      if (lData.client_wa !== undefined) lead.client_wa = String(lData.client_wa || '').trim();
+      if (lData.blueprint_id !== undefined) lead.blueprint_id = String(lData.blueprint_id || 'COMPANY_PROFILE').trim().toUpperCase();
+      if (lData.project_type !== undefined) lead.project_type = String(lData.project_type || '').trim() || lead.project_type;
+      if (lData.target_deadline !== undefined) lead.target_deadline = String(lData.target_deadline || '').trim();
+      lead.brief_summary = briefSummary;
+      lead.payload = Object.assign({}, lead.payload || {});
+      if (lData.goals !== undefined) lead.payload.goals = String(lData.goals || '').trim();
+      if (lData.reference_urls !== undefined) lead.payload.reference_urls = String(lData.reference_urls || '').trim();
+      if (lData.existing_domain !== undefined) lead.payload.existing_domain = String(lData.existing_domain || '').trim();
+      if (lData.industry !== undefined) lead.payload.industry = String(lData.industry || '').trim();
+      lead.payload.is_custom_service = lead.blueprint_id === 'CUSTOM_BLANK';
+      bumpMockSyncVersion(db, '__ADMIN_ONLY__');
+      saveMockDb(db);
+      return { ok: true, backend_version: C.APP_VERSION, backend_rev: '2026-12-12-r90', lead };
+    }
+
+    if (action === 'adminDeleteLead') {
+      const reqId = String(payload.requestId || payload.request_id || '').trim().toUpperCase();
+      const before = (db.leads || []).length;
+      db.leads = (db.leads || []).filter(l => l.request_id !== reqId);
+      if (db.leads.length === before) return mockErr('NOT_FOUND', 'Permintaan tidak ditemukan.');
+      bumpMockSyncVersion(db, '__ADMIN_ONLY__');
+      saveMockDb(db);
+      return { ok: true, backend_version: C.APP_VERSION, backend_rev: '2026-12-12-r90', deleted_request_id: reqId };
     }
 
     if (action === 'adminConvertLeadToProject') {
@@ -2218,6 +2635,15 @@
         if (!Array.isArray(nextCfg.dismissed_invoice_stages) && Array.isArray(prev.project_config.dismissed_invoice_stages)) {
           nextCfg.dismissed_invoice_stages = prev.project_config.dismissed_invoice_stages.slice();
         }
+        if (nextCfg.brand_name === undefined && prev.project_config.brand_name !== undefined) {
+          nextCfg.brand_name = prev.project_config.brand_name;
+        }
+        if (nextCfg.brand_clarified_for === undefined && prev.project_config.brand_clarified_for !== undefined) {
+          nextCfg.brand_clarified_for = prev.project_config.brand_clarified_for;
+        }
+        if (!Array.isArray(nextCfg.slug_aliases) && Array.isArray(prev.project_config.slug_aliases)) {
+          nextCfg.slug_aliases = prev.project_config.slug_aliases.slice();
+        }
       }
 
       const resolvedCommercial = resolveMockCommercial(
@@ -2254,8 +2680,30 @@
         : (resolvedCommercial.client_wa !== undefined ? String(resolvedCommercial.client_wa || '').trim() : String((prev && prev.client_wa) || '').trim());
       if (nextClientWa) resolvedCommercial.client_wa = nextClientWa;
       else delete resolvedCommercial.client_wa;
+      const nextClientName = String(p.client_name !== undefined ? p.client_name : (prev ? prev.client_name : rawPid)).trim() || rawPid;
+      nextCfg.brand_name = String(nextCfg.brand_name || '').trim().slice(0, 120);
+      nextCfg.brand_clarified_for = String(nextCfg.brand_clarified_for || '').trim().slice(0, 120);
+      if (nextCfg.brand_name.toLowerCase() === nextClientName.toLowerCase()) {
+        nextCfg.brand_name = '';
+      }
+      const oldSlug = prev ? slugifyClientBrand(prev.client_name) : '';
+      const newSlug = slugifyClientBrand(nextClientName);
+      const aliasSeen = {};
+      let aliasList = (Array.isArray(nextCfg.slug_aliases) ? nextCfg.slug_aliases : [])
+        .map(a => slugifyClientBrand(a))
+        .filter(a => {
+          if (!a || a === newSlug || aliasSeen[a]) return false;
+          aliasSeen[a] = true;
+          return true;
+        });
+      if (oldSlug && newSlug && oldSlug !== newSlug && !aliasSeen[oldSlug]) {
+        aliasList.push(oldSlug);
+      }
+      nextCfg.slug_aliases = aliasList.slice(-10);
+
       const savedProj = Object.assign({}, prev || {}, p, {
         project_id: rawPid,
+        client_name: nextClientName,
         access_token: accessToken,
         blueprint_id: p.blueprint_id || (prev && prev.blueprint_id) || bp.blueprint_id,
         client_wa: nextClientWa,
@@ -2278,7 +2726,7 @@
       const out = {
         ok: true,
         backend_version: C.APP_VERSION,
-        backend_rev: '2026-12-08-r72',
+        backend_rev: '2026-12-12-r90',
         project_id: rawPid,
         access_token: accessToken,
         has_access_pin: true,
@@ -2331,7 +2779,7 @@
       return {
         ok: true,
         backend_version: C.APP_VERSION,
-        backend_rev: '2026-12-08-r72',
+        backend_rev: '2026-12-12-r90',
         project_id: pid,
         page_order: savedPageOrder,
         active_pages: db.projects[pid].active_pages,
@@ -2465,6 +2913,31 @@
         backend_version: C.APP_VERSION,
         submission: sub,
         assets: (db.assets || []).filter(a => a.project_id === sub.project_id)
+      };
+    }
+
+    if (action === 'adminDeleteSubmission') {
+      const subId = String(payload.submissionId || payload.submission_id || '').trim().toUpperCase();
+      const idx = (db.submissions || []).findIndex(s => s.submission_id === subId);
+      if (idx === -1) return mockErr('NOT_FOUND', 'Kiriman tidak ditemukan.');
+      const removed = db.submissions.splice(idx, 1)[0];
+      const pid = removed.project_id;
+      const pk = removed.page_key;
+      const proj = db.projects[pid];
+      if (proj && pk) {
+        reconcileMockLatestStateFromSubmissions(db, proj, pk);
+        proj.updated_at = now;
+      }
+      bumpMockSyncVersion(db, pid || '__ADMIN_ONLY__');
+      saveMockDb(db);
+      return {
+        ok: true,
+        backend_version: C.APP_VERSION,
+        backend_rev: '2026-12-12-r90',
+        sync_version: getMockSyncVersion(db, pid || 'admin'),
+        deleted_submission_id: subId,
+        project_id: pid,
+        page_key: pk
       };
     }
 
@@ -2672,6 +3145,32 @@
       return { ok: true, backend_version: C.APP_VERSION, project_id: pid, margin_notes: notes, note: newNote, sync_version: getMockSyncVersion(db, pid) };
     }
 
+    if (action === 'adminUpdateProjectNote') {
+      const pid = String(payload.projectId || '').trim().toUpperCase();
+      const noteId = String(payload.noteId || '').trim();
+      const proj = db.projects[pid];
+      if (!proj) return mockErr('NOT_FOUND', 'Proyek ' + pid + ' tidak ditemukan.');
+      const text = String(payload.text || '').trim().slice(0, 400);
+      const tag = String(payload.tag || 'CATATAN').trim().toUpperCase().slice(0, 28) || 'CATATAN';
+      if (!text) return mockErr('VALIDATION', 'Isi catatan lapangan wajib diisi.');
+      if (!proj.project_config) proj.project_config = {};
+      const notes = Array.isArray(proj.project_config.margin_notes) ? proj.project_config.margin_notes.slice() : [];
+      let updatedNote = null;
+      for (let i = 0; i < notes.length; i++) {
+        if (notes[i] && (notes[i].id === noteId || notes[i].note_id === noteId)) {
+          updatedNote = Object.assign({}, notes[i], { tag, text, updated_at: now });
+          notes[i] = updatedNote;
+          break;
+        }
+      }
+      if (!updatedNote) return mockErr('NOT_FOUND', 'Catatan lapangan tidak ditemukan.');
+      proj.project_config.margin_notes = notes;
+      proj.updated_at = now;
+      bumpMockSyncVersion(db, pid);
+      saveMockDb(db);
+      return { ok: true, backend_version: C.APP_VERSION, backend_rev: '2026-12-12-r90', project_id: pid, margin_notes: notes, note: updatedNote, sync_version: getMockSyncVersion(db, pid) };
+    }
+
     if (action === 'adminDeleteProjectNote') {
       const pid = String(payload.projectId || '').trim().toUpperCase();
       const noteId = String(payload.noteId || '').trim();
@@ -2748,7 +3247,7 @@
     if (!parsed || !parsed.authExpired) return;
     if (String(action || '').startsWith('admin')) {
       setAdminToken('');
-    } else if (action === 'getRequestConfig' || action === 'uploadRequestAttachment' || action === 'submitProjectRequest') {
+    } else if (action === 'getRequestConfig' || action === 'uploadRequestAttachment' || action === 'updateRequestAttachment' || action === 'deleteRequestAttachment' || action === 'submitProjectRequest') {
       setIntakeToken('');
     } else {
       setClientToken(HubState.accessToken, '');

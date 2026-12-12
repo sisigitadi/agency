@@ -5,7 +5,7 @@
  */
 
 const BACKEND_VERSION = '2.0.0';
-const BACKEND_REVISION = '2026-12-08-r73';
+const BACKEND_REVISION = '2026-12-12-r90';
 const DEFAULT_AGENCY_NAME = 'Agency Hub Studio';
 const DEFAULT_ROOT_DRIVE_FOLDER_ID = '1VGmPryh-6vOveD7knxisdwwh2QeiIiaY';
 const DEFAULT_SPREADSHEET_ID = '1lhNvGJajzoDgKyyUM8AGN9Nsoy60wmiT-lyVogHW3zk';
@@ -1373,7 +1373,14 @@ function normalizeProjectConfig_(rawJson, fallbackBlueprint) {
   const fallback = buildProjectConfigFromBlueprint_(fallbackBlueprint || getDefaultBlueprintsSeed_()[0]);
   const parsed = parseJsonSafe_(rawJson, null);
   if (!parsed || typeof parsed !== 'object') {
-    return Object.assign({}, fallback, { margin_notes: [], is_archived: false, archived_at: '' });
+    return Object.assign({}, fallback, {
+      brand_name: '',
+      brand_clarified_for: '',
+      slug_aliases: [],
+      margin_notes: [],
+      is_archived: false,
+      archived_at: ''
+    });
   }
   const chk = parsed.checklists || {};
   const pageOrder = Array.isArray(parsed.page_order)
@@ -1417,6 +1424,17 @@ function normalizeProjectConfig_(rawJson, fallbackBlueprint) {
   const dismissedInvoiceStages = Array.isArray(parsed.dismissed_invoice_stages)
     ? parsed.dismissed_invoice_stages.map(function (k) { return asString_(k).trim().toUpperCase(); }).filter(Boolean)
     : [];
+  const rawAliases = Array.isArray(parsed.slug_aliases) ? parsed.slug_aliases : [];
+  const aliasSeen = {};
+  const slugAliases = [];
+  for (let aIdx = 0; aIdx < rawAliases.length; aIdx++) {
+    const sl = slugifyClientBrand_(asString_(rawAliases[aIdx]));
+    if (sl && !aliasSeen[sl]) {
+      aliasSeen[sl] = true;
+      slugAliases.push(sl);
+      if (slugAliases.length >= 10) break;
+    }
+  }
   return {
     in_scope: Array.isArray(parsed.in_scope) ? parsed.in_scope : fallback.in_scope,
     out_scope: Array.isArray(parsed.out_scope) ? parsed.out_scope : fallback.out_scope,
@@ -1434,6 +1452,9 @@ function normalizeProjectConfig_(rawJson, fallbackBlueprint) {
     scope_field_order: scopeFieldOrder,
     data_block_order: dataBlockOrder,
     custom_data_blocks: customDataBlocks,
+    brand_name: sanitizeSingleLine_(parsed.brand_name || '', 120),
+    brand_clarified_for: sanitizeSingleLine_(parsed.brand_clarified_for || '', 120),
+    slug_aliases: slugAliases,
     margin_notes: Array.isArray(parsed.margin_notes) ? parsed.margin_notes : [],
     is_archived: Boolean(parsed.is_archived),
     archived_at: asString_(parsed.archived_at || '')
@@ -1853,7 +1874,31 @@ function findProjectByAccessToken_(accessTokenOrSlug) {
       if (!fallbackMatch) fallbackMatch = mapped;
     }
   }
-  return fallbackMatch;
+  if (fallbackMatch) return fallbackMatch;
+
+  // Third pass: previous client_name slug aliases stored in project_config_json
+  let aliasFallback = null;
+  for (let i = rows.length - 1; i >= 1; i--) {
+    const r = rows[i];
+    const parsedCfg = parseJsonSafe_(r[cfgIdx], null);
+    const aliases = parsedCfg && Array.isArray(parsedCfg.slug_aliases) ? parsedCfg.slug_aliases : [];
+    let aliasHit = false;
+    for (let a = 0; a < aliases.length; a++) {
+      if (slugifyClientBrand_(asString_(aliases[a])) === targetSlug) {
+        aliasHit = true;
+        break;
+      }
+    }
+    if (aliasHit) {
+      const bp = findBlueprintById_(asString_(r[bpIdx]).trim() || 'COMPANY_PROFILE');
+      const mapped = mapProjectRow_(r, i + 1, col, bp);
+      if (!(mapped.project_config && mapped.project_config.is_archived)) {
+        return mapped;
+      }
+      if (!aliasFallback) aliasFallback = mapped;
+    }
+  }
+  return aliasFallback;
 }
 
 function buildInvoiceTermSuffix_(inv) {
@@ -2551,27 +2596,33 @@ function handleGetRequestConfig_(body) {
   };
 }
 
-function handleUploadRequestAttachment_(body) {
-  const settings = getSettingsMap_();
-  const inviteToken = String(body.inviteToken || body.invite_token || '').trim();
-  const intakeToken = String(body.intakeToken || '').trim();
+function verifyRequestAttachmentCaller_(body, settings) {
+  const inviteToken = String((body && (body.inviteToken || body.invite_token)) || '').trim();
+  const intakeToken = String((body && body.intakeToken) || '').trim();
   const enabled = asBool_(settings.PUBLIC_REQUEST_ENABLED, true);
   const passcodeRequired = isPasscodeActive_();
-
   let invite = null;
   if (inviteToken) {
     invite = findInviteByToken_(inviteToken);
     if (!invite || invite.status !== 'OPEN') {
-      return errOut_('INVITE_INVALID', 'Kode undangan tidak valid, sudah digunakan, atau kedaluwarsa.', { inviteInvalid: true });
+      return { ok: false, err: errOut_('INVITE_INVALID', 'Kode undangan tidak valid, sudah digunakan, atau kedaluwarsa.', { inviteInvalid: true }) };
     }
   } else {
     if (!enabled) {
-      return errOut_('VALIDATION', 'Formulir permintaan proyek umum sedang dinonaktifkan.');
+      return { ok: false, err: errOut_('VALIDATION', 'Formulir permintaan proyek umum sedang dinonaktifkan.') };
     }
     if (passcodeRequired && !verifyIntakeToken_(intakeToken)) {
-      return errOut_('AUTH_EXPIRED', 'Sesi kode akses telah berakhir. Verifikasi kode akses ulang.', { authExpired: true, requiresPasscode: true });
+      return { ok: false, err: errOut_('AUTH_EXPIRED', 'Sesi kode akses telah berakhir. Verifikasi kode akses ulang.', { authExpired: true, requiresPasscode: true }) };
     }
   }
+  return { ok: true, invite: invite };
+}
+
+function handleUploadRequestAttachment_(body) {
+  const settings = getSettingsMap_();
+  const auth = verifyRequestAttachmentCaller_(body, settings);
+  if (!auth.ok) return auth.err;
+  const invite = auth.invite;
 
   let mimeType = String(body.mimeType || body.mime_type || '').trim().toLowerCase();
   const rawBase64 = String(body.base64Data || body.base64_data || '').trim();
@@ -2640,6 +2691,74 @@ function handleUploadRequestAttachment_(body) {
     mime_type: mimeType,
     drive_file_id: saved.fileId,
     uploaded_at: uploadedAt
+  };
+}
+
+function handleUpdateRequestAttachment_(body) {
+  const settings = getSettingsMap_();
+  const auth = verifyRequestAttachmentCaller_(body, settings);
+  if (!auth.ok) return auth.err;
+
+  const driveFileId = String(body.driveFileId || body.drive_file_id || '').trim();
+  const rawName = sanitizeSingleLine_(body.fileName || body.file_name || '', 120);
+  if (!driveFileId || !rawName) {
+    return errOut_('VALIDATION', 'ID file dan nama lampiran wajib diisi.');
+  }
+
+  const cache = CacheService.getScriptCache();
+  const cacheKey = 'req_att_' + driveFileId;
+  const rec = parseJsonSafe_(cache.get(cacheKey), null);
+  if (!rec || !rec.drive_file_id) {
+    return errOut_('NOT_FOUND', 'Lampiran tidak ditemukan atau sesi unggahan sudah berakhir.');
+  }
+
+  const cleanName = sanitizeFileName_(rawName, rec.mime_type || '');
+  try {
+    DriveApp.getFileById(driveFileId).setName(cleanName);
+  } catch (e) {
+    // Best effort rename on Drive
+  }
+  rec.file_name = cleanName;
+  cache.put(cacheKey, JSON.stringify(rec), INTAKE_SESSION_TTL_SEC);
+
+  return {
+    ok: true,
+    backend_version: BACKEND_VERSION,
+    drive_file_id: driveFileId,
+    file_name: cleanName,
+    mime_type: rec.mime_type || '',
+    uploaded_at: rec.uploaded_at || ''
+  };
+}
+
+function handleDeleteRequestAttachment_(body) {
+  const settings = getSettingsMap_();
+  const auth = verifyRequestAttachmentCaller_(body, settings);
+  if (!auth.ok) return auth.err;
+
+  const driveFileId = String(body.driveFileId || body.drive_file_id || '').trim();
+  if (!driveFileId) {
+    return errOut_('VALIDATION', 'ID file lampiran wajib diisi.');
+  }
+
+  const cache = CacheService.getScriptCache();
+  const cacheKey = 'req_att_' + driveFileId;
+  const rec = parseJsonSafe_(cache.get(cacheKey), null);
+  if (!rec || !rec.drive_file_id) {
+    return errOut_('NOT_FOUND', 'Lampiran tidak ditemukan atau sesi unggahan sudah berakhir.');
+  }
+
+  try {
+    DriveApp.getFileById(driveFileId).setTrashed(true);
+  } catch (e) {
+    // Best effort trash on Drive
+  }
+  cache.remove(cacheKey);
+
+  return {
+    ok: true,
+    backend_version: BACKEND_VERSION,
+    deleted_drive_file_id: driveFileId
   };
 }
 
@@ -2874,6 +2993,71 @@ function handleSubmitProjectRequest_(body) {
   };
 }
 
+function extractSubmittedBrandFromPayload_(pageKey, payloadObj) {
+  if (!payloadObj || typeof payloadObj !== 'object') return '';
+  if (pageKey === 'data') {
+    const fields = payloadObj.fields && typeof payloadObj.fields === 'object' ? payloadObj.fields : {};
+    return sanitizeSingleLine_(fields.BRAND_NAME || payloadObj.BRAND_NAME || '', 120);
+  }
+  if (pageKey === 'proposal') {
+    return sanitizeSingleLine_(payloadObj.company || '', 120);
+  }
+  return '';
+}
+
+function computeProjectBrandAudit_(project, submittedBrandName, submittedBrandSource) {
+  const norm = function (s) { return String(s || '').trim().replace(/\s+/g, ' ').toLowerCase(); };
+  const cfg = (project && project.project_config) || {};
+  const explicitBrand = sanitizeSingleLine_(cfg.brand_name || '', 120);
+  const clarifiedFor = sanitizeSingleLine_(cfg.brand_clarified_for || '', 120);
+  const submittedName = sanitizeSingleLine_(submittedBrandName || '', 120);
+  const clientNorm = norm(project && project.client_name);
+  const submittedNorm = norm(submittedName);
+  const brandMismatch = Boolean(
+    submittedNorm &&
+    submittedNorm !== clientNorm &&
+    submittedNorm !== norm(explicitBrand) &&
+    submittedNorm !== norm(clarifiedFor)
+  );
+  return {
+    brand_name: explicitBrand,
+    submitted_brand_name: submittedName,
+    submitted_brand_source: submittedName ? (submittedBrandSource || '') : '',
+    brand_mismatch: brandMismatch,
+    slug_aliases: Array.isArray(cfg.slug_aliases) ? cfg.slug_aliases.slice() : []
+  };
+}
+
+function getLatestProjectOverviewMeta_(ss) {
+  const sheet = ss.getSheetByName(PORTAL_SHEETS.LATEST_STATE);
+  const result = { proposalModes: {}, submittedBrands: {} };
+  if (!sheet || sheet.getLastRow() <= 1) return result;
+  const col = getHeaderColMap_(sheet, HEADERS_LATEST);
+  const rows = sheet.getDataRange().getValues();
+  const pidIdx = colIdx_(col, 'project_id', COL_AH_LATEST.PROJECT_ID);
+  const pkIdx = colIdx_(col, 'page_key', COL_AH_LATEST.PAGE_KEY);
+  const modeIdx = colIdx_(col, 'mode', COL_AH_LATEST.MODE);
+  const payloadIdx = colIdx_(col, 'payload_json', COL_AH_LATEST.PAYLOAD_JSON);
+  for (let i = 1; i < rows.length; i++) {
+    const pk = asString_(rows[i][pkIdx]).trim().toLowerCase();
+    const pid = normalizeProjectId_(asString_(rows[i][pidIdx]));
+    if (!pid) continue;
+    if (pk === 'proposal') {
+      result.proposalModes[pid] = asString_(rows[i][modeIdx]).trim().toUpperCase();
+    }
+    if (pk === 'data' || pk === 'proposal') {
+      const payloadObj = parseJsonSafe_(rows[i][payloadIdx], null);
+      const brandVal = extractSubmittedBrandFromPayload_(pk, payloadObj);
+      if (brandVal) {
+        if (!result.submittedBrands[pid] || pk === 'data') {
+          result.submittedBrands[pid] = { name: brandVal, source: pk };
+        }
+      }
+    }
+  }
+  return result;
+}
+
 function getLatestPageModeMap_(ss, pageKeyFilter) {
   const sheet = ss.getSheetByName(PORTAL_SHEETS.LATEST_STATE);
   const map = {};
@@ -3051,6 +3235,7 @@ function handleGetPortalMeta_(body) {
     requiresClientPin: true,
     project_id: project.project_id,
     client_name: project.client_name,
+    brand_name: (project.project_config && project.project_config.brand_name) || '',
     updated_at: project.updated_at || '',
     agency_name: agencyName,
     agency_tagline: agencyTagline
@@ -3164,6 +3349,17 @@ function buildPortalPayload_(settings, project, requestedPage, isPreview) {
     resolvedCom.developer_contact = '';
   }
 
+  const stateForBrand = isPreview ? previewStates : latestStates;
+  const dataStatePayload = stateForBrand.data && stateForBrand.data.payload;
+  const propStatePayload = stateForBrand.proposal && stateForBrand.proposal.payload;
+  const dataBrandVal = extractSubmittedBrandFromPayload_('data', dataStatePayload);
+  const propBrandVal = extractSubmittedBrandFromPayload_('proposal', propStatePayload);
+  const brandAudit = computeProjectBrandAudit_(
+    workProject,
+    dataBrandVal || propBrandVal,
+    dataBrandVal ? 'data' : (propBrandVal ? 'proposal' : '')
+  );
+
   return {
     ok: true,
     backend_version: BACKEND_VERSION,
@@ -3186,6 +3382,11 @@ function buildPortalPayload_(settings, project, requestedPage, isPreview) {
     source_request_id: workProject.source_request_id,
     blueprint_id: workProject.blueprint_id,
     client_name: workProject.client_name,
+    brand_name: brandAudit.brand_name,
+    submitted_brand_name: brandAudit.submitted_brand_name,
+    submitted_brand_source: brandAudit.submitted_brand_source,
+    brand_mismatch: brandAudit.brand_mismatch,
+    slug_aliases: brandAudit.slug_aliases,
     client_email: workProject.client_email,
     client_wa: resolvedClientWa,
     has_access_pin: Boolean(workProject.access_pin_hash),
@@ -3517,6 +3718,167 @@ function handleSaveSubmission_(body) {
   };
 }
 
+function reconcileLatestStateFromSubmissions_(ss, project, pageKey, forClientPortal) {
+  const subSheet = ss.getSheetByName(PORTAL_SHEETS.SUBMISSIONS);
+  const sCol = subSheet ? getHeaderColMap_(subSheet, HEADERS_SUBMISSIONS) : {};
+  const sRows = (subSheet && subSheet.getLastRow() > 1) ? subSheet.getDataRange().getValues() : [];
+  let latestSub = null;
+  for (let i = sRows.length - 1; i >= 1; i--) {
+    const pid = normalizeProjectId_(asString_(sRows[i][colIdx_(sCol, 'project_id', COL_AH_SUBMISSIONS.PROJECT_ID)]));
+    const pk = asString_(sRows[i][colIdx_(sCol, 'page_key', COL_AH_SUBMISSIONS.PAGE_KEY)]).trim().toLowerCase();
+    if (pid === project.project_id && pk === pageKey) {
+      latestSub = {
+        mode: (asString_(sRows[i][colIdx_(sCol, 'mode', COL_AH_SUBMISSIONS.MODE)]) || 'SUBMIT').trim().toUpperCase(),
+        payload_json: asString_(sRows[i][colIdx_(sCol, 'payload_json', COL_AH_SUBMISSIONS.PAYLOAD_JSON)]) || '{}',
+        submitted_at: asString_(sRows[i][colIdx_(sCol, 'submitted_at', COL_AH_SUBMISSIONS.SUBMITTED_AT)]),
+        review_status: asString_(sRows[i][colIdx_(sCol, 'review_status', COL_AH_SUBMISSIONS.REVIEW_STATUS)]) || 'PENDING_REVIEW',
+        review_note: asString_(sRows[i][colIdx_(sCol, 'review_note', COL_AH_SUBMISSIONS.REVIEW_NOTE)]),
+        reviewed_at: asString_(sRows[i][colIdx_(sCol, 'reviewed_at', COL_AH_SUBMISSIONS.REVIEWED_AT)])
+      };
+      break;
+    }
+  }
+
+  const latestSheet = ensureSheet_(ss, PORTAL_SHEETS.LATEST_STATE, HEADERS_LATEST);
+  const lCol = getHeaderColMap_(latestSheet, HEADERS_LATEST);
+  const stateKey = project.project_id + '__' + pageKey;
+  let restoredState = null;
+
+  if (latestSub) {
+    upsertLatestState_(
+      project.project_id,
+      pageKey,
+      latestSub.mode,
+      latestSub.payload_json,
+      latestSub.submitted_at,
+      latestSub.review_status,
+      latestSub.review_note,
+      latestSub.reviewed_at
+    );
+    const parsed = parseJsonSafe_(latestSub.payload_json, {});
+    if (forClientPortal && parsed && typeof parsed === 'object') {
+      delete parsed.signatureDriveFileId;
+    }
+    restoredState = {
+      mode: latestSub.mode,
+      payload: parsed,
+      updated_at: latestSub.submitted_at,
+      review_status: latestSub.review_status,
+      review_note: latestSub.review_note,
+      reviewed_at: latestSub.reviewed_at
+    };
+  } else if (latestSheet.getLastRow() > 1) {
+    const lRows = latestSheet.getDataRange().getValues();
+    const lKeyIdx = colIdx_(lCol, 'state_key', COL_AH_LATEST.STATE_KEY);
+    for (let i = lRows.length - 1; i >= 1; i--) {
+      if (asString_(lRows[i][lKeyIdx]).trim() === stateKey) {
+        latestSheet.deleteRow(i + 1);
+      }
+    }
+  }
+
+  const projSheet = ss.getSheetByName(PORTAL_SHEETS.PROJECTS);
+  if (projSheet) {
+    const pCol = getHeaderColMap_(projSheet, HEADERS_PROJECTS);
+    const revObj = Object.assign({}, project.review_status || {});
+    if (latestSub) {
+      revObj[pageKey] = {
+        status: latestSub.review_status || (latestSub.mode === 'SUBMIT' ? 'PENDING_REVIEW' : 'DRAFT'),
+        note: latestSub.review_note || '',
+        reviewed_at: latestSub.reviewed_at || ''
+      };
+    } else {
+      delete revObj[pageKey];
+    }
+    projSheet.getRange(project.rowIndex, colIdx_(pCol, 'review_status_json', COL_AH_PROJECTS.REVIEW_STATUS_JSON) + 1).setValue(JSON.stringify(revObj));
+    projSheet.getRange(project.rowIndex, colIdx_(pCol, 'updated_at', COL_AH_PROJECTS.UPDATED_AT) + 1).setValue(nowWib_());
+  }
+
+  return restoredState;
+}
+
+function handleDeleteClientDraft_(body) {
+  const sess = verifyClientToken_(body.clientToken);
+  if (!sess) {
+    return errOut_('AUTH_EXPIRED', 'Sesi portal klien telah berakhir. Masukkan PIN proyek ulang.', { authExpired: true });
+  }
+  const pageKey = String(body.pageKey || body.page_key || '').trim().toLowerCase();
+  if (VALID_PAGES.indexOf(pageKey) === -1 || pageKey === 'kickoff' || pageKey === 'invoice') {
+    return errOut_('VALIDATION', 'Halaman draf tidak valid.');
+  }
+
+  const writeRes = withScriptLock_(function () {
+    const project = findProjectByAccessToken_(sess.access_token);
+    if (!project || !project.is_portal_active) {
+      return errOut_('PORTAL_DISABLED', 'Portal proyek tidak ditemukan atau sedang dinonaktifkan.');
+    }
+    if (project.project_config && project.project_config.is_archived) {
+      return errOut_('VALIDATION', 'Proyek ini sudah berstatus Arsip Selesai (hanya-baca). Hubungi studio untuk membuka kembali.');
+    }
+    if (project.active_pages[pageKey] !== true) {
+      return errOut_('VALIDATION', 'Halaman ini sedang dinonaktifkan oleh pengembang.');
+    }
+    if (pageKey === 'proposal' && isProposalFinalizedOnServer_(project)) {
+      return errOut_('VALIDATION', 'Proposal sudah disetujui dan dikirim final sehingga tidak dapat diubah atau dihapus.');
+    }
+    const existingRev = (project.review_status && project.review_status[pageKey]) || {};
+    if (SIGN_OFF_PAGES.indexOf(pageKey) !== -1 && String(existingRev.status || '').toUpperCase() === 'APPROVED') {
+      return errOut_('VALIDATION', 'Dokumen ini sudah disetujui dan terkunci.');
+    }
+
+    const ss = getPortalSpreadsheet_();
+    const latestSheet = ensureSheet_(ss, PORTAL_SHEETS.LATEST_STATE, HEADERS_LATEST);
+    const lCol = getHeaderColMap_(latestSheet, HEADERS_LATEST);
+    const lRows = latestSheet.getDataRange().getValues();
+    const stateKey = project.project_id + '__' + pageKey;
+    const lKeyIdx = colIdx_(lCol, 'state_key', COL_AH_LATEST.STATE_KEY);
+    const lModeIdx = colIdx_(lCol, 'mode', COL_AH_LATEST.MODE);
+    let currentLatestMode = '';
+    for (let i = 1; i < lRows.length; i++) {
+      if (asString_(lRows[i][lKeyIdx]).trim() === stateKey) {
+        currentLatestMode = asString_(lRows[i][lModeIdx]).trim().toUpperCase();
+        break;
+      }
+    }
+    if (currentLatestMode !== 'DRAFT') {
+      return errOut_('VALIDATION', 'Hanya draf yang belum dikirim final yang dapat dihapus.');
+    }
+
+    const subSheet = ss.getSheetByName(PORTAL_SHEETS.SUBMISSIONS);
+    if (subSheet && subSheet.getLastRow() > 1) {
+      const sCol = getHeaderColMap_(subSheet, HEADERS_SUBMISSIONS);
+      const sRows = subSheet.getDataRange().getValues();
+      const sPidIdx = colIdx_(sCol, 'project_id', COL_AH_SUBMISSIONS.PROJECT_ID);
+      const sPageIdx = colIdx_(sCol, 'page_key', COL_AH_SUBMISSIONS.PAGE_KEY);
+      const sModeIdx = colIdx_(sCol, 'mode', COL_AH_SUBMISSIONS.MODE);
+      for (let i = sRows.length - 1; i >= 1; i--) {
+        const pid = normalizeProjectId_(asString_(sRows[i][sPidIdx]));
+        const pk = asString_(sRows[i][sPageIdx]).trim().toLowerCase();
+        const md = asString_(sRows[i][sModeIdx]).trim().toUpperCase();
+        if (pid === project.project_id && pk === pageKey) {
+          if (md === 'SUBMIT') break;
+          if (md === 'DRAFT') subSheet.deleteRow(i + 1);
+        }
+      }
+    }
+
+    const restoredState = reconcileLatestStateFromSubmissions_(ss, project, pageKey, true);
+    SpreadsheetApp.flush();
+    return { ok: true, projectId: project.project_id, restoredState: restoredState };
+  });
+
+  if (!writeRes.ok) return writeRes;
+  bumpSyncVersion_(writeRes.projectId);
+  return {
+    ok: true,
+    backend_version: BACKEND_VERSION,
+    backend_rev: BACKEND_REVISION,
+    sync_version: getSyncVersion_(writeRes.projectId),
+    page_key: pageKey,
+    restored_state: writeRes.restoredState
+  };
+}
+
 function handleUploadClientAsset_(body) {
   const isAdmin = body.adminToken ? verifyAdminToken_(body.adminToken) : false;
   let project = null;
@@ -3636,6 +3998,176 @@ function handleUploadClientAsset_(body) {
   return out;
 }
 
+function resolveAssetCaller_(body) {
+  const isAdmin = body.adminToken ? verifyAdminToken_(body.adminToken) : false;
+  if (body.adminToken && !isAdmin) {
+    return { ok: false, err: errOut_('AUTH_EXPIRED', 'Sesi pengembang telah berakhir. Silakan masuk ulang.', { authExpired: true }) };
+  }
+  let project = null;
+  if (isAdmin) {
+    const pid = normalizeProjectId_(body.projectId || body.project_id);
+    project = findProjectRow_(pid);
+  } else {
+    const sess = verifyClientToken_(body.clientToken);
+    if (!sess) {
+      return { ok: false, err: errOut_('AUTH_EXPIRED', 'Sesi portal klien telah berakhir. Masukkan PIN proyek ulang.', { authExpired: true }) };
+    }
+    project = findProjectByAccessToken_(sess.access_token);
+  }
+  if (!project || (!isAdmin && !project.is_portal_active)) {
+    return { ok: false, err: errOut_('PORTAL_DISABLED', 'Proyek tidak ditemukan atau portal dinonaktifkan.') };
+  }
+  if (!isAdmin && project.project_config && project.project_config.is_archived) {
+    return { ok: false, err: errOut_('VALIDATION', 'Proyek ini sudah berstatus Arsip Selesai (hanya-baca).') };
+  }
+  return { ok: true, isAdmin: isAdmin, project: project };
+}
+
+function handleUpdateClientAsset_(body) {
+  const caller = resolveAssetCaller_(body);
+  if (!caller.ok) return caller.err;
+  const isAdmin = caller.isAdmin;
+  const project = caller.project;
+
+  const assetId = String(body.assetId || body.asset_id || '').trim().toUpperCase();
+  if (!assetId) return errOut_('VALIDATION', 'ID aset wajib diisi.');
+
+  const hasCat = body.category !== undefined && body.category !== null && String(body.category).trim() !== '';
+  const targetCategory = hasCat ? String(body.category).trim().toLowerCase() : '';
+  if (hasCat && VALID_ASSET_CATEGORIES.indexOf(targetCategory) === -1) {
+    return errOut_('VALIDATION', 'Kategori aset tidak valid.');
+  }
+  if (!isAdmin && hasCat && (targetCategory === 'deliverable' || targetCategory === 'payment_proof')) {
+    return errOut_('VALIDATION', 'Kategori ini hanya dapat dikelola oleh pengembang.');
+  }
+
+  const rawFileName = sanitizeSingleLine_(body.fileName || body.file_name || '', 120);
+  if (!rawFileName && !hasCat) {
+    return errOut_('VALIDATION', 'Nama berkas atau kategori baru wajib diisi.');
+  }
+
+  const writeRes = withScriptLock_(function () {
+    const ss = getPortalSpreadsheet_();
+    const sheet = ensureSheet_(ss, PORTAL_SHEETS.CLIENT_ASSETS, HEADERS_ASSETS);
+    const col = getHeaderColMap_(sheet, HEADERS_ASSETS);
+    const rows = sheet.getDataRange().getValues();
+    const idIdx = colIdx_(col, 'asset_id', COL_AH_ASSETS.ASSET_ID);
+    const pidIdx = colIdx_(col, 'project_id', COL_AH_ASSETS.PROJECT_ID);
+    const catIdx = colIdx_(col, 'category', COL_AH_ASSETS.CATEGORY);
+    const nameIdx = colIdx_(col, 'file_name', COL_AH_ASSETS.FILE_NAME);
+    const mimeIdx = colIdx_(col, 'mime_type', COL_AH_ASSETS.MIME_TYPE);
+    const urlIdx = colIdx_(col, 'file_url', COL_AH_ASSETS.FILE_URL);
+    const driveIdx = colIdx_(col, 'drive_file_id', COL_AH_ASSETS.DRIVE_FILE_ID);
+    const byIdx = colIdx_(col, 'uploaded_by', COL_AH_ASSETS.UPLOADED_BY);
+    const atIdx = colIdx_(col, 'uploaded_at', COL_AH_ASSETS.UPLOADED_AT);
+
+    for (let i = 1; i < rows.length; i++) {
+      const r = rows[i];
+      if (asString_(r[idIdx]).trim().toUpperCase() === assetId && normalizeProjectId_(asString_(r[pidIdx])) === project.project_id) {
+        const curCat = (asString_(r[catIdx]).trim().toLowerCase() || 'general');
+        if (!isAdmin && (curCat === 'deliverable' || curCat === 'payment_proof')) {
+          return errOut_('VALIDATION', 'Berkas ini hanya dapat diubah oleh pengembang.');
+        }
+        const nextCat = hasCat ? targetCategory : curCat;
+        const mime = asString_(r[mimeIdx]).trim();
+        const curName = asString_(r[nameIdx]).trim();
+        const nextName = rawFileName ? sanitizeFileName_(rawFileName, mime) : curName;
+        sheet.getRange(i + 1, catIdx + 1).setValue(nextCat);
+        sheet.getRange(i + 1, nameIdx + 1).setValue(sanitizeSheetCell_(nextName));
+        SpreadsheetApp.flush();
+        const driveFileId = asString_(r[driveIdx]).trim();
+        const fileUrl = asString_(r[urlIdx]).trim();
+        return {
+          ok: true,
+          driveFileId: driveFileId,
+          asset: {
+            asset_id: assetId,
+            project_id: project.project_id,
+            category: nextCat,
+            file_name: nextName,
+            mime_type: mime,
+            uploaded_by: asString_(r[byIdx]),
+            uploaded_at: asString_(r[atIdx]),
+            file_url: isAdmin ? fileUrl : undefined,
+            view_url: isAdmin ? (driveFileId ? ('https://drive.google.com/file/d/' + driveFileId + '/view') : fileUrl) : undefined,
+            drive_file_id: isAdmin ? driveFileId : undefined
+          }
+        };
+      }
+    }
+    return errOut_('NOT_FOUND', 'Aset tidak ditemukan pada proyek ini.');
+  });
+
+  if (!writeRes.ok) return writeRes;
+  if (writeRes.driveFileId && writeRes.asset && writeRes.asset.file_name) {
+    try {
+      DriveApp.getFileById(writeRes.driveFileId).setName(assetId + '-' + writeRes.asset.file_name);
+    } catch (e) {
+      // Best effort rename on Drive
+    }
+  }
+  bumpSyncVersion_(project.project_id);
+  return {
+    ok: true,
+    backend_version: BACKEND_VERSION,
+    backend_rev: BACKEND_REVISION,
+    sync_version: getSyncVersion_(project.project_id),
+    asset: writeRes.asset
+  };
+}
+
+function handleDeleteClientAsset_(body) {
+  const caller = resolveAssetCaller_(body);
+  if (!caller.ok) return caller.err;
+  const isAdmin = caller.isAdmin;
+  const project = caller.project;
+
+  const assetId = String(body.assetId || body.asset_id || '').trim().toUpperCase();
+  if (!assetId) return errOut_('VALIDATION', 'ID aset wajib diisi.');
+
+  const writeRes = withScriptLock_(function () {
+    const ss = getPortalSpreadsheet_();
+    const sheet = ensureSheet_(ss, PORTAL_SHEETS.CLIENT_ASSETS, HEADERS_ASSETS);
+    const col = getHeaderColMap_(sheet, HEADERS_ASSETS);
+    const rows = sheet.getDataRange().getValues();
+    const idIdx = colIdx_(col, 'asset_id', COL_AH_ASSETS.ASSET_ID);
+    const pidIdx = colIdx_(col, 'project_id', COL_AH_ASSETS.PROJECT_ID);
+    const catIdx = colIdx_(col, 'category', COL_AH_ASSETS.CATEGORY);
+    const driveIdx = colIdx_(col, 'drive_file_id', COL_AH_ASSETS.DRIVE_FILE_ID);
+
+    for (let i = rows.length - 1; i >= 1; i--) {
+      if (asString_(rows[i][idIdx]).trim().toUpperCase() === assetId && normalizeProjectId_(asString_(rows[i][pidIdx])) === project.project_id) {
+        const curCat = (asString_(rows[i][catIdx]).trim().toLowerCase() || 'general');
+        if (!isAdmin && (curCat === 'deliverable' || curCat === 'payment_proof')) {
+          return errOut_('VALIDATION', 'Berkas ini hanya dapat dihapus oleh pengembang.');
+        }
+        const driveFileId = asString_(rows[i][driveIdx]).trim();
+        sheet.deleteRow(i + 1);
+        SpreadsheetApp.flush();
+        return { ok: true, driveFileId: driveFileId };
+      }
+    }
+    return errOut_('NOT_FOUND', 'Aset tidak ditemukan pada proyek ini.');
+  });
+
+  if (!writeRes.ok) return writeRes;
+  if (writeRes.driveFileId) {
+    try {
+      DriveApp.getFileById(writeRes.driveFileId).setTrashed(true);
+    } catch (e) {
+      // Best effort trash on Drive
+    }
+  }
+  bumpSyncVersion_(project.project_id);
+  return {
+    ok: true,
+    backend_version: BACKEND_VERSION,
+    backend_rev: BACKEND_REVISION,
+    sync_version: getSyncVersion_(project.project_id),
+    deleted_asset_id: assetId
+  };
+}
+
 function handleSubmitInvoicePayment_(body) {
   const sess = verifyClientToken_(body.clientToken);
   if (!sess) {
@@ -3645,6 +4177,7 @@ function handleSubmitInvoicePayment_(body) {
   const invoiceNo = String(body.invoiceNo || body.invoice_no || '').trim().toUpperCase();
   const paymentProofAssetId = String(body.paymentProofAssetId || body.payment_proof_asset_id || '').trim().toUpperCase();
   const rawProofUrl = String(body.paymentProofUrl || body.payment_proof_url || '').trim();
+  const keepExistingProof = Boolean(body.keepExistingProof);
   const clientNote = sanitizeSingleLine_(body.clientNote || body.client_note || '', 500);
 
   if (!invoiceNo) return errOut_('VALIDATION', 'Nomor invoice wajib diisi.');
@@ -3667,7 +4200,7 @@ function handleSubmitInvoicePayment_(body) {
     if (!resolvedProofUrl) {
       return errOut_('VALIDATION', 'URL bukti pembayaran harus menggunakan tautan http:// atau https:// yang valid.');
     }
-  } else {
+  } else if (!keepExistingProof) {
     return errOut_('VALIDATION', 'Bukti pembayaran wajib dilampirkan.');
   }
 
@@ -3675,6 +4208,9 @@ function handleSubmitInvoicePayment_(body) {
     const project = findProjectByAccessToken_(sess.access_token);
     if (!project || !project.is_portal_active) {
       return errOut_('PORTAL_DISABLED', 'Portal proyek tidak ditemukan atau sedang dinonaktifkan.');
+    }
+    if (project.project_config && project.project_config.is_archived) {
+      return errOut_('VALIDATION', 'Proyek ini sudah berstatus Arsip Selesai (hanya-baca).');
     }
     if (!hasActiveInvoiceStage_(project)) {
       return errOut_('VALIDATION', 'Halaman invoice sedang dinonaktifkan oleh pengembang.');
@@ -3703,13 +4239,16 @@ function handleSubmitInvoicePayment_(body) {
       return errOut_('VALIDATION', 'Konfirmasi pembayaran tidak dapat dikirim untuk invoice berstatus ' + currentInv.status + '.');
     }
 
-    const now = nowWib_();
-    if (targetRow !== -1) {
-      invSheet.getRange(targetRow, colIdx_(col, 'status', COL_AH_INVOICES.STATUS) + 1).setValue('VERIFYING');
-      invSheet.getRange(targetRow, colIdx_(col, 'payment_proof_url', COL_AH_INVOICES.PAYMENT_PROOF_URL) + 1).setValue(resolvedProofUrl);
-      invSheet.getRange(targetRow, colIdx_(col, 'client_note', COL_AH_INVOICES.CLIENT_NOTE) + 1).setValue(sanitizeSheetCell_(clientNote));
-      invSheet.getRange(targetRow, colIdx_(col, 'updated_at', COL_AH_INVOICES.UPDATED_AT) + 1).setValue(now);
+    const finalProofUrl = resolvedProofUrl || String(currentInv.payment_proof_url || '').trim();
+    if (!finalProofUrl) {
+      return errOut_('VALIDATION', 'Bukti pembayaran belum tersedia. Unggah berkas atau isi URL bukti transfer.');
     }
+
+    const now = nowWib_();
+    invSheet.getRange(targetRow, colIdx_(col, 'status', COL_AH_INVOICES.STATUS) + 1).setValue('VERIFYING');
+    invSheet.getRange(targetRow, colIdx_(col, 'payment_proof_url', COL_AH_INVOICES.PAYMENT_PROOF_URL) + 1).setValue(finalProofUrl);
+    invSheet.getRange(targetRow, colIdx_(col, 'client_note', COL_AH_INVOICES.CLIENT_NOTE) + 1).setValue(sanitizeSheetCell_(clientNote));
+    invSheet.getRange(targetRow, colIdx_(col, 'updated_at', COL_AH_INVOICES.UPDATED_AT) + 1).setValue(now);
     const verifyingRecord = Object.assign({}, currentInv, { status: 'VERIFYING' });
     syncInvoiceToProjectMilestones_(ss, project, verifyingRecord, { term_code: '', preserveExistingEnabled: true });
     SpreadsheetApp.flush();
@@ -3719,12 +4258,14 @@ function handleSubmitInvoicePayment_(body) {
       project_id: project.project_id,
       invTitle: currentInv.title,
       grandTotal: currentInv.grand_total,
+      proofUrl: finalProofUrl,
       updated_at: now
     };
   });
 
   if (!writeRes.ok) return writeRes;
 
+  const finalProof = writeRes.proofUrl || resolvedProofUrl;
   const adminEmail = resolveAdminEmail_(settings);
   let emailStatus = 'DISABLED';
   if (asBool_(settings.EMAIL_ENABLED, true) && adminEmail) {
@@ -3732,7 +4273,7 @@ function handleSubmitInvoicePayment_(body) {
       MailApp.sendEmail({
         to: adminEmail,
         subject: '[' + sanitizeAgencyName_(settings.AGENCY_NAME) + '] Bukti Bayar ' + invoiceNo + ' (' + formatIdr_(writeRes.grandTotal) + ')',
-        body: 'Klien mengirim bukti pembayaran untuk invoice ' + invoiceNo + ' (' + sanitizeSingleLine_(writeRes.invTitle, 120) + ')\nNominal: ' + formatIdr_(writeRes.grandTotal) + '\nBukti: ' + resolvedProofUrl + '\nCatatan: ' + (clientNote || '-')
+        body: 'Klien mengirim bukti pembayaran untuk invoice ' + invoiceNo + ' (' + sanitizeSingleLine_(writeRes.invTitle, 120) + ')\nNominal: ' + formatIdr_(writeRes.grandTotal) + '\nBukti: ' + finalProof + '\nCatatan: ' + (clientNote || '-')
       });
       emailStatus = 'SENT';
     } catch (e) {
@@ -3742,7 +4283,7 @@ function handleSubmitInvoicePayment_(body) {
 
   const tgStatus = sendTelegramText_(
     settings,
-    'KONFIRMASI BAYAR ' + invoiceNo + ' (' + formatIdr_(writeRes.grandTotal) + ')\nProyek: ' + writeRes.project_id + '\nBukti: ' + resolvedProofUrl
+    'KONFIRMASI BAYAR ' + invoiceNo + ' (' + formatIdr_(writeRes.grandTotal) + ')\nProyek: ' + writeRes.project_id + '\nBukti: ' + finalProof
   );
 
   bumpSyncVersion_(writeRes.project_id);
@@ -3757,6 +4298,116 @@ function handleSubmitInvoicePayment_(body) {
     has_payment_proof: true,
     email_status: emailStatus,
     telegram_status: tgStatus
+  };
+}
+
+function handleDeleteInvoicePaymentProof_(body) {
+  const sess = verifyClientToken_(body.clientToken);
+  if (!sess) {
+    return errOut_('AUTH_EXPIRED', 'Sesi portal klien telah berakhir. Masukkan PIN proyek ulang.', { authExpired: true });
+  }
+  const invoiceNo = String(body.invoiceNo || body.invoice_no || '').trim().toUpperCase();
+  if (!invoiceNo) return errOut_('VALIDATION', 'Nomor invoice wajib diisi.');
+
+  const todayIso = Utilities.formatDate(new Date(), 'Asia/Jakarta', 'yyyy-MM-dd');
+  const writeRes = withScriptLock_(function () {
+    const project = findProjectByAccessToken_(sess.access_token);
+    if (!project || !project.is_portal_active) {
+      return errOut_('PORTAL_DISABLED', 'Portal proyek tidak ditemukan atau sedang dinonaktifkan.');
+    }
+    if (project.project_config && project.project_config.is_archived) {
+      return errOut_('VALIDATION', 'Proyek ini sudah berstatus Arsip Selesai (hanya-baca).');
+    }
+    if (!hasActiveInvoiceStage_(project)) {
+      return errOut_('VALIDATION', 'Halaman invoice sedang dinonaktifkan oleh pengembang.');
+    }
+
+    const ss = getPortalSpreadsheet_();
+    const invSheet = ensureSheet_(ss, PORTAL_SHEETS.INVOICES, HEADERS_INVOICES);
+    const col = getHeaderColMap_(invSheet, HEADERS_INVOICES);
+    const rows = invSheet.getDataRange().getValues();
+    let targetRow = -1;
+    let currentInv = null;
+    for (let i = 1; i < rows.length; i++) {
+      const mapped = mapInvoiceRow_(rows[i], col);
+      if (mapped.invoice_no === invoiceNo && mapped.project_id === project.project_id) {
+        targetRow = i + 1;
+        currentInv = mapped;
+        break;
+      }
+    }
+    if (targetRow === -1 || !currentInv) {
+      return errOut_('NOT_FOUND', 'Invoice tidak ditemukan pada proyek ini.');
+    }
+    if (currentInv.status === 'PAID' || currentInv.status === 'VOID') {
+      return errOut_('VALIDATION', 'Bukti bayar untuk invoice berstatus ' + currentInv.status + ' tidak dapat dihapus.');
+    }
+
+    const oldProofUrl = String(currentInv.payment_proof_url || '').trim();
+    let nextStatus = currentInv.status;
+    if (currentInv.status === 'VERIFYING') {
+      const dueStr = String(currentInv.due_date || '').trim().slice(0, 10);
+      nextStatus = (/^\d{4}-\d{2}-\d{2}$/.test(dueStr) && dueStr < todayIso) ? 'OVERDUE' : 'UNPAID';
+    }
+    const now = nowWib_();
+    invSheet.getRange(targetRow, colIdx_(col, 'status', COL_AH_INVOICES.STATUS) + 1).setValue(nextStatus);
+    invSheet.getRange(targetRow, colIdx_(col, 'payment_proof_url', COL_AH_INVOICES.PAYMENT_PROOF_URL) + 1).setValue('');
+    invSheet.getRange(targetRow, colIdx_(col, 'client_note', COL_AH_INVOICES.CLIENT_NOTE) + 1).setValue('');
+    invSheet.getRange(targetRow, colIdx_(col, 'updated_at', COL_AH_INVOICES.UPDATED_AT) + 1).setValue(now);
+
+    const trashedDriveIds = [];
+    if (oldProofUrl) {
+      const assetSheet = ss.getSheetByName(PORTAL_SHEETS.CLIENT_ASSETS);
+      if (assetSheet && assetSheet.getLastRow() > 1) {
+        const aCol = getHeaderColMap_(assetSheet, HEADERS_ASSETS);
+        const aRows = assetSheet.getDataRange().getValues();
+        const aPidIdx = colIdx_(aCol, 'project_id', COL_AH_ASSETS.PROJECT_ID);
+        const aCatIdx = colIdx_(aCol, 'category', COL_AH_ASSETS.CATEGORY);
+        const aUrlIdx = colIdx_(aCol, 'file_url', COL_AH_ASSETS.FILE_URL);
+        const aDriveIdx = colIdx_(aCol, 'drive_file_id', COL_AH_ASSETS.DRIVE_FILE_ID);
+        for (let i = aRows.length - 1; i >= 1; i--) {
+          const pid = normalizeProjectId_(asString_(aRows[i][aPidIdx]));
+          const cat = asString_(aRows[i][aCatIdx]).trim().toLowerCase();
+          const url = asString_(aRows[i][aUrlIdx]).trim();
+          const driveId = asString_(aRows[i][aDriveIdx]).trim();
+          const viewUrl = driveId ? ('https://drive.google.com/file/d/' + driveId + '/view') : url;
+          if (pid === project.project_id && cat === 'payment_proof' && (url === oldProofUrl || viewUrl === oldProofUrl)) {
+            if (driveId) trashedDriveIds.push(driveId);
+            assetSheet.deleteRow(i + 1);
+          }
+        }
+      }
+    }
+
+    syncInvoiceToProjectMilestones_(ss, project, Object.assign({}, currentInv, { status: nextStatus }), { term_code: '', preserveExistingEnabled: true });
+    SpreadsheetApp.flush();
+
+    return {
+      ok: true,
+      project_id: project.project_id,
+      nextStatus: nextStatus,
+      updated_at: now,
+      trashedDriveIds: trashedDriveIds
+    };
+  });
+
+  if (!writeRes.ok) return writeRes;
+  (writeRes.trashedDriveIds || []).forEach(function (fid) {
+    try { DriveApp.getFileById(fid).setTrashed(true); } catch (e) { }
+  });
+  bumpSyncVersion_(writeRes.project_id);
+
+  return {
+    ok: true,
+    backend_version: BACKEND_VERSION,
+    backend_rev: BACKEND_REVISION,
+    sync_version: getSyncVersion_(writeRes.project_id),
+    invoice_no: invoiceNo,
+    status: writeRes.nextStatus,
+    has_payment_proof: false,
+    payment_proof_name: '',
+    client_note: '',
+    updated_at: writeRes.updated_at
   };
 }
 
@@ -3834,7 +4485,9 @@ function handleAdminOverview_(body) {
   const leads = getAllLeads_();
 
   const projectsSheet = ss.getSheetByName(PORTAL_SHEETS.PROJECTS);
-  const propModeByPid = getLatestPageModeMap_(ss, 'proposal');
+  const overviewMeta = getLatestProjectOverviewMeta_(ss);
+  const propModeByPid = overviewMeta.proposalModes;
+  const submittedBrandByPid = overviewMeta.submittedBrands;
   const leadsByReqId = {};
   for (let lIdx = 0; lIdx < leads.length; lIdx++) {
     const ld = leads[lIdx];
@@ -3865,11 +4518,22 @@ function handleAdminOverview_(body) {
       const reqLookup = String(mapped.source_request_id || '').trim().toUpperCase();
       const resolvedClientWa = sanitizeSingleLine_(resolvedCommercial.client_wa || leadsByReqId[reqLookup] || '', 40);
       if (resolvedClientWa && !resolvedCommercial.client_wa) resolvedCommercial.client_wa = resolvedClientWa;
+      const subBrandInfo = submittedBrandByPid[mapped.project_id] || null;
+      const brandAudit = computeProjectBrandAudit_(
+        mapped,
+        subBrandInfo ? subBrandInfo.name : '',
+        subBrandInfo ? subBrandInfo.source : ''
+      );
       projects.push({
         project_id: mapped.project_id,
         source_request_id: mapped.source_request_id,
         blueprint_id: mapped.blueprint_id,
         client_name: mapped.client_name,
+        brand_name: brandAudit.brand_name,
+        submitted_brand_name: brandAudit.submitted_brand_name,
+        submitted_brand_source: brandAudit.submitted_brand_source,
+        brand_mismatch: brandAudit.brand_mismatch,
+        slug_aliases: brandAudit.slug_aliases,
         client_email: mapped.client_email,
         client_wa: resolvedClientWa,
         access_token: mapped.access_token,
@@ -4076,6 +4740,75 @@ function handleAdminCreateInvite_(body) {
   });
 }
 
+function handleAdminUpdateInvite_(body) {
+  if (!verifyAdminToken_(body.adminToken)) {
+    return errOut_('AUTH_EXPIRED', 'Sesi pengembang telah berakhir. Silakan masuk ulang.', { authExpired: true });
+  }
+  const inv = body.invite || body;
+  const inviteCode = String(body.inviteCode || inv.invite_code || '').trim().toUpperCase();
+  if (!inviteCode) return errOut_('VALIDATION', 'Kode undangan wajib diisi.');
+
+  return withScriptLock_(function () {
+    const ss = getPortalSpreadsheet_();
+    const sheet = ensureSheet_(ss, PORTAL_SHEETS.INVITES, HEADERS_INVITES);
+    const col = getHeaderColMap_(sheet, HEADERS_INVITES);
+    const rows = sheet.getDataRange().getValues();
+    const codeIdx = colIdx_(col, 'invite_code', COL_AH_INVITES.INVITE_CODE);
+    const nameIdx = colIdx_(col, 'prospect_name', COL_AH_INVITES.PROSPECT_NAME);
+    const emailIdx = colIdx_(col, 'prospect_email', COL_AH_INVITES.PROSPECT_EMAIL);
+    const waIdx = colIdx_(col, 'prospect_wa', COL_AH_INVITES.PROSPECT_WA);
+    const bpIdx = colIdx_(col, 'preset_blueprint_id', COL_AH_INVITES.PRESET_BLUEPRINT_ID);
+    const noteIdx = colIdx_(col, 'custom_note', COL_AH_INVITES.CUSTOM_NOTE);
+    const statusIdx = colIdx_(col, 'status', COL_AH_INVITES.STATUS);
+
+    for (let i = 1; i < rows.length; i++) {
+      if (asString_(rows[i][codeIdx]).trim().toUpperCase() === inviteCode) {
+        const curStatus = (asString_(rows[i][statusIdx]) || 'OPEN').trim().toUpperCase();
+        let nextStatus = curStatus;
+        if (inv.status && curStatus !== 'USED') {
+          const reqStatus = String(inv.status).trim().toUpperCase();
+          if (reqStatus === 'OPEN' || reqStatus === 'EXPIRED') nextStatus = reqStatus;
+        }
+        sheet.getRange(i + 1, nameIdx + 1).setValue(sanitizeSheetCell_(sanitizeSingleLine_(inv.prospect_name !== undefined ? inv.prospect_name : rows[i][nameIdx], 120)));
+        sheet.getRange(i + 1, emailIdx + 1).setValue(sanitizeSheetCell_(sanitizeSingleLine_(inv.prospect_email !== undefined ? inv.prospect_email : rows[i][emailIdx], 120)));
+        sheet.getRange(i + 1, waIdx + 1).setValue(sanitizeSheetCell_(sanitizeSingleLine_(inv.prospect_wa !== undefined ? inv.prospect_wa : rows[i][waIdx], 40)));
+        sheet.getRange(i + 1, bpIdx + 1).setValue(normalizeBlueprintId_(inv.preset_blueprint_id !== undefined ? inv.preset_blueprint_id : rows[i][bpIdx]) || 'COMPANY_PROFILE');
+        sheet.getRange(i + 1, noteIdx + 1).setValue(sanitizeSheetCell_(String(inv.custom_note !== undefined ? inv.custom_note : rows[i][noteIdx]).trim().slice(0, 1000)));
+        sheet.getRange(i + 1, statusIdx + 1).setValue(nextStatus);
+        SpreadsheetApp.flush();
+        bumpSyncVersion_('__ADMIN_ONLY__');
+        return { ok: true, backend_version: BACKEND_VERSION, backend_rev: BACKEND_REVISION, invite_code: inviteCode, status: nextStatus };
+      }
+    }
+    return errOut_('NOT_FOUND', 'Undangan tidak ditemukan.');
+  });
+}
+
+function handleAdminDeleteInvite_(body) {
+  if (!verifyAdminToken_(body.adminToken)) {
+    return errOut_('AUTH_EXPIRED', 'Sesi pengembang telah berakhir. Silakan masuk ulang.', { authExpired: true });
+  }
+  const inviteCode = String(body.inviteCode || body.invite_code || '').trim().toUpperCase();
+  if (!inviteCode) return errOut_('VALIDATION', 'Kode undangan wajib diisi.');
+
+  return withScriptLock_(function () {
+    const ss = getPortalSpreadsheet_();
+    const sheet = ensureSheet_(ss, PORTAL_SHEETS.INVITES, HEADERS_INVITES);
+    const col = getHeaderColMap_(sheet, HEADERS_INVITES);
+    const rows = sheet.getDataRange().getValues();
+    const codeIdx = colIdx_(col, 'invite_code', COL_AH_INVITES.INVITE_CODE);
+    for (let i = rows.length - 1; i >= 1; i--) {
+      if (asString_(rows[i][codeIdx]).trim().toUpperCase() === inviteCode) {
+        sheet.deleteRow(i + 1);
+        SpreadsheetApp.flush();
+        bumpSyncVersion_('__ADMIN_ONLY__');
+        return { ok: true, backend_version: BACKEND_VERSION, backend_rev: BACKEND_REVISION, deleted_invite_code: inviteCode };
+      }
+    }
+    return errOut_('NOT_FOUND', 'Undangan tidak ditemukan.');
+  });
+}
+
 function handleAdminUpdateLeadStatus_(body) {
   if (!verifyAdminToken_(body.adminToken)) {
     return errOut_('AUTH_EXPIRED', 'Sesi pengembang telah berakhir. Silakan masuk ulang.', { authExpired: true });
@@ -4104,6 +4837,94 @@ function handleAdminUpdateLeadStatus_(body) {
     SpreadsheetApp.flush();
     bumpSyncVersion_('__ADMIN_ONLY__');
     return { ok: true, backend_version: BACKEND_VERSION, request_id: requestId, status: status };
+  });
+}
+
+function handleAdminUpdateLead_(body) {
+  if (!verifyAdminToken_(body.adminToken)) {
+    return errOut_('AUTH_EXPIRED', 'Sesi pengembang telah berakhir. Silakan masuk ulang.', { authExpired: true });
+  }
+  const lData = body.lead || body;
+  const requestId = String(body.requestId || lData.request_id || '').trim().toUpperCase();
+  if (!requestId) return errOut_('VALIDATION', 'ID permintaan wajib diisi.');
+
+  const clientName = sanitizeSingleLine_(lData.client_name || lData.clientName || '', 120);
+  const briefSummary = String(lData.brief_summary !== undefined ? lData.brief_summary : (lData.briefSummary || '')).trim().slice(0, 4000);
+  if (!clientName) return errOut_('VALIDATION', 'Nama calon klien wajib diisi.');
+  if (!briefSummary) return errOut_('VALIDATION', 'Ringkasan kebutuhan proyek wajib diisi.');
+
+  return withScriptLock_(function () {
+    const lead = findLeadRow_(requestId);
+    if (!lead) return errOut_('NOT_FOUND', 'Permintaan tidak ditemukan.');
+
+    const ss = getPortalSpreadsheet_();
+    const sheet = ensureSheet_(ss, PORTAL_SHEETS.LEADS, HEADERS_LEADS);
+    const col = getHeaderColMap_(sheet, HEADERS_LEADS);
+
+    const companyName = sanitizeSingleLine_(lData.company_name !== undefined ? lData.company_name : lead.company_name, 120);
+    const clientEmail = sanitizeSingleLine_(lData.client_email !== undefined ? lData.client_email : lead.client_email, 120);
+    const clientWa = sanitizeSingleLine_(lData.client_wa !== undefined ? lData.client_wa : lead.client_wa, 40);
+    const blueprintId = normalizeBlueprintId_(lData.blueprint_id !== undefined ? lData.blueprint_id : lead.blueprint_id) || 'COMPANY_PROFILE';
+    const projectType = sanitizeSingleLine_(lData.project_type !== undefined ? lData.project_type : lead.project_type, 120) || lead.project_type;
+    const targetDeadline = sanitizeSingleLine_(lData.target_deadline !== undefined ? lData.target_deadline : lead.target_deadline, 40);
+    const nextPayload = Object.assign({}, lead.payload || {});
+    if (lData.goals !== undefined) nextPayload.goals = String(lData.goals || '').trim().slice(0, 1000);
+    if (lData.reference_urls !== undefined) nextPayload.reference_urls = String(lData.reference_urls || '').trim().slice(0, 1000);
+    if (lData.existing_domain !== undefined) nextPayload.existing_domain = sanitizeSingleLine_(lData.existing_domain || '', 200);
+    if (lData.industry !== undefined) nextPayload.industry = sanitizeSingleLine_(lData.industry || '', 120);
+    nextPayload.is_custom_service = blueprintId === 'CUSTOM_BLANK';
+
+    const payloadJson = JSON.stringify(nextPayload);
+    const sizeErr = assertCellSizeLimit_(payloadJson, 'detail permintaan');
+    if (sizeErr) return errOut_('VALIDATION', sizeErr);
+
+    sheet.getRange(lead.rowIndex, colIdx_(col, 'client_name', COL_AH_LEADS.CLIENT_NAME) + 1).setValue(sanitizeSheetCell_(clientName));
+    sheet.getRange(lead.rowIndex, colIdx_(col, 'company_name', COL_AH_LEADS.COMPANY_NAME) + 1).setValue(sanitizeSheetCell_(companyName));
+    sheet.getRange(lead.rowIndex, colIdx_(col, 'client_email', COL_AH_LEADS.CLIENT_EMAIL) + 1).setValue(sanitizeSheetCell_(clientEmail));
+    sheet.getRange(lead.rowIndex, colIdx_(col, 'client_wa', COL_AH_LEADS.CLIENT_WA) + 1).setValue(sanitizeSheetCell_(clientWa));
+    sheet.getRange(lead.rowIndex, colIdx_(col, 'project_type', COL_AH_LEADS.PROJECT_TYPE) + 1).setValue(sanitizeSheetCell_(projectType));
+    sheet.getRange(lead.rowIndex, colIdx_(col, 'blueprint_id', COL_AH_LEADS.BLUEPRINT_ID) + 1).setValue(blueprintId);
+    sheet.getRange(lead.rowIndex, colIdx_(col, 'target_deadline', COL_AH_LEADS.TARGET_DEADLINE) + 1).setValue(sanitizeSheetCell_(targetDeadline));
+    sheet.getRange(lead.rowIndex, colIdx_(col, 'brief_summary', COL_AH_LEADS.BRIEF_SUMMARY) + 1).setValue(sanitizeSheetCell_(briefSummary));
+    sheet.getRange(lead.rowIndex, colIdx_(col, 'payload_json', COL_AH_LEADS.PAYLOAD_JSON) + 1).setValue(payloadJson);
+    SpreadsheetApp.flush();
+    bumpSyncVersion_('__ADMIN_ONLY__');
+
+    return {
+      ok: true,
+      backend_version: BACKEND_VERSION,
+      backend_rev: BACKEND_REVISION,
+      lead: Object.assign({}, lead, {
+        client_name: clientName,
+        company_name: companyName,
+        client_email: clientEmail,
+        client_wa: clientWa,
+        project_type: projectType,
+        blueprint_id: blueprintId,
+        target_deadline: targetDeadline,
+        brief_summary: briefSummary,
+        payload: nextPayload
+      })
+    };
+  });
+}
+
+function handleAdminDeleteLead_(body) {
+  if (!verifyAdminToken_(body.adminToken)) {
+    return errOut_('AUTH_EXPIRED', 'Sesi pengembang telah berakhir. Silakan masuk ulang.', { authExpired: true });
+  }
+  const requestId = String(body.requestId || body.request_id || '').trim().toUpperCase();
+  if (!requestId) return errOut_('VALIDATION', 'ID permintaan wajib diisi.');
+
+  return withScriptLock_(function () {
+    const lead = findLeadRow_(requestId);
+    if (!lead) return errOut_('NOT_FOUND', 'Permintaan tidak ditemukan.');
+    const ss = getPortalSpreadsheet_();
+    const sheet = ensureSheet_(ss, PORTAL_SHEETS.LEADS, HEADERS_LEADS);
+    sheet.deleteRow(lead.rowIndex);
+    SpreadsheetApp.flush();
+    bumpSyncVersion_('__ADMIN_ONLY__');
+    return { ok: true, backend_version: BACKEND_VERSION, backend_rev: BACKEND_REVISION, deleted_request_id: requestId };
   });
 }
 
@@ -4385,7 +5206,33 @@ function handleAdminSaveProject_(body) {
       if (p.project_config === undefined || p.project_config.custom_data_blocks === undefined) {
         projectConfig.custom_data_blocks = Array.isArray(existing.project_config.custom_data_blocks) ? existing.project_config.custom_data_blocks.slice() : [];
       }
+      if (p.project_config === undefined || p.project_config.brand_name === undefined) {
+        projectConfig.brand_name = existing.project_config.brand_name || '';
+      }
+      if (p.project_config === undefined || p.project_config.brand_clarified_for === undefined) {
+        projectConfig.brand_clarified_for = existing.project_config.brand_clarified_for || '';
+      }
+      if (p.project_config === undefined || p.project_config.slug_aliases === undefined) {
+        projectConfig.slug_aliases = Array.isArray(existing.project_config.slug_aliases) ? existing.project_config.slug_aliases.slice() : [];
+      }
     }
+
+    const clientNameVal = sanitizeSheetCell_(String(p.client_name !== undefined ? p.client_name : (existing ? existing.client_name : projectId)).trim() || projectId);
+    const clientEmailVal = sanitizeSheetCell_(String(p.client_email !== undefined ? p.client_email : (existing ? existing.client_email : '')).trim());
+    if (String(projectConfig.brand_name || '').trim().toLowerCase() === clientNameVal.trim().toLowerCase()) {
+      projectConfig.brand_name = '';
+    }
+    const oldSlug = existing ? slugifyClientBrand_(existing.client_name) : '';
+    const newSlug = slugifyClientBrand_(clientNameVal);
+    let aliasList = Array.isArray(projectConfig.slug_aliases) ? projectConfig.slug_aliases.slice() : [];
+    if (oldSlug && newSlug && oldSlug !== newSlug && aliasList.indexOf(oldSlug) === -1) {
+      aliasList.push(oldSlug);
+    }
+    if (newSlug) {
+      aliasList = aliasList.filter(function (a) { return a && a !== newSlug; });
+    }
+    projectConfig.slug_aliases = aliasList.slice(-10);
+
     const milestones = p.milestones !== undefined ? p.milestones : (existing ? existing.milestones : defaultMilestones_());
     const reviewStatus = existing ? existing.review_status : {};
     const driveFolderId = existing ? existing.drive_folder_id : '';
@@ -4416,9 +5263,6 @@ function handleAdminSaveProject_(body) {
       pinSalt = generateRandomHex_(16);
       pinHash = hashSecretIterative_(generatedPin, pinSalt, HASH_ITERATIONS);
     }
-
-    const clientNameVal = sanitizeSheetCell_(String(p.client_name !== undefined ? p.client_name : (existing ? existing.client_name : projectId)).trim() || projectId);
-    const clientEmailVal = sanitizeSheetCell_(String(p.client_email !== undefined ? p.client_email : (existing ? existing.client_email : '')).trim());
 
     if (existing) {
       const rowData = [
@@ -5403,6 +6247,52 @@ function handleAdminGetSubmissionDetail_(body) {
   return errOut_('NOT_FOUND', 'Kiriman tidak ditemukan.');
 }
 
+function handleAdminDeleteSubmission_(body) {
+  if (!verifyAdminToken_(body.adminToken)) {
+    return errOut_('AUTH_EXPIRED', 'Sesi pengembang telah berakhir. Silakan masuk ulang.', { authExpired: true });
+  }
+  const subId = String(body.submissionId || body.submission_id || '').trim().toUpperCase();
+  if (!subId) return errOut_('VALIDATION', 'ID kiriman wajib diisi.');
+
+  const res = withScriptLock_(function () {
+    const ss = getPortalSpreadsheet_();
+    const sheet = ss.getSheetByName(PORTAL_SHEETS.SUBMISSIONS);
+    if (!sheet || sheet.getLastRow() <= 1) return errOut_('NOT_FOUND', 'Kiriman tidak ditemukan.');
+    const col = getHeaderColMap_(sheet, HEADERS_SUBMISSIONS);
+    const rows = sheet.getDataRange().getValues();
+    const idIdx = colIdx_(col, 'submission_id', COL_AH_SUBMISSIONS.SUBMISSION_ID);
+    const pidIdx = colIdx_(col, 'project_id', COL_AH_SUBMISSIONS.PROJECT_ID);
+    const pageIdx = colIdx_(col, 'page_key', COL_AH_SUBMISSIONS.PAGE_KEY);
+
+    for (let i = rows.length - 1; i >= 1; i--) {
+      if (asString_(rows[i][idIdx]).trim().toUpperCase() === subId) {
+        const pid = normalizeProjectId_(asString_(rows[i][pidIdx]));
+        const pk = asString_(rows[i][pageIdx]).trim().toLowerCase();
+        sheet.deleteRow(i + 1);
+        const project = pid ? findProjectRow_(pid) : null;
+        if (project && pk) {
+          reconcileLatestStateFromSubmissions_(ss, project, pk, false);
+        }
+        SpreadsheetApp.flush();
+        return { ok: true, project_id: pid, page_key: pk };
+      }
+    }
+    return errOut_('NOT_FOUND', 'Kiriman tidak ditemukan.');
+  });
+
+  if (!res.ok) return res;
+  const syncVer = bumpSyncVersion_(res.project_id || '__ADMIN_ONLY__');
+  return {
+    ok: true,
+    backend_version: BACKEND_VERSION,
+    backend_rev: BACKEND_REVISION,
+    sync_version: syncVer,
+    deleted_submission_id: subId,
+    project_id: res.project_id,
+    page_key: res.page_key
+  };
+}
+
 function handleAdminSetPageReview_(body) {
   if (!verifyAdminToken_(body.adminToken)) {
     return errOut_('AUTH_EXPIRED', 'Sesi pengembang telah berakhir. Silakan masuk ulang.', { authExpired: true });
@@ -5791,6 +6681,51 @@ function handleAdminAddProjectNote_(body) {
   return res;
 }
 
+function handleAdminUpdateProjectNote_(body) {
+  if (!verifyAdminToken_(body.adminToken)) {
+    return errOut_('AUTH_EXPIRED', 'Sesi pengembang telah berakhir. Silakan masuk ulang.', { authExpired: true });
+  }
+  const projectId = normalizeProjectId_(body.projectId || '');
+  const noteId = String(body.noteId || '').trim();
+  const text = sanitizeSingleLine_(body.text || '', 400);
+  const tag = sanitizeSingleLine_(body.tag || 'CATATAN', 28).toUpperCase() || 'CATATAN';
+  if (!projectId || !noteId) return errOut_('VALIDATION', 'Kode proyek dan ID catatan wajib diisi.');
+  if (!text) return errOut_('VALIDATION', 'Isi catatan lapangan wajib diisi.');
+
+  const res = withScriptLock_(function () {
+    const project = findProjectRow_(projectId);
+    if (!project) return errOut_('NOT_FOUND', 'Proyek ' + projectId + ' tidak ditemukan.');
+    const ss = getPortalSpreadsheet_();
+    const sheet = ss.getSheetByName(PORTAL_SHEETS.PROJECTS);
+    const col = getHeaderColMap_(sheet, HEADERS_PROJECTS);
+    const cfg = project.project_config || normalizeProjectConfig_('', null);
+    const notes = Array.isArray(cfg.margin_notes) ? cfg.margin_notes.slice() : [];
+    let updatedNote = null;
+    const now = nowWib_();
+    for (let i = 0; i < notes.length; i++) {
+      if (notes[i] && (notes[i].id === noteId || notes[i].note_id === noteId)) {
+        updatedNote = Object.assign({}, notes[i], { tag: tag, text: text, updated_at: now });
+        notes[i] = updatedNote;
+        break;
+      }
+    }
+    if (!updatedNote) return errOut_('NOT_FOUND', 'Catatan lapangan tidak ditemukan.');
+    cfg.margin_notes = notes;
+    const cfgJson = JSON.stringify(cfg);
+    const sizeErr = assertCellSizeLimit_(cfgJson, 'margin notes');
+    if (sizeErr) return errOut_('VALIDATION', sizeErr);
+
+    sheet.getRange(project.rowIndex, colIdx_(col, 'project_config_json', COL_AH_PROJECTS.PROJECT_CONFIG_JSON) + 1).setValue(cfgJson);
+    sheet.getRange(project.rowIndex, colIdx_(col, 'updated_at', COL_AH_PROJECTS.UPDATED_AT) + 1).setValue(now);
+    SpreadsheetApp.flush();
+    return { ok: true, backend_version: BACKEND_VERSION, backend_rev: BACKEND_REVISION, project_id: projectId, margin_notes: notes, note: updatedNote };
+  });
+  if (res && res.ok) {
+    res.sync_version = bumpSyncVersion_(projectId);
+  }
+  return res;
+}
+
 function handleAdminDeleteProjectNote_(body) {
   if (!verifyAdminToken_(body.adminToken)) {
     return errOut_('AUTH_EXPIRED', 'Sesi pengembang telah berakhir. Silakan masuk ulang.', { authExpired: true });
@@ -6062,6 +6997,8 @@ function doPost(e) {
     if (action === 'verifyRequestPasscode') return jsonOut_(handleVerifyRequestPasscode_(body));
     if (action === 'getRequestConfig') return jsonOut_(handleGetRequestConfig_(body));
     if (action === 'uploadRequestAttachment') return jsonOut_(handleUploadRequestAttachment_(body));
+    if (action === 'updateRequestAttachment') return jsonOut_(handleUpdateRequestAttachment_(body));
+    if (action === 'deleteRequestAttachment') return jsonOut_(handleDeleteRequestAttachment_(body));
     if (action === 'submitProjectRequest') return jsonOut_(handleSubmitProjectRequest_(body));
 
     if (action === 'getPortalMeta') return jsonOut_(handleGetPortalMeta_(body));
@@ -6069,8 +7006,12 @@ function doPost(e) {
     if (action === 'getPortalState') return jsonOut_(handleGetPortalState_(body));
     if (action === 'getPortalSyncStatus') return jsonOut_(handleGetPortalSyncStatus_(body));
     if (action === 'saveSubmission') return jsonOut_(handleSaveSubmission_(body));
+    if (action === 'deleteClientDraft') return jsonOut_(handleDeleteClientDraft_(body));
     if (action === 'uploadClientAsset') return jsonOut_(handleUploadClientAsset_(body));
+    if (action === 'updateClientAsset') return jsonOut_(handleUpdateClientAsset_(body));
+    if (action === 'deleteClientAsset') return jsonOut_(handleDeleteClientAsset_(body));
     if (action === 'submitInvoicePayment') return jsonOut_(handleSubmitInvoicePayment_(body));
+    if (action === 'deleteInvoicePaymentProof') return jsonOut_(handleDeleteInvoicePaymentProof_(body));
     if (action === 'confirmClientPriceAgreement') return jsonOut_(handleConfirmClientPriceAgreement_(body));
 
     if (action === 'adminGetOverview') return jsonOut_(handleAdminOverview_(body));
@@ -6078,11 +7019,16 @@ function doPost(e) {
     if (action === 'adminPreviewPortal') return jsonOut_(handleAdminPreviewPortal_(body));
     if (action === 'adminResetClientPin') return jsonOut_(handleAdminResetClientPin_(body));
     if (action === 'adminCreateInvite') return jsonOut_(handleAdminCreateInvite_(body));
+    if (action === 'adminUpdateInvite') return jsonOut_(handleAdminUpdateInvite_(body));
+    if (action === 'adminDeleteInvite') return jsonOut_(handleAdminDeleteInvite_(body));
     if (action === 'adminUpdateLeadStatus') return jsonOut_(handleAdminUpdateLeadStatus_(body));
+    if (action === 'adminUpdateLead') return jsonOut_(handleAdminUpdateLead_(body));
+    if (action === 'adminDeleteLead') return jsonOut_(handleAdminDeleteLead_(body));
     if (action === 'adminConvertLeadToProject') return jsonOut_(handleAdminConvertLeadToProject_(body));
     if (action === 'adminSaveProject') return jsonOut_(handleAdminSaveProject_(body));
     if (action === 'adminDeleteProject') return jsonOut_(handleAdminDeleteProject_(body));
     if (action === 'adminAddProjectNote') return jsonOut_(handleAdminAddProjectNote_(body));
+    if (action === 'adminUpdateProjectNote') return jsonOut_(handleAdminUpdateProjectNote_(body));
     if (action === 'adminDeleteProjectNote') return jsonOut_(handleAdminDeleteProjectNote_(body));
     if (action === 'adminSetProjectArchived') return jsonOut_(handleAdminSetProjectArchived_(body));
     if (action === 'adminCheckOverdueInvoices') return jsonOut_(handleAdminCheckOverdueInvoices_(body));
@@ -6092,6 +7038,7 @@ function doPost(e) {
     if (action === 'adminSaveInvoice') return jsonOut_(handleAdminSaveInvoice_(body));
     if (action === 'adminDeleteInvoice') return jsonOut_(handleAdminDeleteInvoice_(body));
     if (action === 'adminGetSubmissionDetail') return jsonOut_(handleAdminGetSubmissionDetail_(body));
+    if (action === 'adminDeleteSubmission') return jsonOut_(handleAdminDeleteSubmission_(body));
     if (action === 'adminSetPageReview') return jsonOut_(handleAdminSetPageReview_(body));
     if (action === 'adminSaveSettings') return jsonOut_(handleAdminSaveSettings_(body));
     if (action === 'adminTestNotification') return jsonOut_(handleAdminTestNotification_(body));

@@ -105,7 +105,12 @@ function makeFolder(id, name, registry) {
         blob: blob,
         parent: f,
         sharing: null,
+        trashed: false,
         setSharing: (acc, perm) => { fileObj.sharing = { acc, perm }; },
+        setName: (n) => { fileObj.name = n; },
+        getName: () => fileObj.name,
+        setTrashed: (t) => { fileObj.trashed = Boolean(t); },
+        isTrashed: () => Boolean(fileObj.trashed),
         getId: () => fid,
         getUrl: () => 'https://drive.google.com/file/d/' + fid + '/view',
         getBlob: () => fileObj.blob,
@@ -2862,5 +2867,693 @@ test('76. Developer Mode PWA manifest, service worker, icons, and GitHub Pages w
   assert(verMatch && swSrc.includes(verMatch[1]), 'sw.js cache version stays synced with index.html asset cache buster');
 });
 
-assert(passed >= 76, 'At least 76 backend tests must execute');
-console.log('ALL_' + passed + '_BACKEND_TESTS: PASSED');
+// 77-86: Edit & Delete CRUD endpoints for saved inputs and uploaded files
+let crudProjId = '';
+let crudAccessTok = '';
+let crudCliTok = '';
+let crudInviteCode = '';
+let crudLeadId = '';
+let crudAssetId = '';
+let crudDelivAssetId = '';
+
+test('77. updateRequestAttachment & deleteRequestAttachment rename, trash, and guard Drive IDs', () => {
+  const up = callPost({
+    action: 'uploadRequestAttachment',
+    clientName: 'CRUD Prospect',
+    fileName: 'brief-awal.pdf',
+    mimeType: 'application/pdf',
+    base64Data: PDF_B64
+  });
+  assert.strictEqual(up.ok, true);
+  assert(up.drive_file_id);
+
+  const upd = callPost({
+    action: 'updateRequestAttachment',
+    driveFileId: up.drive_file_id,
+    fileName: 'brief-revisi'
+  });
+  assert.strictEqual(upd.ok, true);
+  assert.strictEqual(upd.file_name, 'brief-revisi.pdf');
+  assert.strictEqual(registry.files[up.drive_file_id].getName(), 'brief-revisi.pdf');
+
+  const tamper = callPost({
+    action: 'updateRequestAttachment',
+    driveFileId: 'unknown_drive_id_999',
+    fileName: 'hacked.pdf'
+  });
+  assert.strictEqual(tamper.ok, false);
+  assert.strictEqual(tamper.error_code, 'NOT_FOUND');
+
+  const del = callPost({
+    action: 'deleteRequestAttachment',
+    driveFileId: up.drive_file_id
+  });
+  assert.strictEqual(del.ok, true);
+  assert.strictEqual(registry.files[up.drive_file_id].isTrashed(), true);
+
+  const delAgain = callPost({
+    action: 'deleteRequestAttachment',
+    driveFileId: up.drive_file_id
+  });
+  assert.strictEqual(delAgain.ok, false);
+  assert.strictEqual(delAgain.error_code, 'NOT_FOUND');
+});
+
+test('78. updateClientAsset & deleteClientAsset by clientToken rename, recategorize, trash, and enforce scope', () => {
+  const mk = callPost({
+    action: 'adminSaveProject',
+    adminToken,
+    project: {
+      project_id: 'PRJ-CRUD-01',
+      client_name: 'Studio CRUD',
+      client_email: 'crud@example.com',
+      access_pin: '654321',
+      is_portal_active: true,
+      active_pages: { kickoff: true, proposal: true, revisi: true, data: true, invoice: true, uat: true, golive: true, bast: true },
+      commercial: { package_price: 'Rp 5.000.000', price_agreed: true }
+    }
+  });
+  assert.strictEqual(mk.ok, true);
+  crudProjId = mk.project_id;
+  crudAccessTok = mk.access_token;
+
+  const pinRes = callPost({ action: 'verifyClientPin', accessToken: crudAccessTok, clientPin: '654321' });
+  assert.strictEqual(pinRes.ok, true);
+  crudCliTok = pinRes.clientToken;
+
+  const upCli = callPost({
+    action: 'uploadClientAsset',
+    clientToken: crudCliTok,
+    category: 'logo',
+    fileName: 'logo-v1.png',
+    mimeType: 'image/png',
+    base64Data: PNG_B64
+  });
+  assert.strictEqual(upCli.ok, true);
+  crudAssetId = upCli.asset_id;
+
+  const upDeliv = callPost({
+    action: 'uploadClientAsset',
+    adminToken,
+    projectId: crudProjId,
+    category: 'deliverable',
+    fileName: 'handoff.pdf',
+    mimeType: 'application/pdf',
+    base64Data: PDF_B64
+  });
+  assert.strictEqual(upDeliv.ok, true);
+  crudDelivAssetId = upDeliv.asset_id;
+
+  const updCli = callPost({
+    action: 'updateClientAsset',
+    clientToken: crudCliTok,
+    assetId: crudAssetId,
+    category: 'document',
+    fileName: 'logo-final'
+  });
+  assert.strictEqual(updCli.ok, true);
+  assert.strictEqual(updCli.asset.category, 'document');
+  assert.strictEqual(updCli.asset.file_name, 'logo-final.png');
+  assert.strictEqual(updCli.asset.drive_file_id, undefined, 'Client response must not expose drive_file_id');
+
+  const blockDelivEdit = callPost({
+    action: 'updateClientAsset',
+    clientToken: crudCliTok,
+    assetId: crudDelivAssetId,
+    fileName: 'stolen.pdf'
+  });
+  assert.strictEqual(blockDelivEdit.ok, false);
+
+  const blockDelivDel = callPost({
+    action: 'deleteClientAsset',
+    clientToken: crudCliTok,
+    assetId: crudDelivAssetId
+  });
+  assert.strictEqual(blockDelivDel.ok, false);
+
+  const stBeforeDel = callPost({ action: 'getPortalState', clientToken: crudCliTok });
+  assert.strictEqual(stBeforeDel.assets.find(a => a.asset_id === crudAssetId).file_name, 'logo-final.png');
+
+  const delCli = callPost({
+    action: 'deleteClientAsset',
+    clientToken: crudCliTok,
+    assetId: crudAssetId
+  });
+  assert.strictEqual(delCli.ok, true);
+
+  const stAfterDel = callPost({ action: 'getPortalState', clientToken: crudCliTok });
+  assert.strictEqual(stAfterDel.assets.some(a => a.asset_id === crudAssetId), false);
+});
+
+test('79. adminToken can update & delete deliverable client assets with Drive sync', () => {
+  const updAdm = callPost({
+    action: 'updateClientAsset',
+    adminToken,
+    projectId: crudProjId,
+    assetId: crudDelivAssetId,
+    category: 'deliverable',
+    fileName: 'handoff-v2.pdf'
+  });
+  assert.strictEqual(updAdm.ok, true);
+  assert.strictEqual(updAdm.asset.file_name, 'handoff-v2.pdf');
+  assert(updAdm.asset.drive_file_id);
+  assert.strictEqual(registry.files[updAdm.asset.drive_file_id].getName(), crudDelivAssetId + '-handoff-v2.pdf');
+
+  const delAdm = callPost({
+    action: 'deleteClientAsset',
+    adminToken,
+    projectId: crudProjId,
+    assetId: crudDelivAssetId
+  });
+  assert.strictEqual(delAdm.ok, true);
+  assert.strictEqual(registry.files[updAdm.asset.drive_file_id].isTrashed(), true);
+});
+
+test('80. submitInvoicePayment keepExistingProof & deleteInvoicePaymentProof revert status and clean proof', () => {
+  const invRes = callPost({
+    action: 'adminSaveInvoice',
+    adminToken,
+    invoice: {
+      project_id: crudProjId,
+      title: 'Termin DP CRUD',
+      issue_date: '2026-12-10',
+      due_date: '2099-12-20',
+      items: [{ description: 'DP 50%', qty: 1, unit_price: 2500000 }],
+      status: 'UNPAID'
+    }
+  });
+  assert.strictEqual(invRes.ok, true);
+  const invNo = invRes.invoice_no;
+
+  const proofUp = callPost({
+    action: 'uploadClientAsset',
+    clientToken: crudCliTok,
+    category: 'payment_proof',
+    fileName: 'bukti-dp.png',
+    mimeType: 'image/png',
+    base64Data: PNG_B64
+  });
+  assert.strictEqual(proofUp.ok, true);
+
+  const pay1 = callPost({
+    action: 'submitInvoicePayment',
+    clientToken: crudCliTok,
+    invoiceNo: invNo,
+    paymentProofAssetId: proofUp.asset_id,
+    clientNote: 'Transfer pertama'
+  });
+  assert.strictEqual(pay1.ok, true);
+  assert.strictEqual(pay1.status, 'VERIFYING');
+
+  const payEdit = callPost({
+    action: 'submitInvoicePayment',
+    clientToken: crudCliTok,
+    invoiceNo: invNo,
+    keepExistingProof: true,
+    clientNote: 'Catatan revisi transfer BCA'
+  });
+  assert.strictEqual(payEdit.ok, true);
+  assert.strictEqual(payEdit.status, 'VERIFYING');
+
+  const delProof = callPost({
+    action: 'deleteInvoicePaymentProof',
+    clientToken: crudCliTok,
+    invoiceNo: invNo
+  });
+  assert.strictEqual(delProof.ok, true);
+  assert.strictEqual(delProof.status, 'UNPAID');
+  assert.strictEqual(delProof.has_payment_proof, false);
+
+  const stAfter = callPost({ action: 'getPortalState', clientToken: crudCliTok });
+  const invAfter = stAfter.invoices.find(i => i.invoice_no === invNo);
+  assert.strictEqual(invAfter.status, 'UNPAID');
+  assert.strictEqual(invAfter.has_payment_proof, false);
+  assert.strictEqual(invAfter.client_note, '');
+});
+
+test('81. deleteClientDraft removes draft, restores prior SUBMIT if any, and blocks locked pages', () => {
+  const draft1 = callPost({
+    action: 'saveSubmission',
+    clientToken: crudCliTok,
+    pageKey: 'data',
+    mode: 'DRAFT',
+    clientName: 'Studio CRUD',
+    summaryText: 'Draf awal',
+    payload: { fields: { BRAND_NAME: 'Draft Brand' } }
+  });
+  assert.strictEqual(draft1.ok, true);
+
+  const delDraft1 = callPost({
+    action: 'deleteClientDraft',
+    clientToken: crudCliTok,
+    pageKey: 'data'
+  });
+  assert.strictEqual(delDraft1.ok, true);
+  assert.strictEqual(delDraft1.restored_state, null);
+
+  const sub1 = callPost({
+    action: 'saveSubmission',
+    clientToken: crudCliTok,
+    pageKey: 'data',
+    mode: 'SUBMIT',
+    clientName: 'Studio CRUD',
+    summaryText: 'Final 1',
+    payload: { fields: { BRAND_NAME: 'Submitted Brand' } }
+  });
+  assert.strictEqual(sub1.ok, true);
+
+  const blockSubDel = callPost({
+    action: 'deleteClientDraft',
+    clientToken: crudCliTok,
+    pageKey: 'data'
+  });
+  assert.strictEqual(blockSubDel.ok, false);
+
+  const draft2 = callPost({
+    action: 'saveSubmission',
+    clientToken: crudCliTok,
+    pageKey: 'data',
+    mode: 'DRAFT',
+    clientName: 'Studio CRUD',
+    summaryText: 'Draf lanjutan',
+    payload: { fields: { BRAND_NAME: 'Newer Draft' } }
+  });
+  assert.strictEqual(draft2.ok, true);
+
+  const delDraft2 = callPost({
+    action: 'deleteClientDraft',
+    clientToken: crudCliTok,
+    pageKey: 'data'
+  });
+  assert.strictEqual(delDraft2.ok, true);
+  assert(delDraft2.restored_state);
+  assert.strictEqual(delDraft2.restored_state.mode, 'SUBMIT');
+  assert.strictEqual(delDraft2.restored_state.payload.fields.BRAND_NAME, 'Submitted Brand');
+});
+
+test('82. adminUpdateProjectNote edits margin note tag and text', () => {
+  const addNote = callPost({
+    action: 'adminAddProjectNote',
+    adminToken,
+    projectId: crudProjId,
+    tag: 'CATATAN',
+    text: 'Catatan awal'
+  });
+  assert.strictEqual(addNote.ok, true);
+  const noteId = addNote.note.id;
+
+  const updNote = callPost({
+    action: 'adminUpdateProjectNote',
+    adminToken,
+    projectId: crudProjId,
+    noteId,
+    tag: 'REVISI',
+    text: 'Catatan sudah diperbarui'
+  });
+  assert.strictEqual(updNote.ok, true);
+  assert.strictEqual(updNote.note.tag, 'REVISI');
+  assert.strictEqual(updNote.note.text, 'Catatan sudah diperbarui');
+});
+
+test('83. adminUpdateInvite & adminDeleteInvite modify and remove invitations', () => {
+  const cr = callPost({
+    action: 'adminCreateInvite',
+    adminToken,
+    invite: { prospect_name: 'Calon A', prospect_wa: '628111', preset_blueprint_id: 'COMPANY_PROFILE', custom_note: 'Halo' }
+  });
+  assert.strictEqual(cr.ok, true);
+  crudInviteCode = cr.invite_code;
+
+  const upd = callPost({
+    action: 'adminUpdateInvite',
+    adminToken,
+    inviteCode: crudInviteCode,
+    invite: { prospect_name: 'Calon A Edit', prospect_email: 'edit@example.com', custom_note: 'Catatan Baru', status: 'EXPIRED' }
+  });
+  assert.strictEqual(upd.ok, true);
+  assert.strictEqual(upd.status, 'EXPIRED');
+
+  const ov1 = callPost({ action: 'adminGetOverview', adminToken });
+  const iv = ov1.invites.find(x => x.invite_code === crudInviteCode);
+  assert.strictEqual(iv.prospect_name, 'Calon A Edit');
+  assert.strictEqual(iv.custom_note, 'Catatan Baru');
+
+  const del = callPost({ action: 'adminDeleteInvite', adminToken, inviteCode: crudInviteCode });
+  assert.strictEqual(del.ok, true);
+  const ov2 = callPost({ action: 'adminGetOverview', adminToken });
+  assert.strictEqual(ov2.invites.some(x => x.invite_code === crudInviteCode), false);
+});
+
+test('84. adminUpdateLead & adminDeleteLead edit prospect details and delete request', () => {
+  const req = callPost({
+    action: 'submitProjectRequest',
+    clientName: 'Prospek Awal',
+    companyName: 'CV Awal',
+    clientWa: '6281234',
+    blueprintId: 'COMPANY_PROFILE',
+    projectType: 'Company Profile',
+    briefSummary: 'Butuh website awal'
+  });
+  assert.strictEqual(req.ok, true);
+  crudLeadId = req.request_id;
+
+  const upd = callPost({
+    action: 'adminUpdateLead',
+    adminToken,
+    requestId: crudLeadId,
+    lead: {
+      client_name: 'Prospek Diedit',
+      company_name: 'PT Diedit',
+      brief_summary: 'Ringkasan diperbarui',
+      goals: 'Konversi WA'
+    }
+  });
+  assert.strictEqual(upd.ok, true);
+  assert.strictEqual(upd.lead.client_name, 'Prospek Diedit');
+  assert.strictEqual(upd.lead.payload.goals, 'Konversi WA');
+
+  const del = callPost({ action: 'adminDeleteLead', adminToken, requestId: crudLeadId });
+  assert.strictEqual(del.ok, true);
+  const ov = callPost({ action: 'adminGetOverview', adminToken });
+  assert.strictEqual(ov.leads.some(l => l.request_id === crudLeadId), false);
+});
+
+test('85. adminDeleteSubmission removes submission and recalculates LatestState', () => {
+  const s1 = callPost({
+    action: 'saveSubmission',
+    clientToken: crudCliTok,
+    pageKey: 'revisi',
+    mode: 'SUBMIT',
+    clientName: 'Studio CRUD',
+    summaryText: 'Revisi 1',
+    payload: { clientName: 'Revisi 1' }
+  });
+  assert.strictEqual(s1.ok, true);
+
+  const s2 = callPost({
+    action: 'saveSubmission',
+    clientToken: crudCliTok,
+    pageKey: 'revisi',
+    mode: 'SUBMIT',
+    clientName: 'Studio CRUD',
+    summaryText: 'Revisi 2',
+    payload: { clientName: 'Revisi 2' }
+  });
+  assert.strictEqual(s2.ok, true);
+
+  const del2 = callPost({ action: 'adminDeleteSubmission', adminToken, submissionId: s2.submission_id });
+  assert.strictEqual(del2.ok, true);
+
+  const st1 = callPost({ action: 'getPortalState', clientToken: crudCliTok });
+  assert.strictEqual(st1.latest_states.revisi.payload.clientName, 'Revisi 1', 'LatestState reverts to s1 after deleting s2');
+
+  const del1 = callPost({ action: 'adminDeleteSubmission', adminToken, submissionId: s1.submission_id });
+  assert.strictEqual(del1.ok, true);
+
+  const st2 = callPost({ action: 'getPortalState', clientToken: crudCliTok });
+  assert.strictEqual(st2.latest_states.revisi, undefined, 'LatestState cleared after deleting last submission');
+});
+
+test('86. api.js MockDB parity & revision alignment', () => {
+  const apiSrc = fs.readFileSync(path.join(__dirname, '..', 'assets', 'js', 'api.js'), 'utf8');
+  [
+    'updateRequestAttachment',
+    'deleteRequestAttachment',
+    'deleteClientDraft',
+    'updateClientAsset',
+    'deleteClientAsset',
+    'deleteInvoicePaymentProof',
+    'adminUpdateInvite',
+    'adminDeleteInvite',
+    'adminUpdateLead',
+    'adminDeleteLead',
+    'adminDeleteSubmission',
+    'adminUpdateProjectNote'
+  ].forEach(act => {
+    assert(apiSrc.includes("action === '" + act + "'"), 'api.js handles mock action: ' + act);
+  });
+  assert(apiSrc.includes('2026-12-12-r90'), 'api.js mock backend_rev aligned');
+});
+
+test('87. Frontend getClientBrandDisplayName & formatClientHeaderIdentity read payload.fields.BRAND_NAME (Edelweiss vs Croosfaith Devotion)', () => {
+  const noop = () => {};
+  const mem = {};
+  const winStub = {
+    location: { search: '', href: 'https://agency.sigitadi.id/', origin: 'https://agency.sigitadi.id', pathname: '/' },
+    addEventListener: noop,
+    dispatchEvent: noop,
+    navigator: { language: 'id-ID' },
+    sessionStorage: { getItem: k => mem[k] || null, setItem: (k, v) => { mem[k] = String(v); }, removeItem: k => { delete mem[k]; } },
+    localStorage: { getItem: k => mem[k] || null, setItem: (k, v) => { mem[k] = String(v); }, removeItem: k => { delete mem[k]; } },
+    URL: URL
+  };
+  winStub.window = winStub;
+  winStub.document = {
+    getElementById: () => null,
+    querySelector: () => null,
+    querySelectorAll: () => [],
+    addEventListener: noop,
+    documentElement: { lang: 'id' },
+    createElement: () => ({ classList: { add: noop, remove: noop, toggle: noop }, setAttribute: noop, style: {} })
+  };
+  const sb = vm.createContext({
+    window: winStub,
+    document: winStub.document,
+    navigator: winStub.navigator,
+    sessionStorage: winStub.sessionStorage,
+    localStorage: winStub.localStorage,
+    URL: URL,
+    CustomEvent: function (t, o) { this.type = t; this.detail = o && o.detail; },
+    console, setTimeout, clearTimeout, setInterval, clearInterval
+  });
+  ['config.js', 'currency.js', 'i18n.js', 'ui-utils.js', 'api.js', 'client-portal.js'].forEach((fname) => {
+    vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'assets', 'js', fname), 'utf8'), sb, { filename: fname });
+  });
+  const Client = sb.window.AgencyHubClient;
+  const dataObj = {
+    project_id: 'PRJ-EDELWEISS-1',
+    client_name: 'Edelweiss',
+    latest_states: {
+      data: {
+        mode: 'SUBMIT',
+        payload: {
+          fields: { BRAND_NAME: 'Croosfaith Devotion', WA_NUMBER: '628111222333' }
+        }
+      }
+    }
+  };
+  assert.strictEqual(Client.getClientBrandDisplayName(dataObj), 'Croosfaith Devotion');
+  assert.strictEqual(Client.formatClientHeaderIdentity(dataObj), 'Croosfaith Devotion (Edelweiss)');
+
+  const confirmedObj = Object.assign({}, dataObj, { brand_name: 'Crossfaith Devotion Official' });
+  assert.strictEqual(Client.getClientBrandDisplayName(confirmedObj), 'Crossfaith Devotion Official');
+  assert.strictEqual(Client.formatClientHeaderIdentity(confirmedObj), 'Crossfaith Devotion Official (Edelweiss)');
+});
+
+let brandProjId = 'PRJ-EDELWEISS-AUDIT';
+let brandCliTok = '';
+
+test('88. GAS Backend detects client_name (Edelweiss) vs Form Data BRAND_NAME (Croosfaith Devotion) mismatch', () => {
+  const mk = callPost({
+    action: 'adminSaveProject',
+    adminToken,
+    project: {
+      project_id: brandProjId,
+      client_name: 'Edelweiss',
+      client_email: 'edelweiss@example.com',
+      blueprint_id: 'COMPANY_PROFILE',
+      is_portal_active: true,
+      access_pin: '888999',
+      active_pages: { kickoff: true, proposal: true, data: true, invoice: true },
+      commercial: { sow_number: 'SOW/EDEL-01', package_price: 'Rp 5.000.000' }
+    }
+  });
+  assert.strictEqual(mk.ok, true);
+
+  const vPin = callPost({ action: 'verifyClientPin', accessToken: 'edelweiss', clientPin: '888999' });
+  assert.strictEqual(vPin.ok, true);
+  brandCliTok = vPin.clientToken;
+
+  const subProp = callPost({
+    action: 'saveSubmission',
+    clientToken: brandCliTok,
+    pageKey: 'proposal',
+    mode: 'SUBMIT',
+    clientName: 'Edelweiss',
+    signatureName: 'Edelweiss',
+    summaryText: 'Proposal approved',
+    payload: { company: 'Edelweiss', picName: 'PIC', agreed: true, signatureDataUrl: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=' }
+  });
+  assert.strictEqual(subProp.ok, true);
+
+  const subData = callPost({
+    action: 'saveSubmission',
+    clientToken: brandCliTok,
+    pageKey: 'data',
+    mode: 'SUBMIT',
+    clientName: 'Croosfaith Devotion',
+    summaryText: 'Brand: Croosfaith Devotion',
+    payload: { fields: { BRAND_NAME: 'Croosfaith Devotion', WA_NUMBER: '628123456789' }, sitemapRows: [], copyServices: [] }
+  });
+  assert.strictEqual(subData.ok, true);
+
+  const ov = callPost({ action: 'adminGetOverview', adminToken });
+  const proj = ov.projects.find(p => p.project_id === brandProjId);
+  assert(proj, 'Edelweiss audit project exists');
+  assert.strictEqual(proj.client_name, 'Edelweiss');
+  assert.strictEqual(proj.submitted_brand_name, 'Croosfaith Devotion');
+  assert.strictEqual(proj.submitted_brand_source, 'data');
+  assert.strictEqual(proj.brand_mismatch, true);
+
+  const portal = callPost({ action: 'getPortalState', clientToken: brandCliTok });
+  assert.strictEqual(portal.ok, true);
+  assert.strictEqual(portal.brand_mismatch, true);
+  assert.strictEqual(portal.submitted_brand_name, 'Croosfaith Devotion');
+});
+
+test('89. GAS Backend Keep Distinct clarification clears mismatch even when Proposal is finalized', () => {
+  const ov1 = callPost({ action: 'adminGetOverview', adminToken });
+  const proj = ov1.projects.find(p => p.project_id === brandProjId);
+  const nextCfg = Object.assign({}, proj.project_config, {
+    brand_name: 'Croosfaith Devotion',
+    brand_clarified_for: 'Croosfaith Devotion'
+  });
+
+  const keepRes = callPost({
+    action: 'adminSaveProject',
+    adminToken,
+    project: {
+      project_id: brandProjId,
+      blueprint_id: proj.blueprint_id,
+      client_name: 'Edelweiss',
+      client_email: proj.client_email,
+      is_portal_active: true,
+      active_pages: proj.active_pages,
+      project_config: nextCfg,
+      commercial: proj.commercial
+    }
+  });
+  assert.strictEqual(keepRes.ok, true);
+
+  const ov2 = callPost({ action: 'adminGetOverview', adminToken });
+  const updated = ov2.projects.find(p => p.project_id === brandProjId);
+  assert.strictEqual(updated.client_name, 'Edelweiss');
+  assert.strictEqual(updated.brand_name, 'Croosfaith Devotion');
+  assert.strictEqual(updated.brand_mismatch, false);
+
+  const portal = callPost({ action: 'getPortalState', clientToken: brandCliTok });
+  assert.strictEqual(portal.brand_name, 'Croosfaith Devotion');
+  assert.strictEqual(portal.brand_mismatch, false);
+});
+
+test('90. GAS Backend & MockDB Unify rename stores legacy slug_aliases so old ?edelweiss URL remains valid', () => {
+  const ov1 = callPost({ action: 'adminGetOverview', adminToken });
+  const proj = ov1.projects.find(p => p.project_id === brandProjId);
+  const syncCfg = Object.assign({}, proj.project_config, {
+    brand_name: '',
+    brand_clarified_for: 'Croosfaith Devotion'
+  });
+
+  const syncRes = callPost({
+    action: 'adminSaveProject',
+    adminToken,
+    project: {
+      project_id: brandProjId,
+      blueprint_id: proj.blueprint_id,
+      client_name: 'Croosfaith Devotion',
+      client_email: proj.client_email,
+      is_portal_active: true,
+      active_pages: proj.active_pages,
+      project_config: syncCfg,
+      commercial: proj.commercial
+    }
+  });
+  assert.strictEqual(syncRes.ok, true);
+  assert(syncRes.project_config.slug_aliases.includes('edelweiss'), 'GAS adds edelweiss to slug_aliases on rename');
+
+  const metaOld = callPost({ action: 'getPortalMeta', accessToken: 'edelweiss' });
+  assert.strictEqual(metaOld.ok, true);
+  assert.strictEqual(metaOld.project_id, brandProjId);
+  assert.strictEqual(metaOld.client_name, 'Croosfaith Devotion');
+
+  const metaNew = callPost({ action: 'getPortalMeta', accessToken: 'croosfaith-devotion' });
+  assert.strictEqual(metaNew.ok, true);
+  assert.strictEqual(metaNew.project_id, brandProjId);
+});
+
+(async () => {
+  // Verify MockDB parity in api.js
+  const noop = () => {};
+  const lsMem = {};
+  const mWin = {
+    location: { search: '?api=mock', href: 'http://127.0.0.1/?api=mock', origin: 'http://127.0.0.1', pathname: '/' },
+    addEventListener: noop,
+    dispatchEvent: noop,
+    navigator: { language: 'id-ID' },
+    sessionStorage: { getItem: k => lsMem[k] || null, setItem: (k, v) => { lsMem[k] = String(v); }, removeItem: k => { delete lsMem[k]; } },
+    localStorage: { getItem: k => lsMem[k] || null, setItem: (k, v) => { lsMem[k] = String(v); }, removeItem: k => { delete lsMem[k]; } },
+    URL: URL,
+    URLSearchParams: URLSearchParams
+  };
+  mWin.window = mWin;
+  mWin.document = {
+    documentElement: { lang: 'id' },
+    getElementById: () => null,
+    querySelector: () => null,
+    querySelectorAll: () => [],
+    addEventListener: noop,
+    createElement: () => ({ classList: { add: noop, remove: noop, toggle: noop }, setAttribute: noop, style: {} })
+  };
+  const mSb = vm.createContext({
+    window: mWin, document: mWin.document, navigator: mWin.navigator,
+    sessionStorage: mWin.sessionStorage, localStorage: mWin.localStorage,
+    URL: URL, URLSearchParams: URLSearchParams, AbortController: AbortController, TextEncoder: TextEncoder,
+    CustomEvent: function (t, o) { this.type = t; this.detail = o && o.detail; },
+    console, setTimeout, clearTimeout, crypto: require('crypto').webcrypto
+  });
+  ['config.js', 'currency.js', 'i18n.js', 'ui-utils.js', 'api.js'].forEach((fname) => {
+    vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'assets', 'js', fname), 'utf8'), mSb, { filename: fname });
+  });
+  const MockApi = mSb.window.AgencyHubApi;
+  const setupRes = await MockApi.apiCall('adminSetupPassword', { password: 'AdminMockPassword99', agencyName: 'Studio Test' }, 'POST');
+  assert.strictEqual(setupRes.ok, true);
+  const aTok = setupRes.adminToken;
+  const saveInit = await MockApi.apiCall('adminSaveProject', {
+    adminToken: aTok,
+    project: { project_id: 'PRJ-M-EDEL', client_name: 'Edelweiss', blueprint_id: 'COMPANY_PROFILE', access_pin: '654321' }
+  }, 'POST');
+  assert.strictEqual(saveInit.ok, true);
+  const vRes = await MockApi.apiCall('verifyClientPin', { accessToken: 'edelweiss', clientPin: '654321' }, 'POST');
+  assert.strictEqual(vRes.ok, true);
+  await MockApi.apiCall('saveSubmission', {
+    clientToken: vRes.clientToken,
+    pageKey: 'data',
+    mode: 'SUBMIT',
+    clientName: 'Croosfaith Devotion',
+    summaryText: 'Brand: Croosfaith Devotion',
+    payload: { fields: { BRAND_NAME: 'Croosfaith Devotion', WA_NUMBER: '628111' }, sitemapRows: [], copyServices: [] }
+  }, 'POST');
+  const mOv1 = await MockApi.apiCall('adminGetOverview', { adminToken: aTok }, 'POST');
+  const mp1 = mOv1.projects.find(x => x.project_id === 'PRJ-M-EDEL');
+  assert.strictEqual(mp1.brand_mismatch, true);
+  assert.strictEqual(mp1.submitted_brand_name, 'Croosfaith Devotion');
+
+  const mSync = await MockApi.apiCall('adminSaveProject', {
+    adminToken: aTok,
+    project: { project_id: 'PRJ-M-EDEL', client_name: 'Croosfaith Devotion', project_config: Object.assign({}, mp1.project_config, { brand_name: '', brand_clarified_for: 'Croosfaith Devotion' }) }
+  }, 'POST');
+  assert.strictEqual(mSync.ok, true);
+  assert(mSync.project_config.slug_aliases.includes('edelweiss'), 'MockDB saves legacy slug alias');
+
+  const mMetaOld = await MockApi.apiCall('getPortalMeta', { accessToken: 'edelweiss' }, 'POST');
+  assert.strictEqual(mMetaOld.ok, true);
+  assert.strictEqual(mMetaOld.project_id, 'PRJ-M-EDEL');
+  assert.strictEqual(mMetaOld.client_name, 'Croosfaith Devotion');
+  passed += 1;
+
+  assert(passed >= 91, 'At least 91 backend & parity checks must execute');
+  console.log('ALL_' + passed + '_BACKEND_TESTS: PASSED');
+})().catch((err) => {
+  console.error('ASYNC_TEST_FAILED:', err);
+  process.exit(1);
+});

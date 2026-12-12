@@ -17,6 +17,7 @@
   }
 
   const DRAFT_PREFIX = 'agency_hub_intake_draft_';
+  let editingIntakeAttIdx = -1;
 
   function getIntakeDraftKey() {
     return DRAFT_PREFIX + (Api.HubState.inviteToken || Api.HubState.inviteCode || 'PUBLIC');
@@ -39,18 +40,34 @@
       });
       return;
     }
-    wrap.innerHTML = list.map((att, idx) =>
-      '<div class="switch-row" style="margin-bottom:6px;">' +
-        '<div><strong>' + U.escapeHtml(att.file_name || t('common.attachment', 'Lampiran')) + '</strong>' +
+    wrap.innerHTML = list.map((att, idx) => {
+      const isEditing = idx === editingIntakeAttIdx;
+      const safeName = att.file_name || t('common.attachment', 'Lampiran');
+      const editFormHtml = isEditing
+        ? '<div class="inline-edit-panel">' +
+            '<div class="field" style="margin-bottom:8px;">' +
+              '<label for="intake-att-edit-input-' + idx + '">' + U.escapeHtml(isEn() ? 'Attachment File Name' : 'Nama Berkas Lampiran') + '</label>' +
+              '<input type="text" id="intake-att-edit-input-' + idx + '" value="' + U.escapeHtml(safeName) + '" maxlength="120">' +
+            '</div>' +
+            '<div class="actions-row">' +
+              '<button type="button" class="btn btn-sm btn-primary" data-save-intake-att="' + idx + '">' + U.escapeHtml(t('common.save_changes', 'Simpan Perubahan')) + '</button>' +
+              '<button type="button" class="btn btn-sm" data-cancel-intake-att="' + idx + '">' + U.escapeHtml(t('common.cancel', 'Batal')) + '</button>' +
+            '</div>' +
+          '</div>'
+        : '';
+      return '<div class="switch-row" style="margin-bottom:6px; flex-wrap:wrap;">' +
+        '<div><strong>' + U.escapeHtml(safeName) + '</strong>' +
           '<div class="hint">' + U.escapeHtml(att.mime_type || '-') +
           (att.uploaded_at ? ' | ' + U.escapeHtml(att.uploaded_at) : '') +
           ' | ' + U.escapeHtml(t('intake.att_saved_drive', 'Tersimpan di Drive')) + '</div>' +
         '</div>' +
         '<div class="actions-row">' +
-          '<button type="button" class="btn btn-sm btn-danger" data-rm-intake-att="' + idx + '">' + U.escapeHtml(t('common.remove', 'Hapus')) + '</button>' +
+          '<button type="button" class="btn btn-sm" data-edit-intake-att="' + idx + '" aria-label="' + U.escapeHtml((isEn() ? 'Edit ' : 'Edit ') + safeName) + '">' + U.escapeHtml(t('common.edit', 'Edit')) + '</button>' +
+          '<button type="button" class="btn btn-sm btn-danger" data-rm-intake-att="' + idx + '" aria-label="' + U.escapeHtml((isEn() ? 'Remove ' : 'Hapus ') + safeName) + '">' + U.escapeHtml(t('common.remove', 'Hapus')) + '</button>' +
         '</div>' +
-      '</div>'
-    ).join('');
+        editFormHtml +
+      '</div>';
+    }).join('');
   }
 
   function renderBlueprintsSelect(blueprints, selectedId) {
@@ -413,13 +430,109 @@
       }
     });
 
-    document.getElementById('intake-attachments-list').addEventListener('click', (e) => {
+    document.getElementById('intake-attachments-list').addEventListener('click', async (e) => {
+      const editBtn = e.target.closest('[data-edit-intake-att]');
+      if (editBtn) {
+        editingIntakeAttIdx = parseInt(editBtn.getAttribute('data-edit-intake-att'), 10);
+        renderAttachmentsList();
+        const inp = document.getElementById('intake-att-edit-input-' + editingIntakeAttIdx);
+        if (inp) inp.focus();
+        return;
+      }
+
+      const cancelBtn = e.target.closest('[data-cancel-intake-att]');
+      if (cancelBtn) {
+        editingIntakeAttIdx = -1;
+        renderAttachmentsList();
+        return;
+      }
+
+      const saveBtn = e.target.closest('[data-save-intake-att]');
+      if (saveBtn) {
+        const idx = parseInt(saveBtn.getAttribute('data-save-intake-att'), 10);
+        const att = Api.HubState.intakeAttachments[idx];
+        const inp = document.getElementById('intake-att-edit-input-' + idx);
+        const nextName = inp ? inp.value.trim() : '';
+        if (!att) return;
+        if (!nextName) {
+          if (inp) {
+            U.setFieldError(inp, isEn() ? 'Attachment name is required.' : 'Nama lampiran wajib diisi.');
+            inp.focus();
+          }
+          return;
+        }
+        await U.withButtonLock(saveBtn, isEn() ? 'Saving...' : 'Menyimpan...', async () => {
+          try {
+            let finalName = nextName;
+            if (att.drive_file_id) {
+              const res = await Api.apiCall('updateRequestAttachment', {
+                inviteToken: Api.HubState.inviteToken,
+                intakeToken: Api.getIntakeToken(),
+                driveFileId: att.drive_file_id,
+                fileName: nextName
+              }, 'POST');
+              if (!res || !res.ok) {
+                if (res && res.authExpired) {
+                  Api.setIntakeToken('');
+                  U.showToast(res.error || (isEn() ? 'Form session expired.' : 'Sesi formulir berakhir.'));
+                  await loadIntakeView(Api.HubState.inviteToken);
+                  return;
+                }
+                U.showToast((res && res.error) ? res.error : (isEn() ? 'Failed to rename attachment.' : 'Gagal mengubah nama lampiran.'));
+                return;
+              }
+              finalName = res.file_name || nextName;
+            }
+            att.file_name = finalName;
+            editingIntakeAttIdx = -1;
+            renderAttachmentsList();
+            scheduleIntakeDraftSave();
+            U.showToast(isEn() ? 'Attachment updated.' : 'Lampiran berhasil diperbarui.');
+          } catch (err) {
+            U.showToast((isEn() ? 'Connection issue: ' : 'Kendala koneksi: ') + err.message);
+          }
+        });
+        return;
+      }
+
       const btn = e.target.closest('[data-rm-intake-att]');
       if (!btn) return;
       const idx = parseInt(btn.getAttribute('data-rm-intake-att'), 10);
-      Api.HubState.intakeAttachments.splice(idx, 1);
-      renderAttachmentsList();
-      scheduleIntakeDraftSave();
+      const att = Api.HubState.intakeAttachments[idx];
+      if (!att) return;
+      U.openConfirmModal({
+        title: isEn() ? 'Delete Attachment' : 'Hapus Lampiran',
+        desc: (isEn() ? 'Remove "' : 'Hapus lampiran "') + (att.file_name || '') + (isEn() ? '" from this request and Google Drive?' : '" dari pengajuan ini dan Google Drive?'),
+        okLabel: t('common.remove', 'Hapus'),
+        danger: true,
+        onConfirm: async () => {
+          await U.withButtonLock(btn, isEn() ? 'Deleting...' : 'Menghapus...', async () => {
+            try {
+              if (att.drive_file_id) {
+                const res = await Api.apiCall('deleteRequestAttachment', {
+                  inviteToken: Api.HubState.inviteToken,
+                  intakeToken: Api.getIntakeToken(),
+                  driveFileId: att.drive_file_id
+                }, 'POST');
+                if (res && !res.ok && res.authExpired) {
+                  Api.setIntakeToken('');
+                  U.showToast(res.error || (isEn() ? 'Form session expired.' : 'Sesi formulir berakhir.'));
+                  await loadIntakeView(Api.HubState.inviteToken);
+                  return;
+                }
+              }
+              Api.HubState.intakeAttachments.splice(idx, 1);
+              if (editingIntakeAttIdx === idx) editingIntakeAttIdx = -1;
+              else if (editingIntakeAttIdx > idx) editingIntakeAttIdx -= 1;
+              renderAttachmentsList();
+              scheduleIntakeDraftSave();
+              U.showToast(isEn() ? 'Attachment deleted.' : 'Lampiran berhasil dihapus.');
+            } catch (err) {
+              U.showToast((isEn() ? 'Connection issue: ' : 'Kendala koneksi: ') + err.message);
+            }
+          });
+        }
+      });
     });
 
     document.getElementById('btn-intake-submit').addEventListener('click', async function () {

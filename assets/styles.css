@@ -426,6 +426,8 @@ code, .mono {
   border-top: 0;
   border-bottom: 1.5px solid var(--ink);
   position: relative;
+  max-width: 100%;
+  overflow-x: clip;
 }
 
 .nav-strip::after {
@@ -477,6 +479,8 @@ code, .mono {
   flex-wrap: nowrap;
   gap: 6px;
   padding: 8px 12px;
+  max-width: 100%;
+  min-width: 0;
   overflow-x: auto;
   overflow-y: hidden;
   -webkit-overflow-scrolling: touch;
@@ -1723,6 +1727,37 @@ input:focus, select:focus, textarea:focus {
   border-radius: var(--radius-md);
   padding: 12px 14px;
   background: var(--card);
+}
+
+.asset-card-actions {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--rule);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.inline-edit-panel {
+  margin-top: 10px;
+  padding: 10px 12px;
+  background: var(--subtle);
+  border: 1.5px solid var(--ink);
+  width: 100%;
+  flex: 1 0 100%;
+}
+
+.saved-proof-box {
+  padding: 10px 12px;
+  background: var(--ok-bg);
+  border: 1.5px solid var(--ok-border);
+  color: var(--ok-ink);
+  margin-bottom: 10px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
 }
 
 .invoice-sheet {
@@ -3545,4 +3580,49 @@ input:focus, select:focus, textarea:focus {
     break-inside: avoid;
     page-break-inside: avoid;
   }
+}
+
+/* Brand vs Client Name clarification banner & Form Data hint */
+.brand-mismatch-banner {
+  margin-bottom: 12px;
+  padding: 12px 14px;
+  background: #FDF6E9;
+  border: 1.5px solid var(--ink);
+  border-left: 5px solid #B45309;
+  color: var(--ink);
+  border-radius: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+.brand-mismatch-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+.brand-mismatch-body {
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--ink);
+  margin-bottom: 10px;
+}
+.brand-mismatch-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.brand-mismatch-actions .btn {
+  min-height: 44px;
+}
+.brand-diff-hint {
+  margin-top: 6px;
+  padding: 8px 10px;
+  background: var(--subtle);
+  border: 1.5px solid var(--ink);
+  border-left: 4px solid #B45309;
+  color: var(--ink);
+  font-size: 12.5px;
+  line-height: 1.4;
+  border-radius: 0;
 }

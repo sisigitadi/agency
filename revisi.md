@@ -2,11 +2,26 @@
 
 **Status Saat Ini:** **Tidak ada revisi tertunda.**
 
-Seluruh item revisi hingga **`R-088`** sudah diterapkan, diverifikasi (`ALL_76_BACKEND_TESTS: PASSED`, `node --check` seluruh JS & `sw.js`, verifikasi kontras `contrast-check.py`, dan pengecekan bebas em dash), dan disinkronkan ke Zona Bawah [prd.md](prd.md), [DESIGN.md](DESIGN.md), [RetroBOT.md](RetroBOT.md), serta [CHANGELOG.md](CHANGELOG.md).
+Seluruh item revisi hingga **`R-090`** sudah diterapkan, diverifikasi (`ALL_91_BACKEND_TESTS: PASSED`, `node --check` seluruh JS & `sw.js`, uji alur live Chrome desktop & mobile, dan pengecekan bebas em dash), serta disinkronkan ke [CHANGELOG.md](CHANGELOG.md) dan `revisi.md`.
 
 ---
 
-## Ringkasan Log Eksekusi Terbaru (`R-088`)
+## Ringkasan Log Eksekusi Terbaru (`R-090`)
+
+- **`R-090` (Audit & Revisi Klarifikasi Identitas Klien Spreadsheet vs Nama Brand Website, Kasus `Edelweiss` vs `Croosfaith Devotion`)**:
+  - **Backend & MockDB (`backend/agency-hub-backend.gs`, `assets/js/api.js`, `BACKEND_REVISION: 2026-12-12-r90`)**: Menambahkan properti `brand_name`, `brand_clarified_for`, dan `slug_aliases` pada `project_config` (tanpa mengubah skema kolom Sheet `Projects`), deteksi otomatis perbedaan antara `Projects.client_name` dan `payload.fields.BRAND_NAME` / `proposal.company` via `extractSubmittedBrandFromPayload_`, `computeProjectBrandAudit_`, dan `getLatestProjectOverviewMeta_` (`brand_mismatch`, `submitted_brand_name`, `submitted_brand_source`), Pass 3 `slug_aliases` pada `findProjectByAccessToken_` dan `findMockProjectByAccessToken` agar link lama (seperti `?edelweiss`) tetap aktif setelah perubahan nama, serta pencatatan alias slug otomatis di `handleAdminSaveProject_` termasuk saat proposal terkunci.
+  - **Portal Klien (`index.html`, `assets/js/client-portal.js`, `assets/js/i18n.js`, `assets/styles.css`, `sw.js`)**: Memperbaiki bug pembacaan `getClientBrandDisplayName(data)` agar membaca `latest_states.data.payload.fields.BRAND_NAME` (selain `brand_name` terkonfirmasi), menampilkan identitas ganda pada header (`Croosfaith Devotion (Edelweiss)`), baris terpisah `#inv-sheet-client-brand` pada Invoice dan Ringkasan Klien bila berbeda dari `client_name`, serta petunjuk langsung `#data-brand-diff-hint` di bawah `#f-brand` saat klien mengetik nama brand yang berbeda dari nama proyek terdaftar; seluruh aset diperbarui ke `?v=20261212r90`.
+  - **Workspace Pengembang (`assets/js/dev-workspace.js`, `tests/backend.test.js`)**: Memperjelas label `#adm-client-name`, menambah input opsional `#adm-brand-name`, banner klarifikasi `#adm-brand-mismatch-banner` di Tab 2 lengkap dengan 1-klik `Samakan Nama` (menyimpan alias link lama) dan `Tetap Bedakan (Klien & Brand)`, info alias link `#adm-portal-aliases-hint` di Kartu Akses Klien, penyatuan pencarian/dropdown/pill/invoice/ringkasan lintas tab, lencana selisih + tombol lompat di Tab 5 Tinjauan (`[data-goto-brand-clarify]`), serta menambah uji otomatis #87-#90 + paritas MockDB (`ALL_91_BACKEND_TESTS: PASSED`).
+  - **Deploy Produksi & Klarifikasi Live**: Backend GAS telah dideploy ulang ke **Version `@21`** (`BACKEND_REVISION: 2026-12-12-r90`) pada deployment `AKfycbwGELh4b-uozPebzDgyHUKWYVerxv31VTC7YYxxSUODok2EIS7BWWSg8HxffCADSuwObQ`, klarifikasi proyek live `PRJ-202612-002` telah diterapkan via **Tetap Bedakan (Klien & Brand)** (`client_name: Edelweiss`, `brand_name: Croosfaith Devotion`), dan frontend dipublikasikan ke GitHub Pages (`main`).
+
+## Ringkasan Log Eksekusi Sebelumnya (`R-089`)
+
+- **`R-089` (Tombol Edit & Hapus Lengkap untuk Input Tersimpan & Berkas Terupload)**:
+  - **Backend & MockDB (`backend/agency-hub-backend.gs`, `assets/js/api.js`, `BACKEND_REVISION: 2026-12-12-r89`)**: Menambahkan endpoint `updateRequestAttachment`, `deleteRequestAttachment`, `deleteClientDraft`, `updateClientAsset`, `deleteClientAsset`, `deleteInvoicePaymentProof`, `adminUpdateInvite`, `adminDeleteInvite`, `adminUpdateLead`, `adminDeleteLead`, `adminDeleteSubmission`, dan `adminUpdateProjectNote`, serta dukungan `keepExistingProof: true` pada `submitInvoicePayment` dengan sinkronisasi Google Drive (`setName`, `setTrashed`), rekonsiliasi `LatestState`, dan validasi hak akses per peran/status arsip.
+  - **Stage 0 & Portal Klien (`index.html`, `assets/styles.css`, `assets/js/intake.js`, `assets/js/client-portal.js`, `assets/js/i18n.js`, `sw.js`)**: Menambahkan tombol `Edit` dan `Hapus` beserta panel edit sebaris dan modal konfirmasi pada lampiran pengajuan awal, berkas aset proyek terunggah, bukti pembayaran invoice tersimpan (ubah catatan/ganti bukti/hapus bukti), tombol `Hapus Draf Tersimpan` di server untuk 6 halaman formulir klien, serta reset baris tunggal daftar dinamis; seluruh aset diperbarui ke `?v=20261212r89`.
+  - **Workspace Pengembang (`assets/js/dev-workspace.js`, `tests/backend.test.js`)**: Menambahkan `Edit` dan `Hapus` pada Catatan Lapangan (Tab 2), Tautan Undangan Khusus & Daftar Permintaan Masuk (Tab 1 + modal detail), Daftar Kiriman Dokumen & Aset Proyek Terunggah (Tab 5 + modal peninjauan), serta Bagian Data Kustom (Tab 2); menambah 10 uji otomatis (`ALL_86_BACKEND_TESTS: PASSED`).
+
+## Ringkasan Log Eksekusi Sebelumnya (`R-088`)
 
 - **`R-088` (Perbaikan Kontras `--info-border`, Animasi Non-Loop `.heart-beat-icon`, & Sinkronisasi Dokumen)**:
   - Mengubah `--info-border` di `assets/styles.css` menjadi `#2D6E96` (`4.87:1` PASS WCAG AA/non-teks di atas `#E7F2F5`), menjaga `--sky: #6FA8C9` hanya untuk ornamen non-kritis.

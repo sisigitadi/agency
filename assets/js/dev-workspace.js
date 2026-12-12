@@ -49,6 +49,12 @@
   let draggedMilestoneIndex = -1;
   let expandedDevMilestoneIdx = -1;
   let draggedBpBlockIndex = -1;
+  let editingMarginNoteId = '';
+  let editingInviteCode = '';
+  let isEditingLeadDetail = false;
+  let editingDevAssetId = '';
+  let currentInspectAssets = [];
+  let editingDevDataBlockKey = '';
 
   function updateDevEnvLinksBadge() {
     const badgeEl = document.getElementById('ms-links-count');
@@ -313,8 +319,21 @@
     const wrap = document.getElementById('adm-cfg-data-blocks');
     if (!wrap) return;
     const items = Array.isArray(Api.HubState.devDataBlocks) ? Api.HubState.devDataBlocks : [];
-    wrap.innerHTML = items.map((item, idx) =>
-      '<div class="switch-row stage-sortable" draggable="true" data-db-idx="' + idx + '" data-db-key="' + U.escapeHtml(item.key) + '">' +
+    wrap.innerHTML = items.map((item, idx) => {
+      const isEditing = Boolean(item.isCustom && editingDevDataBlockKey === item.key);
+      const editHtml = isEditing
+        ? '<div class="inline-edit-panel">' +
+            '<div class="grid-2" style="margin-bottom:8px;">' +
+              '<div class="field"><label for="adm-db-edit-title-' + U.escapeHtml(item.key) + '">' + U.escapeHtml(isEn() ? 'Section Title' : 'Judul Bagian Data') + '</label><input type="text" id="adm-db-edit-title-' + U.escapeHtml(item.key) + '" value="' + U.escapeHtml(U.stripOrderPrefix(item.title)) + '" maxlength="80"></div>' +
+              '<div class="field"><label for="adm-db-edit-desc-' + U.escapeHtml(item.key) + '">' + U.escapeHtml(isEn() ? 'Client Guidance (Optional)' : 'Petunjuk Pengisian (Opsional)') + '</label><input type="text" id="adm-db-edit-desc-' + U.escapeHtml(item.key) + '" value="' + U.escapeHtml(item.desc || '') + '" maxlength="200"></div>' +
+            '</div>' +
+            '<div class="actions-row">' +
+              '<button type="button" class="btn btn-sm btn-primary" data-adm-db-save="' + U.escapeHtml(item.key) + '">' + U.escapeHtml(t('common.save_changes', 'Simpan Perubahan')) + '</button>' +
+              '<button type="button" class="btn btn-sm" data-adm-db-cancel="' + U.escapeHtml(item.key) + '">' + U.escapeHtml(t('common.cancel', 'Batal')) + '</button>' +
+            '</div>' +
+          '</div>'
+        : '';
+      return '<div class="switch-row stage-sortable" style="flex-wrap:wrap;" draggable="true" data-db-idx="' + idx + '" data-db-key="' + U.escapeHtml(item.key) + '">' +
         '<div style="display:flex; align-items:flex-start; gap:10px; flex:1 1 220px; min-width:0;">' +
           '<div class="stage-lead-controls">' +
             '<span class="stage-drag-handle" title="Seret untuk memindahkan urutan" aria-label="Seret untuk memindahkan urutan">&#x22EE;&#x22EE;</span>' +
@@ -338,11 +357,13 @@
             '<span data-adm-db-label="' + U.escapeHtml(item.key) + '">' + (item.active ? 'Aktif' : 'Nonaktif') + '</span>' +
           '</label>' +
           (item.isCustom
-            ? '<button type="button" class="btn btn-sm btn-danger" data-adm-db-delete="' + U.escapeHtml(item.key) + '">' + U.escapeHtml(isEn() ? 'Remove' : 'Hapus') + '</button>'
+            ? '<button type="button" class="btn btn-sm" data-adm-db-edit="' + U.escapeHtml(item.key) + '">' + U.escapeHtml(t('common.edit', 'Edit')) + '</button>' +
+              '<button type="button" class="btn btn-sm btn-danger" data-adm-db-delete="' + U.escapeHtml(item.key) + '">' + U.escapeHtml(isEn() ? 'Remove' : 'Hapus') + '</button>'
             : '') +
         '</div>' +
-      '</div>'
-    ).join('');
+        editHtml +
+      '</div>';
+    }).join('');
   }
 
   function moveDevDataBlock(fromIdx, toIdx) {
@@ -1006,8 +1027,9 @@
       const lead = reqIdKey ? leads.find(l => String(l.request_id || '').trim().toUpperCase() === reqIdKey) : null;
       const clientWa = getResolvedProjectClientWa(p, ov);
       const bp = blueprints.find(b => b.blueprint_id === p.blueprint_id);
+      const effBrand = getProjectEffectiveBrand(p);
       const matched = [
-        p.project_id, p.client_name, p.client_email, clientWa, p.blueprint_id, bp && bp.name,
+        p.project_id, p.client_name, effBrand, p.submitted_brand_name, p.client_email, clientWa, p.blueprint_id, bp && bp.name,
         p.commercial && p.commercial.sow_number, lead && lead.company_name, lead && lead.project_type
       ].some(c => matchesSearchField(c, qLower, qDigits));
       if (matched) {
@@ -1015,7 +1037,7 @@
           type: 'project',
           id: p.project_id,
           badge: isEn() ? 'PROJECT' : 'PROYEK',
-          title: (p.client_name || '-') + ' (' + p.project_id + ')',
+          title: (p.client_name || '-') + (hasDistinctProjectBrand(p) ? (' / ' + effBrand) : '') + ' (' + p.project_id + ')',
           meta: ((bp && bp.name) || (lead && lead.project_type) || p.blueprint_id) + (clientWa ? ' | WA: ' + clientWa : '')
         });
       }
@@ -1024,8 +1046,9 @@
     invoices.forEach(inv => {
       const proj = projects.find(p => p.project_id === inv.project_id) || {};
       const clientWa = getResolvedProjectClientWa(proj, ov);
+      const effBrand = getProjectEffectiveBrand(proj);
       const matched = [
-        inv.invoice_no, inv.title, inv.project_id, proj.client_name, clientWa
+        inv.invoice_no, inv.title, inv.project_id, proj.client_name, effBrand, proj.submitted_brand_name, clientWa
       ].some(c => matchesSearchField(c, qLower, qDigits));
       if (matched) {
         hits.push({
@@ -1034,7 +1057,7 @@
           projectId: inv.project_id,
           badge: 'INVOICE',
           title: inv.invoice_no + ' - ' + (inv.title || '-'),
-          meta: (proj.client_name || inv.project_id) + ' | ' + U.formatIdr(inv.grand_total) + ' | ' + U.translateStatusLabel(inv.status)
+          meta: (proj.client_name || inv.project_id) + (hasDistinctProjectBrand(proj) ? (' / ' + effBrand) : '') + ' | ' + U.formatIdr(inv.grand_total) + ' | ' + U.translateStatusLabel(inv.status)
         });
       }
     });
@@ -1068,8 +1091,121 @@
     ).join('');
   }
 
+  function normalizeBrandCompare(s) {
+    return String(s || '').trim().replace(/\s+/g, ' ').toLowerCase();
+  }
+
+  function getProjectEffectiveBrand(proj) {
+    if (!proj || typeof proj !== 'object') return '';
+    const cfg = (proj.project_config && typeof proj.project_config === 'object') ? proj.project_config : {};
+    return String(proj.brand_name || cfg.brand_name || proj.submitted_brand_name || '').trim();
+  }
+
+  function hasDistinctProjectBrand(proj) {
+    if (!proj || typeof proj !== 'object') return false;
+    const eff = getProjectEffectiveBrand(proj);
+    if (!eff) return false;
+    return normalizeBrandCompare(eff) !== normalizeBrandCompare(proj.client_name);
+  }
+
+  function renderBrandMismatchBanner(proj) {
+    const banner = document.getElementById('adm-brand-mismatch-banner');
+    if (!banner) return;
+    if (!proj || !proj.brand_mismatch || !proj.submitted_brand_name) {
+      banner.classList.add('hidden');
+      banner.innerHTML = '';
+      return;
+    }
+    const clientName = proj.client_name || proj.project_id;
+    const subBrand = proj.submitted_brand_name;
+    const srcLabel = proj.submitted_brand_source === 'proposal'
+      ? (isEn() ? 'Proposal Form' : 'Formulir Proposal')
+      : (isEn() ? 'Client Data Form' : 'Form Data Klien');
+    const titleTxt = t('dev.brand_mismatch_title', isEn() ? 'Client vs Brand Name Clarification' : 'Klarifikasi Nama Klien vs Brand');
+    const syncLabel = isEn() ? ('Unify to "' + subBrand + '"') : ('Samakan ke "' + subBrand + '"');
+    const keepLabel = t('dev.brand_keep_btn', isEn() ? 'Keep Distinct (Client & Brand)' : 'Tetap Bedakan (Klien & Brand)');
+    const oldSlug = (Api.slugifyClientBrand && proj.client_name) ? Api.slugifyClientBrand(proj.client_name) : '';
+    const bodyHtml = isEn()
+      ? ('The spreadsheet records client_name as <strong>' + U.escapeHtml(clientName) + '</strong>, while ' + U.escapeHtml(srcLabel) + ' submitted Brand Name <strong>' + U.escapeHtml(subBrand) + '</strong> for the same project.' +
+        (oldSlug ? (' Unifying the name keeps the existing link <code>?' + U.escapeHtml(oldSlug) + '</code> active, or edit manually above if there is a typo.') : ' Edit manually above if there is a typo.'))
+      : ('Spreadsheet mencatat <code>client_name</code> <strong>' + U.escapeHtml(clientName) + '</strong>, sedangkan ' + U.escapeHtml(srcLabel) + ' menulis Brand <strong>' + U.escapeHtml(subBrand) + '</strong> untuk proyek yang sama.' +
+        (oldSlug ? (' Menyamakan nama tetap menjaga link lama <code>?' + U.escapeHtml(oldSlug) + '</code> aktif, atau sunting manual di kolom atas bila ada salah ketik.') : ' Sunting manual di kolom atas bila ada salah ketik.'));
+
+    banner.innerHTML =
+      '<div class="brand-mismatch-head">' +
+        '<span class="badge badge-warn">' + U.escapeHtml(isEn() ? 'DIFFERENT BRAND' : 'NAMA BERBEDA') + '</span>' +
+        '<strong>' + U.escapeHtml(titleTxt) + '</strong>' +
+      '</div>' +
+      '<div class="brand-mismatch-body">' + bodyHtml + '</div>' +
+      '<div class="brand-mismatch-actions">' +
+        '<button type="button" class="btn btn-sm btn-dark" id="btn-brand-sync-to-submitted" data-proj-id="' + U.escapeHtml(proj.project_id) + '">' + U.escapeHtml(syncLabel) + '</button>' +
+        '<button type="button" class="btn btn-sm" id="btn-brand-keep-distinct" data-proj-id="' + U.escapeHtml(proj.project_id) + '">' + U.escapeHtml(keepLabel) + '</button>' +
+      '</div>';
+    banner.classList.remove('hidden');
+  }
+
+  async function clarifyProjectBrandName(mode, triggerBtn) {
+    const pid = (triggerBtn && triggerBtn.getAttribute('data-proj-id')) ||
+      (document.getElementById('adm-project-select') && document.getElementById('adm-project-select').value) || '';
+    const ov = Api.HubState.adminOverview || {};
+    const proj = (ov.projects || []).find(p => p.project_id === pid);
+    if (!proj || !proj.submitted_brand_name) return;
+
+    const existingCfg = proj.project_config ? JSON.parse(JSON.stringify(proj.project_config)) : {};
+    const subBrand = String(proj.submitted_brand_name || '').trim();
+    const nextClientName = mode === 'sync' ? subBrand : (proj.client_name || proj.project_id);
+    existingCfg.brand_name = mode === 'sync' ? '' : subBrand;
+    existingCfg.brand_clarified_for = subBrand;
+    if (!Array.isArray(existingCfg.slug_aliases)) existingCfg.slug_aliases = [];
+
+    const payload = {
+      project_id: proj.project_id,
+      blueprint_id: proj.blueprint_id,
+      client_name: nextClientName,
+      client_wa: getResolvedProjectClientWa(proj, ov),
+      client_email: proj.client_email || '',
+      is_portal_active: proj.is_portal_active !== false,
+      active_pages: proj.active_pages || {},
+      project_config: existingCfg,
+      commercial: proj.commercial || {}
+    };
+
+    await U.withButtonLock(triggerBtn, isEn() ? 'Saving...' : 'Menyimpan...', async () => {
+      try {
+        const res = await Api.apiCall('adminSaveProject', {
+          adminToken: Api.getAdminToken(),
+          project: payload
+        }, 'POST');
+        if (checkAuthExpiredResponse(res)) return;
+        if (res && res.ok) {
+          await loadAdminOverview({ preserveForms: true });
+          populateAdminProjectForm(proj.project_id);
+          renderDevSubmissionsTable();
+          U.showToast(
+            mode === 'sync'
+              ? (isEn() ? ('Project client name unified to "' + subBrand + '". Legacy URL aliases preserved.') : ('Nama proyek disamakan ke "' + subBrand + '". Link lama tetap aktif.'))
+              : (isEn() ? ('Brand "' + subBrand + '" saved separately under client "' + nextClientName + '".') : ('Brand "' + subBrand + '" dikonfirmasi terpisah dari klien "' + nextClientName + '".'))
+          );
+        } else {
+          U.showToast((res && res.error) ? res.error : (isEn() ? 'Failed to clarify project brand.' : 'Gagal menyimpan klarifikasi nama.'));
+        }
+      } catch (err) {
+        U.showToast((isEn() ? 'Connection issue: ' : 'Kendala koneksi: ') + err.message);
+      }
+    });
+  }
+
   function formatProjectOptionLabel(p) {
-    return (p.is_archived ? '[ARSIP] ' : '') + (p.client_name || (isEn() ? 'Unnamed Client' : 'Tanpa Nama')) + ' (' + p.project_id + ')';
+    const archivePrefix = p.is_archived ? '[ARSIP] ' : '';
+    const baseName = p.client_name || (isEn() ? 'Unnamed Client' : 'Tanpa Nama');
+    const confirmedBrand = String(p.brand_name || (p.project_config && p.project_config.brand_name) || '').trim();
+    let suffix = '';
+    if (confirmedBrand && normalizeBrandCompare(confirmedBrand) !== normalizeBrandCompare(baseName)) {
+      suffix = ' / ' + confirmedBrand;
+    } else if (p.brand_mismatch && p.submitted_brand_name) {
+      suffix = ' [! Brand: ' + p.submitted_brand_name + ']';
+    }
+    return archivePrefix + baseName + suffix + ' (' + p.project_id + ')';
   }
 
   function updateDevHeaderClientPill(projectId) {
@@ -1087,7 +1223,11 @@
       pill.classList.add('hidden');
       return;
     }
-    pill.textContent = (isEn() ? 'CLIENT: ' : 'KLIEN: ') + (proj.client_name || proj.project_id || '-');
+    const effBrand = getProjectEffectiveBrand(proj);
+    const brandNote = (effBrand && normalizeBrandCompare(effBrand) !== normalizeBrandCompare(proj.client_name))
+      ? (' (Brand: ' + effBrand + ')')
+      : '';
+    pill.textContent = (isEn() ? 'CLIENT: ' : 'KLIEN: ') + (proj.client_name || proj.project_id || '-') + brandNote;
     pill.classList.remove('hidden');
   }
 
@@ -1204,6 +1344,18 @@
       waLinkEl.href = oneLiner
         ? ('https://wa.me/' + targetWa + '?text=' + encodeURIComponent(oneLiner))
         : '#';
+    }
+    const aliasesHintEl = document.getElementById('adm-portal-aliases-hint');
+    if (aliasesHintEl) {
+      const aliases = Array.isArray(proj.slug_aliases) ? proj.slug_aliases : [];
+      if (aliases.length) {
+        aliasesHintEl.innerHTML = U.escapeHtml(t('dev.brand_alias_hint', isEn() ? 'Legacy links still active:' : 'Link lama tetap aktif:')) + ' ' +
+          aliases.map(a => '<code>?' + U.escapeHtml(a) + '</code>').join(' ');
+        aliasesHintEl.classList.remove('hidden');
+      } else {
+        aliasesHintEl.innerHTML = '';
+        aliasesHintEl.classList.add('hidden');
+      }
     }
   }
 
@@ -1430,6 +1582,7 @@
             (!l.converted_project_id
               ? '<button type="button" class="btn btn-sm btn-primary" data-open-convert-lead="' + U.escapeHtml(l.request_id) + '">Jadikan Proyek</button>'
               : '<button type="button" class="btn btn-sm" data-jump-project="' + U.escapeHtml(l.converted_project_id) + '">Buka Proyek</button>') +
+            '<button type="button" class="btn btn-sm btn-danger" data-del-lead="' + U.escapeHtml(l.request_id) + '">' + U.escapeHtml(t('common.remove', 'Hapus')) + '</button>' +
           '</div></td>' +
         '</tr>';
       }).join('');
@@ -1458,6 +1611,8 @@
           '<td data-label="Aksi"><div class="actions-row">' +
             '<button type="button" class="btn btn-sm" data-copy-url="' + U.escapeHtml(invUrl) + '" data-copy-lbl="Tautan Undangan">Salin Tautan</button>' +
             (waHref ? '<a href="' + U.escapeHtml(waHref) + '" target="_blank" rel="noopener noreferrer" class="btn btn-sm">Kirim WA</a>' : '') +
+            '<button type="button" class="btn btn-sm" data-edit-invite="' + U.escapeHtml(iv.invite_code) + '">' + U.escapeHtml(t('common.edit', 'Edit')) + '</button>' +
+            '<button type="button" class="btn btn-sm btn-danger" data-del-invite="' + U.escapeHtml(iv.invite_code) + '">' + U.escapeHtml(t('common.remove', 'Hapus')) + '</button>' +
           '</div></td>' +
         '</tr>';
       }).join('');
@@ -1474,16 +1629,47 @@
       listEl.innerHTML = '<div class="hint">' + (isEn() ? 'No field notes recorded for this project yet.' : 'Belum ada catatan lapangan tersimpan untuk proyek ini.') + '</div>';
       return;
     }
-    listEl.innerHTML = notes.map(n =>
-      '<div class="margin-note-item">' +
+    const tagChoices = [
+      { v: 'KESEPAKATAN', l: t('dev.tag_agreement', 'KESEPAKATAN') },
+      { v: 'CATATAN', l: t('dev.tag_note', 'CATATAN') },
+      { v: 'REVISI', l: t('dev.tag_revision', 'REVISI') },
+      { v: 'PENTING', l: t('dev.tag_important', 'PENTING') },
+      { v: 'GARANSI', l: t('dev.tag_warranty', 'GARANSI') }
+    ];
+    listEl.innerHTML = notes.map(n => {
+      const nid = String(n.id || n.note_id || '');
+      const isEditing = Boolean(editingMarginNoteId && editingMarginNoteId === nid);
+      const editHtml = isEditing
+        ? '<div class="inline-edit-panel">' +
+            '<div class="grid-3" style="margin-bottom:8px;">' +
+              '<div class="field"><label for="adm-note-edit-tag-' + U.escapeHtml(nid) + '">' + U.escapeHtml(t('dev.note_tag_lbl', 'Label Stempel')) + '</label>' +
+                '<select id="adm-note-edit-tag-' + U.escapeHtml(nid) + '">' +
+                  tagChoices.map(tc => '<option value="' + tc.v + '"' + ((n.tag || 'CATATAN') === tc.v ? ' selected' : '') + '>' + U.escapeHtml(tc.l) + '</option>').join('') +
+                '</select>' +
+              '</div>' +
+              '<div class="field col-span-2"><label for="adm-note-edit-text-' + U.escapeHtml(nid) + '">' + U.escapeHtml(t('dev.note_text_lbl', 'Isi Catatan Lapangan')) + '</label>' +
+                '<input type="text" id="adm-note-edit-text-' + U.escapeHtml(nid) + '" value="' + U.escapeHtml(n.text || '') + '" maxlength="400">' +
+              '</div>' +
+            '</div>' +
+            '<div class="actions-row">' +
+              '<button type="button" class="btn btn-sm btn-primary" data-save-proj-note="' + U.escapeHtml(nid) + '">' + U.escapeHtml(t('common.save_changes', 'Simpan Perubahan')) + '</button>' +
+              '<button type="button" class="btn btn-sm" data-cancel-proj-note="' + U.escapeHtml(nid) + '">' + U.escapeHtml(t('common.cancel', 'Batal')) + '</button>' +
+            '</div>' +
+          '</div>'
+        : '';
+      return '<div class="margin-note-item">' +
         '<div class="margin-note-meta">' +
           '<span class="badge badge-neutral">' + U.escapeHtml(n.tag || 'CATATAN') + '</span>' +
           '<span>' + U.escapeHtml(n.author || 'Studio') + (n.created_at ? ' | ' + U.escapeHtml(n.created_at) : '') + '</span>' +
-          '<button type="button" class="btn btn-sm btn-danger" style="margin-left:auto;" data-del-proj-note="' + U.escapeHtml(n.id || n.note_id || '') + '">Hapus</button>' +
+          '<div class="actions-row" style="margin-left:auto;">' +
+            '<button type="button" class="btn btn-sm" data-edit-proj-note="' + U.escapeHtml(nid) + '">' + U.escapeHtml(t('common.edit', 'Edit')) + '</button>' +
+            '<button type="button" class="btn btn-sm btn-danger" data-del-proj-note="' + U.escapeHtml(nid) + '">' + U.escapeHtml(t('common.remove', 'Hapus')) + '</button>' +
+          '</div>' +
         '</div>' +
-        '<div style="white-space:pre-wrap;">' + U.escapeHtml(n.text || '') + '</div>' +
-      '</div>'
-    ).join('');
+        '<div style="white-space:pre-wrap; width:100%;">' + U.escapeHtml(n.text || '') + '</div>' +
+        editHtml +
+      '</div>';
+    }).join('');
   }
 
   function populateAdminProjectForm(projectId) {
@@ -1499,10 +1685,11 @@
       if (archBtn) { archBtn.disabled = true; archBtn.textContent = isEn() ? 'Archive Project' : 'Arsipkan Proyek'; }
       if (delProjBtn) delProjBtn.disabled = true;
       if (expBtn) expBtn.disabled = true;
-      ['adm-client-name', 'adm-client-wa', 'adm-client-email', 'adm-client-pin', 'adm-sow-number', 'adm-package-price', 'adm-dp-percent', 'adm-timeline', 'adm-dev-name', 'adm-dev-contact', 'adm-payment-terms'].forEach(id => {
+      ['adm-client-name', 'adm-brand-name', 'adm-client-wa', 'adm-client-email', 'adm-client-pin', 'adm-sow-number', 'adm-package-price', 'adm-dp-percent', 'adm-timeline', 'adm-dev-name', 'adm-dev-contact', 'adm-payment-terms'].forEach(id => {
         const el = document.getElementById(id);
         if (el) el.value = '';
       });
+      renderBrandMismatchBanner(null);
       renderDevMarginNotes('');
       applyDevProposalLockState(null, ov);
       return;
@@ -1511,6 +1698,9 @@
     updateDevHeaderClientPill(proj.project_id);
     const resolvedWa = getResolvedProjectClientWa(proj, ov);
     document.getElementById('adm-client-name').value = proj.client_name || '';
+    const admBrandEl = document.getElementById('adm-brand-name');
+    if (admBrandEl) admBrandEl.value = proj.brand_name || (proj.project_config && proj.project_config.brand_name) || '';
+    renderBrandMismatchBanner(proj);
     const waInput = document.getElementById('adm-client-wa');
     if (waInput) waInput.value = resolvedWa;
     document.getElementById('adm-client-email').value = proj.client_email || '';
@@ -2271,7 +2461,7 @@
           '</div>' +
         '</div>' +
         '<div class="grid-2" style="margin-bottom:16px;">' +
-          '<div><div class="hint"><strong>Ditagihkan Kepada</strong></div><div><strong>' + U.escapeHtml(proj.client_name || inv.project_id) + '</strong></div><div class="hint">' + U.escapeHtml(proj.client_email || '') + ' | ' + U.escapeHtml(inv.project_id) + '</div></div>' +
+          '<div><div class="hint"><strong>Ditagihkan Kepada</strong></div><div><strong>' + U.escapeHtml(proj.client_name || inv.project_id) + '</strong></div>' + (hasDistinctProjectBrand(proj) ? ('<div class="hint">Brand Website: ' + U.escapeHtml(getProjectEffectiveBrand(proj)) + '</div>') : '') + '<div class="hint">' + U.escapeHtml(proj.client_email || '') + ' | ' + U.escapeHtml(inv.project_id) + '</div></div>' +
           '<div><div class="hint"><strong>Tagihan</strong></div><div><strong>' + U.escapeHtml(inv.title) + '</strong></div><div class="hint tabular-nums">Terbit: ' + U.escapeHtml(U.formatDateDisplay(inv.issue_date, '-')) + ' | Jatuh Tempo: ' + U.escapeHtml(U.formatDateDisplay(inv.due_date, '-')) + '</div></div>' +
         '</div>' +
         '<table class="print-table" style="margin-bottom:16px;"><colgroup><col style="width:48%"><col style="width:10%"><col style="width:20%"><col style="width:22%"></colgroup><thead><tr><th>Deskripsi</th><th>Jumlah</th><th>Harga Satuan</th><th>Subtotal</th></tr></thead><tbody>' +
@@ -2320,6 +2510,7 @@
       }
       return;
     }
+    const projectsList = (ov && ov.projects) || [];
     tbody.innerHTML = list.map(sub => {
       const rev = sub.review_status || '';
       const revBadge = rev === 'APPROVED' ? '<span class="badge badge-ok">Disetujui</span>' :
@@ -2327,13 +2518,24 @@
       const pageMeta = C.PAGES.find(p => p.key === sub.page_key);
       const pageLabel = pageMeta ? pageMeta.label : sub.page_key;
       const modeLabel = sub.mode === 'SUBMIT' ? 'Terkirim' : 'Draf';
+      const subProj = projectsList.find(p => p.project_id === sub.project_id);
+      let brandDiffBadge = '';
+      if (subProj && (sub.page_key === 'data' || sub.page_key === 'proposal') &&
+          sub.client_name && normalizeBrandCompare(sub.client_name) !== normalizeBrandCompare(subProj.client_name)) {
+        brandDiffBadge = subProj.brand_mismatch
+          ? (' <span class="badge badge-warn">' + U.escapeHtml((isEn() ? 'Differs from Sheet: ' : 'Beda dgn Proyek: ') + (subProj.client_name || subProj.project_id)) + '</span>')
+          : (' <span class="badge badge-neutral">' + U.escapeHtml((isEn() ? 'Project: ' : 'Proyek: ') + (subProj.client_name || subProj.project_id)) + '</span>');
+      }
       return '<tr>' +
         '<td data-label="ID"><code class="tabular-nums">' + U.escapeHtml(sub.submission_id) + '</code></td>' +
         '<td data-label="Proyek &amp; Halaman"><strong>' + U.escapeHtml(sub.project_id) + '</strong><br>' + U.escapeHtml(pageLabel) + '</td>' +
         '<td data-label="Status"><span class="badge ' + (sub.mode === 'SUBMIT' ? 'badge-dark' : 'badge-neutral') + '">' + U.escapeHtml(modeLabel) + '</span> ' + revBadge + '</td>' +
-        '<td data-label="Klien &amp; Ringkasan"><strong>' + U.escapeHtml(sub.client_name || '-') + '</strong><br><span class="hint">' + U.escapeHtml((sub.summary_text || '').slice(0, 130)) + '</span></td>' +
+        '<td data-label="Klien &amp; Ringkasan"><strong>' + U.escapeHtml(sub.client_name || '-') + '</strong>' + brandDiffBadge + '<br><span class="hint">' + U.escapeHtml((sub.summary_text || '').slice(0, 130)) + '</span></td>' +
         '<td data-label="Waktu" class="tabular-nums">' + U.escapeHtml(sub.submitted_at) + '</td>' +
-        '<td data-label="Aksi"><button type="button" class="btn btn-sm btn-dark" data-inspect-sub="' + U.escapeHtml(sub.submission_id) + '">Periksa &amp; Nilai</button></td>' +
+        '<td data-label="Aksi"><div class="actions-row">' +
+          '<button type="button" class="btn btn-sm btn-dark" data-inspect-sub="' + U.escapeHtml(sub.submission_id) + '">Periksa &amp; Nilai</button>' +
+          '<button type="button" class="btn btn-sm btn-danger" data-del-sub="' + U.escapeHtml(sub.submission_id) + '">' + U.escapeHtml(t('common.remove', 'Hapus')) + '</button>' +
+        '</div></td>' +
       '</tr>';
     }).join('');
   }
@@ -2433,18 +2635,44 @@
   function renderSubmissionAssetsSection(assets) {
     const host = document.getElementById('sub-detail-assets');
     if (!host) return;
-    const list = Array.isArray(assets) ? assets : [];
+    currentInspectAssets = Array.isArray(assets) ? assets.slice() : [];
+    const list = currentInspectAssets;
     if (!list.length) {
       host.innerHTML = '<div class="card-subtle" style="margin:0;"><strong>Aset Proyek Terunggah</strong><div class="hint" style="margin-top:4px;">Belum ada aset file diunggah untuk proyek ini.</div></div>';
       return;
     }
+    const catChoices = ['general', 'logo', 'photo', 'document', 'brand_guideline', 'content', 'payment_proof', 'deliverable'];
     host.innerHTML = '<div class="card-subtle" style="margin:0;"><strong>Aset Proyek Terunggah (' + list.length + ')</strong><div style="margin-top:8px; display:flex; flex-direction:column; gap:6px;">' +
       list.map(a => {
         const safeUrl = U.sanitizeHttpUrl(a.view_url || a.file_url, false) || buildPrivateDriveUrl(a.drive_file_id);
-        return '<div class="switch-row" style="margin:0; padding:8px 10px;">' +
+        const isEditing = Boolean(editingDevAssetId && editingDevAssetId === a.asset_id);
+        const editFormHtml = isEditing
+          ? '<div class="inline-edit-panel">' +
+              '<div class="grid-2" style="margin-bottom:8px;">' +
+                '<div class="field"><label for="dev-ast-cat-' + U.escapeHtml(a.asset_id) + '">' + U.escapeHtml(t('data.f_asset_cat', 'Kategori Berkas')) + '</label>' +
+                  '<select id="dev-ast-cat-' + U.escapeHtml(a.asset_id) + '">' +
+                    catChoices.map(c => '<option value="' + c + '"' + ((a.category || 'general') === c ? ' selected' : '') + '>' + U.escapeHtml(U.translateAssetCategory(c)) + '</option>').join('') +
+                  '</select>' +
+                '</div>' +
+                '<div class="field"><label for="dev-ast-name-' + U.escapeHtml(a.asset_id) + '">' + U.escapeHtml(isEn() ? 'File Name' : 'Nama Berkas') + '</label>' +
+                  '<input type="text" id="dev-ast-name-' + U.escapeHtml(a.asset_id) + '" value="' + U.escapeHtml(a.file_name || '') + '" maxlength="120">' +
+                '</div>' +
+              '</div>' +
+              '<div class="actions-row">' +
+                '<button type="button" class="btn btn-sm btn-primary" data-dev-save-asset="' + U.escapeHtml(a.asset_id) + '">' + U.escapeHtml(t('common.save_changes', 'Simpan Perubahan')) + '</button>' +
+                '<button type="button" class="btn btn-sm" data-dev-cancel-asset="' + U.escapeHtml(a.asset_id) + '">' + U.escapeHtml(t('common.cancel', 'Batal')) + '</button>' +
+              '</div>' +
+            '</div>'
+          : '';
+        return '<div class="switch-row" style="margin:0; padding:8px 10px; flex-wrap:wrap;">' +
           '<div><strong>' + U.escapeHtml(a.file_name || 'Berkas') + '</strong> <span class="badge badge-neutral">' + U.escapeHtml(U.translateAssetCategory(a.category)) + '</span>' +
           '<div class="hint">' + U.escapeHtml(a.uploaded_by || '-') + ' | ' + U.escapeHtml(a.uploaded_at || '-') + '</div></div>' +
-          (safeUrl ? '<a href="' + U.escapeHtml(safeUrl) + '" target="_blank" rel="noopener noreferrer" class="btn btn-sm">Buka di Drive</a>' : '<span class="hint">Tersimpan di Drive</span>') +
+          '<div class="actions-row">' +
+            (safeUrl ? '<a href="' + U.escapeHtml(safeUrl) + '" target="_blank" rel="noopener noreferrer" class="btn btn-sm">Buka di Drive</a>' : '<span class="hint">Tersimpan di Drive</span>') +
+            '<button type="button" class="btn btn-sm" data-dev-edit-asset="' + U.escapeHtml(a.asset_id) + '">' + U.escapeHtml(t('common.edit', 'Edit')) + '</button>' +
+            '<button type="button" class="btn btn-sm btn-danger" data-dev-del-asset="' + U.escapeHtml(a.asset_id) + '">' + U.escapeHtml(t('common.remove', 'Hapus')) + '</button>' +
+          '</div>' +
+          editFormHtml +
         '</div>';
       }).join('') +
     '</div></div>';
@@ -2549,6 +2777,154 @@
         '</div>'
       ).join('') +
     '</div>';
+  }
+
+  function setInviteEditMode(inv) {
+    const submitBtn = document.getElementById('btn-create-invite');
+    const cancelBtn = document.getElementById('btn-cancel-edit-invite');
+    const hintEl = document.getElementById('inv-edit-mode-hint');
+    if (!inv) {
+      editingInviteCode = '';
+      ['inv-create-name', 'inv-create-email', 'inv-create-wa', 'inv-create-note'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.value = '';
+      });
+      if (submitBtn) submitBtn.textContent = t('dev.create_invite_btn', 'Buat & Salin Tautan Undangan');
+      if (cancelBtn) cancelBtn.classList.add('hidden');
+      if (hintEl) { hintEl.textContent = ''; hintEl.classList.add('hidden'); }
+      return;
+    }
+    editingInviteCode = inv.invite_code || '';
+    const nameEl = document.getElementById('inv-create-name');
+    const waEl = document.getElementById('inv-create-wa');
+    const emailEl = document.getElementById('inv-create-email');
+    const bpEl = document.getElementById('inv-create-bp');
+    const noteEl = document.getElementById('inv-create-note');
+    if (nameEl) nameEl.value = inv.prospect_name || '';
+    if (waEl) waEl.value = inv.prospect_wa || '';
+    if (emailEl) emailEl.value = inv.prospect_email || '';
+    if (bpEl && inv.preset_blueprint_id) bpEl.value = inv.preset_blueprint_id;
+    if (noteEl) noteEl.value = inv.custom_note || '';
+    if (submitBtn) submitBtn.textContent = isEn() ? ('Save Invite ' + editingInviteCode) : ('Simpan Perubahan ' + editingInviteCode);
+    if (cancelBtn) cancelBtn.classList.remove('hidden');
+    if (hintEl) {
+      hintEl.textContent = isEn() ? ('Editing invite ' + editingInviteCode) : ('Sedang mengubah undangan ' + editingInviteCode);
+      hintEl.classList.remove('hidden');
+    }
+    if (nameEl) {
+      nameEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      nameEl.focus();
+    }
+  }
+
+  function renderLeadDetailBody(lead) {
+    if (!lead) return;
+    const bodyEl = document.getElementById('lead-detail-body');
+    const toggleBtn = document.getElementById('btn-lead-toggle-edit');
+    if (!bodyEl) return;
+    const p = lead.payload || {};
+    if (toggleBtn) {
+      toggleBtn.textContent = isEditingLeadDetail ? t('common.cancel_edit', 'Batal Ubah') : t('common.edit', 'Edit');
+    }
+    if (isEditingLeadDetail) {
+      const ov = Api.HubState.adminOverview || {};
+      const bps = ov.blueprints || C.DEFAULT_BLUEPRINTS;
+      const bpOpts = bps.map(b => '<option value="' + U.escapeHtml(b.blueprint_id) + '"' + (b.blueprint_id === lead.blueprint_id ? ' selected' : '') + '>' + U.escapeHtml(b.name) + '</option>').join('');
+      bodyEl.innerHTML =
+        '<div class="grid-2" style="margin-bottom:10px;">' +
+          '<div class="field"><label for="edit-lead-name">' + U.escapeHtml(isEn() ? 'Client Name *' : 'Nama Klien *') + '</label><input type="text" id="edit-lead-name" value="' + U.escapeHtml(lead.client_name || '') + '"></div>' +
+          '<div class="field"><label for="edit-lead-company">' + U.escapeHtml(isEn() ? 'Brand / Company' : 'Nama Brand / Usaha') + '</label><input type="text" id="edit-lead-company" value="' + U.escapeHtml(lead.company_name || '') + '"></div>' +
+          '<div class="field"><label for="edit-lead-wa">WhatsApp</label><input type="tel" id="edit-lead-wa" value="' + U.escapeHtml(lead.client_wa || '') + '"></div>' +
+          '<div class="field"><label for="edit-lead-email">Email</label><input type="email" id="edit-lead-email" value="' + U.escapeHtml(lead.client_email || '') + '"></div>' +
+          '<div class="field"><label for="edit-lead-bp">' + U.escapeHtml(isEn() ? 'Service Blueprint' : 'Paket Layanan') + '</label><select id="edit-lead-bp">' + bpOpts + '</select></div>' +
+          '<div class="field"><label for="edit-lead-type">' + U.escapeHtml(isEn() ? 'Service / Project Type' : 'Jenis Layanan / Proyek') + '</label><input type="text" id="edit-lead-type" value="' + U.escapeHtml(lead.project_type || '') + '"></div>' +
+          '<div class="field"><label for="edit-lead-deadline">' + U.escapeHtml(isEn() ? 'Target Date' : 'Target Tanggal') + '</label><input type="text" id="edit-lead-deadline" data-date-picker="1" placeholder="DD/MM/YYYY" maxlength="10" inputmode="numeric" autocomplete="off" value="' + U.escapeHtml(U.formatDdMmYyyy(lead.target_deadline)) + '"></div>' +
+          '<div class="field"><label for="edit-lead-domain">' + U.escapeHtml(isEn() ? 'Existing Domain' : 'Website Saat Ini') + '</label><input type="text" id="edit-lead-domain" value="' + U.escapeHtml(p.existing_domain || '') + '"></div>' +
+          '<div class="field col-span-2"><label for="edit-lead-brief">' + U.escapeHtml(isEn() ? 'Project Brief Summary *' : 'Ringkasan Kebutuhan Proyek *') + '</label><textarea id="edit-lead-brief" rows="4">' + U.escapeHtml(lead.brief_summary || '') + '</textarea></div>' +
+          '<div class="field"><label for="edit-lead-goals">' + U.escapeHtml(isEn() ? 'Business Goals' : 'Tujuan Bisnis') + '</label><input type="text" id="edit-lead-goals" value="' + U.escapeHtml(p.goals || '') + '"></div>' +
+          '<div class="field"><label for="edit-lead-refs">' + U.escapeHtml(isEn() ? 'Reference URLs' : 'Website Referensi') + '</label><input type="text" id="edit-lead-refs" value="' + U.escapeHtml(p.reference_urls || '') + '"></div>' +
+        '</div>' +
+        '<div class="actions-row" style="justify-content:flex-end;">' +
+          '<button type="button" class="btn btn-sm" id="btn-cancel-edit-lead">' + U.escapeHtml(t('common.cancel', 'Batal')) + '</button>' +
+          '<button type="button" class="btn btn-sm btn-primary" id="btn-save-edit-lead">' + U.escapeHtml(t('common.save_changes', 'Simpan Perubahan')) + '</button>' +
+        '</div>';
+      if (typeof U.initDatePickers === 'function') U.initDatePickers(bodyEl);
+      return;
+    }
+    const atts = (lead.attachments || []).map(a => {
+      const href = U.sanitizeHttpUrl(a.view_url || a.file_url, false) || buildPrivateDriveUrl(a.drive_file_id);
+      return '<li style="margin-bottom:6px;">' +
+        (href
+          ? '<a href="' + U.escapeHtml(href) + '" target="_blank" rel="noopener noreferrer" class="btn btn-sm">' + U.escapeHtml(a.file_name || 'Lampiran') + '</a>'
+          : '<span class="badge badge-neutral">' + U.escapeHtml(a.file_name || 'Lampiran') + '</span>') +
+      '</li>';
+    }).join('');
+    const isCustomReq = lead.blueprint_id === 'CUSTOM_BLANK' || Boolean(p.is_custom_service);
+    bodyEl.innerHTML =
+      (isCustomReq ? '<div class="alert alert-info" style="margin-bottom:10px;"><strong>Permintaan Layanan Kustom:</strong> Calon klien menuliskan layanan ini secara mandiri. Anda dapat menyimpannya sebagai template baru di Tab 6 bila diperlukan.</div>' : '') +
+      '<div class="grid-2" style="margin-bottom:12px;">' +
+        '<div class="card-subtle" style="margin:0;"><strong>Nama:</strong> ' + U.escapeHtml(lead.client_name) + '<br><strong>Perusahaan:</strong> ' + U.escapeHtml(lead.company_name || '-') + '<br><strong>WA / Email:</strong> ' + U.escapeHtml(lead.client_wa) + ' / ' + U.escapeHtml(lead.client_email || '-') + '</div>' +
+        '<div class="card-subtle" style="margin:0;"><strong>Layanan:</strong> ' + U.escapeHtml(lead.project_type) + ' (<code>' + U.escapeHtml(lead.blueprint_id) + '</code>)<br><strong>Target:</strong> ' + U.escapeHtml(U.formatDateDisplay(lead.target_deadline, 'Diskusi Discovery Brief')) + '</div>' +
+      '</div>' +
+      '<div class="card-subtle"><strong>Tujuan &amp; Ringkasan Brief:</strong><div style="white-space:pre-wrap; margin-top:6px;">' + U.escapeHtml(lead.brief_summary) + '</div>' +
+        (p.goals ? '<div class="hint" style="margin-top:6px;">Tujuan Bisnis: ' + U.escapeHtml(p.goals) + '</div>' : '') +
+        (p.reference_urls ? '<div class="hint">Referensi: ' + U.escapeHtml(p.reference_urls) + '</div>' : '') +
+        (atts ? '<div style="margin-top:8px;"><strong>Lampiran Drive:</strong><ul style="margin:6px 0 0;padding-left:0;list-style:none;">' + atts + '</ul></div>' : '') +
+      '</div>';
+  }
+
+  function performDeleteLead(requestId, triggerBtn, closeModalAfter) {
+    if (!requestId) return;
+    U.openConfirmModal({
+      title: (isEn() ? 'Delete Request ' : 'Hapus Permintaan ') + requestId,
+      desc: isEn()
+        ? 'This permanently removes this project request from the inbox.'
+        : 'Permintaan proyek ini akan dihapus permanen dari daftar masuk.',
+      okLabel: t('common.remove', 'Hapus'),
+      danger: true,
+      onConfirm: async () => {
+        await U.withButtonLock(triggerBtn, isEn() ? 'Deleting...' : 'Menghapus...', async () => {
+          try {
+            const res = await Api.apiCall('adminDeleteLead', { adminToken: Api.getAdminToken(), requestId }, 'POST');
+            if (checkAuthExpiredResponse(res)) return;
+            if (res && res.ok) {
+              if (closeModalAfter) U.closeModalAccessible('lead-detail-modal');
+              await loadAdminOverview({ preserveForms: true });
+              U.showToast((isEn() ? 'Request ' : 'Permintaan ') + requestId + (isEn() ? ' deleted.' : ' dihapus.'));
+            } else {
+              U.showToast((res && res.error) ? res.error : (isEn() ? 'Failed to delete request.' : 'Gagal menghapus permintaan.'));
+            }
+          } catch (err) { U.showToast((isEn() ? 'Connection issue: ' : 'Kendala koneksi: ') + err.message); }
+        });
+      }
+    });
+  }
+
+  function performDeleteSubmission(subId, triggerBtn, closeModalAfter) {
+    if (!subId) return;
+    U.openConfirmModal({
+      title: (isEn() ? 'Delete Submission ' : 'Hapus Kiriman ') + subId,
+      desc: isEn()
+        ? 'Delete this submission record? If it was the latest entry for the page, the portal state reverts to the previous submission.'
+        : 'Hapus catatan kiriman ini? Jika merupakan isian terbaru halaman tersebut, status portal akan menyesuaikan ke kiriman sebelumnya.',
+      okLabel: t('common.remove', 'Hapus'),
+      danger: true,
+      onConfirm: async () => {
+        await U.withButtonLock(triggerBtn, isEn() ? 'Deleting...' : 'Menghapus...', async () => {
+          try {
+            const res = await Api.apiCall('adminDeleteSubmission', { adminToken: Api.getAdminToken(), submissionId: subId }, 'POST');
+            if (checkAuthExpiredResponse(res)) return;
+            if (res && res.ok) {
+              if (closeModalAfter) U.closeModalAccessible('submission-detail-modal');
+              await loadAdminOverview({ preserveForms: true });
+              U.showToast((isEn() ? 'Submission ' : 'Kiriman ') + subId + (isEn() ? ' deleted.' : ' dihapus.'));
+            } else {
+              U.showToast((res && res.error) ? res.error : (isEn() ? 'Failed to delete submission.' : 'Gagal menghapus kiriman.'));
+            }
+          } catch (err) { U.showToast((isEn() ? 'Connection issue: ' : 'Kendala koneksi: ') + err.message); }
+        });
+      }
+    });
   }
 
   function bindDevEvents() {
@@ -2792,34 +3168,58 @@
         const inspectLeadId = inspectLeadBtn.getAttribute('data-inspect-lead');
         const lead = ((Api.HubState.adminOverview && Api.HubState.adminOverview.leads) || []).find(l => l.request_id === inspectLeadId);
         if (!lead) return;
-        const p = lead.payload || {};
-        const atts = (lead.attachments || []).map(a => {
-          const href = U.sanitizeHttpUrl(a.view_url || a.file_url, false) || buildPrivateDriveUrl(a.drive_file_id);
-          return '<li style="margin-bottom:6px;">' +
-            (href
-              ? '<a href="' + U.escapeHtml(href) + '" target="_blank" rel="noopener noreferrer" class="btn btn-sm">' + U.escapeHtml(a.file_name || 'Lampiran') + '</a>'
-              : '<span class="badge badge-neutral">' + U.escapeHtml(a.file_name || 'Lampiran') + '</span>') +
-          '</li>';
-        }).join('');
-        const isCustomReq = lead.blueprint_id === 'CUSTOM_BLANK' || Boolean(p.is_custom_service);
+        isEditingLeadDetail = false;
         Api.HubState.currentInspectLeadObj = lead;
         document.getElementById('lead-detail-meta').textContent = lead.request_id + ' | ' + lead.created_at + ' | Status: ' + lead.status;
-        document.getElementById('lead-detail-body').innerHTML =
-          (isCustomReq ? '<div class="alert alert-info" style="margin-bottom:10px;"><strong>Permintaan Layanan Kustom:</strong> Calon klien menuliskan layanan ini secara mandiri. Anda dapat menyimpannya sebagai template baru di Tab 6 bila diperlukan.</div>' : '') +
-          '<div class="grid-2" style="margin-bottom:12px;">' +
-            '<div class="card-subtle" style="margin:0;"><strong>Nama:</strong> ' + U.escapeHtml(lead.client_name) + '<br><strong>Perusahaan:</strong> ' + U.escapeHtml(lead.company_name || '-') + '<br><strong>WA / Email:</strong> ' + U.escapeHtml(lead.client_wa) + ' / ' + U.escapeHtml(lead.client_email || '-') + '</div>' +
-            '<div class="card-subtle" style="margin:0;"><strong>Layanan:</strong> ' + U.escapeHtml(lead.project_type) + ' (<code>' + U.escapeHtml(lead.blueprint_id) + '</code>)<br><strong>Target:</strong> ' + U.escapeHtml(U.formatDateDisplay(lead.target_deadline, 'Diskusi Discovery Brief')) + '</div>' +
-          '</div>' +
-          '<div class="card-subtle"><strong>Tujuan &amp; Ringkasan Brief:</strong><div style="white-space:pre-wrap; margin-top:6px;">' + U.escapeHtml(lead.brief_summary) + '</div>' +
-            (p.goals ? '<div class="hint" style="margin-top:6px;">Tujuan Bisnis: ' + U.escapeHtml(p.goals) + '</div>' : '') +
-            (p.reference_urls ? '<div class="hint">Referensi: ' + U.escapeHtml(p.reference_urls) + '</div>' : '') +
-            (atts ? '<div style="margin-top:8px;"><strong>Lampiran Drive:</strong><ul style="margin:6px 0 0;padding-left:0;list-style:none;">' + atts + '</ul></div>' : '') +
-          '</div>';
+        renderLeadDetailBody(lead);
         document.getElementById('lead-status-select').value = lead.status || 'NEW';
         Api.HubState.currentInspectLeadId = lead.request_id;
         const modalConvBtn = document.getElementById('btn-lead-detail-convert');
         if (modalConvBtn) modalConvBtn.classList.toggle('hidden', Boolean(lead.converted_project_id));
         U.openModalAccessible('lead-detail-modal', 'lead-status-select');
+        return;
+      }
+
+      const delLeadBtn = e.target.closest('[data-del-lead]');
+      if (delLeadBtn) {
+        performDeleteLead(delLeadBtn.getAttribute('data-del-lead'), delLeadBtn, false);
+        return;
+      }
+
+      const editInviteBtn = e.target.closest('[data-edit-invite]');
+      if (editInviteBtn) {
+        const code = editInviteBtn.getAttribute('data-edit-invite');
+        const inv = ((Api.HubState.adminOverview && Api.HubState.adminOverview.invites) || []).find(x => x.invite_code === code);
+        if (inv) setInviteEditMode(inv);
+        return;
+      }
+
+      const delInviteBtn = e.target.closest('[data-del-invite]');
+      if (delInviteBtn) {
+        const code = delInviteBtn.getAttribute('data-del-invite');
+        U.openConfirmModal({
+          title: (isEn() ? 'Delete Invite ' : 'Hapus Undangan ') + code,
+          desc: isEn()
+            ? 'This permanently removes this private invitation link.'
+            : 'Tautan undangan privat ini akan dihapus permanen.',
+          okLabel: t('common.remove', 'Hapus'),
+          danger: true,
+          onConfirm: async () => {
+            await U.withButtonLock(delInviteBtn, isEn() ? 'Deleting...' : 'Menghapus...', async () => {
+              try {
+                const res = await Api.apiCall('adminDeleteInvite', { adminToken: Api.getAdminToken(), inviteCode: code }, 'POST');
+                if (checkAuthExpiredResponse(res)) return;
+                if (res && res.ok) {
+                  if (editingInviteCode === code) setInviteEditMode(null);
+                  await loadAdminOverview({ preserveForms: true });
+                  U.showToast((isEn() ? 'Invite ' : 'Undangan ') + code + (isEn() ? ' deleted.' : ' dihapus.'));
+                } else {
+                  U.showToast((res && res.error) ? res.error : (isEn() ? 'Failed to delete invite.' : 'Gagal menghapus undangan.'));
+                }
+              } catch (err) { U.showToast((isEn() ? 'Connection issue: ' : 'Kendala koneksi: ') + err.message); }
+            });
+          }
+        });
         return;
       }
 
@@ -2856,27 +3256,92 @@
         return;
       }
 
+      const editNoteBtn = e.target.closest('[data-edit-proj-note]');
+      if (editNoteBtn) {
+        const pid = document.getElementById('adm-project-select').value;
+        editingMarginNoteId = editNoteBtn.getAttribute('data-edit-proj-note') || '';
+        renderDevMarginNotes(pid);
+        const inp = document.getElementById('adm-note-edit-text-' + editingMarginNoteId);
+        if (inp) inp.focus();
+        return;
+      }
+
+      const cancelNoteBtn = e.target.closest('[data-cancel-proj-note]');
+      if (cancelNoteBtn) {
+        const pid = document.getElementById('adm-project-select').value;
+        editingMarginNoteId = '';
+        renderDevMarginNotes(pid);
+        return;
+      }
+
+      const saveNoteBtn = e.target.closest('[data-save-proj-note]');
+      if (saveNoteBtn) {
+        const noteId = saveNoteBtn.getAttribute('data-save-proj-note') || '';
+        const pid = document.getElementById('adm-project-select').value;
+        const tagEl = document.getElementById('adm-note-edit-tag-' + noteId);
+        const textEl = document.getElementById('adm-note-edit-text-' + noteId);
+        const nextText = textEl ? textEl.value.trim() : '';
+        if (!pid || !noteId) return;
+        if (!nextText) {
+          if (textEl) {
+            U.setFieldError(textEl, isEn() ? 'Field note text is required.' : 'Isi catatan lapangan wajib diisi.');
+            textEl.focus();
+          }
+          return;
+        }
+        await U.withButtonLock(saveNoteBtn, isEn() ? 'Saving...' : 'Menyimpan...', async () => {
+          try {
+            const res = await Api.apiCall('adminUpdateProjectNote', {
+              adminToken: Api.getAdminToken(),
+              projectId: pid,
+              noteId,
+              tag: tagEl ? tagEl.value : 'CATATAN',
+              text: nextText
+            }, 'POST');
+            if (checkAuthExpiredResponse(res)) return;
+            if (res && res.ok) {
+              editingMarginNoteId = '';
+              await loadAdminOverview({ preserveForms: true });
+              renderDevMarginNotes(pid);
+              U.showToast(isEn() ? 'Field note updated.' : 'Catatan lapangan diperbarui.');
+            } else {
+              U.showToast((res && res.error) ? res.error : (isEn() ? 'Failed to update note.' : 'Gagal memperbarui catatan.'));
+            }
+          } catch (err) { U.showToast((isEn() ? 'Connection issue: ' : 'Kendala koneksi: ') + err.message); }
+        });
+        return;
+      }
+
       const delNoteBtn = e.target.closest('[data-del-proj-note]');
       if (delNoteBtn) {
         const noteId = delNoteBtn.getAttribute('data-del-proj-note');
         const pid = document.getElementById('adm-project-select').value;
         if (!pid || !noteId) return;
-        await U.withButtonLock(delNoteBtn, 'Menghapus...', async () => {
-          try {
-            const res = await Api.apiCall('adminDeleteProjectNote', {
-              adminToken: Api.getAdminToken(),
-              projectId: pid,
-              noteId
-            }, 'POST');
-            if (checkAuthExpiredResponse(res)) return;
-            if (res && res.ok) {
-              await loadAdminOverview({ preserveForms: true });
-              renderDevMarginNotes(pid);
-              U.showToast('Catatan lapangan dihapus.');
-            } else {
-              U.showToast((res && res.error) ? res.error : 'Gagal menghapus catatan.');
-            }
-          } catch (err) { U.showToast('Kendala koneksi: ' + err.message); }
+        U.openConfirmModal({
+          title: isEn() ? 'Delete Field Note' : 'Hapus Catatan Lapangan',
+          desc: isEn() ? 'Remove this field note from the project timeline?' : 'Hapus catatan lapangan ini dari proyek?',
+          okLabel: t('common.remove', 'Hapus'),
+          danger: true,
+          onConfirm: async () => {
+            await U.withButtonLock(delNoteBtn, 'Menghapus...', async () => {
+              try {
+                const res = await Api.apiCall('adminDeleteProjectNote', {
+                  adminToken: Api.getAdminToken(),
+                  projectId: pid,
+                  noteId
+                }, 'POST');
+                if (checkAuthExpiredResponse(res)) return;
+                if (res && res.ok) {
+                  if (editingMarginNoteId === noteId) editingMarginNoteId = '';
+                  await loadAdminOverview({ preserveForms: true });
+                  renderDevMarginNotes(pid);
+                  U.showToast('Catatan lapangan dihapus.');
+                } else {
+                  U.showToast((res && res.error) ? res.error : 'Gagal menghapus catatan.');
+                }
+              } catch (err) { U.showToast('Kendala koneksi: ' + err.message); }
+            });
+          }
         });
         return;
       }
@@ -3034,18 +3499,224 @@
               sigHtml = '<div class="card-subtle"><strong>Tanda Tangan Digital</strong><div class="hint" style="margin-top:6px;">Tersimpan di Drive' + (pObj.signatureUpdatedAt ? ' pada ' + U.escapeHtml(pObj.signatureUpdatedAt) : '') + '.</div></div>';
             }
 
+            const subOv = Api.HubState.adminOverview || {};
+            const subProj = (subOv.projects || []).find(p => p.project_id === sub.project_id);
+            let subBrandWarnHtml = '';
+            if (subProj && subProj.brand_mismatch && subProj.submitted_brand_name && (sub.page_key === 'data' || sub.page_key === 'proposal')) {
+              subBrandWarnHtml = '<div class="brand-mismatch-banner" style="margin-top:8px;">' +
+                '<div class="brand-mismatch-head"><span class="badge badge-warn">' + U.escapeHtml(isEn() ? 'DIFFERENT BRAND' : 'NAMA BERBEDA') + '</span><strong>' + U.escapeHtml(t('dev.brand_mismatch_title', 'Klarifikasi Nama Klien vs Brand')) + '</strong></div>' +
+                '<div class="brand-mismatch-body">' +
+                  U.escapeHtml(isEn()
+                    ? ('Spreadsheet project client_name is "' + (subProj.client_name || subProj.project_id) + '", while this submission uses "' + subProj.submitted_brand_name + '".')
+                    : ('Spreadsheet proyek mencatat client_name "' + (subProj.client_name || subProj.project_id) + '", sedangkan kiriman ini menulis "' + subProj.submitted_brand_name + '".')) +
+                '</div>' +
+                '<div class="brand-mismatch-actions"><button type="button" class="btn btn-sm btn-dark" data-goto-brand-clarify="' + U.escapeHtml(subProj.project_id) + '">' + U.escapeHtml(isEn() ? 'Clarify in Tab 2 Project' : 'Klarifikasi di Tab 2 Proyek') + '</button></div>' +
+              '</div>';
+            }
             const summaryGridHtml = renderReadablePayloadSummary(pObj);
             document.getElementById('sub-detail-body').innerHTML =
               '<div class="card-subtle"><strong>' + U.escapeHtml(isEn() ? 'Client:' : 'Klien:') + '</strong> ' + U.escapeHtml(sub.client_name) + ' (' + U.escapeHtml(sub.client_email || '-') + ')<div style="white-space:pre-wrap; margin-top:6px;">' + U.escapeHtml(sub.summary_text) + '</div></div>' +
+              subBrandWarnHtml +
               summaryGridHtml +
               sigHtml +
               '<details class="details-inline"><summary>' + U.escapeHtml(isEn() ? 'View Raw Form Payload (JSON)' : 'Lihat Rincian Data Lengkap (JSON)') + '</summary><div class="field" style="margin-top:8px;"><label for="sub-json-view">Data Isian</label><textarea id="sub-json-view" readonly style="min-height:160px;font-family:monospace;font-size:12px;">' + U.escapeHtml(JSON.stringify(pObj, null, 2)) + '</textarea></div></details>';
+            editingDevAssetId = '';
             renderSubmissionAssetsSection(res.assets);
             U.openModalAccessible('submission-detail-modal', 'rev-modal-status');
           } catch (err) { U.showToast('Kendala koneksi: ' + err.message); }
         });
+        return;
+      }
+
+      const delSubBtn = e.target.closest('[data-del-sub]');
+      if (delSubBtn) {
+        performDeleteSubmission(delSubBtn.getAttribute('data-del-sub'), delSubBtn, false);
+        return;
       }
     });
+
+    const leadModalEl = document.getElementById('lead-detail-modal');
+    if (leadModalEl) {
+      leadModalEl.addEventListener('click', async (e) => {
+        if (e.target.closest('#btn-lead-toggle-edit')) {
+          isEditingLeadDetail = !isEditingLeadDetail;
+          renderLeadDetailBody(Api.HubState.currentInspectLeadObj);
+          const nm = document.getElementById('edit-lead-name');
+          if (isEditingLeadDetail && nm) nm.focus();
+          return;
+        }
+        if (e.target.closest('#btn-cancel-edit-lead')) {
+          isEditingLeadDetail = false;
+          renderLeadDetailBody(Api.HubState.currentInspectLeadObj);
+          return;
+        }
+        if (e.target.closest('#btn-lead-detail-delete')) {
+          performDeleteLead(Api.HubState.currentInspectLeadId, e.target.closest('#btn-lead-detail-delete'), true);
+          return;
+        }
+        const saveLeadBtn = e.target.closest('#btn-save-edit-lead');
+        if (saveLeadBtn) {
+          const lead = Api.HubState.currentInspectLeadObj;
+          if (!lead) return;
+          const nameEl = document.getElementById('edit-lead-name');
+          const briefEl = document.getElementById('edit-lead-brief');
+          const clientName = nameEl ? nameEl.value.trim() : '';
+          const briefSummary = briefEl ? briefEl.value.trim() : '';
+          if (!clientName) {
+            if (nameEl) { U.setFieldError(nameEl, isEn() ? 'Client name is required.' : 'Nama klien wajib diisi.'); nameEl.focus(); }
+            return;
+          }
+          if (!briefSummary) {
+            if (briefEl) { U.setFieldError(briefEl, isEn() ? 'Brief summary is required.' : 'Ringkasan kebutuhan wajib diisi.'); briefEl.focus(); }
+            return;
+          }
+          await U.withButtonLock(saveLeadBtn, isEn() ? 'Saving...' : 'Menyimpan...', async () => {
+            try {
+              const res = await Api.apiCall('adminUpdateLead', {
+                adminToken: Api.getAdminToken(),
+                requestId: lead.request_id,
+                lead: {
+                  client_name: clientName,
+                  company_name: document.getElementById('edit-lead-company').value.trim(),
+                  client_wa: document.getElementById('edit-lead-wa').value.trim(),
+                  client_email: document.getElementById('edit-lead-email').value.trim(),
+                  blueprint_id: document.getElementById('edit-lead-bp').value,
+                  project_type: document.getElementById('edit-lead-type').value.trim(),
+                  target_deadline: U.toDateInputIso(document.getElementById('edit-lead-deadline').value),
+                  existing_domain: document.getElementById('edit-lead-domain').value.trim(),
+                  brief_summary: briefSummary,
+                  goals: document.getElementById('edit-lead-goals').value.trim(),
+                  reference_urls: document.getElementById('edit-lead-refs').value.trim()
+                }
+              }, 'POST');
+              if (checkAuthExpiredResponse(res)) return;
+              if (res && res.ok) {
+                isEditingLeadDetail = false;
+                await loadAdminOverview({ preserveForms: true });
+                const refreshed = ((Api.HubState.adminOverview && Api.HubState.adminOverview.leads) || []).find(l => l.request_id === lead.request_id) || res.lead || lead;
+                Api.HubState.currentInspectLeadObj = refreshed;
+                renderLeadDetailBody(refreshed);
+                U.showToast(isEn() ? 'Request details updated.' : 'Detail permintaan diperbarui.');
+              } else {
+                U.showToast((res && res.error) ? res.error : (isEn() ? 'Failed to update request.' : 'Gagal memperbarui permintaan.'));
+              }
+            } catch (err) { U.showToast((isEn() ? 'Connection issue: ' : 'Kendala koneksi: ') + err.message); }
+          });
+        }
+      });
+    }
+
+    const subModalEl = document.getElementById('submission-detail-modal');
+    if (subModalEl) {
+      subModalEl.addEventListener('click', async (e) => {
+        const clarifyJumpBtn = e.target.closest('[data-goto-brand-clarify]');
+        if (clarifyJumpBtn) {
+          const targetPid = clarifyJumpBtn.getAttribute('data-goto-brand-clarify') || '';
+          U.closeModalAccessible('submission-detail-modal');
+          if (targetPid) {
+            syncProjectDropdowns(targetPid);
+            populateAdminProjectForm(targetPid);
+          }
+          switchDevTab('dev-projects');
+          const bEl = document.getElementById('adm-brand-mismatch-banner');
+          if (bEl && !bEl.classList.contains('hidden')) {
+            setTimeout(() => bEl.scrollIntoView({ behavior: 'smooth', block: 'center' }), 40);
+          }
+          return;
+        }
+        const delSubModalBtn = e.target.closest('#btn-delete-sub-modal');
+        if (delSubModalBtn) {
+          performDeleteSubmission(Api.HubState.currentInspectSubId, delSubModalBtn, true);
+          return;
+        }
+        const editAstBtn = e.target.closest('[data-dev-edit-asset]');
+        if (editAstBtn) {
+          editingDevAssetId = editAstBtn.getAttribute('data-dev-edit-asset') || '';
+          renderSubmissionAssetsSection(currentInspectAssets);
+          const inp = document.getElementById('dev-ast-name-' + editingDevAssetId);
+          if (inp) inp.focus();
+          return;
+        }
+        const cancelAstBtn = e.target.closest('[data-dev-cancel-asset]');
+        if (cancelAstBtn) {
+          editingDevAssetId = '';
+          renderSubmissionAssetsSection(currentInspectAssets);
+          return;
+        }
+        const saveAstBtn = e.target.closest('[data-dev-save-asset]');
+        if (saveAstBtn) {
+          const assetId = saveAstBtn.getAttribute('data-dev-save-asset') || '';
+          const catEl = document.getElementById('dev-ast-cat-' + assetId);
+          const nameEl = document.getElementById('dev-ast-name-' + assetId);
+          const nextName = nameEl ? nameEl.value.trim() : '';
+          if (!nextName) {
+            if (nameEl) { U.setFieldError(nameEl, isEn() ? 'File name is required.' : 'Nama berkas wajib diisi.'); nameEl.focus(); }
+            return;
+          }
+          await U.withButtonLock(saveAstBtn, isEn() ? 'Saving...' : 'Menyimpan...', async () => {
+            try {
+              const res = await Api.apiCall('updateClientAsset', {
+                adminToken: Api.getAdminToken(),
+                projectId: Api.HubState.currentInspectProjectId,
+                assetId,
+                category: catEl ? catEl.value : '',
+                fileName: nextName
+              }, 'POST');
+              if (checkAuthExpiredResponse(res)) return;
+              if (res && res.ok) {
+                if (res.asset) {
+                  currentInspectAssets = currentInspectAssets.map(a => a.asset_id === assetId ? Object.assign({}, a, res.asset) : a);
+                }
+                editingDevAssetId = '';
+                renderSubmissionAssetsSection(currentInspectAssets);
+                await loadAdminOverview({ preserveForms: true });
+                U.showToast(isEn() ? 'Project asset updated.' : 'Aset proyek berhasil diperbarui.');
+              } else {
+                U.showToast((res && res.error) ? res.error : (isEn() ? 'Failed to update asset.' : 'Gagal memperbarui aset.'));
+              }
+            } catch (err) { U.showToast((isEn() ? 'Connection issue: ' : 'Kendala koneksi: ') + err.message); }
+          });
+          return;
+        }
+        const delAstBtn = e.target.closest('[data-dev-del-asset]');
+        if (delAstBtn) {
+          const assetId = delAstBtn.getAttribute('data-dev-del-asset') || '';
+          const target = currentInspectAssets.find(a => a.asset_id === assetId);
+          U.openConfirmModal({
+            title: isEn() ? 'Delete Project Asset' : 'Hapus Aset Proyek',
+            desc: (isEn() ? 'Delete "' : 'Hapus berkas "') + ((target && target.file_name) || assetId) + (isEn() ? '" from this project and Google Drive?' : '" dari proyek ini dan Google Drive?'),
+            okLabel: t('common.remove', 'Hapus'),
+            danger: true,
+            onConfirm: async () => {
+              await U.withButtonLock(delAstBtn, isEn() ? 'Deleting...' : 'Menghapus...', async () => {
+                try {
+                  const res = await Api.apiCall('deleteClientAsset', {
+                    adminToken: Api.getAdminToken(),
+                    projectId: Api.HubState.currentInspectProjectId,
+                    assetId
+                  }, 'POST');
+                  if (checkAuthExpiredResponse(res)) return;
+                  if (res && res.ok) {
+                    currentInspectAssets = currentInspectAssets.filter(a => a.asset_id !== assetId);
+                    if (editingDevAssetId === assetId) editingDevAssetId = '';
+                    renderSubmissionAssetsSection(currentInspectAssets);
+                    await loadAdminOverview({ preserveForms: true });
+                    U.showToast(isEn() ? 'Project asset deleted.' : 'Aset proyek dihapus.');
+                  } else {
+                    U.showToast((res && res.error) ? res.error : (isEn() ? 'Failed to delete asset.' : 'Gagal menghapus aset.'));
+                  }
+                } catch (err) { U.showToast((isEn() ? 'Connection issue: ' : 'Kendala koneksi: ') + err.message); }
+              });
+            }
+          });
+        }
+      });
+    }
+
+    const cancelEditInviteBtn = document.getElementById('btn-cancel-edit-invite');
+    if (cancelEditInviteBtn) {
+      cancelEditInviteBtn.addEventListener('click', () => setInviteEditMode(null));
+    }
 
     document.getElementById('btn-copy-public-req-url').addEventListener('click', () => {
       U.copyText(document.getElementById('adm-public-request-url').value, 'Link Permintaan Proyek Umum');
@@ -3053,17 +3724,41 @@
     document.getElementById('lead-filter-status').addEventListener('change', renderLeadsAndInvitesTables);
 
     document.getElementById('btn-create-invite').addEventListener('click', async function () {
+      const invitePayload = {
+        prospect_name: document.getElementById('inv-create-name').value.trim(),
+        prospect_email: document.getElementById('inv-create-email').value.trim(),
+        prospect_wa: document.getElementById('inv-create-wa').value.trim(),
+        preset_blueprint_id: document.getElementById('inv-create-bp').value,
+        custom_note: document.getElementById('inv-create-note').value.trim()
+      };
+      if (editingInviteCode) {
+        const targetCode = editingInviteCode;
+        let didUpdateInvite = false;
+        await U.withButtonLock(this, isEn() ? 'Saving...' : 'Menyimpan...', async () => {
+          try {
+            const res = await Api.apiCall('adminUpdateInvite', {
+              adminToken: Api.getAdminToken(),
+              inviteCode: targetCode,
+              invite: invitePayload
+            }, 'POST');
+            if (checkAuthExpiredResponse(res)) return;
+            if (res && res.ok) {
+              didUpdateInvite = true;
+              await loadAdminOverview({ preserveForms: true });
+              U.showToast((isEn() ? 'Invite ' : 'Undangan ') + targetCode + (isEn() ? ' updated.' : ' diperbarui.'));
+            } else {
+              U.showToast((res && res.error) ? res.error : (isEn() ? 'Failed to update invite.' : 'Gagal memperbarui undangan.'));
+            }
+          } catch (err) { U.showToast('Kendala koneksi: ' + err.message); }
+        });
+        if (didUpdateInvite) setInviteEditMode(null);
+        return;
+      }
       await U.withButtonLock(this, 'Membuat...', async () => {
         try {
           const res = await Api.apiCall('adminCreateInvite', {
             adminToken: Api.getAdminToken(),
-            invite: {
-              prospect_name: document.getElementById('inv-create-name').value.trim(),
-              prospect_email: document.getElementById('inv-create-email').value.trim(),
-              prospect_wa: document.getElementById('inv-create-wa').value.trim(),
-              preset_blueprint_id: document.getElementById('inv-create-bp').value,
-              custom_note: document.getElementById('inv-create-note').value.trim()
-            }
+            invite: invitePayload
           }, 'POST');
           if (checkAuthExpiredResponse(res)) return;
           if (res && res.ok) {
@@ -3401,7 +4096,7 @@
         const expClientWa = getResolvedProjectClientWa(proj, ov);
         const bodyHtml =
           '<div class="summary-box">' +
-            '<div><strong>' + U.escapeHtml(proj.client_name || '-') + '</strong> (' + U.escapeHtml(proj.project_id) + ') | ' + U.escapeHtml(proj.client_email || '-') + (expClientWa ? (' | WA: ' + U.escapeHtml(expClientWa)) : '') + '</div>' +
+            '<div><strong>' + U.escapeHtml(proj.client_name || '-') + '</strong> (' + U.escapeHtml(proj.project_id) + ')' + (hasDistinctProjectBrand(proj) ? (' | ' + U.escapeHtml(isEn() ? 'Website Brand:' : 'Brand Website:') + ' <strong>' + U.escapeHtml(getProjectEffectiveBrand(proj)) + '</strong>') : '') + ' | ' + U.escapeHtml(proj.client_email || '-') + (expClientWa ? (' | WA: ' + U.escapeHtml(expClientWa)) : '') + '</div>' +
             '<div>Template: <code>' + U.escapeHtml(proj.blueprint_id || '-') + '</code> | SOW: ' + U.escapeHtml(com.sow_number || '-') + ' | ' + U.escapeHtml(isEn() ? 'Price:' : 'Harga:') + ' ' + U.escapeHtml(U.formatPriceDisplay(com.package_price)) + ' | Termin: ' + U.escapeHtml(com.dp_percent || '-') + '</div>' +
             (proj.is_archived ? '<div style="margin-top:6px;"><span class="badge">' + U.escapeHtml(isEn() ? 'ARCHIVED' : 'ARSIP SELESAI') + ' (' + U.escapeHtml(proj.archived_at || '-') + ')</span></div>' : '') +
           '</div>' +
@@ -3546,9 +4241,44 @@
           moveDevDataBlock(idx, idx + delta);
           return;
         }
+        const editDbBtn = e.target.closest('[data-adm-db-edit]');
+        if (editDbBtn) {
+          editingDevDataBlockKey = editDbBtn.getAttribute('data-adm-db-edit') || '';
+          renderDevDataBlocks();
+          const inp = document.getElementById('adm-db-edit-title-' + editingDevDataBlockKey);
+          if (inp) inp.focus();
+          return;
+        }
+        const cancelDbBtn = e.target.closest('[data-adm-db-cancel]');
+        if (cancelDbBtn) {
+          editingDevDataBlockKey = '';
+          renderDevDataBlocks();
+          return;
+        }
+        const saveDbBtn = e.target.closest('[data-adm-db-save]');
+        if (saveDbBtn) {
+          const dbKey = saveDbBtn.getAttribute('data-adm-db-save') || '';
+          const tEl = document.getElementById('adm-db-edit-title-' + dbKey);
+          const dEl = document.getElementById('adm-db-edit-desc-' + dbKey);
+          const nextTitle = tEl ? tEl.value.trim() : '';
+          if (!nextTitle) {
+            if (tEl) { U.setFieldError(tEl, isEn() ? 'Section title is required.' : 'Judul bagian data wajib diisi.'); tEl.focus(); }
+            return;
+          }
+          const targetBlk = (Api.HubState.devDataBlocks || []).find(x => x.key === dbKey);
+          if (targetBlk) {
+            targetBlk.title = nextTitle;
+            targetBlk.desc = dEl ? dEl.value.trim() : '';
+          }
+          editingDevDataBlockKey = '';
+          renderDevDataBlocks();
+          U.showToast(isEn() ? 'Custom section updated. Click Save Project Settings to apply.' : 'Bagian kustom diperbarui. Klik Simpan Pengaturan Proyek untuk menyimpan.');
+          return;
+        }
         const delBtn = e.target.closest('[data-adm-db-delete]');
         if (delBtn) {
           const delKey = delBtn.getAttribute('data-adm-db-delete');
+          if (editingDevDataBlockKey === delKey) editingDevDataBlockKey = '';
           Api.HubState.devDataBlocks = (Api.HubState.devDataBlocks || []).filter(x => x.key !== delKey);
           renderDevDataBlocks();
         }
@@ -3881,6 +4611,12 @@
         ? Array.from(scopeGridSave.querySelectorAll('.scope-field-card')).map(el => el.getAttribute('data-scope-field-id')).filter(Boolean)
         : [];
       const existingCfg = existing.project_config || {};
+      const admBrandInput = document.getElementById('adm-brand-name');
+      const brandNameVal = admBrandInput ? admBrandInput.value.trim() : (existingCfg.brand_name || '');
+      let nextClarifiedFor = existingCfg.brand_clarified_for || '';
+      if (brandNameVal || (existing.submitted_brand_name && normalizeBrandCompare(brandNameVal) === normalizeBrandCompare(existing.submitted_brand_name))) {
+        nextClarifiedFor = existing.submitted_brand_name || brandNameVal;
+      }
       const projectConfig = {
         in_scope: document.getElementById('adm-cfg-in-scope').value.split(/\r?\n/).map(s => s.trim()).filter(Boolean),
         out_scope: document.getElementById('adm-cfg-out-scope').value.split(/\r?\n/).map(s => s.trim()).filter(Boolean),
@@ -3892,6 +4628,9 @@
         page_order: devItemsOrder,
         custom_stages: customStagesPayload,
         dismissed_invoice_stages: unifiedStage.dismissedInvoiceStages,
+        brand_name: brandNameVal,
+        brand_clarified_for: nextClarifiedFor,
+        slug_aliases: Array.isArray(existingCfg.slug_aliases) ? existingCfg.slug_aliases.slice() : [],
         margin_notes: Array.isArray(existingCfg.margin_notes) ? existingCfg.margin_notes : [],
         is_archived: Boolean(existingCfg.is_archived || existing.is_archived),
         archived_at: existingCfg.archived_at || existing.archived_at || '',
@@ -4026,6 +4765,21 @@
         const url = buildClientPortalUrl(proj);
         const msg = (oneLinerEl && oneLinerEl.value.trim()) || buildClientAccessOneLiner(proj, url, pinVal);
         U.copyText(msg, isEn() ? 'Access Message' : 'Kalimat Akses Klien');
+      });
+    }
+
+    const brandMismatchBannerEl = document.getElementById('adm-brand-mismatch-banner');
+    if (brandMismatchBannerEl) {
+      brandMismatchBannerEl.addEventListener('click', (e) => {
+        const syncBtn = e.target.closest('#btn-brand-sync-to-submitted');
+        if (syncBtn) {
+          clarifyProjectBrandName('sync', syncBtn);
+          return;
+        }
+        const keepBtn = e.target.closest('#btn-brand-keep-distinct');
+        if (keepBtn) {
+          clarifyProjectBrandName('keep', keepBtn);
+        }
       });
     }
 
