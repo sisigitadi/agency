@@ -297,7 +297,7 @@ test('01. Setup 9 sheets & remove default PIN', () => {
 });
 
 test('02. Blueprints seeded & ROOT_DRIVE_FOLDER_ID present', () => {
-  assert.strictEqual(sheets.Blueprints._data.length, 8);
+  assert.strictEqual(sheets.Blueprints._data.length, 19);
   const sRow = sheets.Settings._data.find(r => r[0] === 'ROOT_DRIVE_FOLDER_ID');
   assert.strictEqual(sRow[1], '1VGmPryh-6vOveD7knxisdwwh2QeiIiaY');
 });

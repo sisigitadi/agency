@@ -70,13 +70,19 @@
     }).join('');
   }
 
-  function renderBlueprintsSelect(blueprints, selectedId) {
+  function renderBlueprintsSelect(blueprints, selectedId, preselected) {
     const sel = document.getElementById('req-blueprint-id');
     const hintEl = document.getElementById('req-blueprint-hint');
     const customWrap = document.getElementById('req-custom-service-wrap');
     const customInput = document.getElementById('req-custom-service');
     if (!sel) return;
-    const list = Array.isArray(blueprints) && blueprints.length ? blueprints : C.DEFAULT_BLUEPRINTS;
+    // Backend list wins, but always merge in any default blueprints it is
+    // missing (e.g. backend not redeployed yet) so a ?layanan= preselect
+    // can never silently fall back to the first option.
+    const backendList = Array.isArray(blueprints) ? blueprints.filter(b => b && b.blueprint_id) : [];
+    const seenIds = new Set(backendList.map(b => b.blueprint_id));
+    const merged = backendList.concat((C.DEFAULT_BLUEPRINTS || []).filter(b => !seenIds.has(b.blueprint_id)));
+    const list = merged.length ? merged : C.DEFAULT_BLUEPRINTS;
     const groups = {};
     list.forEach(bp => { const g = bp.category || 'Lainnya'; (groups[g] = groups[g] || []).push(bp); });
     sel.innerHTML = Object.keys(groups).map(g =>
@@ -84,8 +90,26 @@
         '<option value="' + U.escapeHtml(bp.blueprint_id) + '">' + U.escapeHtml(bp.name) + '</option>').join('') + '</optgroup>'
     ).join('');
     if (selectedId && list.some(b => b.blueprint_id === selectedId)) sel.value = selectedId;
+    if (preselected) {
+      sel.style.borderColor = 'var(--ok-border)';
+      sel.style.boxShadow = '0 0 0 2px var(--ok-bg)';
+    }
 
+    const summaryEl = document.getElementById('intake-selected-service');
     const updateHint = (fromUser) => {
+      if (summaryEl) {
+        const bp = list.find(b => b.blueprint_id === sel.value);
+        if (bp) {
+          summaryEl.classList.remove('hidden');
+          summaryEl.innerHTML = '<strong>' + U.escapeHtml(isEn() ? 'Selected service:' : 'Layanan terpilih:') + '</strong> '
+            + U.escapeHtml(bp.name)
+            + (bp.category ? ' <span class="hint">(' + U.escapeHtml(bp.category) + ')</span>' : '')
+            + U.escapeHtml(isEn() ? ' \u2014 you can change it in the service selector below.' : ' \u2014 Anda bisa menggantinya pada pilihan Jenis Layanan di bawah.');
+        } else {
+          summaryEl.classList.add('hidden');
+          summaryEl.innerHTML = '';
+        }
+      }
       if (hintEl) {
         const bp = list.find(b => b.blueprint_id === sel.value);
         const slug = Object.keys(C.SERVICE_TOPICS || {}).find(k => C.SERVICE_TOPICS[k] === sel.value);
@@ -136,7 +160,7 @@
     };
   }
 
-  function applyIntakeDraft(d) {
+  function applyIntakeDraft(d, keepPreselected) {
     if (!d || typeof d !== 'object') return;
     const map = {
       'req-client-name': d.clientName,
@@ -153,13 +177,16 @@
       'req-reference-urls': d.referenceUrls,
       'req-existing-domain': d.existingDomain
     };
+    // A ?layanan= preselect from the URL wins over a saved draft: do not let
+    // an earlier visit's package (or its project-type label) overwrite it.
+    if (keepPreselected) delete map['req-project-type'];
     Object.keys(map).forEach(id => {
       const el = document.getElementById(id);
       if (el && map[id] !== undefined && map[id] !== '') {
         el.value = (id === 'req-target-deadline') ? (U.formatDdMmYyyy(map[id]) || map[id]) : map[id];
       }
     });
-    if (d.blueprintId) {
+    if (d.blueprintId && !keepPreselected) {
       const bpEl = document.getElementById('req-blueprint-id');
       if (bpEl && Array.from(bpEl.options).some(o => o.value === d.blueprintId)) {
         bpEl.value = d.blueprintId;
@@ -298,17 +325,17 @@
         invBanner.classList.add('hidden');
       }
 
-      const topicSlug = new URLSearchParams(location.search).get('layanan') || '';
+      const topicSlug = String(new URLSearchParams(location.search).get('layanan') || '').trim().toLowerCase().replace(/^\/+|\/+$/g, '');
       const topicBp = (C.SERVICE_TOPICS || {})[topicSlug];
       const selectedBp = topicBp || ((res.invite && res.invite.preset_blueprint_id) ? res.invite.preset_blueprint_id : 'COMPANY_PROFILE');
-      renderBlueprintsSelect(res.blueprints, selectedBp);
+      renderBlueprintsSelect(res.blueprints, selectedBp, Boolean(topicBp));
 
       const extraDetails = document.getElementById('intake-extra-details');
       if (extraDetails) extraDetails.open = false;
 
       try {
         const savedDraft = sessionStorage.getItem(getIntakeDraftKey());
-        if (savedDraft) applyIntakeDraft(JSON.parse(savedDraft));
+        if (savedDraft) applyIntakeDraft(JSON.parse(savedDraft), Boolean(topicBp));
       } catch (e) { }
 
       renderAttachmentsList();
