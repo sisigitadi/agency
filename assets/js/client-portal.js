@@ -112,9 +112,10 @@
     const custom = findCustomStage(pageKey, data);
     const linkedTitle = resolveLinkedBuiltinInvoiceTitle(pageKey, data);
     const p = C.PAGES.find(x => x.key === pageKey);
+    const famLabels = (data && data.project_config && data.project_config.page_labels) || {};
     const raw = custom
       ? (custom.title || pageKey)
-      : (linkedTitle || t('page.' + pageKey + '.label', (p && p.label) || pageKey));
+      : (linkedTitle || famLabels[pageKey] || t('page.' + pageKey + '.label', (p && p.label) || pageKey));
     const stripped = U.stripOrderPrefix ? U.stripOrderPrefix(raw) : raw;
     const num = getStageDisplayNum(pageKey, data);
     return num > 0 ? (num + '. ' + stripped) : raw;

@@ -4522,7 +4522,7 @@
               client_name: rawId,
               client_email: '',
               is_portal_active: true,
-              active_pages: { kickoff: true, proposal: true, revisi: false, data: true, invoice: true, uat: false, golive: false, bast: false },
+              active_pages: C.activePagesForBlueprint(bp.blueprint_id),
               commercial: {
                 sow_number: 'SOW/' + rawId + '/' + yearStr,
                 package_price: bp.default_price || 'Ditentukan Setelah Discovery Brief',
@@ -4533,7 +4533,7 @@
                 payment_terms: U.getDefaultPaymentTerms(isEn() ? 'en' : 'id'),
                 price_agreed: false
               },
-              milestones: { urls: {}, phases: JSON.parse(JSON.stringify(C.DEFAULT_MILESTONES_SEED)) }
+              milestones: { urls: {}, phases: C.milestonesForBlueprint(bp.blueprint_id) }
             }
           }, 'POST');
           if (checkAuthExpiredResponse(res)) return;

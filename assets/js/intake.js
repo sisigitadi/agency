@@ -120,6 +120,21 @@
           : 'Biaya dan perkiraan waktu pengerjaan akan diberikan setelah diskusi kebutuhan awal (discovery brief).')
           + (slug ? (isEn() ? ' Details: sigitadi.id/' : ' Detail layanan: sigitadi.id/') + slug : '');
       }
+      const panel = document.getElementById('intake-family-panel');
+      if (panel) {
+        const cust = C.getBlueprintCustomization ? C.getBlueprintCustomization(sel.value) : null;
+        if (cust) {
+          panel.classList.remove('hidden');
+          panel.innerHTML = '<strong>' + U.escapeHtml(cust.family_label) + '</strong> \u00b7 '
+            + U.escapeHtml(isEn() ? 'Billing: ' : 'Pembayaran: ') + U.escapeHtml(cust.invoice_label)
+            + '<br><span class="hint">' + U.escapeHtml(isEn() ? 'Workflow: ' : 'Alur kerja: ')
+            + U.escapeHtml(cust.stages.map(st => st.title).join(' \u2192 ')) + '</span>'
+            + '<br><span class="hint">' + U.escapeHtml(isEn() ? 'Please include in your brief: ' : 'Cantumkan di ringkasan kebutuhan: ')
+            + U.escapeHtml(cust.intake_fields.join('; ')) + '</span>'
+            + '<br><label for="req-routing-answer">' + U.escapeHtml(cust.routing_question) + '</label>'
+            + '<select id="req-routing-answer">' + cust.routing_options.map(o => '<option>' + U.escapeHtml(o) + '</option>').join('') + '</select>';
+        } else { panel.classList.add('hidden'); panel.innerHTML = ''; }
+      }
       const isCustom = sel.value === 'CUSTOM_BLANK';
       if (customWrap) customWrap.classList.toggle('hidden', !isCustom);
       if (customInput) {
@@ -158,7 +173,8 @@
       budgetRange: budgetEl ? budgetEl.value : '',
       targetDeadline: U.toDateInputIso(document.getElementById('req-target-deadline').value),
       referenceUrls: document.getElementById('req-reference-urls').value.trim(),
-      existingDomain: document.getElementById('req-existing-domain').value.trim()
+      existingDomain: document.getElementById('req-existing-domain').value.trim(),
+      routingAnswer: (document.getElementById('req-routing-answer') || {}).value || ''
     };
   }
 
@@ -624,7 +640,11 @@
                 industry: f.industry,
                 goals: f.goals,
                 reference_urls: f.referenceUrls,
-                existing_domain: f.existingDomain
+                existing_domain: f.existingDomain,
+                family: (C.getBlueprintCustomization(f.blueprintId) || {}).family || '',
+                routing_question: (C.getBlueprintCustomization(f.blueprintId) || {}).routing_question || '',
+                routing_answer: f.routingAnswer || '',
+                intake_fields: (C.getBlueprintCustomization(f.blueprintId) || {}).intake_fields || []
               }
             }, 'POST');
 

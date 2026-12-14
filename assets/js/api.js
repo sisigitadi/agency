@@ -2542,7 +2542,7 @@
           data_blocks: bp.data_blocks.slice(),
           checklists: JSON.parse(JSON.stringify(bp.checklists))
         },
-        milestones: JSON.parse(JSON.stringify({ urls: { staging: '', live: '', design: '', admin: '' }, phases: C.DEFAULT_MILESTONES_SEED })),
+        milestones: { urls: { staging: '', live: '', design: '', admin: '' }, phases: C.milestonesForBlueprint(bp.blueprint_id) },
         review_status: {},
         drive_folder_id: 'mock_prj_' + pid,
         updated_at: now

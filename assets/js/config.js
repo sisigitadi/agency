@@ -139,6 +139,1139 @@ window.AgencyHubConfig = {
   // disembunyikan dari intake publik agar pilihan tidak membingungkan.
   INTERNAL_BLUEPRINT_IDS: ['COMPANY_PROFILE', 'LANDING_PAGE', 'ECOMMERCE_STORE', 'SAAS_PORTAL_APP', 'BOOKING_CLINIC_JASA', 'PORTFOLIO_CREATIVE'],
 
+  // Kustomisasi per jenis penawaran: keluarga, workflow, intake, invoice, menu aktif.
+  BLUEPRINT_CUSTOMIZATION: {
+  "NARASUMBER_AI_CYBER": {
+    "family": "acara",
+    "family_label": "Acara & Pelatihan",
+    "invoice_model": "event",
+    "invoice_label": "DP booking + pelunasan acara",
+    "stages": [
+      {
+        "title": "Pengajuan & Discovery",
+        "page_key": "kickoff",
+        "termin_badge": ""
+      },
+      {
+        "title": "Proposal & Kesepakatan",
+        "page_key": "proposal",
+        "termin_badge": ""
+      },
+      {
+        "title": "DP Booking Tanggal",
+        "page_key": "invoice",
+        "termin_badge": "DP 50%"
+      },
+      {
+        "title": "Persiapan Materi & Rundown",
+        "page_key": "data",
+        "termin_badge": ""
+      },
+      {
+        "title": "Hari-H Penyampaian Sesi",
+        "page_key": "",
+        "termin_badge": ""
+      },
+      {
+        "title": "Materi & Dokumentasi Diserahkan",
+        "page_key": "revisi",
+        "termin_badge": ""
+      },
+      {
+        "title": "Pelunasan & Selesai",
+        "page_key": "invoice",
+        "termin_badge": "Pelunasan"
+      }
+    ],
+    "intake_fields": [
+      "Nama acara & penyelenggara",
+      "Tanggal, jam, kota/online",
+      "Estimasi peserta & profil audiens",
+      "Topik diminta & durasi sesi",
+      "Kebutuhan sertifikat/materi",
+      "PIC acara"
+    ],
+    "routing_question": "Peserta praktik langsung atau hanya mendengar?",
+    "routing_options": [
+      "Hanya mendengar (narasumber)",
+      "Praktik terbimbing (pelatihan prompt engineering)",
+      "Belum tahu, minta rekomendasi"
+    ],
+    "active_pages": {
+      "kickoff": true,
+      "proposal": true,
+      "invoice": true,
+      "data": true,
+      "revisi": true,
+      "uat": false,
+      "golive": false,
+      "bast": false
+    },
+    "page_labels": {
+      "data": "Data Acara & Materi",
+      "revisi": "Materi & Dokumentasi"
+    }
+  },
+  "PELATIHAN_PROMPT_ENGINEERING": {
+    "family": "acara",
+    "family_label": "Acara & Pelatihan",
+    "invoice_model": "event",
+    "invoice_label": "DP booking + pelunasan acara",
+    "stages": [
+      {
+        "title": "Pengajuan & Discovery",
+        "page_key": "kickoff",
+        "termin_badge": ""
+      },
+      {
+        "title": "Proposal & Kesepakatan",
+        "page_key": "proposal",
+        "termin_badge": ""
+      },
+      {
+        "title": "DP Booking Jadwal",
+        "page_key": "invoice",
+        "termin_badge": "DP 50%"
+      },
+      {
+        "title": "Kurikulum Mini & Data Peserta",
+        "page_key": "data",
+        "termin_badge": ""
+      },
+      {
+        "title": "Sesi Pelatihan & Praktik",
+        "page_key": "",
+        "termin_badge": ""
+      },
+      {
+        "title": "Evaluasi Peserta & Materi",
+        "page_key": "revisi",
+        "termin_badge": ""
+      },
+      {
+        "title": "Pelunasan & Selesai",
+        "page_key": "invoice",
+        "termin_badge": "Pelunasan"
+      }
+    ],
+    "intake_fields": [
+      "Jumlah peserta & level",
+      "Durasi jam/hari, online/offline",
+      "Tools AI yang dipakai peserta",
+      "Tujuan praktik per divisi"
+    ],
+    "routing_question": "Peserta praktik langsung atau hanya mendengar?",
+    "routing_options": [
+      "Praktik terbimbing (pelatihan)",
+      "Hanya mendengar (narasumber)",
+      "Belum tahu, minta rekomendasi"
+    ],
+    "active_pages": {
+      "kickoff": true,
+      "proposal": true,
+      "invoice": true,
+      "data": true,
+      "revisi": true,
+      "uat": false,
+      "golive": false,
+      "bast": false
+    },
+    "page_labels": {
+      "data": "Data Peserta & Kurikulum",
+      "revisi": "Evaluasi & Materi"
+    }
+  },
+  "MATERI_PRESENTASI": {
+    "family": "acara",
+    "family_label": "Acara & Pelatihan",
+    "invoice_model": "dp",
+    "invoice_label": "DP 50% / pelunasan 50%",
+    "stages": [
+      {
+        "title": "Pengajuan & Discovery",
+        "page_key": "kickoff",
+        "termin_badge": ""
+      },
+      {
+        "title": "Proposal & Kesepakatan",
+        "page_key": "proposal",
+        "termin_badge": ""
+      },
+      {
+        "title": "DP Pengerjaan Materi",
+        "page_key": "invoice",
+        "termin_badge": "DP 50%"
+      },
+      {
+        "title": "Brief Topik, Audiens & Template",
+        "page_key": "data",
+        "termin_badge": ""
+      },
+      {
+        "title": "Penyusunan Slide & Handout",
+        "page_key": "",
+        "termin_badge": ""
+      },
+      {
+        "title": "Review Materi",
+        "page_key": "revisi",
+        "termin_badge": ""
+      },
+      {
+        "title": "Pelunasan & Serah File",
+        "page_key": "invoice",
+        "termin_badge": "Pelunasan"
+      }
+    ],
+    "intake_fields": [
+      "Topik & audiens",
+      "Durasi sesi",
+      "Template brand penyelenggara",
+      "Sumber materi dari klien"
+    ],
+    "routing_question": "Materi ini untuk sesi yang juga dibawakan Sigit?",
+    "routing_options": [
+      "Ya, add-on narasumber/pelatihan",
+      "Tidak, materi mandiri"
+    ],
+    "active_pages": {
+      "kickoff": true,
+      "proposal": true,
+      "invoice": true,
+      "data": true,
+      "revisi": true,
+      "uat": false,
+      "golive": false,
+      "bast": false
+    },
+    "page_labels": {
+      "data": "Brief Materi",
+      "revisi": "Review Materi"
+    }
+  },
+  "AUDIT_KEAMANAN_WEBSITE": {
+    "family": "keamanan",
+    "family_label": "Keamanan Siber",
+    "invoice_model": "dp",
+    "invoice_label": "DP 50% / pelunasan 50%",
+    "stages": [
+      {
+        "title": "Pengajuan & Discovery",
+        "page_key": "kickoff",
+        "termin_badge": ""
+      },
+      {
+        "title": "Proposal & Kesepakatan",
+        "page_key": "proposal",
+        "termin_badge": ""
+      },
+      {
+        "title": "DP Audit",
+        "page_key": "invoice",
+        "termin_badge": "DP 50%"
+      },
+      {
+        "title": "Izin Tertulis, URL & Akses Uji",
+        "page_key": "data",
+        "termin_badge": ""
+      },
+      {
+        "title": "Pengujian Keamanan",
+        "page_key": "",
+        "termin_badge": ""
+      },
+      {
+        "title": "Laporan Temuan & Prioritas",
+        "page_key": "revisi",
+        "termin_badge": ""
+      },
+      {
+        "title": "Presentasi Hasil & Pelunasan",
+        "page_key": "invoice",
+        "termin_badge": "Pelunasan"
+      }
+    ],
+    "intake_fields": [
+      "URL & platform/CMS",
+      "Izin tertulis pengujian",
+      "Jendela waktu pengujian",
+      "Kontak teknis",
+      "Kebutuhan NDA"
+    ],
+    "routing_question": "Hasil akhir yang dibutuhkan?",
+    "routing_options": [
+      "Laporan temuan website (audit)",
+      "Pendampingan dasar UMKM",
+      "Pasang monitoring Wazuh"
+    ],
+    "active_pages": {
+      "kickoff": true,
+      "proposal": true,
+      "invoice": true,
+      "data": true,
+      "revisi": true,
+      "uat": false,
+      "golive": false,
+      "bast": false
+    },
+    "page_labels": {
+      "data": "Izin & Akses Uji",
+      "revisi": "Laporan Temuan"
+    }
+  },
+  "KONSULTAN_WAZUH_SIEM": {
+    "family": "keamanan",
+    "family_label": "Keamanan Siber",
+    "invoice_model": "dp",
+    "invoice_label": "DP 50% / pelunasan 50%",
+    "stages": [
+      {
+        "title": "Pengajuan & Discovery",
+        "page_key": "kickoff",
+        "termin_badge": ""
+      },
+      {
+        "title": "Proposal & Kesepakatan",
+        "page_key": "proposal",
+        "termin_badge": ""
+      },
+      {
+        "title": "DP Implementasi",
+        "page_key": "invoice",
+        "termin_badge": "DP 50%"
+      },
+      {
+        "title": "Asesmen Infra & Log Source",
+        "page_key": "data",
+        "termin_badge": ""
+      },
+      {
+        "title": "Instalasi & Tuning Rule",
+        "page_key": "",
+        "termin_badge": ""
+      },
+      {
+        "title": "Dashboard, Alert & Uji Deteksi",
+        "page_key": "uat",
+        "termin_badge": ""
+      },
+      {
+        "title": "Handover, Pelatihan Admin & Pelunasan",
+        "page_key": "bast",
+        "termin_badge": "Pelunasan"
+      }
+    ],
+    "intake_fields": [
+      "Jumlah endpoint/server",
+      "Infrastruktur & log source saat ini",
+      "Kebutuhan compliance",
+      "Akses admin"
+    ],
+    "routing_question": "Hasil akhir yang dibutuhkan?",
+    "routing_options": [
+      "Pasang monitoring Wazuh",
+      "Laporan temuan website (audit)",
+      "Pendampingan dasar UMKM"
+    ],
+    "active_pages": {
+      "kickoff": true,
+      "proposal": true,
+      "invoice": true,
+      "data": true,
+      "revisi": false,
+      "uat": true,
+      "golive": false,
+      "bast": true
+    },
+    "page_labels": {
+      "data": "Data Infrastruktur",
+      "uat": "Uji Deteksi & Alert",
+      "bast": "Handover & Pelatihan Admin"
+    }
+  },
+  "KEAMANAN_SIBER_UMKM": {
+    "family": "keamanan",
+    "family_label": "Keamanan Siber",
+    "invoice_model": "dp",
+    "invoice_label": "DP 50% / pelunasan 50%",
+    "stages": [
+      {
+        "title": "Pengajuan & Discovery",
+        "page_key": "kickoff",
+        "termin_badge": ""
+      },
+      {
+        "title": "Proposal & Kesepakatan",
+        "page_key": "proposal",
+        "termin_badge": ""
+      },
+      {
+        "title": "DP Pendampingan",
+        "page_key": "invoice",
+        "termin_badge": "DP 50%"
+      },
+      {
+        "title": "Cek Kondisi Akun & Perangkat",
+        "page_key": "data",
+        "termin_badge": ""
+      },
+      {
+        "title": "Perbaikan Dasar Prioritas",
+        "page_key": "",
+        "termin_badge": ""
+      },
+      {
+        "title": "Panduan Kebiasaan Aman",
+        "page_key": "revisi",
+        "termin_badge": ""
+      },
+      {
+        "title": "Pelunasan & Selesai",
+        "page_key": "invoice",
+        "termin_badge": "Pelunasan"
+      }
+    ],
+    "intake_fields": [
+      "Jumlah karyawan/perangkat",
+      "Email & akun penting",
+      "Backup saat ini",
+      "Riwayat insiden"
+    ],
+    "routing_question": "Hasil akhir yang dibutuhkan?",
+    "routing_options": [
+      "Pendampingan dasar bahasa awam (UMKM)",
+      "Audit teknis website",
+      "Monitoring Wazuh"
+    ],
+    "active_pages": {
+      "kickoff": true,
+      "proposal": true,
+      "invoice": true,
+      "data": true,
+      "revisi": true,
+      "uat": false,
+      "golive": false,
+      "bast": false
+    },
+    "page_labels": {
+      "data": "Data Usaha & Perangkat",
+      "revisi": "Panduan Praktik Aman"
+    }
+  },
+  "AI_TRAINER_LLM": {
+    "family": "ai_data",
+    "family_label": "AI & Data",
+    "invoice_model": "recurring",
+    "invoice_label": "Invoice berkala per periode",
+    "stages": [
+      {
+        "title": "Pengajuan & Discovery",
+        "page_key": "kickoff",
+        "termin_badge": ""
+      },
+      {
+        "title": "Proposal & Kesepakatan",
+        "page_key": "proposal",
+        "termin_badge": ""
+      },
+      {
+        "title": "Kesepakatan Tarif & Jadwal",
+        "page_key": "invoice",
+        "termin_badge": "Berkala"
+      },
+      {
+        "title": "Guideline & Akses Platform",
+        "page_key": "data",
+        "termin_badge": ""
+      },
+      {
+        "title": "Pengerjaan Berkala",
+        "page_key": "",
+        "termin_badge": ""
+      },
+      {
+        "title": "Rekap Volume & Kualitas",
+        "page_key": "revisi",
+        "termin_badge": ""
+      },
+      {
+        "title": "Invoice Berkala",
+        "page_key": "invoice",
+        "termin_badge": "Per periode"
+      }
+    ],
+    "intake_fields": [
+      "Platform & bahasa",
+      "Volume tugas/jam",
+      "Guideline penilaian",
+      "Jadwal/shift",
+      "Tarif per jam/tugas"
+    ],
+    "routing_question": "Bentuk kerjanya?",
+    "routing_options": [
+      "Jam kerja di platform (AI trainer, invoice berkala)",
+      "Batch + laporan untuk produk klien (evaluasi LLM)"
+    ],
+    "active_pages": {
+      "kickoff": true,
+      "proposal": true,
+      "invoice": true,
+      "data": true,
+      "revisi": true,
+      "uat": false,
+      "golive": false,
+      "bast": false
+    },
+    "page_labels": {
+      "data": "Guideline & Akses",
+      "revisi": "Rekap Volume"
+    }
+  },
+  "JASA_EVALUASI_LLM": {
+    "family": "ai_data",
+    "family_label": "AI & Data",
+    "invoice_model": "batch",
+    "invoice_label": "Pilot, DP batch, pelunasan",
+    "stages": [
+      {
+        "title": "Pengajuan & Discovery",
+        "page_key": "kickoff",
+        "termin_badge": ""
+      },
+      {
+        "title": "Proposal & Kesepakatan",
+        "page_key": "proposal",
+        "termin_badge": ""
+      },
+      {
+        "title": "Pilot Contoh Kecil",
+        "page_key": "data",
+        "termin_badge": ""
+      },
+      {
+        "title": "DP Evaluasi Batch",
+        "page_key": "invoice",
+        "termin_badge": "DP 50%"
+      },
+      {
+        "title": "Evaluasi Batch",
+        "page_key": "",
+        "termin_badge": ""
+      },
+      {
+        "title": "Laporan Temuan & Revisi Rubrik",
+        "page_key": "revisi",
+        "termin_badge": ""
+      },
+      {
+        "title": "Pelunasan & Serah Dataset",
+        "page_key": "invoice",
+        "termin_badge": "Pelunasan"
+      }
+    ],
+    "intake_fields": [
+      "Model/produk yang dievaluasi",
+      "Dataset/rubrik",
+      "Jumlah pasangan prompt-respons",
+      "Bahasa & format output",
+      "Deadline batch"
+    ],
+    "routing_question": "Bentuk kerjanya?",
+    "routing_options": [
+      "Batch + laporan (evaluasi LLM)",
+      "Jam kerja platform (AI trainer)"
+    ],
+    "active_pages": {
+      "kickoff": true,
+      "proposal": true,
+      "invoice": true,
+      "data": true,
+      "revisi": true,
+      "uat": false,
+      "golive": false,
+      "bast": false
+    },
+    "page_labels": {
+      "data": "Dataset & Rubrik",
+      "revisi": "Laporan Temuan"
+    }
+  },
+  "INTEGRASI_AI": {
+    "family": "ai_data",
+    "family_label": "AI & Data",
+    "invoice_model": "dp",
+    "invoice_label": "DP 50% / pelunasan 50%",
+    "stages": [
+      {
+        "title": "Pengajuan & Discovery",
+        "page_key": "kickoff",
+        "termin_badge": ""
+      },
+      {
+        "title": "Proposal & Kesepakatan",
+        "page_key": "proposal",
+        "termin_badge": ""
+      },
+      {
+        "title": "DP Integrasi",
+        "page_key": "invoice",
+        "termin_badge": "DP 50%"
+      },
+      {
+        "title": "Data Sistem & Fitur AI",
+        "page_key": "data",
+        "termin_badge": ""
+      },
+      {
+        "title": "Prototipe & Integrasi",
+        "page_key": "",
+        "termin_badge": ""
+      },
+      {
+        "title": "Uji Akurasi & Biaya Token",
+        "page_key": "uat",
+        "termin_badge": ""
+      },
+      {
+        "title": "Pelunasan, Handover & Garansi Bug",
+        "page_key": "bast",
+        "termin_badge": "Pelunasan"
+      }
+    ],
+    "intake_fields": [
+      "Aplikasi saat ini",
+      "Fitur AI diinginkan",
+      "API/provider",
+      "Data sensitif?",
+      "Volume pemakaian"
+    ],
+    "routing_question": "Hasil akhir yang disebut klien?",
+    "routing_options": [
+      "Fitur AI di sistem existing (integrasi)",
+      "Chatbot WhatsApp",
+      "Otomasi proses",
+      "Aplikasi web baru"
+    ],
+    "active_pages": {
+      "kickoff": true,
+      "proposal": true,
+      "invoice": true,
+      "data": true,
+      "revisi": false,
+      "uat": true,
+      "golive": false,
+      "bast": true
+    },
+    "page_labels": {
+      "data": "Data Sistem",
+      "uat": "Uji Akurasi",
+      "bast": "Handover & Garansi"
+    }
+  },
+  "OTOMASI_WORKFLOW_AI": {
+    "family": "ai_data",
+    "family_label": "AI & Data",
+    "invoice_model": "dp",
+    "invoice_label": "DP 50% / pelunasan 50%",
+    "stages": [
+      {
+        "title": "Pengajuan & Discovery",
+        "page_key": "kickoff",
+        "termin_badge": ""
+      },
+      {
+        "title": "Proposal & Kesepakatan",
+        "page_key": "proposal",
+        "termin_badge": ""
+      },
+      {
+        "title": "DP Otomasi",
+        "page_key": "invoice",
+        "termin_badge": "DP 50%"
+      },
+      {
+        "title": "Pemetaan Proses Manual",
+        "page_key": "data",
+        "termin_badge": ""
+      },
+      {
+        "title": "Bangun Alur Otomasi",
+        "page_key": "",
+        "termin_badge": ""
+      },
+      {
+        "title": "Uji Proses & Pelatihan Pemakai",
+        "page_key": "uat",
+        "termin_badge": ""
+      },
+      {
+        "title": "Pelunasan & Pendampingan",
+        "page_key": "bast",
+        "termin_badge": "Pelunasan"
+      }
+    ],
+    "intake_fields": [
+      "Proses manual saat ini",
+      "Tools yang dipakai",
+      "Frekuensi & volume",
+      "Siapa approver"
+    ],
+    "routing_question": "Hasil akhir yang disebut klien?",
+    "routing_options": [
+      "Otomasi proses existing",
+      "Integrasi AI",
+      "Chatbot WhatsApp",
+      "Aplikasi web baru"
+    ],
+    "active_pages": {
+      "kickoff": true,
+      "proposal": true,
+      "invoice": true,
+      "data": true,
+      "revisi": false,
+      "uat": true,
+      "golive": false,
+      "bast": true
+    },
+    "page_labels": {
+      "data": "Peta Proses",
+      "uat": "Uji Proses",
+      "bast": "Pendampingan"
+    }
+  },
+  "CHATBOT_WHATSAPP_AI": {
+    "family": "web",
+    "family_label": "Aplikasi Web & Chatbot",
+    "invoice_model": "dp",
+    "invoice_label": "DP 50% / pelunasan 50%",
+    "stages": [
+      {
+        "title": "Pengajuan & Discovery",
+        "page_key": "kickoff",
+        "termin_badge": ""
+      },
+      {
+        "title": "Proposal & Kesepakatan",
+        "page_key": "proposal",
+        "termin_badge": ""
+      },
+      {
+        "title": "DP Pembuatan Bot",
+        "page_key": "invoice",
+        "termin_badge": "DP 50%"
+      },
+      {
+        "title": "Data FAQ, Katalog & Nomor WA",
+        "page_key": "data",
+        "termin_badge": ""
+      },
+      {
+        "title": "Bangun Bot & Basis Pengetahuan",
+        "page_key": "",
+        "termin_badge": ""
+      },
+      {
+        "title": "Uji Percakapan",
+        "page_key": "uat",
+        "termin_badge": ""
+      },
+      {
+        "title": "Go-Live Nomor & Pelatihan Admin",
+        "page_key": "golive",
+        "termin_badge": "Pelunasan"
+      },
+      {
+        "title": "Serah Terima & Garansi",
+        "page_key": "bast",
+        "termin_badge": ""
+      }
+    ],
+    "intake_fields": [
+      "Nomor WA bisnis",
+      "Katalog/FAQ",
+      "Jam operasional",
+      "Eskalasi ke manusia",
+      "Bahasa"
+    ],
+    "routing_question": "Hasil akhir yang disebut klien?",
+    "routing_options": [
+      "Chatbot WhatsApp",
+      "Integrasi AI lain",
+      "Otomasi workflow"
+    ],
+    "active_pages": {
+      "kickoff": true,
+      "proposal": true,
+      "invoice": true,
+      "data": true,
+      "revisi": false,
+      "uat": true,
+      "golive": true,
+      "bast": true
+    },
+    "page_labels": {
+      "data": "FAQ & Katalog",
+      "uat": "Uji Percakapan",
+      "golive": "Go-Live Nomor"
+    }
+  },
+  "WEB_APP_MVP": {
+    "family": "web",
+    "family_label": "Aplikasi Web & Chatbot",
+    "invoice_model": "dp",
+    "invoice_label": "DP 50% / pelunasan 50%",
+    "stages": [
+      {
+        "title": "Pengajuan & Discovery",
+        "page_key": "kickoff",
+        "termin_badge": ""
+      },
+      {
+        "title": "Proposal & Kesepakatan",
+        "page_key": "proposal",
+        "termin_badge": ""
+      },
+      {
+        "title": "DP Pengembangan",
+        "page_key": "invoice",
+        "termin_badge": "DP 50%"
+      },
+      {
+        "title": "Pengumpulan Data & Materi",
+        "page_key": "data",
+        "termin_badge": ""
+      },
+      {
+        "title": "Perancangan & Pembuatan Sistem",
+        "page_key": "",
+        "termin_badge": ""
+      },
+      {
+        "title": "Review Klien",
+        "page_key": "revisi",
+        "termin_badge": ""
+      },
+      {
+        "title": "Uji Coba & Persetujuan",
+        "page_key": "uat",
+        "termin_badge": ""
+      },
+      {
+        "title": "Pelunasan & Peluncuran",
+        "page_key": "golive",
+        "termin_badge": "Pelunasan"
+      },
+      {
+        "title": "Serah Terima & Garansi",
+        "page_key": "bast",
+        "termin_badge": ""
+      }
+    ],
+    "intake_fields": [
+      "Tujuan aplikasi & pengguna",
+      "Fitur inti MVP",
+      "Domain/hosting",
+      "Materi & aset"
+    ],
+    "routing_question": "Hasil akhir yang disebut klien?",
+    "routing_options": [
+      "Aplikasi web/MVP baru",
+      "Dashboard data saja",
+      "Integrasi AI ke sistem existing"
+    ],
+    "active_pages": {
+      "kickoff": true,
+      "proposal": true,
+      "invoice": true,
+      "data": true,
+      "revisi": true,
+      "uat": true,
+      "golive": true,
+      "bast": true
+    },
+    "page_labels": {}
+  },
+  "AUDIT_SEO_GEO": {
+    "family": "visibilitas",
+    "family_label": "Visibilitas & Pertumbuhan",
+    "invoice_model": "dp",
+    "invoice_label": "DP 50% / pelunasan 50%",
+    "stages": [
+      {
+        "title": "Pengajuan & Discovery",
+        "page_key": "kickoff",
+        "termin_badge": ""
+      },
+      {
+        "title": "Proposal & Kesepakatan",
+        "page_key": "proposal",
+        "termin_badge": ""
+      },
+      {
+        "title": "DP Audit",
+        "page_key": "invoice",
+        "termin_badge": "DP 50%"
+      },
+      {
+        "title": "URL, Keyword & Akses GSC/GA4",
+        "page_key": "data",
+        "termin_badge": ""
+      },
+      {
+        "title": "Audit SEO/GEO & AI Search",
+        "page_key": "",
+        "termin_badge": ""
+      },
+      {
+        "title": "Laporan Temuan & Prioritas",
+        "page_key": "revisi",
+        "termin_badge": ""
+      },
+      {
+        "title": "Presentasi & Pelunasan",
+        "page_key": "invoice",
+        "termin_badge": "Pelunasan"
+      }
+    ],
+    "intake_fields": [
+      "URL website",
+      "Keyword/topik target",
+      "Kompetitor",
+      "Akses Search Console/Analytics"
+    ],
+    "routing_question": "Kebutuhan utamanya?",
+    "routing_options": [
+      "Diagnosis & prioritas (audit SEO/GEO)",
+      "Bangun/rombak website",
+      "Maintenance berkala"
+    ],
+    "active_pages": {
+      "kickoff": true,
+      "proposal": true,
+      "invoice": true,
+      "data": true,
+      "revisi": true,
+      "uat": false,
+      "golive": false,
+      "bast": false
+    },
+    "page_labels": {
+      "data": "URL & Akses Analitik",
+      "revisi": "Laporan Temuan"
+    }
+  },
+  "MAINTENANCE_RETAINER": {
+    "family": "retainer",
+    "family_label": "Retainer & Pendampingan",
+    "invoice_model": "recurring",
+    "invoice_label": "Invoice berkala per periode",
+    "stages": [
+      {
+        "title": "Pengajuan & Discovery",
+        "page_key": "kickoff",
+        "termin_badge": ""
+      },
+      {
+        "title": "Proposal & Kesepakatan",
+        "page_key": "proposal",
+        "termin_badge": ""
+      },
+      {
+        "title": "Invoice Periode Pertama",
+        "page_key": "invoice",
+        "termin_badge": "Bulanan"
+      },
+      {
+        "title": "Akses, Stack & Jadwal Backup",
+        "page_key": "data",
+        "termin_badge": ""
+      },
+      {
+        "title": "Pemeliharaan & Pemantauan Jam Kerja",
+        "page_key": "",
+        "termin_badge": ""
+      },
+      {
+        "title": "Laporan Bulanan & Kuota Perubahan",
+        "page_key": "revisi",
+        "termin_badge": ""
+      },
+      {
+        "title": "Invoice Periode Berikutnya",
+        "page_key": "invoice",
+        "termin_badge": "Bulanan"
+      }
+    ],
+    "intake_fields": [
+      "URL & stack",
+      "Akses pengelola",
+      "SLA jam kerja",
+      "Kuota perubahan kecil"
+    ],
+    "routing_question": "Kebutuhan utamanya?",
+    "routing_options": [
+      "Pendampingan berkala (retainer)",
+      "Perbaikan sekali jalan",
+      "Bangun fitur baru"
+    ],
+    "active_pages": {
+      "kickoff": true,
+      "proposal": true,
+      "invoice": true,
+      "data": true,
+      "revisi": true,
+      "uat": false,
+      "golive": false,
+      "bast": false
+    },
+    "page_labels": {
+      "data": "Akses & Jadwal",
+      "revisi": "Laporan Bulanan"
+    }
+  },
+  "KONTEN_MULTIMEDIA_AI": {
+    "family": "konten",
+    "family_label": "Konten & Multimedia",
+    "invoice_model": "dp",
+    "invoice_label": "DP 50% / pelunasan 50%",
+    "stages": [
+      {
+        "title": "Pengajuan & Discovery",
+        "page_key": "kickoff",
+        "termin_badge": ""
+      },
+      {
+        "title": "Proposal & Kesepakatan",
+        "page_key": "proposal",
+        "termin_badge": ""
+      },
+      {
+        "title": "DP Produksi",
+        "page_key": "invoice",
+        "termin_badge": "DP 50%"
+      },
+      {
+        "title": "Brief, Aset Brand & Naskah",
+        "page_key": "data",
+        "termin_badge": ""
+      },
+      {
+        "title": "Konsep & Produksi",
+        "page_key": "",
+        "termin_badge": ""
+      },
+      {
+        "title": "Pratinjau & Revisi Terbatas (maks 2)",
+        "page_key": "revisi",
+        "termin_badge": ""
+      },
+      {
+        "title": "Pelunasan & Serah File Final",
+        "page_key": "invoice",
+        "termin_badge": "Pelunasan"
+      }
+    ],
+    "intake_fields": [
+      "Tujuan & platform",
+      "Durasi & format",
+      "Aset brand",
+      "Naskah ada/tidak",
+      "Hak pakai"
+    ],
+    "routing_question": "Konten ini untuk apa?",
+    "routing_options": [
+      "Explainer/lirik/edukasi AI-cyber",
+      "Materi visual pelatihan",
+      "Konten produk klien web/UMKM",
+      "Konten sosmed umum (di luar ruang lingkup)"
+    ],
+    "active_pages": {
+      "kickoff": true,
+      "proposal": true,
+      "invoice": true,
+      "data": true,
+      "revisi": true,
+      "uat": false,
+      "golive": false,
+      "bast": false
+    },
+    "page_labels": {
+      "data": "Brief & Aset",
+      "revisi": "Pratinjau & Revisi"
+    }
+  },
+  "DASHBOARD_DATA_BI": {
+    "family": "ai_data",
+    "family_label": "AI & Data",
+    "invoice_model": "dp",
+    "invoice_label": "DP 50% / pelunasan 50%",
+    "stages": [
+      {
+        "title": "Pengajuan & Discovery",
+        "page_key": "kickoff",
+        "termin_badge": ""
+      },
+      {
+        "title": "Proposal & Kesepakatan",
+        "page_key": "proposal",
+        "termin_badge": ""
+      },
+      {
+        "title": "DP Dashboard",
+        "page_key": "invoice",
+        "termin_badge": "DP 50%"
+      },
+      {
+        "title": "Sumber Data & Definisi KPI",
+        "page_key": "data",
+        "termin_badge": ""
+      },
+      {
+        "title": "Bangun Dashboard",
+        "page_key": "",
+        "termin_badge": ""
+      },
+      {
+        "title": "Validasi Angka & Filter",
+        "page_key": "uat",
+        "termin_badge": ""
+      },
+      {
+        "title": "Pelunasan, Handover & Panduan",
+        "page_key": "bast",
+        "termin_badge": "Pelunasan"
+      }
+    ],
+    "intake_fields": [
+      "Sumber data",
+      "KPI yang dipantau",
+      "Frekuensi update",
+      "Pengguna dashboard"
+    ],
+    "routing_question": "Hasil akhir yang disebut klien?",
+    "routing_options": [
+      "Dashboard laporan/KPI",
+      "Aplikasi web transaksi",
+      "Otomasi laporan"
+    ],
+    "active_pages": {
+      "kickoff": true,
+      "proposal": true,
+      "invoice": true,
+      "data": true,
+      "revisi": false,
+      "uat": true,
+      "golive": false,
+      "bast": true
+    },
+    "page_labels": {
+      "data": "Sumber Data & KPI",
+      "uat": "Validasi Angka",
+      "bast": "Handover & Panduan"
+    }
+  }
+},
+
   DEFAULT_BLUEPRINTS: [
     {
       blueprint_id: 'COMPANY_PROFILE',
@@ -442,7 +1575,7 @@ window.AgencyHubConfig = {
           name: "Narasumber AI & Cybersecurity",
           category: "Narasumber & Pelatihan",
           default_price: "Ditentukan Setelah Discovery Brief",
-          default_dp_percent: "DP 50% / Pelunasan 50%",
+          default_dp_percent: "DP booking tanggal / pelunasan acara",
           default_timeline: "Menyesuaikan Hasil Discovery Brief",
           scope: {
                 in_scope: [
@@ -558,7 +1691,7 @@ window.AgencyHubConfig = {
           name: "AI Trainer & LLM Evaluator",
           category: "AI & Data",
           default_price: "Ditentukan Setelah Discovery Brief",
-          default_dp_percent: "DP 50% / Pelunasan 50%",
+          default_dp_percent: "Invoice berkala per periode",
           default_timeline: "Menyesuaikan Hasil Discovery Brief",
           scope: {
                 in_scope: [
@@ -1452,5 +2585,22 @@ window.AgencyHubConfig = {
         ]
       }
     }
-  ]
+  ],
+
+  getBlueprintCustomization: function (blueprintId) {
+    return this.BLUEPRINT_CUSTOMIZATION[blueprintId] || null;
+  },
+  milestonesForBlueprint: function (blueprintId) {
+    var cust = this.getBlueprintCustomization(blueprintId);
+    if (!cust) return JSON.parse(JSON.stringify(this.DEFAULT_MILESTONES_SEED));
+    return cust.stages.map(function (st, i) {
+      return { phase: 'Tahap ' + i, title: st.title, status: i === 0 ? 'DONE' : (i === 1 ? 'IN_PROGRESS' : 'PENDING'),
+        termin_badge: st.termin_badge || '', target_date: '', notes: '', page_key: st.page_key || '', enabled: true };
+    });
+  },
+  activePagesForBlueprint: function (blueprintId) {
+    var cust = this.getBlueprintCustomization(blueprintId);
+    if (cust) return Object.assign({}, cust.active_pages);
+    return { kickoff: true, proposal: true, revisi: false, data: true, invoice: true, uat: false, golive: false, bast: false };
+  }
 };
