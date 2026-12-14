@@ -77,16 +77,22 @@
     const customInput = document.getElementById('req-custom-service');
     if (!sel) return;
     const list = Array.isArray(blueprints) && blueprints.length ? blueprints : C.DEFAULT_BLUEPRINTS;
-    sel.innerHTML = list.map(bp =>
-      '<option value="' + U.escapeHtml(bp.blueprint_id) + '">' + U.escapeHtml(bp.name) + '</option>'
+    const groups = {};
+    list.forEach(bp => { const g = bp.category || 'Lainnya'; (groups[g] = groups[g] || []).push(bp); });
+    sel.innerHTML = Object.keys(groups).map(g =>
+      '<optgroup label="' + U.escapeHtml(g) + '">' + groups[g].map(bp =>
+        '<option value="' + U.escapeHtml(bp.blueprint_id) + '">' + U.escapeHtml(bp.name) + '</option>').join('') + '</optgroup>'
     ).join('');
     if (selectedId && list.some(b => b.blueprint_id === selectedId)) sel.value = selectedId;
 
     const updateHint = (fromUser) => {
       if (hintEl) {
-        hintEl.textContent = isEn()
+        const bp = list.find(b => b.blueprint_id === sel.value);
+        const slug = Object.keys(C.SERVICE_TOPICS || {}).find(k => C.SERVICE_TOPICS[k] === sel.value);
+        hintEl.textContent = (isEn()
           ? 'Cost and timeline estimates are prepared after our discovery brief discussion with you.'
-          : 'Biaya dan perkiraan waktu pengerjaan akan diberikan setelah diskusi kebutuhan awal (discovery brief).';
+          : 'Biaya dan perkiraan waktu pengerjaan akan diberikan setelah diskusi kebutuhan awal (discovery brief).')
+          + (slug ? (isEn() ? ' Details: sigitadi.id/' : ' Detail layanan: sigitadi.id/') + slug : '');
       }
       const isCustom = sel.value === 'CUSTOM_BLANK';
       if (customWrap) customWrap.classList.toggle('hidden', !isCustom);
@@ -292,7 +298,9 @@
         invBanner.classList.add('hidden');
       }
 
-      const selectedBp = (res.invite && res.invite.preset_blueprint_id) ? res.invite.preset_blueprint_id : 'COMPANY_PROFILE';
+      const topicSlug = new URLSearchParams(location.search).get('layanan') || '';
+      const topicBp = (C.SERVICE_TOPICS || {})[topicSlug];
+      const selectedBp = topicBp || ((res.invite && res.invite.preset_blueprint_id) ? res.invite.preset_blueprint_id : 'COMPANY_PROFILE');
       renderBlueprintsSelect(res.blueprints, selectedBp);
 
       const extraDetails = document.getElementById('intake-extra-details');

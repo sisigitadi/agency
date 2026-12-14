@@ -1287,6 +1287,655 @@ function getDefaultBlueprintsSeed_() {
       updated_at: now
     },
     {
+          blueprint_id: "NARASUMBER_AI_CYBER",
+          name: "Narasumber AI & Cybersecurity",
+          category: "Narasumber & Pelatihan",
+          default_price: "Ditentukan Setelah Discovery Brief",
+          default_dp_percent: "DP 50% / Pelunasan 50%",
+          default_timeline: "Menyesuaikan Hasil Discovery Brief",
+          scope: {
+                in_scope: [
+                      "Sesi seminar/webinar/bimtek AI atau cybersecurity sesuai audiens",
+                      "Materi presentasi dan sesi tanya jawab",
+                      "Format onsite Jakarta/Tangerang atau Zoom"
+                ],
+                out_scope: [
+                      "Biaya venue, transport di luar Jabodetabek, dan konsumsi peserta"
+                ],
+                deliverables: [
+                      {
+                            code: "NS-01",
+                            name: "Materi presentasi sesuai topik"
+                      },
+                      {
+                            code: "NS-02",
+                            name: "Sesi penyampaian dan tanya jawab"
+                      },
+                      {
+                            code: "NS-03",
+                            name: "File materi untuk peserta"
+                      }
+                ]
+          },
+          data_blocks: [
+                "brand_identity",
+                "copy_services",
+                "visual_assets"
+          ],
+          checklists: {
+                uat_design: [
+                      {
+                            id: "DES-01",
+                            label: "Ruang lingkup dan hasil akhir sesuai kesepakatan discovery"
+                      }
+                ],
+                uat_cases: [
+                      {
+                            id: "UAT-01",
+                            label: "Hasil layanan diperiksa bersama dan sesuai ruang lingkup"
+                      }
+                ],
+                golive: [
+                      "Hasil akhir diserahkan dan sesi penjelasan selesai"
+                ],
+                bast: [
+                      "Hasil layanan diterima klien",
+                      "Masa garansi/dukungan sesuai kesepakatan Proposal"
+                ]
+          },
+      updated_at: now
+    },
+    {
+          blueprint_id: "AUDIT_KEAMANAN_WEBSITE",
+          name: "Audit Keamanan Website & Hardening Server",
+          category: "Cybersecurity",
+          default_price: "Ditentukan Setelah Discovery Brief",
+          default_dp_percent: "DP 50% / Pelunasan 50%",
+          default_timeline: "Menyesuaikan Hasil Discovery Brief",
+          scope: {
+                in_scope: [
+                      "Pemeriksaan celah keamanan website dan konfigurasi server",
+                      "Laporan temuan dengan tingkat risiko dan rekomendasi perbaikan",
+                      "Sesi penjelasan hasil audit"
+                ],
+                out_scope: [
+                      "Perbaikan kode oleh pihak ketiga dan pengujian penetrasi red team penuh"
+                ],
+                deliverables: [
+                      {
+                            code: "AU-01",
+                            name: "Laporan audit keamanan"
+                      },
+                      {
+                            code: "AU-02",
+                            name: "Daftar rekomendasi perbaikan prioritas"
+                      },
+                      {
+                            code: "AU-03",
+                            name: "Sesi penjelasan temuan"
+                      }
+                ]
+          },
+          data_blocks: [
+                "brand_identity",
+                "copy_services",
+                "visual_assets"
+          ],
+          checklists: {
+                uat_design: [
+                      {
+                            id: "DES-01",
+                            label: "Ruang lingkup dan hasil akhir sesuai kesepakatan discovery"
+                      }
+                ],
+                uat_cases: [
+                      {
+                            id: "UAT-01",
+                            label: "Hasil layanan diperiksa bersama dan sesuai ruang lingkup"
+                      }
+                ],
+                golive: [
+                      "Hasil akhir diserahkan dan sesi penjelasan selesai"
+                ],
+                bast: [
+                      "Hasil layanan diterima klien",
+                      "Masa garansi/dukungan sesuai kesepakatan Proposal"
+                ]
+          },
+      updated_at: now
+    },
+    {
+          blueprint_id: "AI_TRAINER_LLM",
+          name: "AI Trainer & LLM Evaluator",
+          category: "AI & Data",
+          default_price: "Ditentukan Setelah Discovery Brief",
+          default_dp_percent: "DP 50% / Pelunasan 50%",
+          default_timeline: "Menyesuaikan Hasil Discovery Brief",
+          scope: {
+                in_scope: [
+                      "Pelatihan/evaluasi model AI sesuai rubrik yang disepakati",
+                      "Penilaian kualitas respons dan umpan balik terstruktur",
+                      "Laporan hasil evaluasi berkala"
+                ],
+                out_scope: [
+                      "Penyediaan dataset berlisensi pihak ketiga"
+                ],
+                deliverables: [
+                      {
+                            code: "AT-01",
+                            name: "Rubrik evaluasi"
+                      },
+                      {
+                            code: "AT-02",
+                            name: "Hasil penilaian respons"
+                      },
+                      {
+                            code: "AT-03",
+                            name: "Laporan kualitas"
+                      }
+                ]
+          },
+          data_blocks: [
+                "brand_identity",
+                "copy_services",
+                "visual_assets"
+          ],
+          checklists: {
+                uat_design: [
+                      {
+                            id: "DES-01",
+                            label: "Ruang lingkup dan hasil akhir sesuai kesepakatan discovery"
+                      }
+                ],
+                uat_cases: [
+                      {
+                            id: "UAT-01",
+                            label: "Hasil layanan diperiksa bersama dan sesuai ruang lingkup"
+                      }
+                ],
+                golive: [
+                      "Hasil akhir diserahkan dan sesi penjelasan selesai"
+                ],
+                bast: [
+                      "Hasil layanan diterima klien",
+                      "Masa garansi/dukungan sesuai kesepakatan Proposal"
+                ]
+          },
+      updated_at: now
+    },
+    {
+          blueprint_id: "INTEGRASI_AI",
+          name: "Integrasi AI ke Sistem Bisnis",
+          category: "AI & Data",
+          default_price: "Ditentukan Setelah Discovery Brief",
+          default_dp_percent: "DP 50% / Pelunasan 50%",
+          default_timeline: "Menyesuaikan Hasil Discovery Brief",
+          scope: {
+                in_scope: [
+                      "Integrasi API AI (mis. Gemini) ke aplikasi/sistem yang ada",
+                      "Perancangan prompt dan alur penggunaan yang aman",
+                      "Pengujian hasil dan panduan penggunaan"
+                ],
+                out_scope: [
+                      "Biaya API pihak ketiga dan lisensi model berbayar"
+                ],
+                deliverables: [
+                      {
+                            code: "IA-01",
+                            name: "Integrasi AI berfungsi di sistem"
+                      },
+                      {
+                            code: "IA-02",
+                            name: "Panduan penggunaan"
+                      },
+                      {
+                            code: "IA-03",
+                            name: "Hasil pengujian"
+                      }
+                ]
+          },
+          data_blocks: [
+                "brand_identity",
+                "copy_services",
+                "visual_assets"
+          ],
+          checklists: {
+                uat_design: [
+                      {
+                            id: "DES-01",
+                            label: "Ruang lingkup dan hasil akhir sesuai kesepakatan discovery"
+                      }
+                ],
+                uat_cases: [
+                      {
+                            id: "UAT-01",
+                            label: "Hasil layanan diperiksa bersama dan sesuai ruang lingkup"
+                      }
+                ],
+                golive: [
+                      "Hasil akhir diserahkan dan sesi penjelasan selesai"
+                ],
+                bast: [
+                      "Hasil layanan diterima klien",
+                      "Masa garansi/dukungan sesuai kesepakatan Proposal"
+                ]
+          },
+      updated_at: now
+    },
+    {
+          blueprint_id: "WEB_APP_MVP",
+          name: "Pembuatan Web App & MVP",
+          category: "Aplikasi Web",
+          default_price: "Ditentukan Setelah Discovery Brief",
+          default_dp_percent: "DP 50% / Pelunasan 50%",
+          default_timeline: "Menyesuaikan Hasil Discovery Brief",
+          scope: {
+                in_scope: [
+                      "Pembuatan aplikasi web/MVP sesuai ruang lingkup discovery",
+                      "Desain responsif dan fitur inti tervalidasi",
+                      "Panduan penggunaan dan serah terima akses"
+                ],
+                out_scope: [
+                      "Aplikasi mobile native dan biaya server/domain tahunan"
+                ],
+                deliverables: [
+                      {
+                            code: "WA-01",
+                            name: "Web app/MVP versi pratinjau"
+                      },
+                      {
+                            code: "WA-02",
+                            name: "Fitur inti sesuai kesepakatan"
+                      },
+                      {
+                            code: "WA-03",
+                            name: "Panduan dan serah terima"
+                      }
+                ]
+          },
+          data_blocks: [
+                "brand_identity",
+                "copy_services",
+                "visual_assets"
+          ],
+          checklists: {
+                uat_design: [
+                      {
+                            id: "DES-01",
+                            label: "Ruang lingkup dan hasil akhir sesuai kesepakatan discovery"
+                      }
+                ],
+                uat_cases: [
+                      {
+                            id: "UAT-01",
+                            label: "Hasil layanan diperiksa bersama dan sesuai ruang lingkup"
+                      }
+                ],
+                golive: [
+                      "Hasil akhir diserahkan dan sesi penjelasan selesai"
+                ],
+                bast: [
+                      "Hasil layanan diterima klien",
+                      "Masa garansi/dukungan sesuai kesepakatan Proposal"
+                ]
+          },
+      updated_at: now
+    },
+    {
+          blueprint_id: "KONSULTAN_WAZUH_SIEM",
+          name: "Konsultan Wazuh SIEM & Monitoring SOC",
+          category: "Cybersecurity",
+          default_price: "Ditentukan Setelah Discovery Brief",
+          default_dp_percent: "DP 50% / Pelunasan 50%",
+          default_timeline: "Menyesuaikan Hasil Discovery Brief",
+          scope: {
+                in_scope: [
+                      "Perancangan dan implementasi Wazuh SIEM",
+                      "Konfigurasi agent, rules, dan alert dasar",
+                      "Panduan operasional monitoring"
+                ],
+                out_scope: [
+                      "Managed SOC 24/7 dan biaya server/infrastruktur"
+                ],
+                deliverables: [
+                      {
+                            code: "WZ-01",
+                            name: "Wazuh SIEM terpasang"
+                      },
+                      {
+                            code: "WZ-02",
+                            name: "Rules dan alert dasar"
+                      },
+                      {
+                            code: "WZ-03",
+                            name: "Panduan operasional"
+                      }
+                ]
+          },
+          data_blocks: [
+                "brand_identity",
+                "copy_services",
+                "visual_assets"
+          ],
+          checklists: {
+                uat_design: [
+                      {
+                            id: "DES-01",
+                            label: "Ruang lingkup dan hasil akhir sesuai kesepakatan discovery"
+                      }
+                ],
+                uat_cases: [
+                      {
+                            id: "UAT-01",
+                            label: "Hasil layanan diperiksa bersama dan sesuai ruang lingkup"
+                      }
+                ],
+                golive: [
+                      "Hasil akhir diserahkan dan sesi penjelasan selesai"
+                ],
+                bast: [
+                      "Hasil layanan diterima klien",
+                      "Masa garansi/dukungan sesuai kesepakatan Proposal"
+                ]
+          },
+      updated_at: now
+    },
+    {
+          blueprint_id: "PELATIHAN_PROMPT_ENGINEERING",
+          name: "Pelatihan Prompt Engineering",
+          category: "Narasumber & Pelatihan",
+          default_price: "Ditentukan Setelah Discovery Brief",
+          default_dp_percent: "DP 50% / Pelunasan 50%",
+          default_timeline: "Menyesuaikan Hasil Discovery Brief",
+          scope: {
+                in_scope: [
+                      "Pelatihan prompt engineering untuk tim/karyawan",
+                      "Latihan praktik sesuai pekerjaan peserta",
+                      "Materi dan contoh prompt siap pakai"
+                ],
+                out_scope: [
+                      "Lisensi tools AI berbayar peserta"
+                ],
+                deliverables: [
+                      {
+                            code: "PE-01",
+                            name: "Materi pelatihan"
+                      },
+                      {
+                            code: "PE-02",
+                            name: "Sesi praktik terbimbing"
+                      },
+                      {
+                            code: "PE-03",
+                            name: "Contoh prompt siap pakai"
+                      }
+                ]
+          },
+          data_blocks: [
+                "brand_identity",
+                "copy_services",
+                "visual_assets"
+          ],
+          checklists: {
+                uat_design: [
+                      {
+                            id: "DES-01",
+                            label: "Ruang lingkup dan hasil akhir sesuai kesepakatan discovery"
+                      }
+                ],
+                uat_cases: [
+                      {
+                            id: "UAT-01",
+                            label: "Hasil layanan diperiksa bersama dan sesuai ruang lingkup"
+                      }
+                ],
+                golive: [
+                      "Hasil akhir diserahkan dan sesi penjelasan selesai"
+                ],
+                bast: [
+                      "Hasil layanan diterima klien",
+                      "Masa garansi/dukungan sesuai kesepakatan Proposal"
+                ]
+          },
+      updated_at: now
+    },
+    {
+          blueprint_id: "CHATBOT_WHATSAPP_AI",
+          name: "Chatbot WhatsApp AI untuk UMKM",
+          category: "AI & Data",
+          default_price: "Ditentukan Setelah Discovery Brief",
+          default_dp_percent: "DP 50% / Pelunasan 50%",
+          default_timeline: "Menyesuaikan Hasil Discovery Brief",
+          scope: {
+                in_scope: [
+                      "Chatbot WhatsApp menjawab pertanyaan pelanggan berbasis data usaha",
+                      "Alur eskalasi ke admin manusia",
+                      "Pengujian percakapan dan panduan pengelolaan"
+                ],
+                out_scope: [
+                      "Biaya API WhatsApp/AI pihak ketiga"
+                ],
+                deliverables: [
+                      {
+                            code: "CB-01",
+                            name: "Chatbot WhatsApp aktif"
+                      },
+                      {
+                            code: "CB-02",
+                            name: "Basis pengetahuan usaha"
+                      },
+                      {
+                            code: "CB-03",
+                            name: "Panduan pengelolaan"
+                      }
+                ]
+          },
+          data_blocks: [
+                "brand_identity",
+                "copy_services",
+                "visual_assets"
+          ],
+          checklists: {
+                uat_design: [
+                      {
+                            id: "DES-01",
+                            label: "Ruang lingkup dan hasil akhir sesuai kesepakatan discovery"
+                      }
+                ],
+                uat_cases: [
+                      {
+                            id: "UAT-01",
+                            label: "Hasil layanan diperiksa bersama dan sesuai ruang lingkup"
+                      }
+                ],
+                golive: [
+                      "Hasil akhir diserahkan dan sesi penjelasan selesai"
+                ],
+                bast: [
+                      "Hasil layanan diterima klien",
+                      "Masa garansi/dukungan sesuai kesepakatan Proposal"
+                ]
+          },
+      updated_at: now
+    },
+    {
+          blueprint_id: "KEAMANAN_SIBER_UMKM",
+          name: "Keamanan Siber untuk UMKM",
+          category: "Cybersecurity",
+          default_price: "Ditentukan Setelah Discovery Brief",
+          default_dp_percent: "DP 50% / Pelunasan 50%",
+          default_timeline: "Menyesuaikan Hasil Discovery Brief",
+          scope: {
+                in_scope: [
+                      "Penilaian risiko keamanan usaha kecil",
+                      "Panduan awareness dan praktik aman untuk tim",
+                      "Rekomendasi perbaikan prioritas yang realistis"
+                ],
+                out_scope: [
+                      "Perangkat keamanan berbayar dan managed service"
+                ],
+                deliverables: [
+                      {
+                            code: "KU-01",
+                            name: "Laporan penilaian risiko"
+                      },
+                      {
+                            code: "KU-02",
+                            name: "Panduan praktik aman"
+                      },
+                      {
+                            code: "KU-03",
+                            name: "Rencana perbaikan prioritas"
+                      }
+                ]
+          },
+          data_blocks: [
+                "brand_identity",
+                "copy_services",
+                "visual_assets"
+          ],
+          checklists: {
+                uat_design: [
+                      {
+                            id: "DES-01",
+                            label: "Ruang lingkup dan hasil akhir sesuai kesepakatan discovery"
+                      }
+                ],
+                uat_cases: [
+                      {
+                            id: "UAT-01",
+                            label: "Hasil layanan diperiksa bersama dan sesuai ruang lingkup"
+                      }
+                ],
+                golive: [
+                      "Hasil akhir diserahkan dan sesi penjelasan selesai"
+                ],
+                bast: [
+                      "Hasil layanan diterima klien",
+                      "Masa garansi/dukungan sesuai kesepakatan Proposal"
+                ]
+          },
+      updated_at: now
+    },
+    {
+          blueprint_id: "OTOMASI_WORKFLOW_AI",
+          name: "Otomasi Workflow dengan AI",
+          category: "AI & Data",
+          default_price: "Ditentukan Setelah Discovery Brief",
+          default_dp_percent: "DP 50% / Pelunasan 50%",
+          default_timeline: "Menyesuaikan Hasil Discovery Brief",
+          scope: {
+                in_scope: [
+                      "Pemetaan proses manual yang bisa diotomasi",
+                      "Pembuatan alur otomasi dokumen/laporan/data",
+                      "Pengujian dan panduan penggunaan"
+                ],
+                out_scope: [
+                      "Biaya layanan/API pihak ketiga"
+                ],
+                deliverables: [
+                      {
+                            code: "OW-01",
+                            name: "Alur otomasi berfungsi"
+                      },
+                      {
+                            code: "OW-02",
+                            name: "Hasil pengujian proses"
+                      },
+                      {
+                            code: "OW-03",
+                            name: "Panduan penggunaan"
+                      }
+                ]
+          },
+          data_blocks: [
+                "brand_identity",
+                "copy_services",
+                "visual_assets"
+          ],
+          checklists: {
+                uat_design: [
+                      {
+                            id: "DES-01",
+                            label: "Ruang lingkup dan hasil akhir sesuai kesepakatan discovery"
+                      }
+                ],
+                uat_cases: [
+                      {
+                            id: "UAT-01",
+                            label: "Hasil layanan diperiksa bersama dan sesuai ruang lingkup"
+                      }
+                ],
+                golive: [
+                      "Hasil akhir diserahkan dan sesi penjelasan selesai"
+                ],
+                bast: [
+                      "Hasil layanan diterima klien",
+                      "Masa garansi/dukungan sesuai kesepakatan Proposal"
+                ]
+          },
+      updated_at: now
+    },
+    {
+          blueprint_id: "JASA_EVALUASI_LLM",
+          name: "Jasa Evaluasi LLM & RLHF Bahasa Indonesia",
+          category: "AI & Data",
+          default_price: "Ditentukan Setelah Discovery Brief",
+          default_dp_percent: "DP 50% / Pelunasan 50%",
+          default_timeline: "Menyesuaikan Hasil Discovery Brief",
+          scope: {
+                in_scope: [
+                      "Evaluasi kualitas respons LLM Bahasa Indonesia",
+                      "Anotasi dan umpan balik RLHF sesuai rubrik",
+                      "Laporan temuan kualitas model"
+                ],
+                out_scope: [
+                      "Pengungkapan data klien rahasia di luar kesepakatan"
+                ],
+                deliverables: [
+                      {
+                            code: "EL-01",
+                            name: "Dataset hasil evaluasi"
+                      },
+                      {
+                            code: "EL-02",
+                            name: "Laporan kualitas model"
+                      },
+                      {
+                            code: "EL-03",
+                            name: "Rekomendasi perbaikan"
+                      }
+                ]
+          },
+          data_blocks: [
+                "brand_identity",
+                "copy_services",
+                "visual_assets"
+          ],
+          checklists: {
+                uat_design: [
+                      {
+                            id: "DES-01",
+                            label: "Ruang lingkup dan hasil akhir sesuai kesepakatan discovery"
+                      }
+                ],
+                uat_cases: [
+                      {
+                            id: "UAT-01",
+                            label: "Hasil layanan diperiksa bersama dan sesuai ruang lingkup"
+                      }
+                ],
+                golive: [
+                      "Hasil akhir diserahkan dan sesi penjelasan selesai"
+                ],
+                bast: [
+                      "Hasil layanan diterima klien",
+                      "Masa garansi/dukungan sesuai kesepakatan Proposal"
+                ]
+          },
+      updated_at: now
+    },
+    {
       blueprint_id: 'CUSTOM_BLANK',
       name: 'Lainnya / Kebutuhan Khusus (Tulis Sendiri)',
       category: 'Kustom',
