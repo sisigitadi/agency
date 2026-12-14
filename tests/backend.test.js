@@ -297,7 +297,7 @@ test('01. Setup 9 sheets & remove default PIN', () => {
 });
 
 test('02. Blueprints seeded & ROOT_DRIVE_FOLDER_ID present', () => {
-  assert.strictEqual(sheets.Blueprints._data.length, 19);
+  assert.strictEqual(sheets.Blueprints._data.length, 24);
   const sRow = sheets.Settings._data.find(r => r[0] === 'ROOT_DRIVE_FOLDER_ID');
   assert.strictEqual(sRow[1], '1VGmPryh-6vOveD7knxisdwwh2QeiIiaY');
 });
@@ -419,7 +419,7 @@ test('14. getRequestConfig rejects sequential invite code & accepts inviteToken'
   const tokAttempt = callPost({ action: 'getRequestConfig', inviteToken: inviteObj.invite_token });
   assert.strictEqual(tokAttempt.ok, true);
   assert.strictEqual(tokAttempt.invite.prospect_name, 'PT Berkah Mandiri');
-  assert.strictEqual(tokAttempt.blueprints.length, 18);
+  assert.strictEqual(tokAttempt.blueprints.length, 23);
   assert.strictEqual(tokAttempt.blueprints[0].default_price, undefined);
   assert.strictEqual(tokAttempt.blueprints[0].default_timeline, undefined);
 });
@@ -535,7 +535,7 @@ test('20. verifyRequestPasscode unlocks config & PUBLIC_REQUEST_ENABLED=false bl
 
   const cfgOpen = callPost({ action: 'getRequestConfig', intakeToken: okPass.intakeToken });
   assert.strictEqual(cfgOpen.passcode_verified, true);
-  assert.strictEqual(cfgOpen.blueprints.length, 18);
+  assert.strictEqual(cfgOpen.blueprints.length, 23);
   assert.strictEqual(cfgOpen.blueprints[0].default_price, undefined);
   assert.strictEqual(cfgOpen.blueprints[0].default_timeline, undefined);
 

@@ -82,7 +82,9 @@
     const backendList = Array.isArray(blueprints) ? blueprints.filter(b => b && b.blueprint_id) : [];
     const seenIds = new Set(backendList.map(b => b.blueprint_id));
     const merged = backendList.concat((C.DEFAULT_BLUEPRINTS || []).filter(b => !seenIds.has(b.blueprint_id)));
-    const list = merged.length ? merged : C.DEFAULT_BLUEPRINTS;
+    const allList = merged.length ? merged : C.DEFAULT_BLUEPRINTS;
+    const internalIds = C.INTERNAL_BLUEPRINT_IDS || [];
+    const list = allList.filter(bp => internalIds.indexOf(bp.blueprint_id) === -1 || bp.blueprint_id === selectedId);
     const groups = {};
     list.forEach(bp => { const g = bp.category || 'Lainnya'; (groups[g] = groups[g] || []).push(bp); });
     sel.innerHTML = Object.keys(groups).map(g =>
@@ -327,7 +329,7 @@
 
       const topicSlug = String(new URLSearchParams(location.search).get('layanan') || '').trim().toLowerCase().replace(/^\/+|\/+$/g, '');
       const topicBp = (C.SERVICE_TOPICS || {})[topicSlug];
-      const selectedBp = topicBp || ((res.invite && res.invite.preset_blueprint_id) ? res.invite.preset_blueprint_id : 'COMPANY_PROFILE');
+      const selectedBp = topicBp || ((res.invite && res.invite.preset_blueprint_id) ? res.invite.preset_blueprint_id : 'WEB_APP_MVP');
       renderBlueprintsSelect(res.blueprints, selectedBp, Boolean(topicBp));
 
       const extraDetails = document.getElementById('intake-extra-details');

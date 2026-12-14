@@ -127,8 +127,17 @@ window.AgencyHubConfig = {
     'chatbot-whatsapp-ai': 'CHATBOT_WHATSAPP_AI',
     'keamanan-siber-umkm': 'KEAMANAN_SIBER_UMKM',
     'otomasi-workflow-ai': 'OTOMASI_WORKFLOW_AI',
-    'jasa-evaluasi-llm': 'JASA_EVALUASI_LLM'
+    'jasa-evaluasi-llm': 'JASA_EVALUASI_LLM',
+    'audit-seo-geo': 'AUDIT_SEO_GEO',
+    'maintenance-retainer': 'MAINTENANCE_RETAINER',
+    'konten-multimedia-ai': 'KONTEN_MULTIMEDIA_AI',
+    'materi-presentasi': 'MATERI_PRESENTASI',
+    'dashboard-data': 'DASHBOARD_DATA_BI'
   },
+
+  // Paket web generasi awal: tetap ada untuk proyek lama & pilihan internal,
+  // disembunyikan dari intake publik agar pilihan tidak membingungkan.
+  INTERNAL_BLUEPRINT_IDS: ['COMPANY_PROFILE', 'LANDING_PAGE', 'ECOMMERCE_STORE', 'SAAS_PORTAL_APP', 'BOOKING_CLINIC_JASA', 'PORTFOLIO_CREATIVE'],
 
   DEFAULT_BLUEPRINTS: [
     {
@@ -1067,6 +1076,340 @@ window.AgencyHubConfig = {
           }
     },
     {
+      "blueprint_id": "AUDIT_SEO_GEO",
+      "name": "Audit SEO, GEO & AI Search",
+      "category": "Visibilitas & Pertumbuhan",
+      "default_price": "Ditentukan Setelah Discovery Brief",
+      "default_dp_percent": "DP 50% / Pelunasan 50%",
+      "default_timeline": "Menyesuaikan Hasil Discovery Brief",
+      "scope": {
+            "in_scope": [
+                  "Diagnosis teknis SEO, struktur halaman topik, dan keterbacaan situs oleh mesin pencari serta AI search (GEO)",
+                  "Pemeriksaan sitemap, robots, metadata, structured data, llms.txt, dan konsistensi entitas brand",
+                  "Laporan temuan berprioritas: dampak, usaha perbaikan, dan urutan pengerjaan yang realistis",
+                  "Sesi penjelasan hasil audit dan rekomendasi langkah berikutnya",
+                  "Panduan kisaran pasar audit sejenis Rp399rb–Rp3jt sekali audit; harga final ditentukan setelah discovery, bukan janji ranking atau kutipan AI"
+            ],
+            "out_scope": [
+                  "Jaminan peringkat halaman satu, kutipan AI, atau jumlah trafik tertentu",
+                  "Jasa backlink, artikel massal, dan perbaikan kode oleh pihak ketiga kecuali disepakati terpisah"
+            ],
+            "deliverables": [
+                  {
+                        "code": "SG-01",
+                        "name": "Laporan audit SEO/GEO & AI search"
+                  },
+                  {
+                        "code": "SG-02",
+                        "name": "Daftar temuan dan prioritas perbaikan"
+                  },
+                  {
+                        "code": "SG-03",
+                        "name": "Rekomendasi struktur halaman topik dan tautan internal"
+                  },
+                  {
+                        "code": "SG-04",
+                        "name": "Sesi penjelasan hasil audit"
+                  }
+            ]
+      },
+      "data_blocks": [
+            "brand_identity",
+            "domain_hosting",
+            "seo_tracking",
+            "copy_services"
+      ],
+      "checklists": {
+            "uat_design": [
+                  {
+                        "id": "DES-01",
+                        "label": "Ruang lingkup, format hasil, dan batas revisi sesuai kesepakatan discovery"
+                  }
+            ],
+            "uat_cases": [
+                  {
+                        "id": "UAT-01",
+                        "label": "Temuan dapat ditelusuri ke halaman/bukti yang diperiksa"
+                  },
+                  {
+                        "id": "UAT-02",
+                        "label": "Prioritas perbaikan disepakati bersama klien"
+                  }
+            ],
+            "golive": [
+                  "Laporan akhir diserahkan dan sesi penjelasan selesai"
+            ],
+            "bast": [
+                  "Hasil audit diterima klien",
+                  "Implementasi perbaikan menjadi proyek/add-on terpisah bila disepakati"
+            ]
+      }
+},
+{
+      "blueprint_id": "MAINTENANCE_RETAINER",
+      "name": "Maintenance & Retainer Website/AI",
+      "category": "Retainer & Pendampingan",
+      "default_price": "Ditentukan Setelah Discovery Brief",
+      "default_dp_percent": "Invoice berkala bulanan",
+      "default_timeline": "Menyesuaikan Hasil Discovery Brief",
+      "scope": {
+            "in_scope": [
+                  "Pemeliharaan berkala website/sistem AI: pembaruan, pencadangan, dan pemantauan dasar",
+                  "Pengecekan keamanan dan ketersediaan pada jam kerja yang disepakati",
+                  "Kuota permintaan perubahan kecil per bulan sesuai paket retainer",
+                  "Laporan bulanan ringkas: pekerjaan dilakukan, temuan, dan rekomendasi",
+                  "Panduan kisaran pasar maintenance Rp275rb–Rp3jt/bulan; nilai final mengikuti ruang lingkup dan SLA jam kerja, bukan dukungan 24/7"
+            ],
+            "out_scope": [
+                  "Pengembangan fitur besar, desain ulang, dan insiden di luar jam kerja kecuali disepakati",
+                  "Biaya domain, hosting, API, dan lisensi pihak ketiga"
+            ],
+            "deliverables": [
+                  {
+                        "code": "MR-01",
+                        "name": "Jadwal pemeliharaan dan pencadangan berkala"
+                  },
+                  {
+                        "code": "MR-02",
+                        "name": "Pengecekan keamanan dan ketersediaan jam kerja"
+                  },
+                  {
+                        "code": "MR-03",
+                        "name": "Kuota perubahan kecil bulanan"
+                  },
+                  {
+                        "code": "MR-04",
+                        "name": "Laporan bulanan"
+                  }
+            ]
+      },
+      "data_blocks": [
+            "brand_identity",
+            "domain_hosting",
+            "seo_tracking"
+      ],
+      "checklists": {
+            "uat_design": [
+                  {
+                        "id": "DES-01",
+                        "label": "Ruang lingkup, format hasil, dan batas revisi sesuai kesepakatan discovery"
+                  }
+            ],
+            "uat_cases": [
+                  {
+                        "id": "UAT-01",
+                        "label": "Akses dan batas kewenangan pemeliharaan disepakati tertulis"
+                  },
+                  {
+                        "id": "UAT-02",
+                        "label": "Kuota dan SLA jam kerja dipahami kedua pihak"
+                  }
+            ],
+            "golive": [
+                  "Periode retainer aktif dan jadwal pemeliharaan berjalan"
+            ],
+            "bast": [
+                  "Laporan periode diterima klien",
+                  "Perpanjangan/penghentian retainer mengikuti kesepakatan tertulis"
+            ]
+      }
+},
+{
+      "blueprint_id": "KONTEN_MULTIMEDIA_AI",
+      "name": "Konten Multimedia AI (Terbatas)",
+      "category": "Konten & Multimedia",
+      "default_price": "Ditentukan Setelah Discovery Brief",
+      "default_dp_percent": "DP 50% / Pelunasan 50%",
+      "default_timeline": "Menyesuaikan Hasil Discovery Brief",
+      "scope": {
+            "in_scope": [
+                  "Video explainer, lirik, atau edukasi AI/cybersecurity berdurasi dan format yang disepakati",
+                  "Materi visual pendukung pelatihan atau konten produk untuk klien web/UMKM",
+                  "Alur brief, konsep, produksi, revisi terbatas maksimal 2 putaran, lalu serah file final",
+                  "Penggunaan aset brand dan naskah dari klien, atau penyusunan naskah singkat bila disepakati",
+                  "Panduan kisaran pasar video AI UMKM mulai Rp50rb–Rp399rb/video; harga final mengikuti durasi, kompleksitas, dan hak pakai"
+            ],
+            "out_scope": [
+                  "Konten media sosial umum/viral, pengelolaan posting harian, dan revisi tanpa batas",
+                  "Syuting lokasi, talent, dan lisensi musik/aset berbayar kecuali disepakati",
+                  "Jaminan jangkauan, viral, atau penjualan dari konten"
+            ],
+            "deliverables": [
+                  {
+                        "code": "KM-01",
+                        "name": "Konsep dan naskah/storyboard singkat"
+                  },
+                  {
+                        "code": "KM-02",
+                        "name": "Video/konten multimedia versi pratinjau"
+                  },
+                  {
+                        "code": "KM-03",
+                        "name": "File final siap unggah sesuai format platform"
+                  }
+            ]
+      },
+      "data_blocks": [
+            "brand_identity",
+            "copy_services",
+            "visual_assets"
+      ],
+      "checklists": {
+            "uat_design": [
+                  {
+                        "id": "DES-01",
+                        "label": "Ruang lingkup, format hasil, dan batas revisi sesuai kesepakatan discovery"
+                  }
+            ],
+            "uat_cases": [
+                  {
+                        "id": "UAT-01",
+                        "label": "Durasi, format, dan platform tujuan sesuai brief"
+                  },
+                  {
+                        "id": "UAT-02",
+                        "label": "Revisi terbatas dalam kuota yang disepakati"
+                  }
+            ],
+            "golive": [
+                  "File final diserahkan dalam format yang disepakati"
+            ],
+            "bast": [
+                  "Konten diterima klien",
+                  "Hak pakai mengikuti kesepakatan proposal"
+            ]
+      }
+},
+{
+      "blueprint_id": "MATERI_PRESENTASI",
+      "name": "Materi Presentasi & Pelatihan (Add-on Narasumber)",
+      "category": "Narasumber & Pelatihan",
+      "default_price": "Ditentukan Setelah Discovery Brief",
+      "default_dp_percent": "DP 50% / Pelunasan 50%",
+      "default_timeline": "Menyesuaikan Hasil Discovery Brief",
+      "scope": {
+            "in_scope": [
+                  "Penyusunan materi presentasi/pelatihan AI atau cybersecurity sesuai audiens dan durasi sesi",
+                  "Slide terstruktur, contoh praktik, dan handout peserta bila disepakati",
+                  "Penyesuaian template brand penyelenggara yang disediakan klien",
+                  "Add-on untuk sesi narasumber/pelatihan, atau materi mandiri dengan ruang lingkup jelas"
+            ],
+            "out_scope": [
+                  "Desain presentasi umum di luar topik AI/cybersecurity dan penulisan materi tanpa sumber dari klien",
+                  "Biaya cetak, venue, dan lisensi aset berbayar"
+            ],
+            "deliverables": [
+                  {
+                        "code": "MP-01",
+                        "name": "Kerangka materi sesuai audiens"
+                  },
+                  {
+                        "code": "MP-02",
+                        "name": "Slide presentasi final"
+                  },
+                  {
+                        "code": "MP-03",
+                        "name": "Handout/contoh praktik peserta"
+                  }
+            ]
+      },
+      "data_blocks": [
+            "brand_identity",
+            "copy_services",
+            "visual_assets"
+      ],
+      "checklists": {
+            "uat_design": [
+                  {
+                        "id": "DES-01",
+                        "label": "Ruang lingkup, format hasil, dan batas revisi sesuai kesepakatan discovery"
+                  }
+            ],
+            "uat_cases": [
+                  {
+                        "id": "UAT-01",
+                        "label": "Topik, audiens, dan durasi sesi sesuai brief"
+                  },
+                  {
+                        "id": "UAT-02",
+                        "label": "Materi dapat disampaikan dalam alokasi waktu"
+                  }
+            ],
+            "golive": [
+                  "File materi final diserahkan"
+            ],
+            "bast": [
+                  "Materi diterima klien/penyelenggara",
+                  "Penggunaan ulang mengikuti kesepakatan proposal"
+            ]
+      }
+},
+{
+      "blueprint_id": "DASHBOARD_DATA_BI",
+      "name": "Dashboard Data & BI Ringan",
+      "category": "AI & Data",
+      "default_price": "Ditentukan Setelah Discovery Brief",
+      "default_dp_percent": "DP 50% / Pelunasan 50%",
+      "default_timeline": "Menyesuaikan Hasil Discovery Brief",
+      "scope": {
+            "in_scope": [
+                  "Dashboard ringkasan KPI dari sumber data yang disepakati (spreadsheet/database/API)",
+                  "Visualisasi tabel/grafik yang fokus pada keputusan operasional",
+                  "Filter periode/kategori dan unduh rekap bila disepakati",
+                  "Panduan membaca dashboard dan memperbarui data",
+                  "Harga final setelah discovery mengikuti jumlah sumber data, KPI, dan frekuensi pembaruan"
+            ],
+            "out_scope": [
+                  "Pembersihan data besar-besaran, gudang data enterprise, dan aplikasi transaksi penuh kecuali disepakati",
+                  "Biaya server, database, dan API pihak ketiga"
+            ],
+            "deliverables": [
+                  {
+                        "code": "DB-01",
+                        "name": "Pemetaan sumber data dan KPI"
+                  },
+                  {
+                        "code": "DB-02",
+                        "name": "Dashboard data versi pratinjau"
+                  },
+                  {
+                        "code": "DB-03",
+                        "name": "Dashboard final dan panduan penggunaan"
+                  }
+            ]
+      },
+      "data_blocks": [
+            "brand_identity",
+            "domain_hosting",
+            "visual_assets"
+      ],
+      "checklists": {
+            "uat_design": [
+                  {
+                        "id": "DES-01",
+                        "label": "Ruang lingkup, format hasil, dan batas revisi sesuai kesepakatan discovery"
+                  }
+            ],
+            "uat_cases": [
+                  {
+                        "id": "UAT-01",
+                        "label": "Angka dashboard cocok dengan sumber data contoh yang disepakati"
+                  },
+                  {
+                        "id": "UAT-02",
+                        "label": "Filter dan unduh rekap berfungsi sesuai ruang lingkup"
+                  }
+            ],
+            "golive": [
+                  "Dashboard aktif/diserahkan dengan akses yang disepakati"
+            ],
+            "bast": [
+                  "Dashboard dan panduan diterima klien",
+                  "Masa garansi perbaikan kendala teknis sesuai proposal"
+            ]
+      }
+},
+        {
       blueprint_id: 'CUSTOM_BLANK',
       name: 'Lainnya / Kebutuhan Khusus (Tulis Sendiri)',
       category: 'Kustom',
