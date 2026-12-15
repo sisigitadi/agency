@@ -22,6 +22,84 @@
   // services back and forth never loses what the client already typed.
   const briefAnswersByBlueprint = {};
 
+  // Short examples shown as placeholders in the green family panel so a
+  // prospect immediately sees what kind of answer helps. Placeholder only:
+  // never prefilled, never submitted, saved answers still win.
+  const BRIEF_FIELD_EXAMPLES = {
+    'Nama acara & penyelenggara': 'Seminar AI untuk UMKM — Dinas Koperasi Tangerang',
+    'Tanggal, jam, kota/online': '20 Jan 2027, 09.00–12.00, online via Zoom',
+    'Estimasi peserta & profil audiens': '80 peserta, pemilik UMKM pemula',
+    'Topik diminta & durasi sesi': 'Praktik prompt untuk promosi, 90 menit',
+    'Kebutuhan sertifikat/materi': 'Sertifikat digital + slide PDF untuk peserta',
+    'PIC acara': 'Bu Rina, panitia seminar',
+    'Jumlah peserta & level': '25 staf, baru mulai pakai AI',
+    'Durasi jam/hari, online/offline': '1 hari, 6 jam, offline di kantor',
+    'Tools AI yang dipakai peserta': 'ChatGPT dan Gemini versi gratis',
+    'Tujuan praktik per divisi': 'Marketing bikin caption, admin bikin balasan chat',
+    'Topik & audiens': 'Keamanan data untuk guru dan staf sekolah',
+    'Durasi sesi': '60 menit + 15 menit tanya jawab',
+    'Template brand penyelenggara': 'Ada template PowerPoint logo perusahaan',
+    'Sumber materi dari klien': 'Ada SOP dan materi lama dalam PDF',
+    'URL & platform/CMS': 'tokosaya.id — WordPress + WooCommerce',
+    'Izin tertulis pengujian': 'Ada surat izin dari pemilik website',
+    'Jendela waktu pengujian': 'Sabtu 22.00–Minggu 04.00 WIB',
+    'Kontak teknis': 'Pak Dedi, admin website',
+    'Kebutuhan NDA': 'Perlu NDA sebelum pengujian',
+    'Jumlah endpoint/server': '40 laptop + 3 server',
+    'Infrastruktur & log source saat ini': 'Server Linux, log firewall dan web server',
+    'Kebutuhan compliance': 'Audit internal dan ISO 27001',
+    'Akses admin': 'Ada akses admin server',
+    'Jumlah karyawan/perangkat': '12 karyawan, 15 laptop/HP',
+    'Email & akun penting': 'Email kantor, Instagram, dan marketplace',
+    'Backup saat ini': 'Backup manual ke hard disk tiap bulan',
+    'Riwayat insiden': 'Pernah kena phishing tahun lalu',
+    'Platform & bahasa': 'Platform X, Bahasa Indonesia',
+    'Volume tugas/jam': '20 jam/minggu, ±100 tugas',
+    'Guideline penilaian': 'Ada guideline dan contoh jawaban',
+    'Jadwal/shift': 'Senin–Jumat, 19.00–23.00 WIB',
+    'Tarif per jam/tugas': 'Rp150.000/jam atau per tugas',
+    'Model/produk yang dievaluasi': 'Chatbot layanan pelanggan versi beta',
+    'Dataset/rubrik': 'Ada 500 prompt + rubrik akurasi dan nada',
+    'Jumlah pasangan prompt-respons': '500 pasangan',
+    'Bahasa & format output': 'Bahasa Indonesia, hasil di spreadsheet',
+    'Deadline batch': 'Selesai 30 Jan 2027',
+    'Aplikasi saat ini': 'Website katalog + spreadsheet pesanan',
+    'Fitur AI diinginkan': 'Rekomendasi produk dan ringkasan chat',
+    'API/provider': 'Belum tahu, minta rekomendasi',
+    'Data sensitif?': 'Ada data pelanggan, harus aman',
+    'Volume pemakaian': '±1.000 chat per bulan',
+    'Proses manual saat ini': 'Copy pesanan WA ke spreadsheet tiap sore',
+    'Tools yang dipakai': 'WhatsApp, Google Sheets, email',
+    'Frekuensi & volume': 'Harian, ±50 pesanan',
+    'Siapa approver': 'Owner menyetujui sebelum kirim',
+    'Nomor WA bisnis': 'Nomor WA toko yang sudah aktif',
+    'Katalog/FAQ': 'Ada katalog PDF dan 30 FAQ',
+    'Jam operasional': 'Setiap hari 08.00–21.00 WIB',
+    'Eskalasi ke manusia': 'Kalau komplain/refund, teruskan ke admin',
+    'Bahasa': 'Bahasa Indonesia santai',
+    'Tujuan aplikasi & pengguna': 'Aplikasi booking untuk pelanggan salon',
+    'Fitur inti MVP': 'Pilih layanan, jadwal, dan pembayaran',
+    'Domain/hosting': 'Sudah punya domain, belum ada hosting',
+    'Materi & aset': 'Logo dan foto layanan sudah siap',
+    'URL website': 'kliniksaya.id',
+    'Keyword/topik target': 'klinik gigi Tangerang, implant gigi',
+    'Kompetitor': 'kliniksebelah.id dan dentalcare.id',
+    'Akses Search Console/Analytics': 'Ada akses pemilik',
+    'URL & stack': 'tokosaya.id — WordPress',
+    'Akses pengelola': 'Ada akses admin dan hosting',
+    'SLA jam kerja': 'Respons maks. 4 jam kerja',
+    'Kuota perubahan kecil': '5 perubahan kecil per bulan',
+    'Tujuan & platform': 'Video edukasi untuk Instagram/TikTok',
+    'Durasi & format': '60 detik, vertikal 9:16',
+    'Aset brand': 'Logo, warna brand, dan foto produk ada',
+    'Naskah ada/tidak': 'Belum ada, perlu dibantu buat',
+    'Hak pakai': 'Untuk iklan dan media sosial perusahaan',
+    'Sumber data': 'Google Sheets penjualan + data stok',
+    'KPI yang dipantau': 'Omzet, produk terlaris, stok menipis',
+    'Frekuensi update': 'Otomatis tiap pagi',
+    'Pengguna dashboard': 'Owner dan manajer toko'
+  };
+
   let lastRenderedBlueprintId = '';
   function captureBriefAnswers() {
     if (!lastRenderedBlueprintId) return;
@@ -189,7 +267,8 @@
               '<div class="field"><label for="req-brief-field-' + idx + '">' + U.escapeHtml(field)
               + ' <span class="hint">(' + U.escapeHtml(isEn() ? 'optional' : 'opsional') + ')</span></label>'
               + '<input type="text" id="req-brief-field-' + idx + '" data-brief-field="' + U.escapeHtml(field)
-              + '" value="' + U.escapeHtml(savedAnswers[field] || '') + '"></div>').join('')
+              + '" placeholder="' + U.escapeHtml((isEn() ? 'Example: ' : 'Contoh: ') + (BRIEF_FIELD_EXAMPLES[field] || '')) + '"'
+              + ' value="' + U.escapeHtml(savedAnswers[field] || '') + '"></div>').join('')
             + '<div class="field"><label for="req-routing-answer">' + U.escapeHtml(cust.routing_question) + '</label>'
             + '<select id="req-routing-answer">' + cust.routing_options.map(o => '<option>' + U.escapeHtml(o) + '</option>').join('') + '</select></div>'
             + '</div>';

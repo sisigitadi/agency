@@ -3717,6 +3717,12 @@ test('92. GAS Backend auto-renames portal-created folder on client_name change w
   assert(intakeJs.includes('brief_answers'), 'brief answers are sent in the lead payload');
   assert(intakeJs.includes('family-stage-chips'), 'workflow stages render as visible chips');
   assert(intakeJs.includes('family-menu-chips'), 'portal menus preview per service');
+  assert(intakeJs.includes('BRIEF_FIELD_EXAMPLES'), 'brief fields have example placeholders');
+  assert(intakeJs.includes("'Contoh: '"), 'examples are labelled in Indonesian');
+  const briefFields = [...(fs.readFileSync(path.join(ROOT, 'assets/js/config.js'), 'utf8')).matchAll(/"intake_fields": \[([\s\S]*?)\]/g)]
+    .flatMap(m => [...m[1].matchAll(/"([^"]+)"/g)].map(x => x[1]));
+  assert(briefFields.length >= 70, 'all service brief fields collected');
+  briefFields.forEach(f => assert(intakeJs.includes("'" + f + "':"), 'example placeholder for field: ' + f));
   // Category/family consistency: stale or empty DB categories must not make
   // chatbot, web app, AI trainer, integrasi or evaluasi disagree between
   // dropdown group, banner and family panel.
@@ -3760,7 +3766,7 @@ test('92. GAS Backend auto-renames portal-created folder on client_name change w
   assert(backendGs.includes('projectConfig.brief_answers = forwardedBrief'), 'lead conversion forwards brief answers');
   assert(backendGs.includes('brief_answers: briefAnswers'), 'normalize preserves brief answers');
   assert(backendGs.includes('invoice_label: sanitizeSingleLine_(parsed.invoice_label'), 'normalize preserves invoice label');
-  assert(indexHtml.includes('20261215r99'), 'assets bumped to r99');
+  assert(indexHtml.includes('20261215r100'), 'assets bumped to r100');
   passed += 1;
 
 
