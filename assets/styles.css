@@ -3818,7 +3818,17 @@ html[data-theme="dark"] .details-card-featured {
   background: linear-gradient(135deg, #33281B 0%, #2A2118 100%);
 }
 html[data-theme="dark"] .clip-pull-wire { color: #D8C8AC; }
-html[data-theme="dark"] .dev-theme .dev-mode-pill { background: rgba(42, 33, 24, 0.85); }
+html[data-theme="dark"] .client-mode-pill { background: rgba(42, 33, 24, 0.92); color: #F5EBD7; border-color: #C49A6C; }
+html[data-theme="dark"] .dev-theme .dev-mode-pill { background: rgba(42, 33, 24, 0.92); color: #FFB37A; border-color: #FFB37A; }
+html[data-theme="dark"] .nav-inner.nav-inner-scroll .nav-tab { background: rgba(42, 33, 24, 0.55); }
+html[data-theme="dark"] .details-pill-tag { color: #241A10; }
+html[data-theme="dark"] .details-card-featured[open] .details-toggle-chip { color: #241A10; }
+html[data-theme="dark"] .details-card-featured[open] > .details-card-body { background: rgba(42, 33, 24, 0.82); }
+html[data-theme="dark"] .invoice-paid-stamp { background: rgba(30, 51, 32, 0.92); }
+html[data-theme="dark"] .margin-note-item,
+html[data-theme="dark"] .next-action-banner { background: #372B1E; }
+html[data-theme="dark"] .summary-print-head { background: linear-gradient(180deg, rgba(196, 154, 108, 0.14), rgba(42, 33, 24, 0.92)); }
+html[data-theme="dark"] .btn-primary { color: #241A10; }
 html[data-theme="dark"] .dev-theme .card-subtle { background: rgba(196, 154, 108, 0.08); }
 html[data-theme="dark"] ::placeholder { color: #B8A888; opacity: 1; }
 @media print {
