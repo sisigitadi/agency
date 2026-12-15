@@ -1,5 +1,9 @@
 # Riwayat Perubahan (Changelog)
 
+## Favicon Seragam (2026-12-16, aset r125)
+
+- Favicon dan apple-touch-icon diseragamkan memakai logo SA (`assets/img/logo-192.png`) di semua halaman: intake, portal klien (termasuk halaman klien statis), dan Mode Pengembang (`?developer=1` serta `/dev/`). Ikon pengembang terpisah tidak lagi dipakai runtime; ikon manifest klien/pengembang dan shortcut PWA juga memakai logo yang sama. Semua rujukan ikon diberi cache-bust `?v=20261216r125` dan service worker diperbarui ke r125 agar browser mengambil ikon baru, bukan cache lama.
+
 ## Daftar Hasil Pekerjaan Bersama (2026-12-15, aset r124, backend r101)
 
 - Halaman Permintaan Perubahan (klien) dan Tab 2 Proyek (pengembang) kini berbagi satu daftar hasil pekerjaan yang sudah disepakati tetapi belum tertulis di form, berlabel "Belum tertulis di form" (bukan tambahan di luar kesepakatan awal). Pengembang dan klien sama-sama bisa menambah; tiap item berlabel "Ditambah Sigit" / "Ditambah klien"; hapus hanya item sendiri dengan konfirmasi dan tombol Urungkan. Berlaku semua family layanan dengan label menyesuaikan (mis. Hasil Acara & Materi, Hasil Audit & Keamanan, Hasil Konten). Daftar baseline proposal tetap terkunci; daftar bersama tersimpan terpisah di `project_config.shared_deliverables` dan tidak tertimpa simpan proyek biasa.
