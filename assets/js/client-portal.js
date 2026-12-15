@@ -2444,7 +2444,14 @@
                        : ('Dokumen Anda di ' + getPageLabel(pendingReview.key) + ' sudah terkirim dan sedang ditinjau Sigit.');
           deadline = slaSigit;
         } else {
-          message = t('next.all_good', 'Semua dokumen tahap aktif sudah terkirim. Pantau progres terbaru di Ringkasan.');
+          const curMs = currentMilestoneInfo(data);
+          if (curMs && curMs.title) {
+            message = en
+              ? ('Current stage: ' + curMs.title + ' \u2014 being worked on by Sigit. The next client page opens automatically once this stage is done.')
+              : ('Tahap berjalan: ' + curMs.title + ' \u2014 sedang dikerjakan Sigit. Halaman klien berikutnya terbuka otomatis setelah tahap ini selesai.');
+          } else {
+            message = t('next.all_good', 'Semua dokumen tahap aktif sudah terkirim. Pantau progres terbaru di Ringkasan.');
+          }
           deadline = en ? 'Nothing needed from you right now.' : 'Tidak ada aksi yang ditunggu dari Anda saat ini.';
         }
       }
@@ -2480,6 +2487,22 @@
     if (/(go-live|golive|peluncuran|cutover|publish)/.test(s)) return 'golive';
     if (/(bast|serah terima|handover|garansi|sla)/.test(s)) return 'bast';
     return '';
+  }
+
+  function currentMilestoneInfo(data) {
+    const ms = (data && data.milestones && Array.isArray(data.milestones.phases)) ? data.milestones.phases : [];
+    for (let i = 0; i < ms.length; i++) {
+      const ph = ms[i];
+      if (!ph || ph.enabled === false) continue;
+      const st = String(ph.status || '').trim().toUpperCase();
+      if (st === 'DONE') continue;
+      return {
+        title: tl(U.stripOrderPrefix ? U.stripOrderPrefix(String(ph.title || ph.phase || '')) : String(ph.title || ph.phase || '')),
+        status: st || 'PENDING',
+        page_key: resolveClientPhasePageKey(ph, i, ms.length)
+      };
+    }
+    return null;
   }
 
   function findNextHiddenDeveloperStage(data, curPageKey) {
@@ -2569,9 +2592,16 @@
         nextLbl.textContent = getPageShortLabel(nextPage.key);
       } else {
         const nextHidden = findNextHiddenDeveloperStage(Api.HubState.portalData, Api.HubState.currentPage);
-        nextLbl.textContent = nextHidden
-          ? ((U.stripOrderPrefix ? U.stripOrderPrefix(nextHidden.title) : nextHidden.title) + ' (' + (isEn() ? 'Not shown yet' : 'Belum diaktifkan') + ')')
-          : (isEn() ? 'Final step' : 'Tahap akhir');
+        const curMs = currentMilestoneInfo(Api.HubState.portalData);
+        if (curMs && curMs.status === 'IN_PROGRESS' && !curMs.page_key) {
+          nextLbl.textContent = curMs.title + ' (' + (isEn() ? 'being worked on by Sigit' : 'dikerjakan Sigit') + ')';
+          nextBtn.title = isEn() ? 'This stage is being worked on by Sigit. The next client page opens automatically once it is done.' : 'Tahap ini sedang dikerjakan Sigit. Halaman klien berikutnya terbuka otomatis setelah tahap ini selesai.';
+        } else {
+          nextLbl.textContent = nextHidden
+            ? ((U.stripOrderPrefix ? U.stripOrderPrefix(nextHidden.title) : nextHidden.title) + ' (' + (isEn() ? 'opens after the current stage' : 'terbuka setelah tahap berjalan selesai') + ')')
+            : (isEn() ? 'Final step' : 'Tahap akhir');
+          nextBtn.title = nextHidden ? (isEn() ? 'Opens automatically once the current stage is approved or completed.' : 'Terbuka otomatis setelah tahap berjalan disetujui atau selesai.') : '';
+        }
       }
     }
 

@@ -879,7 +879,7 @@
     return {
       ok: true,
       backend_version: C.APP_VERSION,
-      backend_rev: '2026-12-15-r99',
+      backend_rev: '2026-12-15-r100',
       sync_version: getMockSyncVersion(db, proj.project_id),
       preview: Boolean(isPreview),
       page_locked: pageLocked,
@@ -2047,7 +2047,7 @@
       return {
         ok: true,
         backend_version: C.APP_VERSION,
-        backend_rev: '2026-12-15-r99',
+        backend_rev: '2026-12-15-r100',
         sync_version: getMockSyncVersion(db, proj.project_id),
         page_key: pageKey,
         restored_state: restored ? sanitizeMockLatestStates({ x: restored }).x : null
@@ -2152,7 +2152,7 @@
       return {
         ok: true,
         backend_version: C.APP_VERSION,
-        backend_rev: '2026-12-15-r99',
+        backend_rev: '2026-12-15-r100',
         sync_version: getMockSyncVersion(db, proj.project_id),
         asset: outAsset
       };
@@ -2175,7 +2175,7 @@
       return {
         ok: true,
         backend_version: C.APP_VERSION,
-        backend_rev: '2026-12-15-r99',
+        backend_rev: '2026-12-15-r100',
         sync_version: getMockSyncVersion(db, proj.project_id),
         deleted_asset_id: assetId
       };
@@ -2279,7 +2279,7 @@
       return {
         ok: true,
         backend_version: C.APP_VERSION,
-        backend_rev: '2026-12-15-r99',
+        backend_rev: '2026-12-15-r100',
         sync_version: getMockSyncVersion(db, proj.project_id),
         invoice_no: inv.invoice_no,
         status: nextStatus,
@@ -2325,7 +2325,7 @@
       return {
         ok: true,
         backend_version: C.APP_VERSION,
-        backend_rev: '2026-12-15-r99',
+        backend_rev: '2026-12-15-r100',
         sync_version: getMockSyncVersion(db, 'admin'),
         server_time: now
       };
@@ -2408,7 +2408,7 @@
       return {
         ok: true,
         backend_version: C.APP_VERSION,
-        backend_rev: '2026-12-15-r99',
+        backend_rev: '2026-12-15-r100',
         sync_version: getMockSyncVersion(db, 'admin'),
         spreadsheet_url: ssUrl,
         root_drive_url: 'https://drive.google.com/drive/folders/' + rootDriveId,
@@ -2521,7 +2521,7 @@
       }
       bumpMockSyncVersion(db, '__ADMIN_ONLY__');
       saveMockDb(db);
-      return { ok: true, backend_version: C.APP_VERSION, backend_rev: '2026-12-15-r99', invite_code: code, status: rec.status };
+      return { ok: true, backend_version: C.APP_VERSION, backend_rev: '2026-12-15-r100', invite_code: code, status: rec.status };
     }
 
     if (action === 'adminDeleteInvite') {
@@ -2531,7 +2531,7 @@
       if (db.invites.length === before) return mockErr('NOT_FOUND', 'Undangan tidak ditemukan.');
       bumpMockSyncVersion(db, '__ADMIN_ONLY__');
       saveMockDb(db);
-      return { ok: true, backend_version: C.APP_VERSION, backend_rev: '2026-12-15-r99', deleted_invite_code: code };
+      return { ok: true, backend_version: C.APP_VERSION, backend_rev: '2026-12-15-r100', deleted_invite_code: code };
     }
 
     if (action === 'adminUpdateLeadStatus') {
@@ -2572,7 +2572,7 @@
       lead.payload.is_custom_service = lead.blueprint_id === 'CUSTOM_BLANK';
       bumpMockSyncVersion(db, '__ADMIN_ONLY__');
       saveMockDb(db);
-      return { ok: true, backend_version: C.APP_VERSION, backend_rev: '2026-12-15-r99', lead };
+      return { ok: true, backend_version: C.APP_VERSION, backend_rev: '2026-12-15-r100', lead };
     }
 
     if (action === 'adminDeleteLead') {
@@ -2582,7 +2582,7 @@
       if (db.leads.length === before) return mockErr('NOT_FOUND', 'Permintaan tidak ditemukan.');
       bumpMockSyncVersion(db, '__ADMIN_ONLY__');
       saveMockDb(db);
-      return { ok: true, backend_version: C.APP_VERSION, backend_rev: '2026-12-15-r99', deleted_request_id: reqId };
+      return { ok: true, backend_version: C.APP_VERSION, backend_rev: '2026-12-15-r100', deleted_request_id: reqId };
     }
 
     if (action === 'adminConvertLeadToProject') {
@@ -2872,7 +2872,7 @@
       const out = {
         ok: true,
         backend_version: C.APP_VERSION,
-        backend_rev: '2026-12-15-r99',
+        backend_rev: '2026-12-15-r100',
         project_id: rawPid,
         access_token: accessToken,
         has_access_pin: true,
@@ -2917,6 +2917,18 @@
         });
         db.projects[pid].active_pages = nextAp;
       }
+      // A milestone marked IN_PROGRESS opens its client page automatically.
+      const savedPhases = (db.projects[pid].milestones && Array.isArray(db.projects[pid].milestones.phases)) ? db.projects[pid].milestones.phases : [];
+      const msDefSave = savedPhases.length <= 8
+        ? ['kickoff', 'proposal', 'data', '', 'revisi', 'uat', 'golive', 'bast']
+        : ['kickoff', 'proposal', 'invoice', 'data', '', 'revisi', 'uat', 'golive', 'bast'];
+      savedPhases.forEach((ph, idx) => {
+        if (!ph || ph.enabled === false || String(ph.status || '').toUpperCase() !== 'IN_PROGRESS') return;
+        const pk = String(ph.page_key !== undefined ? (ph.page_key || '') : (msDefSave[idx] || '')).trim().toLowerCase();
+        if (pk && VALID_PAGES.indexOf(pk) !== -1) {
+          db.projects[pid].active_pages = Object.assign({}, db.projects[pid].active_pages || {}, { [pk]: true });
+        }
+      });
       const savedPageOrder = (db.projects[pid].project_config && Array.isArray(db.projects[pid].project_config.page_order))
         ? db.projects[pid].project_config.page_order
         : [];
@@ -2926,7 +2938,7 @@
       return {
         ok: true,
         backend_version: C.APP_VERSION,
-        backend_rev: '2026-12-15-r99',
+        backend_rev: '2026-12-15-r100',
         project_id: pid,
         page_order: savedPageOrder,
         active_pages: db.projects[pid].active_pages,
@@ -2945,7 +2957,7 @@
       else db.blueprints.push(record);
       bumpMockSyncVersion(db, '__ADMIN_ONLY__');
       saveMockDb(db);
-      return { ok: true, backend_version: C.APP_VERSION, backend_rev: '2026-12-15-r99', blueprint_id: bpId, updated_at: now };
+      return { ok: true, backend_version: C.APP_VERSION, backend_rev: '2026-12-15-r100', blueprint_id: bpId, updated_at: now };
     }
 
     if (action === 'adminDeleteBlueprint') {
@@ -3080,7 +3092,7 @@
       return {
         ok: true,
         backend_version: C.APP_VERSION,
-        backend_rev: '2026-12-15-r99',
+        backend_rev: '2026-12-15-r100',
         sync_version: getMockSyncVersion(db, pid || 'admin'),
         deleted_submission_id: subId,
         project_id: pid,
@@ -3131,7 +3143,13 @@
               ph.status = 'DONE';
               for (let j = i + 1; j < proj.milestones.phases.length; j++) {
                 const nph = proj.milestones.phases[j];
-                if (nph && nph.enabled !== false && nph.status === 'PENDING') { nph.status = 'IN_PROGRESS'; break; }
+                if (!nph || nph.enabled === false) continue;
+                if (nph.status === 'PENDING') nph.status = 'IN_PROGRESS';
+                const npk = String(nph.page_key !== undefined ? (nph.page_key || '') : (msDef[j] || '')).trim().toLowerCase();
+                if (npk && VALID_PAGES.indexOf(npk) !== -1) {
+                  proj.active_pages = Object.assign({}, proj.active_pages || {}, { [npk]: true });
+                }
+                break;
               }
             } else if (revStatus === 'REVISION_NEEDED' && ph.status === 'DONE') {
               ph.status = 'IN_PROGRESS';
@@ -3325,7 +3343,7 @@
       proj.updated_at = now;
       bumpMockSyncVersion(db, pid);
       saveMockDb(db);
-      return { ok: true, backend_version: C.APP_VERSION, backend_rev: '2026-12-15-r99', project_id: pid, margin_notes: notes, note: updatedNote, sync_version: getMockSyncVersion(db, pid) };
+      return { ok: true, backend_version: C.APP_VERSION, backend_rev: '2026-12-15-r100', project_id: pid, margin_notes: notes, note: updatedNote, sync_version: getMockSyncVersion(db, pid) };
     }
 
     if (action === 'adminDeleteProjectNote') {

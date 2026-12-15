@@ -3343,7 +3343,7 @@ test('86. api.js MockDB parity & revision alignment', () => {
   ].forEach(act => {
     assert(apiSrc.includes("action === '" + act + "'"), 'api.js handles mock action: ' + act);
   });
-  assert(apiSrc.includes('2026-12-15-r99'), 'api.js mock backend_rev aligned');
+  assert(apiSrc.includes('2026-12-15-r100'), 'api.js mock backend_rev aligned');
 });
 
 test('87. Frontend getClientBrandDisplayName & formatClientHeaderIdentity read payload.fields.BRAND_NAME (Edelweiss vs Croosfaith Devotion)', () => {
@@ -3768,7 +3768,7 @@ test('92. GAS Backend auto-renames portal-created folder on client_name change w
   assert(backendGs.includes('invoice_label: sanitizeSingleLine_(parsed.invoice_label'), 'normalize preserves invoice label');
   const stylesCss = fs.readFileSync(path.join(ROOT, 'assets/styles.css'), 'utf8');
   assert(stylesCss.includes('background: #14532D;\n  color: #FFFFFF;'), 'workflow step numbers use high-contrast white on dark green');
-  assert(indexHtml.includes('20261215r122'), 'assets bumped to r122');
+  assert(indexHtml.includes('20261215r123'), 'assets bumped to r123');
   // Affordance r121: dropdown berchevron tegas, isian teks bercekungan.
   assert(stylesCss.includes('Affordance kontrol r121'), 'affordance block present');
   assert(stylesCss.includes('select {\n  appearance: none;'), 'select uses custom chevron, not faint native arrow');
@@ -3799,7 +3799,7 @@ test('92. GAS Backend auto-renames portal-created folder on client_name change w
   // invite session + PINV2 storage. Brief forwarding asserted above stays.
   const sha = (x) => crypto.createHash('sha256').update(String(x), 'utf8').digest('hex');
   assert(backendGs.includes('const DEFAULT_CLIENT_SESSION_MAX_HOURS = 12'), 'session hours default 12, editable in settings');
-  assert(backendGs.includes("const BACKEND_REVISION = '2026-12-15-r99'"));
+  assert(backendGs.includes("const BACKEND_REVISION = '2026-12-15-r100'"));
   assert(!backendGs.includes('"category": "Narasumber & Pelatihan"'), 'seed materi category uses new family label');
   assert((backendGs.match(/validateClientPinVersion_\(/g) || []).length >= 10, 'definition + client call sites');
   // Legacy client session (no pin_ver/max_expires_ms) is rejected.
@@ -4152,6 +4152,51 @@ test('92. GAS Backend auto-renames portal-created folder on client_name change w
       .forEach(k => assert(portalSrc.includes(k), 'client WA placement: ' + k));
     assert(cssSrc.includes('.wa-template-row .wa-tpl-btn') && cssSrc.includes('min-height: 44px'), 'WA buttons 44px wrap-safe');
     assert(idxSrc.includes('{nama} {proyek} {nomor} {status} {aksi} {batas} {portal}'), 'placeholders documented in settings');
+    passed += 1;
+  }
+
+  // r123: approved data -> design stage named as Sigit's turn; next client
+  // page auto-opens when its milestone becomes IN_PROGRESS.
+  {
+    const portalSrc2 = fs.readFileSync(path.join(ROOT, 'assets/js/client-portal.js'), 'utf8');
+    assert(portalSrc2.includes('currentMilestoneInfo'), 'current milestone helper present');
+    assert(portalSrc2.includes('dikerjakan Sigit'), 'pager names developer stage instead of grey mystery');
+    assert(portalSrc2.includes('terbuka setelah tahap berjalan selesai'), 'hidden next page explains when it opens');
+    assert(gsCode.includes('activateInProgressMilestonePages_'), 'backend auto-activates in-progress milestone page');
+    const convN = callPost({
+      action: 'adminSaveProject', adminToken,
+      project: {
+        project_id: 'PRJ-NEXT-STEP', client_name: 'Next Step Co', access_pin: '334455',
+        commercial: { sow_number: 'SOW/NS/1', package_price: 'Rp 2.000.000', price_agreed: true },
+        active_pages: { kickoff: true, proposal: true, invoice: true, data: true, revisi: false, uat: false, golive: false, bast: false },
+        milestones: { urls: {}, phases: [
+          { phase: 'Tahap 1', title: 'Progres & Panduan', page_key: 'kickoff', status: 'DONE', enabled: true },
+          { phase: 'Tahap 2', title: 'Proposal & Kesepakatan', page_key: 'proposal', status: 'DONE', enabled: true },
+          { phase: 'Tahap 3', title: 'Pengumpulan Data & Materi', page_key: 'data', status: 'IN_PROGRESS', enabled: true },
+          { phase: 'Tahap 4', title: 'Desain UI & Pengembangan', page_key: '', status: 'PENDING', enabled: true },
+          { phase: 'Tahap 5', title: 'Revisi & Penyesuaian', page_key: 'revisi', status: 'PENDING', enabled: true }
+        ] }
+      }
+    });
+    assert.strictEqual(convN.ok, true, 'next-step project saved');
+    const cliN = callPost({ action: 'verifyClientPin', accessToken: convN.access_token, clientPin: '334455' });
+    const subN = callPost({ action: 'saveSubmission', clientToken: cliN.clientToken, pageKey: 'data', mode: 'SUBMIT', clientName: 'Next Step Co', payload: { fields: { BRAND_NAME: 'Next Step' } } });
+    assert.strictEqual(subN.ok, true, 'data submitted');
+    const revN = callPost({ action: 'adminSetPageReview', adminToken, projectId: 'PRJ-NEXT-STEP', pageKey: 'data', submissionId: subN.submission_id, reviewStatus: 'APPROVED' });
+    assert.strictEqual(revN.ok, true, 'data approved');
+    const ovN = callPost({ action: 'adminGetOverview', adminToken });
+    const prjN = ovN.projects.find(p => p.project_id === 'PRJ-NEXT-STEP');
+    const phN = prjN.milestones.phases;
+    assert.strictEqual(phN[2].status, 'DONE', 'data milestone done after approval');
+    assert.strictEqual(phN[3].status, 'IN_PROGRESS', 'design milestone advanced');
+    assert.strictEqual(prjN.active_pages.revisi, false, 'revisi stays closed during design');
+    const saveN = callPost({
+      action: 'adminSaveMilestones', adminToken, projectId: 'PRJ-NEXT-STEP',
+      milestones: { urls: {}, phases: phN.map((ph, i) => Object.assign({}, ph, { status: i === 3 ? 'DONE' : (i === 4 ? 'IN_PROGRESS' : ph.status) })) },
+      active_pages: { kickoff: true, proposal: true, invoice: true, data: true, revisi: false, uat: false, golive: false, bast: false }
+    });
+    assert.strictEqual(saveN.ok, true, 'milestones saved');
+    assert.strictEqual(saveN.active_pages.revisi, true, 'revisi page auto-opens when its milestone starts');
     passed += 1;
   }
 

@@ -5,7 +5,7 @@
  */
 
 const BACKEND_VERSION = '2.0.0';
-const BACKEND_REVISION = '2026-12-15-r99';
+const BACKEND_REVISION = '2026-12-15-r100';
 // Angka yang tampil ke klien (SLA, masa berlaku proposal, sesi portal,
 // ambang stale) TIDAK paten di kode: nilainya diatur pengembang di
 // Workspace Pengembang -> Pengaturan, tersimpan di sheet Settings, dan
@@ -8495,6 +8495,20 @@ function handleAdminSaveProject_(body) {
 const DEFAULT_PHASE_LINK_KEYS_ = ['kickoff', 'proposal', 'invoice', 'data', '', 'revisi', 'uat', 'golive', 'bast'];
 const LEGACY_8_PHASE_LINK_KEYS_ = ['kickoff', 'proposal', 'data', '', 'revisi', 'uat', 'golive', 'bast'];
 
+function activateInProgressMilestonePages_(activePages, milestonesObj) {
+  if (!milestonesObj || !Array.isArray(milestonesObj.phases)) return null;
+  const fallbackKeys = milestonesObj.phases.length <= 8 ? LEGACY_8_PHASE_LINK_KEYS_ : DEFAULT_PHASE_LINK_KEYS_;
+  const next = Object.assign({}, activePages || {});
+  let changed = false;
+  milestonesObj.phases.forEach(function (ph, idx) {
+    if (!ph || ph.enabled === false) return;
+    if (asString_(ph.status).trim().toUpperCase() !== 'IN_PROGRESS') return;
+    const pk = asString_(ph.page_key !== undefined ? (ph.page_key || '') : (fallbackKeys[idx] || '')).trim().toLowerCase();
+    if (pk && VALID_PAGES.indexOf(pk) !== -1 && next[pk] !== true) { next[pk] = true; changed = true; }
+  });
+  return changed ? next : null;
+}
+
 function syncMilestoneStatusForPage_(milestonesObj, pageKey, nextStatus, advanceNext) {
   if (!milestonesObj || !Array.isArray(milestonesObj.phases) || !pageKey) return false;
   const fallbackKeys = milestonesObj.phases.length <= 8 ? LEGACY_8_PHASE_LINK_KEYS_ : DEFAULT_PHASE_LINK_KEYS_;
@@ -9007,8 +9021,12 @@ function handleAdminSaveMilestones_(body) {
     }
     let savedActivePages = project.active_pages;
     if (reqActivePages) {
-      sheet.getRange(project.rowIndex, colIdx_(col, 'active_pages_json', COL_AH_PROJECTS.ACTIVE_PAGES_JSON) + 1).setValue(JSON.stringify(reqActivePages));
       savedActivePages = reqActivePages;
+    }
+    const autoAp = activateInProgressMilestonePages_(savedActivePages, milestonesObj);
+    if (autoAp) savedActivePages = autoAp;
+    if (reqActivePages || autoAp) {
+      sheet.getRange(project.rowIndex, colIdx_(col, 'active_pages_json', COL_AH_PROJECTS.ACTIVE_PAGES_JSON) + 1).setValue(JSON.stringify(savedActivePages));
     }
     sheet.getRange(project.rowIndex, colIdx_(col, 'milestones_json', COL_AH_PROJECTS.MILESTONES_JSON) + 1).setValue(msJson);
     sheet.getRange(project.rowIndex, colIdx_(col, 'updated_at', COL_AH_PROJECTS.UPDATED_AT) + 1).setValue(now);
@@ -9541,6 +9559,12 @@ function handleAdminSetPageReview_(body) {
       const msNext = reviewStatus === 'APPROVED' ? 'DONE' : (reviewStatus === 'REVISION_NEEDED' ? 'IN_PROGRESS' : '');
       if (msNext && syncMilestoneStatusForPage_(msCopy, pageKey, msNext, reviewStatus === 'APPROVED')) {
         projSheet.getRange(project.rowIndex, colIdx_(pCol, 'milestones_json', COL_AH_PROJECTS.MILESTONES_JSON) + 1).setValue(JSON.stringify(msCopy));
+        if (reviewStatus === 'APPROVED') {
+          const nextAp = activateInProgressMilestonePages_(project.active_pages, msCopy);
+          if (nextAp) {
+            projSheet.getRange(project.rowIndex, colIdx_(pCol, 'active_pages_json', COL_AH_PROJECTS.ACTIVE_PAGES_JSON) + 1).setValue(JSON.stringify(nextAp));
+          }
+        }
         if (pageKey.indexOf('custom_') === 0 && project.project_config && Array.isArray(project.project_config.custom_stages)) {
           const cfgCopy = Object.assign({}, project.project_config, {
             custom_stages: project.project_config.custom_stages.map(function (cs) {
