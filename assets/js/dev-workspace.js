@@ -2398,7 +2398,7 @@
         summaryStrip.classList.remove('hidden');
         summaryStrip.innerHTML =
           '<div class="dev-agree-summary-metrics tabular-nums">' +
-            '<div><span class="hint">' + U.escapeHtml(isEn() ? 'Agreed Fee' : 'Nilai Proyek') + '</span><strong>' + U.escapeHtml(agreedText) + '</strong><span class="hint">' + U.escapeHtml(com.dp_percent || 'DP 50% / Pelunasan 50%') + '</span></div>' +
+            '<div><span class="hint">' + U.escapeHtml(isEn() ? 'Agreed Fee' : 'Nilai Proyek') + '</span><strong>' + U.escapeHtml(agreedText) + '</strong><span class="hint">' + U.escapeHtml(tl(com.dp_percent || 'DP 50% / Pelunasan 50%')) + '</span></div>' +
             '<div><span class="hint">' + U.escapeHtml(isEn() ? 'Paid' : 'Sudah Dibayar') + ' (' + fin.paidCount + ')</span><strong style="color:var(--ok);">' + U.escapeHtml(U.formatIdr(fin.paidTotal)) + '</strong></div>' +
             '<div><span class="hint">' + U.escapeHtml(isEn() ? 'Remaining' : 'Sisa Tagihan') + '</span><strong style="color:var(--accent-ink);">' + U.escapeHtml(U.formatIdr(fin.remainingTotal)) + remBadge + '</strong></div>' +
           '</div>' +
@@ -4414,7 +4414,7 @@
         const bodyHtml =
           '<div class="summary-box">' +
             '<div><strong>' + U.escapeHtml(proj.client_name || '-') + '</strong> (' + U.escapeHtml(proj.project_id) + ')' + (hasDistinctProjectBrand(proj) ? (' | ' + U.escapeHtml(isEn() ? 'Website Brand:' : 'Brand Website:') + ' <strong>' + U.escapeHtml(getProjectEffectiveBrand(proj)) + '</strong>') : '') + ' | ' + U.escapeHtml(proj.client_email || '-') + (expClientWa ? (' | WA: ' + U.escapeHtml(expClientWa)) : '') + '</div>' +
-            '<div>Template: <code>' + U.escapeHtml(proj.blueprint_id || '-') + '</code> | SOW: ' + U.escapeHtml(com.sow_number || '-') + ' | ' + U.escapeHtml(isEn() ? 'Price:' : 'Harga:') + ' ' + U.escapeHtml(U.formatPriceDisplay(com.package_price)) + ' | Termin: ' + U.escapeHtml(com.dp_percent || '-') + '</div>' +
+            '<div>Template: <code>' + U.escapeHtml(proj.blueprint_id || '-') + '</code> | SOW: ' + U.escapeHtml(com.sow_number || '-') + ' | ' + U.escapeHtml(isEn() ? 'Price:' : 'Harga:') + ' ' + U.escapeHtml(U.formatPriceDisplay(com.package_price)) + ' | ' + U.escapeHtml(isEn() ? 'Payment schedule:' : 'Termin:') + ' ' + U.escapeHtml(tl(com.dp_percent || '-')) + '</div>' +
             (proj.is_archived ? '<div style="margin-top:6px;"><span class="badge">' + U.escapeHtml(isEn() ? 'ARCHIVED' : 'ARSIP SELESAI') + ' (' + U.escapeHtml(proj.archived_at || '-') + ')</span></div>' : '') +
           '</div>' +
           '<div class="summary-box"><h3>1. ' + U.escapeHtml(isEn() ? 'Milestones & Progress' : 'Tahapan & Progres') + ' (' + phases.length + ')</h3>' +

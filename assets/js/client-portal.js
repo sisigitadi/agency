@@ -1194,13 +1194,13 @@
     const numericAgreedPrice = U.parseIdrNumber(com.package_price);
 
     if (agreePriceEl) agreePriceEl.textContent = U.formatPriceDisplay(com.package_price);
-    if (agreeDpEl) agreeDpEl.textContent = com.dp_percent || 'DP 50% / Pelunasan 50%';
+    if (agreeDpEl) agreeDpEl.textContent = tl(com.dp_percent || 'DP 50% / Pelunasan 50%');
     renderClientProposalTerms(com);
 
     const inlineDpEl = document.getElementById('client-agree-dp-inline');
     const inlineTermsEl = document.getElementById('client-agree-terms-inline');
     const inlineTermsWrap = document.getElementById('client-inv-terms-details');
-    if (inlineDpEl) inlineDpEl.textContent = com.dp_percent || 'DP 50% / Pelunasan 50%';
+    if (inlineDpEl) inlineDpEl.textContent = tl(com.dp_percent || 'DP 50% / Pelunasan 50%');
     if (inlineTermsEl) {
       const termsTxt = (com && com.payment_terms) || U.getDefaultPaymentTerms(isEn() ? 'en' : 'id');
       inlineTermsEl.innerHTML = U.renderPaymentTermsHtml(termsTxt, isEn() ? 'en' : 'id');
@@ -2583,7 +2583,7 @@
     document.getElementById('prop-sow-number').textContent = com.sow_number || ('SOW/' + res.project_id);
     document.getElementById('prop-meta-dev').textContent = com.developer_name || res.agency_name || C.DEFAULT_AGENCY_NAME;
     document.getElementById('prop-meta-price').textContent = U.formatPriceDisplay(com.package_price);
-    document.getElementById('prop-meta-dp').textContent = com.dp_percent || 'DP 50% / Pelunasan 50%';
+    document.getElementById('prop-meta-dp').textContent = tl(com.dp_percent || 'DP 50% / Pelunasan 50%');
     document.getElementById('prop-meta-timeline').textContent = U.formatDateDisplay(com.timeline_note, '7 - 14 Hari Kerja');
     renderClientProposalTerms(com);
 
@@ -3084,7 +3084,7 @@
     document.getElementById('prop-sow-number').textContent = com.sow_number || ('SOW/' + res.project_id);
     document.getElementById('prop-meta-dev').textContent = com.developer_name || res.agency_name || C.DEFAULT_AGENCY_NAME;
     document.getElementById('prop-meta-price').textContent = U.formatPriceDisplay(com.package_price);
-    document.getElementById('prop-meta-dp').textContent = com.dp_percent || 'DP 50% / Pelunasan 50%';
+    document.getElementById('prop-meta-dp').textContent = tl(com.dp_percent || 'DP 50% / Pelunasan 50%');
     document.getElementById('prop-meta-timeline').textContent = U.formatDateDisplay(com.timeline_note, '7 - 14 Hari Kerja');
     renderClientProposalTerms(com);
 
@@ -4215,7 +4215,7 @@
           '<div class="summary-box">' +
             '<div><strong>' + U.escapeHtml(d.client_name || brandName) + '</strong> (' + U.escapeHtml(d.project_id || '') + ') | ' + U.escapeHtml(d.client_email || '-') + '</div>' +
             (distinctBrand ? ('<div>' + U.escapeHtml(isEn() ? 'Website Brand:' : 'Brand Website:') + ' <strong>' + U.escapeHtml(distinctBrand) + '</strong></div>') : '') +
-            '<div>SOW: ' + U.escapeHtml(com.sow_number || '-') + ' | ' + U.escapeHtml(isEn() ? 'Package Value:' : 'Nilai Paket:') + ' ' + U.escapeHtml(U.formatPriceDisplay(com.package_price)) + ' | Termin: ' + U.escapeHtml(com.dp_percent || '-') + '</div>' +
+            '<div>SOW: ' + U.escapeHtml(com.sow_number || '-') + ' | ' + U.escapeHtml(isEn() ? 'Package Value:' : 'Nilai Paket:') + ' ' + U.escapeHtml(U.formatPriceDisplay(com.package_price)) + ' | ' + U.escapeHtml(isEn() ? 'Payment schedule:' : 'Termin:') + ' ' + U.escapeHtml(tl(com.dp_percent || '-')) + '</div>' +
             (d.is_archived ? '<div style="margin-top:6px;"><span class="badge">' + U.escapeHtml(isEn() ? 'ARCHIVED' : 'ARSIP SELESAI') + ' (' + U.escapeHtml(d.archived_at || '-') + ')</span></div>' : '') +
           '</div>' +
           '<div class="summary-box"><h3>' + U.escapeHtml(isEn() ? 'Milestones & Progress' : 'Tahapan & Progres') + '</h3>' +

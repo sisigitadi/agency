@@ -3768,7 +3768,7 @@ test('92. GAS Backend auto-renames portal-created folder on client_name change w
   assert(backendGs.includes('invoice_label: sanitizeSingleLine_(parsed.invoice_label'), 'normalize preserves invoice label');
   const stylesCss = fs.readFileSync(path.join(ROOT, 'assets/styles.css'), 'utf8');
   assert(stylesCss.includes('background: #14532D;\n  color: #FFFFFF;'), 'workflow step numbers use high-contrast white on dark green');
-  assert(indexHtml.includes('20261215r107'), 'assets bumped to r107');
+  assert(indexHtml.includes('20261215r108'), 'assets bumped to r108');
   assert(stylesCss.includes('.sync-icon-badge,\n.btn-icon-only { width: 44px;'), 'icon controls are 44px tap targets');
   assert(stylesCss.includes('.ah-date-cell { height: 44px; }'), 'date cells are 44px tap targets');
   assert(stylesCss.includes('img, svg, video, canvas { max-width: 100%; }'), 'media never overflows its container');
@@ -3945,6 +3945,15 @@ test('92. GAS Backend auto-renames portal-created folder on client_name change w
     const dynLabels = new Set();
     [...custBlock.matchAll(/"(?:family_label|invoice_label|title|termin_badge|routing_question)":\s*"([^"]+)"/g)]
       .forEach(m => dynLabels.add(m[1]));
+    // Payment-scheme values (default_dp_percent) render as "Payment scheme: ..."
+    // in EN intake and as dp_percent in portal/dev summaries: cover every variant.
+    [...cfgSrc.matchAll(/["']?default_dp_percent["']?\s*:\s*["']([^"']+)["']/g)]
+      .forEach(m => dynLabels.add(m[1]));
+    assert(covered.has('DP booking tanggal / pelunasan acara'), 'event payment scheme has EN translation');
+    const portalSrc2 = fs.readFileSync(path.join(ROOT, 'assets/js/client-portal.js'), 'utf8');
+    assert(portalSrc2.includes("tl(com.dp_percent || 'DP 50% / Pelunasan 50%')"), 'portal payment scheme display translated');
+    const devSrc2 = fs.readFileSync(path.join(ROOT, 'assets/js/dev-workspace.js'), 'utf8');
+    assert(devSrc2.includes("tl(com.dp_percent || 'DP 50% / Pelunasan 50%')"), 'dev payment scheme summary translated');
     [...custBlock.matchAll(/"(?:intake_fields|routing_options)":\s*\[([^\]]*)\]/g)]
       .forEach(m => [...m[1].matchAll(/"([^"]+)"/g)].forEach(x => dynLabels.add(x[1])));
     const missingLabels = [...dynLabels].filter(l => l && !covered.has(l));
