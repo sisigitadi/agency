@@ -3768,7 +3768,7 @@ test('92. GAS Backend auto-renames portal-created folder on client_name change w
   assert(backendGs.includes('invoice_label: sanitizeSingleLine_(parsed.invoice_label'), 'normalize preserves invoice label');
   const stylesCss = fs.readFileSync(path.join(ROOT, 'assets/styles.css'), 'utf8');
   assert(stylesCss.includes('background: #14532D;\n  color: #FFFFFF;'), 'workflow step numbers use high-contrast white on dark green');
-  assert(indexHtml.includes('20261215r114'), 'assets bumped to r114');
+  assert(indexHtml.includes('20261215r115'), 'assets bumped to r115');
   assert(stylesCss.includes('.sync-icon-badge,\n.btn-icon-only { width: 44px;'), 'icon controls are 44px tap targets');
   assert(stylesCss.includes('.ah-date-cell { height: 44px; }'), 'date cells are 44px tap targets');
   assert(stylesCss.includes('img, svg, video, canvas { max-width: 100%; }'), 'media never overflows its container');
@@ -4006,6 +4006,8 @@ test('92. GAS Backend auto-renames portal-created folder on client_name change w
     assert(intake3.includes('OPTIONAL_FIELD_COPY') && intake3.includes('syncOptionalDetails(cust,'), 'optional accordion syncs per service family');
     ['acara','keamanan','ai_data','web','visibilitas','retainer','konten'].forEach(f =>
       assert(intake3.includes(f + ': { webFields:'), 'optional copy for family: ' + f));
+    assert(idx3.includes('class="field hidden" id="req-existing-domain-wrap"') && idx3.includes('class="field hidden" id="req-reference-urls-wrap"'), 'website fields hidden by default until service sync');
+    assert(intake3.includes('acara: { webFields: false') && intake3.includes('web: { webFields: true'), 'event hides website fields, web shows them');
     assert(intake3.includes('Tanggal Acara / Target Pelaksanaan') && intake3.includes('Event Date / Target Date'), 'event optional labels ID+EN');
     assert(intake3.includes('Website Kompetitor / Pembanding') && intake3.includes('Competitor / Comparison Websites'), 'visibility reference labels ID+EN');
     assert(intake3.includes('routingAnswersByBlueprint'), 'routing answer preserved per blueprint');
