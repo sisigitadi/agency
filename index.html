@@ -74,7 +74,7 @@
   <link
     href="https://fonts.googleapis.com/css2?family=Jost:wght@400;500;600;700&family=Source+Serif+4:opsz,wght@8..60,400;8..60,600&family=IBM+Plex+Mono:wght@400;500&family=Caveat:wght@500;600&display=swap"
     rel="stylesheet">
-  <link rel="stylesheet" href="assets/styles.css?v=20261215r111">
+  <link rel="stylesheet" href="assets/styles.css?v=20261215r112">
 </head>
 
 <body>
@@ -268,7 +268,7 @@
                 </svg>
               </span>
               <span class="details-summary-main">
-                <strong class="details-summary-title" data-i18n="intake.extra_summary">Ingin Melengkapi Detail Proyek?
+                <strong class="details-summary-title" id="intake-extra-summary">Ingin Melengkapi Detail Proyek?
                   (Opsional)</strong>
               </span>
               <span class="details-toggle-chip" aria-hidden="true">
@@ -278,32 +278,32 @@
             </summary>
             <div class="details-card-body">
               <div class="grid-2" style="margin-bottom:14px;">
-                <div class="field"><label for="req-target-deadline" data-i18n="intake.deadline_label">Target Tanggal
+                <div class="field" id="req-target-deadline-wrap"><label for="req-target-deadline" id="req-target-deadline-label">Target Tanggal
                     Selesai</label><input type="text" id="req-target-deadline" data-date-picker="1"
                     data-i18n-placeholder="intake.deadline_ph" placeholder="DD/MM/YYYY" maxlength="10"
                     inputmode="numeric" autocomplete="off"></div>
-                <div class="field"><label for="req-industry" data-i18n="intake.industry_label">Bidang Usaha /
-                    Industri</label><input type="text" id="req-industry" data-i18n-placeholder="intake.industry_ph"
+                <div class="field" id="req-industry-wrap"><label for="req-industry" id="req-industry-label">Bidang Usaha /
+                    Industri</label><input type="text" id="req-industry"
                     placeholder="Contoh: Konstruksi, Klinik, Konsultan, Kuliner, Edukasi"></div>
-                <div class="field"><label for="req-existing-domain" data-i18n="intake.domain_label">Alamat Website Saat
+                <div class="field" id="req-existing-domain-wrap"><label for="req-existing-domain" id="req-existing-domain-label">Alamat Website Saat
                     Ini (Jika Ada)</label><input type="text" id="req-existing-domain"
-                    data-i18n-placeholder="intake.domain_ph" placeholder="https://brandanda.com atau Belum ada"></div>
-                <div class="field"><label for="req-reference-urls" data-i18n="intake.ref_label">Contoh Website Referensi
-                    yang Disukai</label><input type="text" id="req-reference-urls" data-i18n-placeholder="intake.ref_ph"
+                    placeholder="https://brandanda.com atau Belum ada"></div>
+                <div class="field" id="req-reference-urls-wrap"><label for="req-reference-urls" id="req-reference-urls-label">Contoh Website Referensi
+                    yang Disukai</label><input type="text" id="req-reference-urls"
                     placeholder="https://contoh1.com, https://contoh2.com"></div>
-                <div class="field"><label for="req-project-type" data-i18n="intake.proj_title_label">Judul / Kebutuhan
+                <div class="field" id="req-project-type-wrap"><label for="req-project-type" id="req-project-type-label">Judul / Kebutuhan
                     Khusus Proyek</label><input type="text" id="req-project-type"
-                    data-i18n-placeholder="intake.proj_title_ph"
+                   
                     placeholder="Contoh: Website Company Profile Dua Bahasa"></div>
-                <div class="field col-span-2"><label for="req-goals" data-i18n="intake.goals_label">Tujuan Utama &amp;
-                    Target Pengunjung</label><input type="text" id="req-goals" data-i18n-placeholder="intake.goals_ph"
+                <div class="field col-span-2" id="req-goals-wrap"><label for="req-goals" id="req-goals-label">Tujuan Utama &amp;
+                    Target Pengunjung</label><input type="text" id="req-goals"
                     placeholder="Contoh: Meningkatkan kepercayaan mitra bisnis &amp; pesan WhatsApp"></div>
               </div>
 
               <div style="border-top:1px solid var(--line); padding-top:12px;">
                 <h2 class="font-display" style="font-size:14.5px; margin:0 0 6px;" data-i18n="intake.upload_title">
                   Unggah Lampiran Pendukung (Opsional)</h2>
-                <p class="hint" style="margin:0 0 10px;" data-i18n="intake.upload_hint">Berkas tersimpan aman di Google
+                <p class="hint" style="margin:0 0 10px;" id="intake-upload-hint">Berkas tersimpan aman di Google
                   Drive studio. Mendukung gambar, video, audio, PDF &amp; dokumen (maks. 100 MB/file).</p>
                 <div class="actions-row input-action-row" style="margin-bottom:10px;">
                   <input type="file" id="req-attachment-file">
@@ -2905,14 +2905,14 @@
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
   <!-- Critical path only: client portal & developer workspace lazy-load on demand (app.js). -->
-  <script>window.__AGENCY_ASSET_VERSION__ = '20261215r111';</script>
-  <script defer src="assets/js/config.js?v=20261215r111"></script>
-  <script defer src="assets/js/currency.js?v=20261215r111"></script>
-  <script defer src="assets/js/i18n.js?v=20261215r111"></script>
-  <script defer src="assets/js/ui-utils.js?v=20261215r111"></script>
-  <script defer src="assets/js/api.js?v=20261215r111"></script>
-  <script defer src="assets/js/intake.js?v=20261215r111"></script>
-  <script defer src="assets/js/app.js?v=20261215r111"></script>
+  <script>window.__AGENCY_ASSET_VERSION__ = '20261215r112';</script>
+  <script defer src="assets/js/config.js?v=20261215r112"></script>
+  <script defer src="assets/js/currency.js?v=20261215r112"></script>
+  <script defer src="assets/js/i18n.js?v=20261215r112"></script>
+  <script defer src="assets/js/ui-utils.js?v=20261215r112"></script>
+  <script defer src="assets/js/api.js?v=20261215r112"></script>
+  <script defer src="assets/js/intake.js?v=20261215r112"></script>
+  <script defer src="assets/js/app.js?v=20261215r112"></script>
 </body>
 
 </html>
