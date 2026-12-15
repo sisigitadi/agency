@@ -3768,7 +3768,7 @@ test('92. GAS Backend auto-renames portal-created folder on client_name change w
   assert(backendGs.includes('invoice_label: sanitizeSingleLine_(parsed.invoice_label'), 'normalize preserves invoice label');
   const stylesCss = fs.readFileSync(path.join(ROOT, 'assets/styles.css'), 'utf8');
   assert(stylesCss.includes('background: #14532D;\n  color: #FFFFFF;'), 'workflow step numbers use high-contrast white on dark green');
-  assert(indexHtml.includes('20261215r121'), 'assets bumped to r121');
+  assert(indexHtml.includes('20261215r122'), 'assets bumped to r122');
   // Affordance r121: dropdown berchevron tegas, isian teks bercekungan.
   assert(stylesCss.includes('Affordance kontrol r121'), 'affordance block present');
   assert(stylesCss.includes('select {\n  appearance: none;'), 'select uses custom chevron, not faint native arrow');
@@ -4055,7 +4055,7 @@ test('92. GAS Backend auto-renames portal-created folder on client_name change w
     assert(dev.includes('active_pages: C.activePagesForBlueprint(targetBpId)'), 'convert keeps family pages');
     assert(dev.includes('Object.assign({}, existingCfg') && dev.includes('Object.assign({}, existingCom'), 'dev save preserves brief/commercial');
     assert(backend.includes('blueprintExists_') && backend.includes('Hanya kiriman final terbaru'), 'backend validation + latest review');
-    assert(portal.includes('nums.proposal_validity_days') && !portal.includes('validityDays +'), 'proposal validity no crash');
+    const plainTerms = portal.slice(portal.indexOf('function renderProposalPlainTerms'), portal.indexOf('function renderPinGateHint')); assert(plainTerms.includes('const validityDays') && plainTerms.includes('validityDays +') && !plainTerms.includes('nums.'), 'proposal plain terms validity defined (nums regression)');
     assert(api.includes('Alamat email aktif wajib') && api.includes('C.activePagesForBlueprint(bpId)'), 'mock parity');
     passed += 1;
   }

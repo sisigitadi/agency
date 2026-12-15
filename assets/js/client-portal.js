@@ -1139,10 +1139,10 @@
     const validityDays = U.clientNumbers(Api.HubState.portalData).proposal_validity_days;
     const validUntil = com && (com.proposal_valid_until || com.valid_until);
     const validity = validUntil
-      ? (en ? ('this proposal and its price are valid until <strong>' + U.escapeHtml(U.formatDateDisplay(validUntil, String(validUntil))) + '</strong> (' + nums.proposal_validity_days + ' days from issue). After that, price and schedule need re-confirmation before work starts.')
-            : ('proposal &amp; harga ini berlaku sampai <strong>' + U.escapeHtml(U.formatDateDisplay(validUntil, String(validUntil))) + '</strong> (' + nums.proposal_validity_days + ' hari sejak diterbitkan). Lewat dari itu, harga dan jadwal perlu dikonfirmasi ulang sebelum proyek dimulai.'))
-      : (en ? 'this proposal and its price are valid for <strong>' + nums.proposal_validity_days + ' days from the date it was issued</strong>. After that, price and schedule need re-confirmation before work starts.'
-            : 'proposal &amp; harga ini berlaku <strong>' + nums.proposal_validity_days + ' hari sejak diterbitkan</strong>. Lewat dari itu, harga dan jadwal perlu dikonfirmasi ulang sebelum proyek dimulai.');
+      ? (en ? ('this proposal and its price are valid until <strong>' + U.escapeHtml(U.formatDateDisplay(validUntil, String(validUntil))) + '</strong> (' + validityDays + ' days from issue). After that, price and schedule need re-confirmation before work starts.')
+            : ('proposal &amp; harga ini berlaku sampai <strong>' + U.escapeHtml(U.formatDateDisplay(validUntil, String(validUntil))) + '</strong> (' + validityDays + ' hari sejak diterbitkan). Lewat dari itu, harga dan jadwal perlu dikonfirmasi ulang sebelum proyek dimulai.'))
+      : (en ? 'this proposal and its price are valid for <strong>' + validityDays + ' days from the date it was issued</strong>. After that, price and schedule need re-confirmation before work starts.'
+            : 'proposal &amp; harga ini berlaku <strong>' + validityDays + ' hari sejak diterbitkan</strong>. Lewat dari itu, harga dan jadwal perlu dikonfirmasi ulang sebelum proyek dimulai.');
     const bullets = en ? [
       '<strong>Validity:</strong> ' + validity,
       '<strong>DP (down payment)</strong>, where shown in the payment stages above, is a booking commitment, not an extra fee — it reduces the total package price. The work schedule starts counting once the DP is received; the rest is paid in the following stage(s).',
