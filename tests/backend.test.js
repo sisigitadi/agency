@@ -1039,6 +1039,39 @@ test('45. Non-destructive setupAgencyHubDatabase migration & right-side ensureSh
   assert(testSheet._data.length > 2, 'Existing rows preserved');
 });
 
+test('45b. Setup seed updates existing blueprint categories to new labels only', () => {
+  const bpRows = sheets.Blueprints._data;
+  const bpById = (id) => bpRows.find(r => r[0] === id);
+  // Simulate rows seeded before the family rename, with admin edits that
+  // setup must not overwrite.
+  bpById('NARASUMBER_AI_CYBER')[2] = 'Narasumber & Pelatihan';
+  bpById('MATERI_PRESENTASI')[2] = 'Narasumber & Pelatihan';
+  bpById('AUDIT_KEAMANAN_WEBSITE')[2] = 'Cybersecurity';
+  bpById('CHATBOT_WHATSAPP_AI')[2] = 'AI & Data';
+  bpById('AI_TRAINER_LLM')[2] = '';
+  bpById('NARASUMBER_AI_CYBER')[1] = 'Nama Kustom Admin';
+  bpById('NARASUMBER_AI_CYBER')[3] = 'Rp9.999.999';
+  bpRows.push(['CUSTOM_X', 'Blueprint Saya', 'Kategori Saya', 'Rp1', 'DP 50%', '-', '{}', '[]', '{}', '2026-01-01']);
+  const rowsBefore = bpRows.length;
+
+  const res = ctx.setupAgencyHubDatabase();
+  assert.strictEqual(res.ok, true);
+  assert.strictEqual(bpRows.length, rowsBefore, 'setup must not duplicate existing blueprints');
+  assert.strictEqual(bpById('NARASUMBER_AI_CYBER')[2], 'Acara & Pelatihan');
+  assert.strictEqual(bpById('MATERI_PRESENTASI')[2], 'Acara & Pelatihan');
+  assert.strictEqual(bpById('AUDIT_KEAMANAN_WEBSITE')[2], 'Keamanan Siber');
+  assert.strictEqual(bpById('CHATBOT_WHATSAPP_AI')[2], 'Aplikasi Web & Chatbot');
+  assert.strictEqual(bpById('AI_TRAINER_LLM')[2], 'AI & Data');
+  assert.strictEqual(bpById('NARASUMBER_AI_CYBER')[1], 'Nama Kustom Admin', 'admin-edited name preserved');
+  assert.strictEqual(bpById('NARASUMBER_AI_CYBER')[3], 'Rp9.999.999', 'admin-edited price preserved');
+  assert.strictEqual(bpById('CUSTOM_X')[2], 'Kategori Saya', 'non-seed blueprint untouched');
+
+  // Idempotent: a second setup run changes nothing further.
+  const snapshot = JSON.stringify(bpRows);
+  assert.strictEqual(ctx.setupAgencyHubDatabase().ok, true);
+  assert.strictEqual(JSON.stringify(bpRows), snapshot);
+});
+
 test('46. saveSubmission rejects invalid <=40k signatureDataUrl & blocks signatureDriveFileId spoofing', () => {
   const svgSig = callPost({
     action: 'saveSubmission',
@@ -3735,7 +3768,8 @@ test('92. GAS Backend auto-renames portal-created folder on client_name change w
   // invite session + PINV2 storage. Brief forwarding asserted above stays.
   const sha = (x) => crypto.createHash('sha256').update(String(x), 'utf8').digest('hex');
   assert(backendGs.includes('const CLIENT_SESSION_MAX_MS = 12 * 60 * 60 * 1000'));
-  assert(backendGs.includes("const BACKEND_REVISION = '2026-12-15-r94'"));
+  assert(backendGs.includes("const BACKEND_REVISION = '2026-12-15-r95'"));
+  assert(!backendGs.includes('"category": "Narasumber & Pelatihan"'), 'seed materi category uses new family label');
   assert((backendGs.match(/validateClientPinVersion_\(/g) || []).length >= 10, 'definition + client call sites');
   // Legacy client session (no pin_ver/max_expires_ms) is rejected.
   scriptCache['cli_sess_' + sha('legacy-client-token')] = {

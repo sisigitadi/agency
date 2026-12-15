@@ -5,7 +5,7 @@
  */
 
 const BACKEND_VERSION = '2.0.0';
-const BACKEND_REVISION = '2026-12-15-r94';
+const BACKEND_REVISION = '2026-12-15-r95';
 const DEFAULT_AGENCY_NAME = 'Agency Hub Studio';
 const DEFAULT_ROOT_DRIVE_FOLDER_ID = '1VGmPryh-6vOveD7knxisdwwh2QeiIiaY';
 const DEFAULT_SPREADSHEET_ID = '1lhNvGJajzoDgKyyUM8AGN9Nsoy60wmiT-lyVogHW3zk';
@@ -3536,7 +3536,7 @@ function getDefaultBlueprintsSeed_() {
 {
       "blueprint_id": "MATERI_PRESENTASI",
       "name": "Materi Presentasi & Pelatihan (Add-on Narasumber)",
-      "category": "Narasumber & Pelatihan",
+      "category": "Acara & Pelatihan",
       "default_price": "Ditentukan Setelah Discovery Brief",
       "default_dp_percent": "DP 50% / Pelunasan 50%",
       "default_timeline": "Menyesuaikan Hasil Discovery Brief",
@@ -3931,13 +3931,29 @@ function initializePortalSpreadsheet_(ss) {
 
   const bpCol = getHeaderColMap_(bpSheet, HEADERS_BLUEPRINTS);
   const existingBps = bpSheet.getDataRange().getValues();
+  const bpIdIdx = colIdx_(bpCol, 'blueprint_id', COL_AH_BLUEPRINTS.BLUEPRINT_ID);
+  const bpCatIdx = colIdx_(bpCol, 'category', COL_AH_BLUEPRINTS.CATEGORY);
   const bpMap = {};
   for (let i = 1; i < existingBps.length; i++) {
-    const bpId = asString_(existingBps[i][colIdx_(bpCol, 'blueprint_id', COL_AH_BLUEPRINTS.BLUEPRINT_ID)]).trim();
-    if (bpId) bpMap[normalizeBlueprintId_(bpId)] = true;
+    const bpId = asString_(existingBps[i][bpIdIdx]).trim();
+    if (!bpId) continue;
+    const bpKey = normalizeBlueprintId_(bpId);
+    if (!bpMap[bpKey]) bpMap[bpKey] = [];
+    bpMap[bpKey].push({ row: i + 1, category: asString_(existingBps[i][bpCatIdx]).trim() });
   }
   getDefaultBlueprintsSeed_().forEach(function (bp) {
-    if (!bpMap[bp.blueprint_id]) {
+    const existingRows = bpMap[normalizeBlueprintId_(bp.blueprint_id)];
+    if (existingRows && existingRows.length) {
+      // Existing seed blueprints keep every admin-edited field; only the
+      // category label follows the current seed so renamed families
+      // (e.g. Acara & Pelatihan, Keamanan Siber) reach rows created
+      // before the rename instead of staying stale forever.
+      existingRows.forEach(function (existingRow) {
+        if (existingRow.category !== bp.category) {
+          bpSheet.getRange(existingRow.row, bpCatIdx + 1).setValue(bp.category);
+        }
+      });
+    } else {
       bpSheet.appendRow([
         bp.blueprint_id,
         bp.name,
