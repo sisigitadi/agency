@@ -13,6 +13,15 @@ window.AgencyHubConfig = {
   DEFAULT_PORTAL_API_URL: 'https://script.google.com/macros/s/AKfycbwGELh4b-uozPebzDgyHUKWYVerxv31VTC7YYxxSUODok2EIS7BWWSg8HxffCADSuwObQ/exec',
   LOCAL_API_URL_KEY: 'agency_hub_gas_url_v1',
   LOCAL_MOCK_KEY: 'agency_hub_mock_db_v2',
+  // Default angka klien; nilai aktif diatur pengembang di Pengaturan dan
+  // dikirim backend/mock sebagai client_numbers. Ini hanya fallback.
+  DEFAULT_CLIENT_NUMBERS: {
+    sla_response_business_days: 1,
+    sla_review_business_days: 1,
+    proposal_validity_days: 14,
+    client_session_max_hours: 12,
+    stale_threshold_business_days: 1
+  },
 
   PAGES: [
     { key: 'kickoff', label: '1. Progres & Panduan', desc: 'Tahapan pengerjaan proyek serta tautan pratinjau dan website resmi.' },

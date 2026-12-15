@@ -1132,12 +1132,13 @@
     const el = document.getElementById('proposal-plain-terms');
     if (!el) return;
     const en = isEn();
+    const validityDays = U.clientNumbers(Api.HubState.portalData).proposal_validity_days;
     const validUntil = com && (com.proposal_valid_until || com.valid_until);
     const validity = validUntil
-      ? (en ? ('this proposal and its price are valid until <strong>' + U.escapeHtml(U.formatDateDisplay(validUntil, String(validUntil))) + '</strong> (14 days from issue). After that, price and schedule need re-confirmation before work starts.')
-            : ('proposal &amp; harga ini berlaku sampai <strong>' + U.escapeHtml(U.formatDateDisplay(validUntil, String(validUntil))) + '</strong> (14 hari sejak diterbitkan). Lewat dari itu, harga dan jadwal perlu dikonfirmasi ulang sebelum proyek dimulai.'))
-      : (en ? 'this proposal and its price are valid for <strong>14 days from the date it was issued</strong>. After that, price and schedule need re-confirmation before work starts.'
-            : 'proposal &amp; harga ini berlaku <strong>14 hari sejak diterbitkan</strong>. Lewat dari itu, harga dan jadwal perlu dikonfirmasi ulang sebelum proyek dimulai.');
+      ? (en ? ('this proposal and its price are valid until <strong>' + U.escapeHtml(U.formatDateDisplay(validUntil, String(validUntil))) + '</strong> (' + validityDays + ' days from issue). After that, price and schedule need re-confirmation before work starts.')
+            : ('proposal &amp; harga ini berlaku sampai <strong>' + U.escapeHtml(U.formatDateDisplay(validUntil, String(validUntil))) + '</strong> (' + validityDays + ' hari sejak diterbitkan). Lewat dari itu, harga dan jadwal perlu dikonfirmasi ulang sebelum proyek dimulai.'))
+      : (en ? 'this proposal and its price are valid for <strong>' + validityDays + ' days from the date it was issued</strong>. After that, price and schedule need re-confirmation before work starts.'
+            : 'proposal &amp; harga ini berlaku <strong>' + validityDays + ' hari sejak diterbitkan</strong>. Lewat dari itu, harga dan jadwal perlu dikonfirmasi ulang sebelum proyek dimulai.');
     const bullets = en ? [
       '<strong>Validity:</strong> ' + validity,
       '<strong>DP (down payment)</strong>, where shown in the payment stages above, is a booking commitment, not an extra fee — it reduces the total package price. The work schedule starts counting once the DP is received; the rest is paid in the following stage(s).',
@@ -1153,13 +1154,14 @@
       '<ul class="scope-list" style="margin-top:6px;">' + bullets.map(b => '<li>' + b + '</li>').join('') + '</ul>';
   }
 
-  // Hint gerbang PIN: asal PIN, sesi maks. 12 jam, jangan menebak/membagikan.
+  // Hint gerbang PIN: asal PIN, sesi dari pengaturan, jangan menebak/membagikan.
   function renderPinGateHint() {
     const el = document.getElementById('gate-pin-hint');
     if (!el) return;
+    const sessionHours = U.clientNumbers(Api.HubState.portalMeta || Api.HubState.portalData).client_session_max_hours;
     el.textContent = isEn()
-      ? 'Your PIN was sent together with this portal link (by email/WhatsApp from the studio) — please do not share it. Once the PIN is accepted, your portal session lasts up to 12 hours on this device; after that you will be asked for the PIN again. Forgot your PIN? Ask Sigit for a new one instead of guessing.'
-      : 'PIN dikirim bersama tautan portal ini (lewat email/WhatsApp dari studio) — jangan bagikan ke orang lain. Setelah PIN benar, sesi portal berlaku maks. 12 jam di perangkat ini; sesudah itu Anda diminta memasukkan PIN lagi. Lupa PIN? Minta PIN baru ke Sigit, jangan coba-coba menebak.';
+      ? 'Your PIN was sent together with this portal link (by email/WhatsApp from the studio) — please do not share it. Once the PIN is accepted, your portal session lasts up to ' + sessionHours + ' hours on this device; after that you will be asked for the PIN again. Forgot your PIN? Ask Sigit for a new one instead of guessing.'
+      : 'PIN dikirim bersama tautan portal ini (lewat email/WhatsApp dari studio) — jangan bagikan ke orang lain. Setelah PIN benar, sesi portal berlaku maks. ' + sessionHours + ' jam di perangkat ini; sesudah itu Anda diminta memasukkan PIN lagi. Lupa PIN? Minta PIN baru ke Sigit, jangan coba-coba menebak.';
   }
 
   function renderClientProposalTerms(com) {
@@ -2179,9 +2181,10 @@
     const numericPrice = U.parseIdrNumber ? U.parseIdrNumber(com.package_price) : 0;
     const phases = (data.milestones && Array.isArray(data.milestones.phases)) ? data.milestones.phases : [];
 
+    const nums = U.clientNumbers(data);
     const slaSigit = en
-      ? 'Response target: within 1 business day (Mon\u2013Fri, WIB business hours). Nothing needed from you for now.'
-      : 'Target tanggapan: maks. 1 hari kerja (Senin\u2013Jumat jam kerja WIB). Anda tidak perlu melakukan apa-apa dulu.';
+      ? ('Response target: within ' + nums.sla_review_business_days + ' business day(s) (Mon\u2013Fri, WIB business hours). Nothing needed from you for now.')
+      : ('Target tanggapan: maks. ' + nums.sla_review_business_days + ' hari kerja (Senin\u2013Jumat jam kerja WIB). Anda tidak perlu melakukan apa-apa dulu.');
     const phaseTarget = (pageKey) => {
       const ph = phases.find(x => x && String(x.page_key || '').trim().toLowerCase() === pageKey && x.target_date);
       return ph ? U.formatDateDisplay(ph.target_date, String(ph.target_date)) : '';
@@ -2209,11 +2212,11 @@
       const validUntil = com.proposal_valid_until || com.valid_until || data.proposal_valid_until;
       if (validUntil) {
         const d = U.formatDateDisplay(validUntil, String(validUntil));
-        return en ? ('Proposal valid until ' + d + ' (14 days from issue) \u2014 approve before then to keep this price and schedule.')
-                  : ('Proposal berlaku sampai ' + d + ' (14 hari sejak diterbitkan) \u2014 setujui sebelum tanggal itu agar harga & jadwal ini tetap berlaku.');
+        return en ? ('Proposal valid until ' + d + ' (' + validityDays + ' days from issue) \u2014 approve before then to keep this price and schedule.')
+                  : ('Proposal berlaku sampai ' + d + ' (' + validityDays + ' hari sejak diterbitkan) \u2014 setujui sebelum tanggal itu agar harga & jadwal ini tetap berlaku.');
       }
-      return en ? 'Proposal is valid for 14 days from issue \u2014 approve within that window to keep this price and schedule.'
-                : 'Proposal berlaku 14 hari sejak diterbitkan \u2014 setujui dalam masa itu agar harga & jadwal ini tetap berlaku.';
+      return en ? 'Proposal is valid for ' + nums.proposal_validity_days + ' days from issue \u2014 approve within that window to keep this price and schedule.'
+                : 'Proposal berlaku ' + nums.proposal_validity_days + ' hari sejak diterbitkan \u2014 setujui dalam masa itu agar harga & jadwal ini tetap berlaku.';
     };
 
     let targetPage = '';
@@ -3299,6 +3302,7 @@
       }
 
       const meta = await Api.apiCall('getPortalMeta', { accessToken: Api.HubState.accessToken }, 'POST');
+      if (meta && meta.ok) { Api.HubState.portalMeta = meta; renderPinGateHint(); }
       document.getElementById('portal-loading-skeleton').classList.add('hidden');
       if (!meta || !meta.ok) {
         try { sessionStorage.removeItem('agency_hub_meta_cache_v1_' + Api.HubState.accessToken); } catch (e) { }

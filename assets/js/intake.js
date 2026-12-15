@@ -524,6 +524,18 @@
     if (retryBtn) retryBtn.classList.toggle('hidden', !showRetry);
   }
 
+  // Timeline/SLA intake mengikuti pengaturan pengembang (client_numbers
+  // dari getRequestConfig), bukan angka paten di teks.
+  function renderIntakeClientNumbers(source) {
+    const nums = U.clientNumbers(source || Api.HubState.requestConfig);
+    document.querySelectorAll('[data-i18n="intake.timeline_1"]').forEach(el => {
+      el.textContent = t('intake.timeline_1_dyn', { days: nums.sla_response_business_days });
+    });
+    document.querySelectorAll('[data-i18n="intake.success_desc"]').forEach(el => {
+      el.textContent = t('intake.success_desc_dyn', { days: nums.sla_response_business_days });
+    });
+  }
+
   async function loadIntakeView(inviteToken, invitePin) {
     Api.HubState.inviteToken = String(inviteToken || '').trim();
     if (invitePin !== undefined) Api.HubState.invitePin = String(invitePin || '').trim();
@@ -567,6 +579,7 @@
       }
 
       Api.HubState.requestConfig = res;
+      renderIntakeClientNumbers(res);
       if (res.inviteSessionToken) Api.HubState.inviteSessionToken = res.inviteSessionToken;
       U.applyStudioBranding(res.agency_name, res.agency_tagline);
       U.setSyncBadge(Api.HubState.isLiveApi ? 'sync.connected' : 'sync.local', Api.HubState.isLiveApi ? 'sync-live' : 'sync-local');
@@ -655,6 +668,10 @@
   }
 
   function bindIntakeEvents() {
+    if (!bindIntakeEvents._numbersLangBound) {
+      bindIntakeEvents._numbersLangBound = true;
+      global.addEventListener('agencyhub:lang-changed', () => renderIntakeClientNumbers());
+    }
     const form = document.getElementById('project-request-form');
     if (!form) return;
 
@@ -968,8 +985,8 @@
             document.getElementById('intake-success-card').classList.remove('hidden');
             document.getElementById('intake-ticket-id').textContent = res.request_id;
             document.getElementById('intake-ticket-summary').textContent = isEn()
-              ? ('Service: ' + f.projectType + ' | We respond within 1 business day to ' + f.clientEmail + '; price & timeline follow in the proposal after a short needs discussion.')
-              : ('Layanan: ' + f.projectType + ' | Kami merespons maks. 1 hari kerja ke ' + f.clientEmail + '; harga & estimasi waktu menyusul di proposal setelah diskusi kebutuhan singkat.');
+              ? ('Service: ' + f.projectType + ' | We respond within ' + U.clientNumbers(Api.HubState.requestConfig).sla_response_business_days + ' business day(s) to ' + f.clientEmail + '; price & timeline follow in the proposal after a short needs discussion.')
+              : ('Layanan: ' + f.projectType + ' | Kami merespons maks. ' + U.clientNumbers(Api.HubState.requestConfig).sla_response_business_days + ' hari kerja ke ' + f.clientEmail + '; harga & estimasi waktu menyusul di proposal setelah diskusi kebutuhan singkat.');
 
             const studioName = res.agency_name || (Api.HubState.requestConfig && Api.HubState.requestConfig.agency_name) || C.DEFAULT_AGENCY_NAME;
             const emailBtn = document.getElementById('btn-intake-email-confirm');

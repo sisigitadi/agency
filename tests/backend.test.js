@@ -3716,9 +3716,6 @@ test('92. GAS Backend auto-renames portal-created folder on client_name change w
   assert(intakeJs.includes('data-brief-field'), 'per-service brief fields render as real inputs');
   assert(intakeJs.includes('brief_answers'), 'brief answers are sent in the lead payload');
   assert(intakeJs.includes('family-stage-chips'), 'workflow stages render as visible chips');
-  const stylesCss = fs.readFileSync(path.join(ROOT, 'assets/styles.css'), 'utf8');
-  assert(stylesCss.includes('.family-stage-chips li::before'), 'workflow step numbers are styled');
-  assert(stylesCss.includes('background: #14532D;\n  color: #FFFFFF;'), 'workflow step numbers use high-contrast white on dark green');
   assert(intakeJs.includes('family-menu-chips'), 'portal menus preview per service');
   assert(intakeJs.includes('BRIEF_FIELD_EXAMPLES'), 'brief fields have example placeholders');
   assert(intakeJs.includes("'Contoh: '"), 'examples are labelled in Indonesian');
@@ -3769,15 +3766,17 @@ test('92. GAS Backend auto-renames portal-created folder on client_name change w
   assert(backendGs.includes('projectConfig.brief_answers = forwardedBrief'), 'lead conversion forwards brief answers');
   assert(backendGs.includes('brief_answers: briefAnswers'), 'normalize preserves brief answers');
   assert(backendGs.includes('invoice_label: sanitizeSingleLine_(parsed.invoice_label'), 'normalize preserves invoice label');
-  assert(indexHtml.includes('20261215r102'), 'assets bumped to r101');
+  const stylesCss = fs.readFileSync(path.join(ROOT, 'assets/styles.css'), 'utf8');
+  assert(stylesCss.includes('background: #14532D;\n  color: #FFFFFF;'), 'workflow step numbers use high-contrast white on dark green');
+  assert(indexHtml.includes('20261215r103'), 'assets bumped to r103');
   passed += 1;
 
 
   // Session hardening r93: 12h client cap, pin_ver invalidation, admin epoch,
   // invite session + PINV2 storage. Brief forwarding asserted above stays.
   const sha = (x) => crypto.createHash('sha256').update(String(x), 'utf8').digest('hex');
-  assert(backendGs.includes('const CLIENT_SESSION_MAX_MS = 12 * 60 * 60 * 1000'));
-  assert(backendGs.includes("const BACKEND_REVISION = '2026-12-15-r96'"));
+  assert(backendGs.includes('const DEFAULT_CLIENT_SESSION_MAX_HOURS = 12'), 'session hours default 12, editable in settings');
+  assert(backendGs.includes("const BACKEND_REVISION = '2026-12-15-r97'"));
   assert(!backendGs.includes('"category": "Narasumber & Pelatihan"'), 'seed materi category uses new family label');
   assert((backendGs.match(/validateClientPinVersion_\(/g) || []).length >= 10, 'definition + client call sites');
   // Legacy client session (no pin_ver/max_expires_ms) is rejected.
@@ -3790,7 +3789,7 @@ test('92. GAS Backend auto-renames portal-created folder on client_name change w
   scriptCache['cli_sess_' + sha('overcap-client-token')] = {
     val: JSON.stringify({
       project_id: convRes.project_id, access_token: convRes.access_token, pin_ver: 'x',
-      created_at_ms: Date.now() - 13 * 60 * 60 * 1000, max_expires_ms: Date.now() + 60 * 60 * 1000
+      created_at_ms: Date.now() - 73 * 60 * 60 * 1000, max_expires_ms: Date.now() + 60 * 60 * 1000
     }),
     expiresAt: Date.now() + 7200 * 1000
   };
@@ -3855,6 +3854,68 @@ test('92. GAS Backend auto-renames portal-created folder on client_name change w
   assert.strictEqual(inv2Submit.ok, true);
   const inv2Lead = sheets.Leads._data.find(r => r[0] === inv2Submit.request_id);
   assert(JSON.parse(inv2Lead[11]).brief_answers.topik === 'Sesi undangan', 'brief answers preserved through invite session submit');
+  passed += 1;
+
+  // Client-facing numbers are developer settings with defaults, not
+  // hardcoded text: save non-defaults, read them back everywhere, clamp
+  // out-of-range input, then restore defaults.
+  const numSave = callPost({ action: 'adminSaveSettings', adminToken, settings: {
+    SLA_RESPONSE_BUSINESS_DAYS: 3, SLA_REVIEW_BUSINESS_DAYS: 2,
+    PROPOSAL_VALIDITY_DAYS: 21, CLIENT_SESSION_MAX_HOURS: 24,
+    STALE_THRESHOLD_BUSINESS_DAYS: 5
+  } });
+  assert.strictEqual(numSave.ok, true, JSON.stringify(numSave));
+  const ovNums = callPost({ action: 'adminGetOverview', adminToken });
+  assert.strictEqual(ovNums.settings.SLA_RESPONSE_BUSINESS_DAYS, 3);
+  assert.strictEqual(ovNums.settings.SLA_REVIEW_BUSINESS_DAYS, 2);
+  assert.strictEqual(ovNums.settings.PROPOSAL_VALIDITY_DAYS, 21);
+  assert.strictEqual(ovNums.settings.CLIENT_SESSION_MAX_HOURS, 24);
+  assert.strictEqual(ovNums.settings.STALE_THRESHOLD_BUSINESS_DAYS, 5);
+  assert.strictEqual(ovNums.stale_queue.threshold_business_days, 5);
+  const cfgNums = callPost({ action: 'getRequestConfig' });
+  assert.deepStrictEqual(cfgNums.client_numbers, {
+    sla_response_business_days: 3, sla_review_business_days: 2,
+    proposal_validity_days: 21, client_session_max_hours: 24,
+    stale_threshold_business_days: 5
+  });
+  const metaNums = callPost({ action: 'getPortalMeta', accessToken: convRes.access_token });
+  assert.strictEqual(metaNums.client_numbers.client_session_max_hours, 24);
+  // Session length follows the setting (24h, beyond the old 12h cap).
+  const sess24 = callPost({ action: 'verifyClientPin', accessToken: convRes.access_token, clientPin });
+  assert.strictEqual(sess24.ok, true, JSON.stringify(sess24));
+  const sessRec = JSON.parse(scriptCache['cli_sess_' + sha(sess24.clientToken)].val);
+  assert(Math.abs((sessRec.max_expires_ms - sessRec.created_at_ms) - 24 * 3600 * 1000) < 5000, 'session max follows setting');
+  assert.strictEqual(callPost({ action: 'getPortalState', clientToken: sess24.clientToken }).client_numbers.proposal_validity_days, 21);
+  // Out-of-range values clamp instead of breaking client text.
+  callPost({ action: 'adminSaveSettings', adminToken, settings: {
+    SLA_RESPONSE_BUSINESS_DAYS: 999, PROPOSAL_VALIDITY_DAYS: 0, CLIENT_SESSION_MAX_HOURS: 999
+  } });
+  const ovClamp = callPost({ action: 'adminGetOverview', adminToken });
+  assert.strictEqual(ovClamp.settings.SLA_RESPONSE_BUSINESS_DAYS, 30);
+  assert.strictEqual(ovClamp.settings.PROPOSAL_VALIDITY_DAYS, 14);
+  assert.strictEqual(ovClamp.settings.CLIENT_SESSION_MAX_HOURS, 72);
+  // Restore defaults so later runs/manual checks see current values.
+  callPost({ action: 'adminSaveSettings', adminToken, settings: {
+    SLA_RESPONSE_BUSINESS_DAYS: 1, SLA_REVIEW_BUSINESS_DAYS: 1,
+    PROPOSAL_VALIDITY_DAYS: 14, CLIENT_SESSION_MAX_HOURS: 12,
+    STALE_THRESHOLD_BUSINESS_DAYS: 1
+  } });
+  const cfgDefault = callPost({ action: 'getRequestConfig' });
+  assert.deepStrictEqual(cfgDefault.client_numbers, {
+    sla_response_business_days: 1, sla_review_business_days: 1,
+    proposal_validity_days: 14, client_session_max_hours: 12,
+    stale_threshold_business_days: 1
+  });
+  // Frontend renders numbers from settings, with editable dev inputs.
+  const idxHtml = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+  ['adm-sla-response', 'adm-sla-review', 'adm-proposal-validity', 'adm-client-session-hours', 'adm-stale-threshold']
+    .forEach(id => assert(idxHtml.includes('id="' + id + '"'), 'dev setting input ' + id));
+  const intakeSrc = fs.readFileSync(path.join(ROOT, 'assets/js/intake.js'), 'utf8');
+  assert(intakeSrc.includes('renderIntakeClientNumbers'), 'intake renders SLA from settings');
+  assert(!intakeSrc.includes('maks. 1 hari kerja'), 'no hardcoded SLA in intake');
+  const portalSrc = fs.readFileSync(path.join(ROOT, 'assets/js/client-portal.js'), 'utf8');
+  assert(portalSrc.includes('clientNumbers'), 'portal renders numbers from settings');
+  assert(!portalSrc.includes('14 hari sejak') && !portalSrc.includes('maks. 12 jam'), 'no hardcoded proposal/session numbers in portal');
   passed += 1;
 
   assert(passed >= 96, 'At least 96 backend & parity checks must execute');

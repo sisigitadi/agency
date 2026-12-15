@@ -5,11 +5,19 @@
  */
 
 const BACKEND_VERSION = '2.0.0';
-const BACKEND_REVISION = '2026-12-15-r96';
+const BACKEND_REVISION = '2026-12-15-r97';
+// Angka yang tampil ke klien (SLA, masa berlaku proposal, sesi portal,
+// ambang stale) TIDAK paten di kode: nilainya diatur pengembang di
+// Workspace Pengembang -> Pengaturan, tersimpan di sheet Settings, dan
+// konstanta di bawah ini hanya nilai default bila setting belum diisi.
+const DEFAULT_SLA_RESPONSE_BUSINESS_DAYS = 1;
+const DEFAULT_SLA_REVIEW_BUSINESS_DAYS = 1;
+const DEFAULT_PROPOSAL_VALIDITY_DAYS = 14;
+const DEFAULT_CLIENT_SESSION_MAX_HOURS = 12;
 // Antrean dianggap stale bila menunggu tindakan pengembang lebih dari
 // sekian hari kerja (Senin-Jumat, Asia/Jakarta). Tanpa cron/trigger:
 // flag dihitung saat admin overview dimuat (lihat computeStaleQueue_).
-const STALE_THRESHOLD_BUSINESS_DAYS = 1;
+const DEFAULT_STALE_THRESHOLD_BUSINESS_DAYS = 1;
 const DEFAULT_AGENCY_NAME = 'Agency Hub Studio';
 const DEFAULT_ROOT_DRIVE_FOLDER_ID = '1VGmPryh-6vOveD7knxisdwwh2QeiIiaY';
 const DEFAULT_SPREADSHEET_ID = '1lhNvGJajzoDgKyyUM8AGN9Nsoy60wmiT-lyVogHW3zk';
@@ -19,7 +27,9 @@ const HASH_ITERATIONS = 2000;
 const ADMIN_SESSION_TTL_SEC = 1800;
 const ADMIN_SESSION_MAX_MS = 14400 * 1000;
 const CLIENT_SESSION_TTL_SEC = 7200;
-const CLIENT_SESSION_MAX_MS = 12 * 60 * 60 * 1000;
+// Batas keras sesi klien (anti sesi rusak/abadi); batas normalnya dari
+// setting CLIENT_SESSION_MAX_HOURS (default 12 jam).
+const CLIENT_SESSION_MAX_HARD_MS = 72 * 60 * 60 * 1000;
 const INVITE_SESSION_TTL_SEC = 7200;
 const INVITE_SESSION_MAX_MS = 2 * 60 * 60 * 1000;
 const INTAKE_SESSION_TTL_SEC = 7200;
@@ -444,22 +454,24 @@ function businessDaysSinceWib_(value, nowOpt) {
   return count;
 }
 
-function isStaleBusinessAge_(value, nowOpt) {
+function isStaleBusinessAge_(value, nowOpt, thresholdOpt) {
   const age = businessDaysSinceWib_(value, nowOpt);
-  return age !== null && age > STALE_THRESHOLD_BUSINESS_DAYS;
+  const threshold = (typeof thresholdOpt === 'number') ? thresholdOpt : DEFAULT_STALE_THRESHOLD_BUSINESS_DAYS;
+  return age !== null && age > threshold;
 }
 
 /* Ringkasan antrean stale untuk admin overview. Murni baca data yang
  * sudah dimuat overview; tidak menulis sheet, tidak mengirim email,
  * dan tidak butuh trigger/cron. Item tertua diurutkan di depan. */
-function computeStaleQueue_(leads, submissions, invoices, nowOpt) {
+function computeStaleQueue_(leads, submissions, invoices, nowOpt, thresholdOpt) {
   const now = nowOpt || new Date();
+  const threshold = (typeof thresholdOpt === 'number') ? thresholdOpt : DEFAULT_STALE_THRESHOLD_BUSINESS_DAYS;
   const items = [];
   const counts = { leads: 0, proposals: 0, data_reviews: 0, other_reviews: 0, invoices: 0 };
   (leads || []).forEach(function (l) {
     if (!l || String(l.status || '').toUpperCase() !== 'NEW') return;
     const age = businessDaysSinceWib_(l.created_at, now);
-    if (age === null || age <= STALE_THRESHOLD_BUSINESS_DAYS) return;
+    if (age === null || age <= threshold) return;
     counts.leads++;
     items.push({ kind: 'lead', id: l.request_id || '', label: sanitizeSingleLine_(l.client_name || l.request_id || '', 80), since: asString_(l.created_at), age_business_days: age, next_action: 'Tinjau lead & kirim proposal/estimasi' });
   });
@@ -467,7 +479,7 @@ function computeStaleQueue_(leads, submissions, invoices, nowOpt) {
     if (!s || String(s.mode || '').toUpperCase() !== 'SUBMIT') return;
     if (String(s.review_status || '').toUpperCase() !== 'PENDING_REVIEW') return;
     const age = businessDaysSinceWib_(s.submitted_at, now);
-    if (age === null || age <= STALE_THRESHOLD_BUSINESS_DAYS) return;
+    if (age === null || age <= threshold) return;
     const pageKey = String(s.page_key || '').toLowerCase();
     const kind = pageKey === 'proposal' ? 'proposal' : (pageKey === 'data' ? 'data_review' : 'review');
     if (kind === 'proposal') counts.proposals++;
@@ -482,7 +494,7 @@ function computeStaleQueue_(leads, submissions, invoices, nowOpt) {
     if (status === 'VERIFYING') {
       const since = inv.updated_at || inv.created_at || inv.issue_date;
       const age = businessDaysSinceWib_(since, now);
-      if (age === null || age <= STALE_THRESHOLD_BUSINESS_DAYS) return;
+      if (age === null || age <= threshold) return;
       counts.invoices++;
       items.push({ kind: 'invoice_verify', id: inv.invoice_no || '', project_id: inv.project_id || '', label: sanitizeSingleLine_(inv.title || inv.invoice_no || '', 80), since: asString_(since), age_business_days: age, next_action: 'Verifikasi bukti pembayaran' });
     } else if ((status === 'UNPAID' || status === 'OVERDUE') && inv.due_date && String(inv.due_date).slice(0, 10) < todayStr) {
@@ -497,7 +509,7 @@ function computeStaleQueue_(leads, submissions, invoices, nowOpt) {
   });
   return {
     generated_at: Utilities.formatDate(now, 'Asia/Jakarta', 'yyyy-MM-dd HH:mm:ss'),
-    threshold_business_days: STALE_THRESHOLD_BUSINESS_DAYS,
+    threshold_business_days: threshold,
     total: items.length,
     counts: counts,
     oldest: items.slice(0, 10)
@@ -909,6 +921,26 @@ function getClampedMaxUploadMb_(settings) {
   return Math.max(1, Math.min(15, n || 15));
 }
 
+/* Angka klien dari Settings (diatur pengembang, ada default + clamp).
+ * Dipakai teks intake/portal/proposal/email, masa sesi portal, dan
+ * ambang antrean stale — tidak ada angka paten di teks klien. */
+function clampClientNumber_(val, fallback, min, max) {
+  const n = Math.round(asNumber_(val, fallback));
+  if (!n && min > 0) return fallback;
+  return Math.max(min, Math.min(max, n));
+}
+
+function getClientNumbers_(settings) {
+  const s = settings || {};
+  return {
+    sla_response_business_days: clampClientNumber_(s.SLA_RESPONSE_BUSINESS_DAYS, DEFAULT_SLA_RESPONSE_BUSINESS_DAYS, 1, 30),
+    sla_review_business_days: clampClientNumber_(s.SLA_REVIEW_BUSINESS_DAYS, DEFAULT_SLA_REVIEW_BUSINESS_DAYS, 1, 30),
+    proposal_validity_days: clampClientNumber_(s.PROPOSAL_VALIDITY_DAYS, DEFAULT_PROPOSAL_VALIDITY_DAYS, 1, 90),
+    client_session_max_hours: clampClientNumber_(s.CLIENT_SESSION_MAX_HOURS, DEFAULT_CLIENT_SESSION_MAX_HOURS, 1, 72),
+    stale_threshold_business_days: clampClientNumber_(s.STALE_THRESHOLD_BUSINESS_DAYS, DEFAULT_STALE_THRESHOLD_BUSINESS_DAYS, 0, 30)
+  };
+}
+
 function normalizeProjectId_(rawId) {
   const clean = String(rawId || '').trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
   return clean;
@@ -999,7 +1031,7 @@ function verifyClientToken_(clientToken, skipTouch) {
   const key = 'cli_sess_' + sha256Hex_(token);
   const rec = parseJsonSafe_(cache.get(key), null);
   const now = Date.now();
-  if (!rec || !rec.project_id || !rec.access_token || !rec.pin_ver || !rec.max_expires_ms || now >= rec.max_expires_ms || (rec.created_at_ms && (rec.created_at_ms > now || (rec.max_expires_ms - rec.created_at_ms) > CLIENT_SESSION_MAX_MS))) {
+  if (!rec || !rec.project_id || !rec.access_token || !rec.pin_ver || !rec.max_expires_ms || now >= rec.max_expires_ms || (rec.created_at_ms && (rec.created_at_ms > now || (rec.max_expires_ms - rec.created_at_ms) > CLIENT_SESSION_MAX_HARD_MS))) {
     if (rec) cache.remove(key);
     return null;
   }
@@ -3983,6 +4015,11 @@ function initializePortalSpreadsheet_(ss) {
     ['TELEGRAM_CHAT_ID', '', 'Chat ID Telegram penerima notifikasi'],
     ['TELEGRAM_ON_DRAFT', 'FALSE', 'Kirim notifikasi Telegram juga saat Simpan Draf'],
     ['MAX_UPLOAD_MB', '15', 'Batas ukuran maksimum file unggahan (MB, maks 15)'],
+    ['SLA_RESPONSE_BUSINESS_DAYS', String(DEFAULT_SLA_RESPONSE_BUSINESS_DAYS), 'SLA respons ke calon klien (hari kerja) yang tampil di form & portal'],
+    ['SLA_REVIEW_BUSINESS_DAYS', String(DEFAULT_SLA_REVIEW_BUSINESS_DAYS), 'SLA peninjauan/verifikasi kiriman klien (hari kerja) di email & portal'],
+    ['PROPOSAL_VALIDITY_DAYS', String(DEFAULT_PROPOSAL_VALIDITY_DAYS), 'Masa berlaku proposal & harga (hari sejak diterbitkan)'],
+    ['CLIENT_SESSION_MAX_HOURS', String(DEFAULT_CLIENT_SESSION_MAX_HOURS), 'Masa sesi portal klien setelah PIN benar (jam, maks 72)'],
+    ['STALE_THRESHOLD_BUSINESS_DAYS', String(DEFAULT_STALE_THRESHOLD_BUSINESS_DAYS), 'Ambang antrean stale pengembang (hari kerja menunggu tindakan)'],
     ['DEVELOPER_BANK_JSON', JSON.stringify(defaultDeveloperBank_()), 'Rekening bank tujuan & QRIS default untuk Invoice Builder']
   ];
 
@@ -4710,7 +4747,7 @@ function sendLeadEmails_(settings, lead) {
           (lead.budget_range ? 'Estimasi Budget: ' + sanitizeSingleLine_(lead.budget_range, 80) + '\n' : '') +
           (lead.target_deadline ? 'Target Selesai: ' + sanitizeSingleLine_(lead.target_deadline, 80) + '\n' : '') +
           '\nLangkah berikutnya & perkiraan waktu:\n' +
-          '1. Peninjauan brief: maksimal 1 hari kerja sejak tiket ini diterima.\n' +
+          '1. Peninjauan brief: maksimal ' + getClientNumbers_(settings).sla_response_business_days + ' hari kerja sejak tiket ini diterima.\n' +
           '2. Proposal & estimasi resmi: dikirim setelah peninjauan, atau kami hubungi dulu bila ada yang perlu diklarifikasi.\n' +
           '3. Konfirmasi & pembayaran awal (DP/booking sesuai proposal): proyek dijadwalkan setelah tahap ini.\n\n' +
           'Bila ada tambahan info, balas email ini dengan menyebut nomor tiket di atas.\n\nSalam,\n' + agency
@@ -4756,7 +4793,7 @@ function sendSubmissionEmails_(settings, info) {
       MailApp.sendEmail({
         to: info.clientEmail.trim(),
         subject: '[' + agency + '] Konfirmasi Pengiriman ' + pageTitle + ' (' + sanitizeSingleLine_(info.projectId, 32) + ')',
-        body: 'Halo ' + sanitizeSingleLine_(info.clientName || 'Klien', 80) + ',\n\nDokumen "' + pageTitle + '" untuk proyek ' + info.projectId + ' telah diterima.\nID Referensi: ' + info.submissionId + '\nWaktu: ' + info.timestamp + ' WIB\n\nLangkah berikutnya: kiriman Anda kami tinjau maksimal 1 hari kerja. Hasilnya (disetujui atau perlu penyesuaian) dapat Anda pantau di portal proyek, dan kami kabari bila ada yang perlu dilengkapi.\n\nTerima kasih,\n' + agency
+        body: 'Halo ' + sanitizeSingleLine_(info.clientName || 'Klien', 80) + ',\n\nDokumen "' + pageTitle + '" untuk proyek ' + info.projectId + ' telah diterima.\nID Referensi: ' + info.submissionId + '\nWaktu: ' + info.timestamp + ' WIB\n\nLangkah berikutnya: kiriman Anda kami tinjau maksimal ' + getClientNumbers_(settings).sla_review_business_days + ' hari kerja. Hasilnya (disetujui atau perlu penyesuaian) dapat Anda pantau di portal proyek, dan kami kabari bila ada yang perlu dilengkapi.\n\nTerima kasih,\n' + agency
       });
       clientCopySent = true;
     }
@@ -5149,6 +5186,7 @@ function handleGetRequestConfig_(body) {
             pinInvalid: Boolean(candidatePin),
             remaining_attempts: rem,
             max_upload_mb: maxUploadMb,
+            client_numbers: getClientNumbers_(settings),
             blueprints: [],
             invite: null
           };
@@ -5180,6 +5218,7 @@ function handleGetRequestConfig_(body) {
       invite_pin_verified: true,
       inviteSessionToken: inviteSessionToken,
       max_upload_mb: maxUploadMb,
+            client_numbers: getClientNumbers_(settings),
       blueprints: blueprints,
       invite: {
         invite_code: invite.invite_code,
@@ -5206,6 +5245,7 @@ function handleGetRequestConfig_(body) {
       requires_passcode: false,
       passcode_verified: false,
       max_upload_mb: maxUploadMb,
+            client_numbers: getClientNumbers_(settings),
       blueprints: [],
       invite: null
     };
@@ -5225,6 +5265,7 @@ function handleGetRequestConfig_(body) {
       passcode_verified: false,
       authExpired: Boolean(intakeToken),
       max_upload_mb: maxUploadMb,
+            client_numbers: getClientNumbers_(settings),
       blueprints: [],
       invite: null
     };
@@ -5248,6 +5289,7 @@ function handleGetRequestConfig_(body) {
     requires_passcode: passcodeRequired,
     passcode_verified: true,
     max_upload_mb: maxUploadMb,
+            client_numbers: getClientNumbers_(settings),
     blueprints: blueprints,
     invite: null
   };
@@ -5942,7 +5984,8 @@ function handleGetPortalMeta_(body) {
     brand_name: (project.project_config && project.project_config.brand_name) || '',
     updated_at: project.updated_at || '',
     agency_name: agencyName,
-    agency_tagline: agencyTagline
+    agency_tagline: agencyTagline,
+    client_numbers: getClientNumbers_(settings)
   };
 }
 
@@ -5998,7 +6041,7 @@ function handleVerifyClientPin_(body) {
       access_token: project.access_token,
       pin_ver: sha256Hex_(project.access_pin_hash).slice(0, 12),
       created_at_ms: nowMs,
-      max_expires_ms: nowMs + CLIENT_SESSION_MAX_MS
+      max_expires_ms: nowMs + getClientNumbers_(settings).client_session_max_hours * 60 * 60 * 1000
     }), CLIENT_SESSION_TTL_SEC);
 
     unlockedSettings = settings;
@@ -6113,6 +6156,7 @@ function buildPortalPayload_(settings, project, requestedPage, isPreview) {
     invoices: invoices,
     developer_bank: parseJsonSafe_(settings.DEVELOPER_BANK_JSON, defaultDeveloperBank_()),
     max_upload_mb: getClampedMaxUploadMb_(settings),
+    client_numbers: getClientNumbers_(settings),
     updated_at: workProject.updated_at || ''
   };
 }
@@ -7393,24 +7437,25 @@ function handleAdminOverview_(body) {
   }
 
   // Pengingat stale tanpa cron: dihitung dari data overview ini saja.
-  const staleQueue = computeStaleQueue_(leads, submissions, allInvoices);
+  const clientNumbers = getClientNumbers_(settings);
+  const staleQueue = computeStaleQueue_(leads, submissions, allInvoices, null, clientNumbers.stale_threshold_business_days);
   // Flag per item untuk badge di workspace pengembang. stale_queue.oldest
   // dibatasi 10, jadi flag dihitung ulang per item agar tidak ada yang lolos.
   leads.forEach(function (l) {
     l.age_business_days = businessDaysSinceWib_(l.created_at);
-    l.is_stale = String(l.status || '').toUpperCase() === 'NEW' && l.age_business_days !== null && l.age_business_days > STALE_THRESHOLD_BUSINESS_DAYS;
+    l.is_stale = String(l.status || '').toUpperCase() === 'NEW' && l.age_business_days !== null && l.age_business_days > clientNumbers.stale_threshold_business_days;
   });
   submissions.forEach(function (s) {
     s.age_business_days = businessDaysSinceWib_(s.submitted_at);
     s.is_stale = String(s.mode || '').toUpperCase() === 'SUBMIT' &&
       String(s.review_status || '').toUpperCase() === 'PENDING_REVIEW' &&
-      s.age_business_days !== null && s.age_business_days > STALE_THRESHOLD_BUSINESS_DAYS;
+      s.age_business_days !== null && s.age_business_days > clientNumbers.stale_threshold_business_days;
   });
   allInvoices.forEach(function (inv) {
     const status = String(inv.status || '').toUpperCase();
     const since = status === 'VERIFYING' ? (inv.updated_at || inv.created_at || inv.issue_date) : inv.due_date;
     inv.age_business_days = businessDaysSinceWib_(since);
-    inv.is_stale = (status === 'VERIFYING' && inv.age_business_days !== null && inv.age_business_days > STALE_THRESHOLD_BUSINESS_DAYS) ||
+    inv.is_stale = (status === 'VERIFYING' && inv.age_business_days !== null && inv.age_business_days > clientNumbers.stale_threshold_business_days) ||
       ((status === 'UNPAID' || status === 'OVERDUE') && Boolean(inv.due_date) && String(inv.due_date).slice(0, 10) < staleQueue.generated_at.slice(0, 10));
   });
 
@@ -7445,6 +7490,11 @@ function handleAdminOverview_(body) {
       TELEGRAM_CHAT_ID: settings.TELEGRAM_CHAT_ID || '',
       TELEGRAM_ON_DRAFT: asBool_(settings.TELEGRAM_ON_DRAFT, false),
       MAX_UPLOAD_MB: getClampedMaxUploadMb_(settings),
+      SLA_RESPONSE_BUSINESS_DAYS: clientNumbers.sla_response_business_days,
+      SLA_REVIEW_BUSINESS_DAYS: clientNumbers.sla_review_business_days,
+      PROPOSAL_VALIDITY_DAYS: clientNumbers.proposal_validity_days,
+      CLIENT_SESSION_MAX_HOURS: clientNumbers.client_session_max_hours,
+      STALE_THRESHOLD_BUSINESS_DAYS: clientNumbers.stale_threshold_business_days,
       DEVELOPER_BANK_JSON: developerBankJson,
       developer_bank: parseJsonSafe_(developerBankJson, defaultDeveloperBank_())
     },
@@ -9458,6 +9508,14 @@ function handleAdminSaveSettings_(body) {
   if (s.TELEGRAM_CHAT_ID !== undefined) updates.TELEGRAM_CHAT_ID = sanitizeSingleLine_(s.TELEGRAM_CHAT_ID, 64);
   if (s.TELEGRAM_ON_DRAFT !== undefined) updates.TELEGRAM_ON_DRAFT = asBool_(s.TELEGRAM_ON_DRAFT, false) ? 'TRUE' : 'FALSE';
   if (s.MAX_UPLOAD_MB !== undefined) updates.MAX_UPLOAD_MB = String(Math.max(1, Math.min(15, asNumber_(s.MAX_UPLOAD_MB, 15))));
+  // Angka klien: simpan hasil clamp yang sama dengan yang dibaca
+  // getClientNumbers_ agar teks klien & perilaku server selalu sinkron.
+  const clientNumberUpdates = getClientNumbers_(Object.assign({}, getSettingsMap_(), s));
+  if (s.SLA_RESPONSE_BUSINESS_DAYS !== undefined) updates.SLA_RESPONSE_BUSINESS_DAYS = String(clientNumberUpdates.sla_response_business_days);
+  if (s.SLA_REVIEW_BUSINESS_DAYS !== undefined) updates.SLA_REVIEW_BUSINESS_DAYS = String(clientNumberUpdates.sla_review_business_days);
+  if (s.PROPOSAL_VALIDITY_DAYS !== undefined) updates.PROPOSAL_VALIDITY_DAYS = String(clientNumberUpdates.proposal_validity_days);
+  if (s.CLIENT_SESSION_MAX_HOURS !== undefined) updates.CLIENT_SESSION_MAX_HOURS = String(clientNumberUpdates.client_session_max_hours);
+  if (s.STALE_THRESHOLD_BUSINESS_DAYS !== undefined) updates.STALE_THRESHOLD_BUSINESS_DAYS = String(clientNumberUpdates.stale_threshold_business_days);
   if (s.DEVELOPER_BANK_JSON !== undefined) {
     let bankObj = typeof s.DEVELOPER_BANK_JSON === 'string'
       ? parseJsonSafe_(s.DEVELOPER_BANK_JSON, defaultDeveloperBank_())

@@ -249,6 +249,11 @@
         TELEGRAM_CHAT_ID: '',
         TELEGRAM_ON_DRAFT: false,
         MAX_UPLOAD_MB: 100,
+        SLA_RESPONSE_BUSINESS_DAYS: 1,
+        SLA_REVIEW_BUSINESS_DAYS: 1,
+        PROPOSAL_VALIDITY_DAYS: 14,
+        CLIENT_SESSION_MAX_HOURS: 12,
+        STALE_THRESHOLD_BUSINESS_DAYS: 1,
         DEVELOPER_BANK_JSON: JSON.stringify({
           bank: 'BCA',
           account_no: '1234567890',
@@ -821,6 +826,12 @@
     };
   }
 
+  function mockClientNumbers(settings) {
+    return (U && typeof U.clientNumbers === 'function')
+      ? U.clientNumbers(settings || {})
+      : Object.assign({}, C.DEFAULT_CLIENT_NUMBERS || {});
+  }
+
   function buildMockPortalPayload(db, origProj, requestedPage, isPreview) {
     const proj = Object.assign({}, origProj, {
       active_pages: Object.assign({}, origProj.active_pages || {}),
@@ -892,6 +903,7 @@
       invoices: hasMockActiveInvoiceStage(proj) ? sanitizeMockPortalInvoices(projInvoices) : [],
       developer_bank: parseBankObj(db.settings.DEVELOPER_BANK_JSON),
       max_upload_mb: Math.max(1, Math.min(100, Number(db.settings.MAX_UPLOAD_MB || 100) || 100)),
+      client_numbers: mockClientNumbers(db.settings),
       updated_at: proj.updated_at || ''
     };
   }
@@ -1511,6 +1523,7 @@
               invite_pin_verified: false,
               pinInvalid: Boolean(candPin),
               max_upload_mb: Math.max(1, Math.min(100, Number(db.settings.MAX_UPLOAD_MB || 100) || 100)),
+      client_numbers: mockClientNumbers(db.settings),
               blueprints: [],
               invite: null
             };
@@ -1532,6 +1545,7 @@
           invite_pin_verified: true,
           inviteSessionToken,
           max_upload_mb: Math.max(1, Math.min(100, Number(db.settings.MAX_UPLOAD_MB || 100) || 100)),
+      client_numbers: mockClientNumbers(db.settings),
           blueprints: (db.blueprints || []).map(bp => ({
             blueprint_id: bp.blueprint_id,
             name: bp.name,
@@ -1562,6 +1576,7 @@
           requires_passcode: false,
           passcode_verified: false,
           max_upload_mb: Math.max(1, Math.min(100, Number(db.settings.MAX_UPLOAD_MB || 100) || 100)),
+      client_numbers: mockClientNumbers(db.settings),
           blueprints: [],
           invite: null
         };
@@ -1582,6 +1597,7 @@
           passcode_verified: false,
           authExpired: Boolean(providedIntakeTok),
           max_upload_mb: Math.max(1, Math.min(100, Number(db.settings.MAX_UPLOAD_MB || 100) || 100)),
+      client_numbers: mockClientNumbers(db.settings),
           blueprints: [],
           invite: null
         };
@@ -1598,6 +1614,7 @@
         requires_passcode: requiresPass,
         passcode_verified: true,
         max_upload_mb: Math.max(1, Math.min(100, Number(db.settings.MAX_UPLOAD_MB || 100) || 100)),
+      client_numbers: mockClientNumbers(db.settings),
         blueprints: (db.blueprints || []).map(bp => ({
           blueprint_id: bp.blueprint_id,
           name: bp.name,
@@ -1788,7 +1805,8 @@
         brand_name: (proj.project_config && proj.project_config.brand_name) || '',
         updated_at: proj.updated_at || '',
         agency_name: db.settings.AGENCY_NAME || C.DEFAULT_AGENCY_NAME,
-        agency_tagline: db.settings.AGENCY_TAGLINE || C.DEFAULT_AGENCY_TAGLINE
+        agency_tagline: db.settings.AGENCY_TAGLINE || C.DEFAULT_AGENCY_TAGLINE,
+        client_numbers: mockClientNumbers(db.settings)
       };
     }
 
@@ -2394,6 +2412,11 @@
           TELEGRAM_CHAT_ID: db.settings.TELEGRAM_CHAT_ID || '',
           TELEGRAM_ON_DRAFT: Boolean(db.settings.TELEGRAM_ON_DRAFT),
           MAX_UPLOAD_MB: Math.max(1, Math.min(100, Number(db.settings.MAX_UPLOAD_MB || 100) || 100)),
+          SLA_RESPONSE_BUSINESS_DAYS: mockClientNumbers(db.settings).sla_response_business_days,
+          SLA_REVIEW_BUSINESS_DAYS: mockClientNumbers(db.settings).sla_review_business_days,
+          PROPOSAL_VALIDITY_DAYS: mockClientNumbers(db.settings).proposal_validity_days,
+          CLIENT_SESSION_MAX_HOURS: mockClientNumbers(db.settings).client_session_max_hours,
+          STALE_THRESHOLD_BUSINESS_DAYS: mockClientNumbers(db.settings).stale_threshold_business_days,
           DEVELOPER_BANK_JSON: bankJsonStr,
           developer_bank: parseBankObj(bankJsonStr),
           has_telegram_token: Boolean(db.settings.TELEGRAM_BOT_TOKEN),
@@ -3211,6 +3234,12 @@
       if (s.MAX_UPLOAD_MB !== undefined) {
         db.settings.MAX_UPLOAD_MB = Math.max(1, Math.min(100, Number(s.MAX_UPLOAD_MB || 100) || 100));
       }
+      const mockNums = mockClientNumbers(Object.assign({}, db.settings, s));
+      if (s.SLA_RESPONSE_BUSINESS_DAYS !== undefined) db.settings.SLA_RESPONSE_BUSINESS_DAYS = mockNums.sla_response_business_days;
+      if (s.SLA_REVIEW_BUSINESS_DAYS !== undefined) db.settings.SLA_REVIEW_BUSINESS_DAYS = mockNums.sla_review_business_days;
+      if (s.PROPOSAL_VALIDITY_DAYS !== undefined) db.settings.PROPOSAL_VALIDITY_DAYS = mockNums.proposal_validity_days;
+      if (s.CLIENT_SESSION_MAX_HOURS !== undefined) db.settings.CLIENT_SESSION_MAX_HOURS = mockNums.client_session_max_hours;
+      if (s.STALE_THRESHOLD_BUSINESS_DAYS !== undefined) db.settings.STALE_THRESHOLD_BUSINESS_DAYS = mockNums.stale_threshold_business_days;
       if (s.DEVELOPER_BANK_JSON !== undefined) {
         db.settings.DEVELOPER_BANK_JSON = typeof s.DEVELOPER_BANK_JSON === 'string'
           ? s.DEVELOPER_BANK_JSON

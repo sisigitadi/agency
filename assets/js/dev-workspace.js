@@ -1268,13 +1268,19 @@
   }
 
   /* --- Antrean stale & kelengkapan lead ---
-   * Stale = menunggu tindakan pengembang > 1 hari kerja (Senin-Jumat,
-   * Asia/Jakarta). Backend r96+ mengirim flag is_stale/age_business_days
+   * Stale = menunggu tindakan pengembang melewati ambang hari kerja
+   * dari Pengaturan (default 1, Senin-Jumat Asia/Jakarta). Backend
+   * mengirim flag is_stale/age_business_days
    * + ringkasan stale_queue di admin overview; hitungan lokal di bawah
    * adalah fallback untuk backend lama/mode mock, dengan definisi sama:
    * umur = jumlah tanggal hari kerja setelah tanggal kejadian s.d.
    * hari ini WIB (masuk Jumat -> Senin 1, Selasa 2 = stale). */
-  const STALE_THRESHOLD_BUSINESS_DAYS = 1;
+  function staleThresholdDays() {
+    const ov = Api.HubState.adminOverview || {};
+    const fromQueue = ov.stale_queue && ov.stale_queue.threshold_business_days;
+    if (typeof fromQueue === 'number') return fromQueue;
+    return U.clientNumbers(ov.settings).stale_threshold_business_days;
+  }
 
   function wibTodayParts() {
     const nowWib = new Date(Date.now() + 7 * 60 * 60 * 1000);
@@ -1302,7 +1308,7 @@
       : businessDaysSinceWib(sinceValue);
     const isStale = actionable && (item && typeof item.is_stale === 'boolean'
       ? item.is_stale
-      : (age !== null && age > STALE_THRESHOLD_BUSINESS_DAYS));
+      : (age !== null && age > staleThresholdDays()));
     return { age: age, isStale: Boolean(isStale) };
   }
 
@@ -1337,8 +1343,8 @@
       ? (' ' + info.age + (isEn() ? ' business days' : ' hari kerja'))
       : '';
     return ' <span class="badge badge-err" title="' + U.escapeHtml(isEn()
-      ? 'Waiting for developer action for more than 1 business day'
-      : 'Menunggu tindakan pengembang lebih dari 1 hari kerja') + '">Stale' + U.escapeHtml(ageTxt) + '</span>';
+      ? ('Waiting for developer action for more than ' + staleThresholdDays() + ' business day(s)')
+      : ('Menunggu tindakan pengembang lebih dari ' + staleThresholdDays() + ' hari kerja')) + '">Stale' + U.escapeHtml(ageTxt) + '</span>';
   }
 
   function computeStaleQueueLocal(ov) {
@@ -1443,8 +1449,8 @@
     if (!sq.total) {
       staleEl.className = 'hint';
       staleEl.textContent = isEn()
-        ? 'No stale queue: nothing has waited over 1 business day.'
-        : 'Tidak ada antrean stale: belum ada yang menunggu lebih dari 1 hari kerja.';
+        ? ('No stale queue: nothing has waited over ' + staleThresholdDays() + ' business day(s).')
+        : ('Tidak ada antrean stale: belum ada yang menunggu lebih dari ' + staleThresholdDays() + ' hari kerja.');
       return;
     }
     const parts = [];
@@ -1462,8 +1468,8 @@
       : '';
     staleEl.className = 'alert alert-warn';
     staleEl.textContent = (isEn()
-      ? ('Stale over 1 business day: ' + sq.total + ' item(s) — ' + parts.join(', ') + '.')
-      : ('Stale >1 hari kerja: ' + sq.total + ' item — ' + parts.join(', ') + '.'))
+      ? ('Stale over ' + staleThresholdDays() + ' business day(s): ' + sq.total + ' item(s) — ' + parts.join(', ') + '.')
+      : ('Stale >' + staleThresholdDays() + ' hari kerja: ' + sq.total + ' item — ' + parts.join(', ') + '.'))
       + oldestTxt;
   }
 
@@ -1697,6 +1703,12 @@
       document.getElementById('adm-tg-enabled').checked = Boolean(s.TELEGRAM_ENABLED);
       document.getElementById('adm-tg-on-draft').checked = Boolean(s.TELEGRAM_ON_DRAFT);
       document.getElementById('adm-max-mb').value = s.MAX_UPLOAD_MB || 100;
+      const clientNums = U.clientNumbers(s);
+      document.getElementById('adm-sla-response').value = clientNums.sla_response_business_days;
+      document.getElementById('adm-sla-review').value = clientNums.sla_review_business_days;
+      document.getElementById('adm-proposal-validity').value = clientNums.proposal_validity_days;
+      document.getElementById('adm-client-session-hours').value = clientNums.client_session_max_hours;
+      document.getElementById('adm-stale-threshold').value = clientNums.stale_threshold_business_days;
 
       const bankDef = getDeveloperBankDefault();
       document.getElementById('adm-bank-name').value = bankDef.bank || '';
@@ -6029,6 +6041,11 @@
         TELEGRAM_CHAT_ID: document.getElementById('adm-tg-chatid').value.trim(),
         TELEGRAM_ON_DRAFT: document.getElementById('adm-tg-on-draft').checked,
         MAX_UPLOAD_MB: document.getElementById('adm-max-mb').value || '100',
+        SLA_RESPONSE_BUSINESS_DAYS: document.getElementById('adm-sla-response').value,
+        SLA_REVIEW_BUSINESS_DAYS: document.getElementById('adm-sla-review').value,
+        PROPOSAL_VALIDITY_DAYS: document.getElementById('adm-proposal-validity').value,
+        CLIENT_SESSION_MAX_HOURS: document.getElementById('adm-client-session-hours').value,
+        STALE_THRESHOLD_BUSINESS_DAYS: document.getElementById('adm-stale-threshold').value,
         DEVELOPER_BANK_JSON: JSON.stringify({
           bank: document.getElementById('adm-bank-name').value.trim(),
           account_no: document.getElementById('adm-bank-acc').value.trim(),

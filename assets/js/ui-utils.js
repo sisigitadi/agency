@@ -29,6 +29,28 @@
     return '';
   }
 
+  // Angka klien aktif (SLA, masa berlaku proposal, sesi, stale) dari
+  // pengaturan pengembang; sumber bisa payload client_numbers atau
+  // settings overview. Selalu clamp + fallback default config.
+  function clientNumbers(source) {
+    const C = global.AgencyHubConfig || {};
+    const d = C.DEFAULT_CLIENT_NUMBERS || {};
+    const src = (source && (source.client_numbers || source)) || {};
+    const pick = (snake, upper, fallback, min, max) => {
+      const raw = src[snake] !== undefined ? src[snake] : src[upper];
+      const n = Math.round(Number(raw));
+      if (!Number.isFinite(n) || (n === 0 && min > 0)) return fallback;
+      return Math.max(min, Math.min(max, n));
+    };
+    return {
+      sla_response_business_days: pick('sla_response_business_days', 'SLA_RESPONSE_BUSINESS_DAYS', d.sla_response_business_days || 1, 1, 30),
+      sla_review_business_days: pick('sla_review_business_days', 'SLA_REVIEW_BUSINESS_DAYS', d.sla_review_business_days || 1, 1, 30),
+      proposal_validity_days: pick('proposal_validity_days', 'PROPOSAL_VALIDITY_DAYS', d.proposal_validity_days || 14, 1, 90),
+      client_session_max_hours: pick('client_session_max_hours', 'CLIENT_SESSION_MAX_HOURS', d.client_session_max_hours || 12, 1, 72),
+      stale_threshold_business_days: pick('stale_threshold_business_days', 'STALE_THRESHOLD_BUSINESS_DAYS', d.stale_threshold_business_days ?? 1, 0, 30)
+    };
+  }
+
   function tr(key, fallback) {
     if (global.AgencyHubI18n && typeof global.AgencyHubI18n.t === 'function') {
       return global.AgencyHubI18n.t(key, fallback);
@@ -1495,6 +1517,7 @@
     updateLiveGreetings,
     computeLatestProgressDate,
     runIsolatedPrint,
-    openProjectSummaryModal
+    openProjectSummaryModal,
+    clientNumbers
   };
 })(window);
