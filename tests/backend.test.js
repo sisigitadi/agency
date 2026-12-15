@@ -3716,6 +3716,9 @@ test('92. GAS Backend auto-renames portal-created folder on client_name change w
   assert(intakeJs.includes('data-brief-field'), 'per-service brief fields render as real inputs');
   assert(intakeJs.includes('brief_answers'), 'brief answers are sent in the lead payload');
   assert(intakeJs.includes('family-stage-chips'), 'workflow stages render as visible chips');
+  const stylesCss = fs.readFileSync(path.join(ROOT, 'assets/styles.css'), 'utf8');
+  assert(stylesCss.includes('.family-stage-chips li::before'), 'workflow step numbers are styled');
+  assert(stylesCss.includes('background: #14532D;\n  color: #FFFFFF;'), 'workflow step numbers use high-contrast white on dark green');
   assert(intakeJs.includes('family-menu-chips'), 'portal menus preview per service');
   assert(intakeJs.includes('BRIEF_FIELD_EXAMPLES'), 'brief fields have example placeholders');
   assert(intakeJs.includes("'Contoh: '"), 'examples are labelled in Indonesian');
@@ -3766,7 +3769,7 @@ test('92. GAS Backend auto-renames portal-created folder on client_name change w
   assert(backendGs.includes('projectConfig.brief_answers = forwardedBrief'), 'lead conversion forwards brief answers');
   assert(backendGs.includes('brief_answers: briefAnswers'), 'normalize preserves brief answers');
   assert(backendGs.includes('invoice_label: sanitizeSingleLine_(parsed.invoice_label'), 'normalize preserves invoice label');
-  assert(indexHtml.includes('20261215r101'), 'assets bumped to r101');
+  assert(indexHtml.includes('20261215r102'), 'assets bumped to r101');
   passed += 1;
 
 
