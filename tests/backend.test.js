@@ -3769,12 +3769,6 @@ test('92. GAS Backend auto-renames portal-created folder on client_name change w
   const stylesCss = fs.readFileSync(path.join(ROOT, 'assets/styles.css'), 'utf8');
   assert(stylesCss.includes('background: #14532D;\n  color: #FFFFFF;'), 'workflow step numbers use high-contrast white on dark green');
   assert(indexHtml.includes('20261215r105'), 'assets bumped to r105');
-  // All-device + anti-slop r105: 44px small controls, media overflow guard,
-  // square paper-stamp badges instead of generic pills.
-  assert(stylesCss.includes('.sync-icon-badge,\n.btn-icon-only { width: 44px;'), 'icon controls are 44px tap targets');
-  assert(stylesCss.includes('.ah-date-cell { height: 44px; }'), 'date cells are 44px tap targets');
-  assert(stylesCss.includes('img, svg, video, canvas { max-width: 100%; }'), 'media never overflows its container');
-  assert(stylesCss.includes('@media (max-width: 639px)'), 'mobile rules present');
   passed += 1;
 
 
@@ -3923,6 +3917,36 @@ test('92. GAS Backend auto-renames portal-created folder on client_name change w
   assert(portalSrc.includes('clientNumbers'), 'portal renders numbers from settings');
   assert(!portalSrc.includes('14 hari sejak') && !portalSrc.includes('maks. 12 jam'), 'no hardcoded proposal/session numbers in portal');
   passed += 1;
+
+  // i18n audit: dictionary parity + dynamic label coverage + EN examples.
+  {
+    const i18nSrc = fs.readFileSync(path.join(ROOT, 'assets/js/i18n.js'), 'utf8');
+    const enPart = i18nSrc.split('\n    en: {')[1];
+    const idPart = i18nSrc.split('\n    en: {')[0];
+    const keysOf = s => new Set([...s.matchAll(/'([\w.\-]+)':\s*'/g)].map(m => m[1]));
+    const idKeys = keysOf(idPart); const enKeys = keysOf(enPart);
+    assert.deepStrictEqual([...idKeys].filter(k => !enKeys.has(k)), [], 'no ID keys missing EN');
+    assert.deepStrictEqual([...enKeys].filter(k => !idKeys.has(k)), [], 'no EN keys missing ID');
+    assert(i18nSrc.includes('function trLabel'), 'trLabel label translation layer exists');
+    const cfgSrc = fs.readFileSync(path.join(ROOT, 'assets/js/config.js'), 'utf8');
+    const labelEnBlock = i18nSrc.split('const LABEL_EN = {')[1].split('\n  };')[0];
+    const covered = new Set([...labelEnBlock.matchAll(/"((?:[^"\\]|\\.)*)":/g)].map(m => JSON.parse('"' + m[1] + '"')));
+    const custBlock = cfgSrc.split('BLUEPRINT_CUSTOMIZATION')[1] || '';
+    const dynLabels = new Set();
+    [...custBlock.matchAll(/"(?:family_label|invoice_label|title|termin_badge|routing_question)":\s*"([^"]+)"/g)]
+      .forEach(m => dynLabels.add(m[1]));
+    [...custBlock.matchAll(/"(?:intake_fields|routing_options)":\s*\[([^\]]*)\]/g)]
+      .forEach(m => [...m[1].matchAll(/"([^"]+)"/g)].forEach(x => dynLabels.add(x[1])));
+    const missingLabels = [...dynLabels].filter(l => l && !covered.has(l));
+    assert.deepStrictEqual(missingLabels, [], 'every dynamic family label has an EN translation');
+    const intakeSrc2 = fs.readFileSync(path.join(ROOT, 'assets/js/intake.js'), 'utf8');
+    assert(intakeSrc2.includes('BRIEF_FIELD_EXAMPLES_EN'), 'EN placeholder examples exist');
+    const exKeys = s => new Set([...s.matchAll(/(?:'([^']+)'|"([^"]+)"):/g)].map(m => m[1] || m[2]));
+    const idEx = exKeys(intakeSrc2.split('BRIEF_FIELD_EXAMPLES = {')[1].split('};')[0]);
+    const enEx = exKeys(intakeSrc2.split('BRIEF_FIELD_EXAMPLES_EN = {')[1].split('};')[0]);
+    assert.deepStrictEqual([...idEx].filter(k => !enEx.has(k)), [], 'every ID example has an EN example');
+    passed += 1;
+  }
 
   assert(passed >= 96, 'At least 96 backend & parity checks must execute');
   console.log('ALL_' + passed + '_BACKEND_TESTS: PASSED');

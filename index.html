@@ -1348,7 +1348,7 @@
           <div class="card">
             <div class="card-head">
               <div>
-                <h1 id="custom-stage-title">Tahapan Proyek</h1>
+                <h1 id="custom-stage-title" data-i18n="page.custom_stage_title">Tahapan Proyek</h1>
                 <div class="card-sub" id="custom-stage-desc"></div>
               </div>
               <span id="custom-stage-badge" class="badge badge-warn">Sedang Berjalan</span>
@@ -1673,9 +1673,9 @@
             <div class="field"><label for="adm-new-project-id" data-i18n="dev.new_proj_lbl">Buat Proyek Manual (Tanpa
                 Lead)</label><input type="text" id="adm-new-project-id" data-i18n-placeholder="dev.new_proj_ph"
                 placeholder="Contoh: PRJ-2026-BRANDX">
-              <label for="adm-new-project-blueprint" style="margin-top:8px;">Jenis Layanan / Template Awal</label>
+              <label for="adm-new-project-blueprint" style="margin-top:8px;" data-i18n="dev.new_bp_label">Jenis Layanan / Template Awal</label>
               <select id="adm-new-project-blueprint"></select>
-              <div class="hint" style="margin-top:4px;">Menentukan tahap, menu portal, field data, dan model pembayaran proyek manual ini.</div></div>
+              <div class="hint" style="margin-top:4px;" data-i18n="dev.new_bp_hint">Menentukan tahap, menu portal, field data, dan model pembayaran proyek manual ini.</div></div>
             <div class="field" style="justify-content:flex-end;"><button type="button" class="btn btn-dark"
                 id="btn-create-project" data-i18n="dev.create_proj_btn">+ Buat Proyek Baru</button></div>
           </div>
@@ -1964,39 +1964,39 @@
           <div class="card-subtle" style="margin-bottom:0;">
             <strong class="field-label" style="display:block; margin-bottom:4px;" data-i18n="dev.cfg_data_blocks">Bagian
               yang Tampil di Formulir Data Klien:</strong>
-            <div class="hint" style="margin-bottom:10px;">Seret ikon garis atau klik tombol Naik/Turun untuk mengatur
+            <div class="hint" style="margin-bottom:10px;" data-i18n="dev.blocks_order_hint">Seret ikon garis atau klik tombol Naik/Turun untuk mengatur
               urutan tampilan formulir data klien, atau tambahkan bagian tambahan.</div>
             <div id="adm-cfg-data-blocks" style="margin-bottom:12px;"></div>
             <div id="adm-add-data-block-box" class="add-stage-panel" style="margin-bottom:0;">
-              <strong class="field-label" style="display:block; margin-bottom:8px;">Tambah Pilihan Bagian Formulir
+              <strong class="field-label" style="display:block; margin-bottom:8px;" data-i18n="dev.add_block_title">Tambah Pilihan Bagian Formulir
                 Data</strong>
               <div class="grid-2" style="margin-bottom:10px;">
                 <div class="field">
-                  <label for="adm-add-db-preset">Pilih Template Bagian Data (Opsional)</label>
+                  <label for="adm-add-db-preset" data-i18n="dev.add_block_preset">Pilih Template Bagian Data (Opsional)</label>
                   <select id="adm-add-db-preset">
-                    <option value="">-- Isi Manual / Pilih Template --</option>
-                    <option value="social_links">Tautan Media Sosial &amp; WhatsApp Admin</option>
-                    <option value="third_party_access">Kredensial &amp; Integrasi Pihak Ketiga</option>
-                    <option value="testimonials">Daftar Testimoni &amp; Logo Klien</option>
-                    <option value="design_ref">Referensi Desain &amp; Moodboard Warna</option>
+                    <option value="" data-i18n="dev.preset_manual">-- Isi Manual / Pilih Template --</option>
+                    <option value="social_links" data-i18n="dev.preset_social">Tautan Media Sosial &amp; WhatsApp Admin</option>
+                    <option value="third_party_access" data-i18n="dev.preset_third">Kredensial &amp; Integrasi Pihak Ketiga</option>
+                    <option value="testimonials" data-i18n="dev.preset_testi">Daftar Testimoni &amp; Logo Klien</option>
+                    <option value="design_ref" data-i18n="dev.preset_design">Referensi Desain &amp; Moodboard Warna</option>
                   </select>
                 </div>
                 <div class="field">
-                  <label for="adm-add-db-title">Judul Bagian Data Baru</label>
-                  <input type="text" id="adm-add-db-title" placeholder="Contoh: Tautan Media Sosial &amp; Marketplace">
+                  <label for="adm-add-db-title" data-i18n="dev.add_block_name">Judul Bagian Data Baru</label>
+                  <input type="text" id="adm-add-db-title" data-i18n-placeholder="dev.add_block_name_ph" placeholder="Contoh: Tautan Media Sosial &amp; Marketplace">
                 </div>
                 <div class="field col-span-2">
-                  <label for="adm-add-db-desc">Petunjuk Pengisian untuk Klien (Opsional)</label>
-                  <input type="text" id="adm-add-db-desc"
+                  <label for="adm-add-db-desc" data-i18n="dev.add_block_desc">Petunjuk Pengisian untuk Klien (Opsional)</label>
+                  <input type="text" id="adm-add-db-desc" data-i18n-placeholder="dev.add_block_desc_ph"
                     placeholder="Contoh: Sertakan tautan Instagram, TikTok, Shopee, atau link referensi lainnya.">
                 </div>
               </div>
               <div class="actions-row" style="justify-content:space-between; align-items:center;">
                 <label class="check-label" for="adm-add-db-active" style="margin:0;">
                   <input type="checkbox" id="adm-add-db-active" checked>
-                  <span>Langsung Aktifkan di Formulir Klien</span>
+                  <span data-i18n="dev.add_block_active">Langsung Aktifkan di Formulir Klien</span>
                 </label>
-                <button type="button" class="btn btn-sm btn-dark" id="btn-adm-add-custom-data-block">+ Tambah
+                <button type="button" class="btn btn-sm btn-dark" id="btn-adm-add-custom-data-block" data-i18n="dev.add_block_btn">+ Tambah
                   Bagian</button>
               </div>
             </div>
@@ -2007,7 +2007,7 @@
             <div style="display:flex; flex-wrap:wrap; align-items:center; gap:8px;">
               <span class="hint" data-i18n="dev.save_proj_hint">Simpan identitas, proposal, ruang lingkup, &amp;
                 checklist proyek.</span>
-              <button type="button" class="btn btn-sm" id="btn-jump-to-stages">Atur Tahapan &amp; Akses Klien (Tab 3)
+              <button type="button" class="btn btn-sm" id="btn-jump-to-stages" data-i18n="dev.jump_stages">Atur Tahapan &amp; Akses Klien (Tab 3)
                 &rarr;</button>
             </div>
             <button type="button" class="btn btn-primary" id="btn-save-project" data-i18n="dev.save_project">Simpan
@@ -2058,30 +2058,30 @@
                 <div class="field">
                   <label for="adm-add-ms-preset" data-i18n="dev.ms_add_preset">Template (Opsional)</label>
                   <select id="adm-add-ms-preset">
-                    <option value="">-- Isi Manual / Pilih Template --</option>
-                    <option value="invoice">Tagihan &amp; Pembayaran (DP / Termin / Pelunasan)</option>
-                    <option value="wireframe">Wireframe &amp; Konsep Desain</option>
-                    <option value="development">Pengembangan &amp; Integrasi Fitur</option>
-                    <option value="migration">Migrasi Data &amp; Pengisian Konten Awal</option>
-                    <option value="training">Sesi Pelatihan Admin Klien</option>
-                    <option value="maintenance">Audit, Dukungan &amp; Pemeliharaan</option>
+                    <option value="" data-i18n="dev.preset_manual">-- Isi Manual / Pilih Template --</option>
+                    <option value="invoice" data-i18n="dev.ms_preset_invoice">Tagihan &amp; Pembayaran (DP / Termin / Pelunasan)</option>
+                    <option value="wireframe" data-i18n="dev.ms_preset_wireframe">Wireframe &amp; Konsep Desain</option>
+                    <option value="development" data-i18n="dev.ms_preset_dev">Pengembangan &amp; Integrasi Fitur</option>
+                    <option value="migration" data-i18n="dev.ms_preset_migration">Migrasi Data &amp; Pengisian Konten Awal</option>
+                    <option value="training" data-i18n="dev.ms_preset_training">Sesi Pelatihan Admin Klien</option>
+                    <option value="maintenance" data-i18n="dev.ms_preset_maint">Audit, Dukungan &amp; Pemeliharaan</option>
                   </select>
                 </div>
                 <div class="field">
                   <label for="adm-add-ms-type" data-i18n="dev.ms_add_type">Jenis Konten Tab Klien</label>
                   <select id="adm-add-ms-type">
-                    <option value="info">Info Progres (Standar)</option>
-                    <option value="invoice">Tagihan &amp; Pembayaran (Lengkap dgn Invoice)</option>
+                    <option value="info" data-i18n="dev.ms_type_info">Info Progres (Standar)</option>
+                    <option value="invoice" data-i18n="dev.ms_type_invoice">Tagihan &amp; Pembayaran (Lengkap dgn Invoice)</option>
                   </select>
                 </div>
                 <div class="field">
                   <label for="adm-add-ms-title" data-i18n="dev.ms_add_title">Judul Tahapan *</label>
-                  <input type="text" id="adm-add-ms-title" placeholder="Contoh: Tagihan Termin 2 / Pelunasan">
+                  <input type="text" id="adm-add-ms-title" data-i18n-placeholder="dev.ms_title_ph" placeholder="Contoh: Tagihan Termin 2 / Pelunasan">
                 </div>
                 <div class="field">
                   <label for="adm-add-ms-notes" data-i18n="dev.ms_add_notes">Deskripsi Singkat untuk Klien
                     (Opsional)</label>
-                  <input type="text" id="adm-add-ms-notes"
+                  <input type="text" id="adm-add-ms-notes" data-i18n-placeholder="dev.ms_notes_ph"
                     placeholder="Penjelasan ringkas progres atau instruksi yang tampil untuk klien.">
                 </div>
               </div>
@@ -2125,7 +2125,7 @@
             <div class="actions-row">
               <select id="inv-agree-project" class="filter-select" data-i18n-aria="dev.inv_b_proj"
                 aria-label="Pilih proyek"></select>
-              <span id="dev-agree-status-badge" class="badge badge-warn">Belum Disepakati</span>
+              <span id="dev-agree-status-badge" class="badge badge-warn" data-i18n="dev.agree_unagreed">Belum Disepakati</span>
             </div>
           </div>
           <div id="dev-agree-summary-strip" class="dev-agree-summary hidden"></div>
@@ -2466,14 +2466,14 @@
                   data-i18n="dev.set_pub_req_on">Aktifkan Link Request Umum</span></label></div>
           </div>
 
-          <h2 class="font-display" style="font-size:15px; margin:0 0 10px;">Angka yang Tampil ke Klien</h2>
-          <p class="hint" style="margin:0 0 10px;">Angka-angka ini tampil di form calon klien, portal, proposal, dan email. Ubah di sini, simpan, dan teks klien mengikuti — tidak ada angka paten di kode.</p>
+          <h2 class="font-display" style="font-size:15px; margin:0 0 10px;" data-i18n="dev.num_title">Angka yang Tampil ke Klien</h2>
+          <p class="hint" style="margin:0 0 10px;" data-i18n="dev.num_hint">Angka-angka ini tampil di form calon klien, portal, proposal, dan email. Ubah di sini, simpan, dan teks klien mengikuti — tidak ada angka paten di kode.</p>
           <div class="grid-3" style="margin-bottom:16px;">
-            <div class="field"><label for="adm-sla-response">SLA Respons Calon Klien (hari kerja)</label><input type="number" id="adm-sla-response" min="1" max="30" step="1" value="1"></div>
-            <div class="field"><label for="adm-sla-review">SLA Peninjauan/Verifikasi (hari kerja)</label><input type="number" id="adm-sla-review" min="1" max="30" step="1" value="1"></div>
-            <div class="field"><label for="adm-proposal-validity">Masa Berlaku Proposal (hari)</label><input type="number" id="adm-proposal-validity" min="1" max="90" step="1" value="14"></div>
-            <div class="field"><label for="adm-client-session-hours">Sesi Portal Klien (jam, maks 72)</label><input type="number" id="adm-client-session-hours" min="1" max="72" step="1" value="12"></div>
-            <div class="field"><label for="adm-stale-threshold">Ambang Antrean Stale (hari kerja)</label><input type="number" id="adm-stale-threshold" min="0" max="30" step="1" value="1"></div>
+            <div class="field"><label for="adm-sla-response" data-i18n="dev.num_sla_response">SLA Respons Calon Klien (hari kerja)</label><input type="number" id="adm-sla-response" min="1" max="30" step="1" value="1"></div>
+            <div class="field"><label for="adm-sla-review" data-i18n="dev.num_sla_review">SLA Peninjauan/Verifikasi (hari kerja)</label><input type="number" id="adm-sla-review" min="1" max="30" step="1" value="1"></div>
+            <div class="field"><label for="adm-proposal-validity" data-i18n="dev.num_proposal_validity">Masa Berlaku Proposal (hari)</label><input type="number" id="adm-proposal-validity" min="1" max="90" step="1" value="14"></div>
+            <div class="field"><label for="adm-client-session-hours" data-i18n="dev.num_client_session">Sesi Portal Klien (jam, maks 72)</label><input type="number" id="adm-client-session-hours" min="1" max="72" step="1" value="12"></div>
+            <div class="field"><label for="adm-stale-threshold" data-i18n="dev.num_stale">Ambang Antrean Stale (hari kerja)</label><input type="number" id="adm-stale-threshold" min="0" max="30" step="1" value="1"></div>
           </div>
 
           <h2 class="font-display" style="font-size:15px; margin:0 0 10px;" data-i18n="dev.set_bank_title">Rekening

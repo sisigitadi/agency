@@ -16,6 +16,10 @@
     return I18n && typeof I18n.getLang === 'function' && I18n.getLang() === 'en';
   }
 
+  function tl(value) {
+    return (I18n && typeof I18n.trLabel === 'function') ? I18n.trLabel(value) : value;
+  }
+
   function isCustomInvoiceStage(stageMeta) {
     if (!stageMeta || !stageMeta.isCustom) return false;
     const explicit = String(stageMeta.stage_type || '').trim().toLowerCase();
@@ -116,9 +120,9 @@
     const raw = custom
       ? (custom.title || pageKey)
       : (linkedTitle || famLabels[pageKey] || t('page.' + pageKey + '.label', (p && p.label) || pageKey));
-    const stripped = U.stripOrderPrefix ? U.stripOrderPrefix(raw) : raw;
+    const stripped = tl(U.stripOrderPrefix ? U.stripOrderPrefix(raw) : raw);
     const num = getStageDisplayNum(pageKey, data);
-    return num > 0 ? (num + '. ' + stripped) : raw;
+    return num > 0 ? (num + '. ' + stripped) : tl(raw);
   }
 
   function getPageShortLabel(pageKey, data) {
@@ -129,9 +133,9 @@
     const raw = custom
       ? (custom.title || pageKey)
       : (linkedTitle || famLabels[pageKey] || t('page.' + pageKey + '.short', (p && p.label) || pageKey));
-    const stripped = U.stripOrderPrefix ? U.stripOrderPrefix(raw) : raw;
+    const stripped = tl(U.stripOrderPrefix ? U.stripOrderPrefix(raw) : raw);
     const num = getStageDisplayNum(pageKey, data);
-    return num > 0 ? (num + '. ' + stripped) : raw;
+    return num > 0 ? (num + '. ' + stripped) : tl(raw);
   }
 
   const sigModes = { proposal: 'draw', revisi: 'draw', uat: 'draw', bast: 'draw' };
@@ -739,10 +743,10 @@
 
     document.getElementById('prop-scope-in-list').innerHTML = inScope.length
       ? inScope.map(x => '<li>' + U.escapeHtml(x) + '</li>').join('')
-      : '<li>Sesuai ringkasan kesepakatan proyek.</li>';
+      : '<li>' + U.escapeHtml(tl('Sesuai ringkasan kesepakatan proyek.')) + '</li>';
     document.getElementById('prop-scope-out-list').innerHTML = outScope.length
       ? outScope.map(x => '<li>' + U.escapeHtml(x) + '</li>').join('')
-      : '<li>Pekerjaan di luar kesepakatan tertulis Proposal ini.</li>';
+      : '<li>' + U.escapeHtml(tl('Pekerjaan di luar kesepakatan tertulis Proposal ini.')) + '</li>';
 
     const scopeGrid = document.querySelector('#page-proposal .scope-grid');
     if (scopeGrid && Array.isArray(cfg.scope_field_order)) {
@@ -762,17 +766,17 @@
     document.getElementById('rev-baseline-tbody').innerHTML = deliverables.length
       ? deliverables.map(f =>
           '<tr>' +
-            '<td data-label="Kode"><code>' + U.escapeHtml(f.code) + '</code></td>' +
-            '<td data-label="Hasil Pekerjaan">' + U.escapeHtml(f.name) + '</td>' +
-            '<td data-label="Keputusan Klien"><select class="table-input" aria-label="Keputusan ' + U.escapeHtml(f.code) + '" data-rev-status="' + U.escapeHtml(f.code) + '">' +
-              '<option value="Pertahankan">Pertahankan</option>' +
-              '<option value="Revisi">Perlu Revisi</option>' +
-              '<option value="Nonaktifkan">Batalkan</option>' +
+            '<td data-label="' + U.escapeHtml(tl('Kode')) + '"><code>' + U.escapeHtml(f.code) + '</code></td>' +
+            '<td data-label="' + U.escapeHtml(tl('Hasil Pekerjaan')) + '">' + U.escapeHtml(f.name) + '</td>' +
+            '<td data-label="' + U.escapeHtml(tl('Keputusan Klien')) + '"><select class="table-input" aria-label="Keputusan ' + U.escapeHtml(f.code) + '" data-rev-status="' + U.escapeHtml(f.code) + '">' +
+              '<option value="Pertahankan">' + U.escapeHtml(tl('Pertahankan')) + '</option>' +
+              '<option value="Revisi">' + U.escapeHtml(tl('Perlu Revisi')) + '</option>' +
+              '<option value="Nonaktifkan">' + U.escapeHtml(tl('Batalkan')) + '</option>' +
             '</select></td>' +
-            '<td data-label="Catatan Penyesuaian"><input type="text" class="table-input" aria-label="Catatan ' + U.escapeHtml(f.code) + '" data-rev-note="' + U.escapeHtml(f.code) + '" placeholder="Catatan penyesuaian..."></td>' +
+            '<td data-label="' + U.escapeHtml(tl('Catatan Penyesuaian')) + '"><input type="text" class="table-input" aria-label="Catatan ' + U.escapeHtml(f.code) + '" data-rev-note="' + U.escapeHtml(f.code) + '" placeholder="' + U.escapeHtml(tl('Catatan penyesuaian...')) + '"></td>' +
           '</tr>'
         ).join('')
-      : '<tr><td colspan="4" class="hint">Belum ada daftar hasil pekerjaan. Gunakan bagian permintaan perubahan di bawah.</td></tr>';
+      : '<tr><td colspan="4" class="hint">' + U.escapeHtml(tl('Belum ada daftar hasil pekerjaan. Gunakan bagian permintaan perubahan di bawah.')) + '</td></tr>';
 
     // Family-aware data page: block titles, checklist labels and the intake
     // brief answers follow the service family, not the generic web template.
@@ -819,7 +823,7 @@
           U.escapeHtml(isEn() ? 'From Your Initial Brief' : 'Dari Brief Awal Anda') + '</h2>' +
           '<div class="hint" style="margin-bottom:10px;">' + U.escapeHtml(isEn() ? 'Already received at intake — just complete or correct the sections below.' : 'Sudah kami terima saat pengajuan — tinggal lengkapi atau koreksi bagian di bawah.') + '</div>' +
           '<ul style="margin:0; padding-left:18px;">' +
-          briefKeys.map(k => '<li><strong>' + U.escapeHtml(k) + ':</strong> ' + U.escapeHtml(briefAnswers[k]) + '</li>').join('') +
+          briefKeys.map(k => '<li><strong>' + U.escapeHtml(tl(k)) + ':</strong> ' + U.escapeHtml(briefAnswers[k]) + '</li>').join('') +
           '</ul>';
         formEl.insertBefore(sec, formEl.firstChild);
       }
@@ -833,7 +837,7 @@
         sec.setAttribute('data-custom-data-block', '1');
         const fid = 'f-' + blk.key;
         sec.innerHTML =
-          '<h2 class="font-display" style="font-size:15px; margin:0 0 8px;">' + U.escapeHtml(blk.title || blk.key) + '</h2>' +
+          '<h2 class="font-display" style="font-size:15px; margin:0 0 8px;">' + U.escapeHtml(tl(blk.title || blk.key)) + '</h2>' +
           (blk.desc ? '<div class="hint" style="margin-bottom:10px;">' + U.escapeHtml(blk.desc) + '</div>' : '') +
           '<div class="field"><label for="' + U.escapeHtml(fid) + '">' + U.escapeHtml(isEn() ? 'Details / Notes' : 'Isian / Keterangan') + '</label>' +
           '<textarea id="' + U.escapeHtml(fid) + '" name="' + U.escapeHtml('CUSTOM_BLOCK_' + blk.key) + '" placeholder="' + U.escapeHtml(blk.desc || (isEn() ? 'Fill information here...' : 'Isi keterangan di sini...')) + '"></textarea></div>';
@@ -871,7 +875,7 @@
           headEl.dataset.origTitle = U.stripOrderPrefix ? U.stripOrderPrefix(headEl.textContent) : headEl.textContent.trim();
         }
         const famTitle = famTitles && famTitles[el.getAttribute('data-modular-block')];
-        const blockTitle = famTitle || headEl.dataset.origTitle;
+        const blockTitle = tl(famTitle || headEl.dataset.origTitle);
         if (!el.classList.contains('hidden')) {
           visBlockNum += 1;
           headEl.textContent = visBlockNum + '. ' + blockTitle;
@@ -885,13 +889,13 @@
     document.getElementById('uat-design-tbody').innerHTML = uatDes.length
       ? uatDes.map(d =>
           '<tr>' +
-            '<td data-label="Aspek Visual">' + U.escapeHtml(d.label) + '</td>' +
+            '<td data-label="' + U.escapeHtml(tl('Aspek Visual')) + '">' + U.escapeHtml(d.label) + '</td>' +
             '<td data-label="Status"><select class="table-input" aria-label="Status ' + U.escapeHtml(d.id) + '" data-uat-des-status="' + U.escapeHtml(d.id) + '">' +
-              '<option value="Belum Diperiksa">Belum Diperiksa</option>' +
-              '<option value="Setuju">Setuju</option>' +
-              '<option value="Revisi">Perlu Revisi</option>' +
+              '<option value="Belum Diperiksa">' + U.escapeHtml(tl('Belum Diperiksa')) + '</option>' +
+              '<option value="Setuju">' + U.escapeHtml(tl('Setuju')) + '</option>' +
+              '<option value="Revisi">' + U.escapeHtml(tl('Perlu Revisi')) + '</option>' +
             '</select></td>' +
-            '<td data-label="Catatan"><input type="text" class="table-input" aria-label="Catatan ' + U.escapeHtml(d.id) + '" data-uat-des-note="' + U.escapeHtml(d.id) + '" placeholder="Catatan..."></td>' +
+            '<td data-label="' + U.escapeHtml(tl('Catatan')) + '"><input type="text" class="table-input" aria-label="Catatan ' + U.escapeHtml(d.id) + '" data-uat-des-note="' + U.escapeHtml(d.id) + '" placeholder="' + U.escapeHtml(tl('Catatan...')) + '"></td>' +
           '</tr>'
         ).join('')
       : '<tr><td colspan="3" class="hint">Tidak ada checklist desain tambahan.</td></tr>';
@@ -908,10 +912,10 @@
               '<option value="PASS">Berhasil (Lolos)</option>' +
               '<option value="FAIL">Perlu Perbaikan (Gagal)</option>' +
             '</select></td>' +
-            '<td data-label="Catatan"><input type="text" class="table-input" aria-label="Catatan ' + U.escapeHtml(c.id) + '" data-uat-case-note="' + U.escapeHtml(c.id) + '" placeholder="Catatan..."></td>' +
+            '<td data-label="' + U.escapeHtml(tl('Catatan')) + '"><input type="text" class="table-input" aria-label="Catatan ' + U.escapeHtml(c.id) + '" data-uat-case-note="' + U.escapeHtml(c.id) + '" placeholder="' + U.escapeHtml(tl('Catatan...')) + '"></td>' +
           '</tr>'
         ).join('')
-      : '<tr><td colspan="4" class="hint">Daftar hal yang diuji belum ditambahkan oleh tim studio.</td></tr>';
+      : '<tr><td colspan="4" class="hint">' + U.escapeHtml(isEn() ? 'The studio has not added any test items yet.' : 'Daftar hal yang diuji belum ditambahkan oleh tim studio.') + '</td></tr>';
 
     const goliveWrap = document.getElementById('golive-checklist-wrap');
     const goliveItems = mapChkItems(chk.golive, 'golive');
@@ -919,14 +923,14 @@
       goliveWrap.innerHTML = goliveItems.map((item, idx) =>
         '<label class="check-label" for="gl-chk-' + idx + '">' +
           '<input type="checkbox" id="gl-chk-' + idx + '" data-golive-check="' + idx + '">' +
-          '<span>' + U.escapeHtml(item) + '</span>' +
+          '<span>' + U.escapeHtml(tl(item)) + '</span>' +
         '</label>'
       ).join('');
     } else {
       U.renderEmptyState(goliveWrap, {
         illus: 'empty',
-        title: 'Belum ada daftar periksa peluncuran',
-        desc: 'Anda tetap dapat mengisi alamat website dan mengirim konfirmasi kesiapan peluncuran.'
+        title: isEn() ? 'No launch checklist yet' : 'Belum ada daftar periksa peluncuran',
+        desc: isEn() ? 'You can still enter the website address and send your launch-readiness confirmation.' : 'Anda tetap dapat mengisi alamat website dan mengirim konfirmasi kesiapan peluncuran.'
       });
     }
 
@@ -936,14 +940,14 @@
       bastWrap.innerHTML = bastItems.map((item, idx) =>
         '<label class="check-label" for="bast-chk-' + idx + '">' +
           '<input type="checkbox" id="bast-chk-' + idx + '" data-bast-check="' + idx + '">' +
-          '<span>' + U.escapeHtml(item) + '</span>' +
+          '<span>' + U.escapeHtml(tl(item)) + '</span>' +
         '</label>'
       ).join('');
     } else {
       U.renderEmptyState(bastWrap, {
         illus: 'empty',
-        title: 'Belum ada daftar periksa serah terima',
-        desc: 'Lengkapi nama penerima dan tanda tangan digital untuk menyelesaikan serah terima.'
+        title: isEn() ? 'No handover checklist yet' : 'Belum ada daftar periksa serah terima',
+        desc: isEn() ? 'Complete the recipient name and digital signature to finish the handover.' : 'Lengkapi nama penerima dan tanda tangan digital untuk menyelesaikan serah terima.'
       });
     }
   }
@@ -1214,8 +1218,8 @@
     }
     if (famBadgeEl) {
       const badges = [];
-      if (pcfg.family_label) badges.push('<span class="badge badge-accent">' + U.escapeHtml(pcfg.family_label) + '</span>');
-      if (pcfg.invoice_label) badges.push('<span class="badge">' + U.escapeHtml((isEn() ? 'Billing: ' : 'Pembayaran: ') + pcfg.invoice_label) + '</span>');
+      if (pcfg.family_label) badges.push('<span class="badge badge-accent">' + U.escapeHtml(tl(pcfg.family_label)) + '</span>');
+      if (pcfg.invoice_label) badges.push('<span class="badge">' + U.escapeHtml((isEn() ? 'Billing: ' : 'Pembayaran: ') + tl(pcfg.invoice_label)) + '</span>');
       famBadgeEl.innerHTML = badges.join('');
       famBadgeEl.classList.toggle('hidden', !badges.length);
     }

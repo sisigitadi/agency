@@ -16,6 +16,12 @@
     return I18n && typeof I18n.getLang === 'function' && I18n.getLang() === 'en';
   }
 
+  // Display-only translation for dynamic blueprint/family labels; stored
+  // and submitted values stay in Indonesian.
+  function tl(value) {
+    return (I18n && typeof I18n.trLabel === 'function') ? I18n.trLabel(value) : value;
+  }
+
   const DRAFT_PREFIX = 'agency_hub_intake_draft_';
   let editingIntakeAttIdx = -1;
   // Answers to per-service brief fields, kept per blueprint so switching
@@ -98,6 +104,81 @@
     'KPI yang dipantau': 'Omzet, produk terlaris, stok menipis',
     'Frekuensi update': 'Otomatis tiap pagi',
     'Pengguna dashboard': 'Owner dan manajer toko'
+  };
+
+  const BRIEF_FIELD_EXAMPLES_EN = {
+    "Nama acara & penyelenggara": "AI Seminar for SMEs — Tangerang Cooperative Office",
+    "Tanggal, jam, kota/online": "20 Jan 2027, 09:00–12:00, online via Zoom",
+    "Estimasi peserta & profil audiens": "80 participants, beginner SME owners",
+    "Topik diminta & durasi sesi": "Hands-on prompts for promotion, 90 minutes",
+    "Kebutuhan sertifikat/materi": "Digital certificates + slide PDF for participants",
+    "PIC acara": "Ms. Rina, seminar committee",
+    "Jumlah peserta & level": "25 staff, just starting with AI",
+    "Durasi jam/hari, online/offline": "1 day, 6 hours, offline at our office",
+    "Tools AI yang dipakai peserta": "Free versions of ChatGPT and Gemini",
+    "Tujuan praktik per divisi": "Marketing writes captions, admin drafts chat replies",
+    "Topik & audiens": "Data security for teachers and school staff",
+    "Durasi sesi": "60 minutes + 15 minutes Q&A",
+    "Template brand penyelenggara": "We have a PowerPoint template with our logo",
+    "Sumber materi dari klien": "Existing SOPs and old materials in PDF",
+    "URL & platform/CMS": "myshop.id — WordPress + WooCommerce",
+    "Izin tertulis pengujian": "Written permission from the website owner",
+    "Jendela waktu pengujian": "Sat 22:00–Sun 04:00 WIB",
+    "Kontak teknis": "Mr. Dedi, website admin",
+    "Kebutuhan NDA": "NDA required before testing",
+    "Jumlah endpoint/server": "40 laptops + 3 servers",
+    "Infrastruktur & log source saat ini": "Linux servers, firewall and web server logs",
+    "Kebutuhan compliance": "Internal audit and ISO 27001",
+    "Akses admin": "Server admin access available",
+    "Jumlah karyawan/perangkat": "12 employees, 15 laptops/phones",
+    "Email & akun penting": "Office email, Instagram, and marketplace accounts",
+    "Backup saat ini": "Manual backup to an external drive monthly",
+    "Riwayat insiden": "Hit by phishing last year",
+    "Platform & bahasa": "Platform X, Indonesian",
+    "Volume tugas/jam": "20 hours/week, ~100 tasks",
+    "Guideline penilaian": "Guidelines and sample answers available",
+    "Jadwal/shift": "Mon–Fri, 19:00–23:00 WIB",
+    "Tarif per jam/tugas": "IDR 150,000/hour or per task",
+    "Model/produk yang dievaluasi": "Beta customer-service chatbot",
+    "Dataset/rubrik": "500 prompts + accuracy and tone rubric",
+    "Jumlah pasangan prompt-respons": "500 pairs",
+    "Bahasa & format output": "Indonesian, results in a spreadsheet",
+    "Deadline batch": "Done by 30 Jan 2027",
+    "Aplikasi saat ini": "Catalog website + order spreadsheet",
+    "Fitur AI diinginkan": "Product recommendations and chat summaries",
+    "API/provider": "Not sure yet, please recommend",
+    "Data sensitif?": "Customer data involved, must stay secure",
+    "Volume pemakaian": "~1,000 chats per month",
+    "Proses manual saat ini": "Copying WhatsApp orders into a spreadsheet every afternoon",
+    "Tools yang dipakai": "WhatsApp, Google Sheets, email",
+    "Frekuensi & volume": "Daily, ~50 orders",
+    "Siapa approver": "Owner approves before sending",
+    "Nomor WA bisnis": "Our active store WhatsApp number",
+    "Katalog/FAQ": "PDF catalog and 30 FAQs available",
+    "Jam operasional": "Daily 08:00–21:00 WIB",
+    "Eskalasi ke manusia": "Complaints/refunds go to a human admin",
+    "Bahasa": "Casual Indonesian",
+    "Tujuan aplikasi & pengguna": "Booking app for salon customers",
+    "Fitur inti MVP": "Pick a service, schedule, and pay",
+    "Domain/hosting": "Domain ready, no hosting yet",
+    "Materi & aset": "Logo and service photos ready",
+    "URL website": "myclinic.id",
+    "Keyword/topik target": "dental clinic Tangerang, dental implants",
+    "Kompetitor": "nextdoorclinic.id and dentalcare.id",
+    "Akses Search Console/Analytics": "Owner access available",
+    "URL & stack": "myshop.id — WordPress",
+    "Akses pengelola": "Admin and hosting access available",
+    "SLA jam kerja": "Response within 4 working hours",
+    "Kuota perubahan kecil": "5 small changes per month",
+    "Tujuan & platform": "Educational video for Instagram/TikTok",
+    "Durasi & format": "60 seconds, vertical 9:16",
+    "Aset brand": "Logo, brand colors, and product photos available",
+    "Naskah ada/tidak": "None yet, need help writing it",
+    "Hak pakai": "For company ads and social media",
+    "Sumber data": "Sales Google Sheets + stock data",
+    "KPI yang dipantau": "Revenue, best sellers, low stock",
+    "Frekuensi update": "Automatic every morning",
+    "Pengguna dashboard": "Store owner and manager"
   };
 
   // Short fit / not-fit lines and the factors that move the final price,
@@ -270,8 +351,8 @@
       ? '<option value="" disabled selected>' + U.escapeHtml(isEn() ? '\u2014 Choose a service \u2014' : '\u2014 Pilih jenis layanan \u2014') + '</option>'
       : '';
     sel.innerHTML = placeholder + Object.keys(groups).map(g =>
-      '<optgroup label="' + U.escapeHtml(g) + '">' + groups[g].map(bp =>
-        '<option value="' + U.escapeHtml(bp.blueprint_id) + '">' + U.escapeHtml(bp.name) + '</option>').join('') + '</optgroup>'
+      '<optgroup label="' + U.escapeHtml(tl(g)) + '">' + groups[g].map(bp =>
+        '<option value="' + U.escapeHtml(bp.blueprint_id) + '">' + U.escapeHtml(tl(bp.name)) + '</option>').join('') + '</optgroup>'
     ).join('');
     if (selectedId && list.some(b => b.blueprint_id === selectedId)) sel.value = selectedId;
     else if (invalidSlug) sel.value = '';
@@ -300,8 +381,8 @@
           summaryEl.classList.add('alert-ok');
           summaryEl.classList.remove('hidden');
           summaryEl.innerHTML = '<strong>' + U.escapeHtml(isEn() ? 'Selected service:' : 'Layanan terpilih:') + '</strong> '
-            + U.escapeHtml(bp.name)
-            + (bp.category ? ' <span class="hint">(' + U.escapeHtml(bp.category) + ')</span>' : '')
+            + U.escapeHtml(tl(bp.name))
+            + (bp.category ? ' <span class="hint">(' + U.escapeHtml(tl(bp.category)) + ')</span>' : '')
             + U.escapeHtml(isEn() ? ' \u2014 you can change it in the service selector below.' : ' \u2014 Anda bisa menggantinya pada pilihan Jenis Layanan di bawah.');
         } else {
           summaryEl.classList.add('hidden');
@@ -323,23 +404,23 @@
           const bp = list.find(b => b.blueprint_id === sel.value);
           const savedAnswers = briefAnswersByBlueprint[sel.value] || {};
           const portalMenus = (C.PAGES || []).filter(pg => cust.active_pages && cust.active_pages[pg.key])
-            .map(pg => (cust.page_labels && cust.page_labels[pg.key]) || pg.label.replace(/^\d+\.\s*/, ''));
+            .map(pg => tl((cust.page_labels && cust.page_labels[pg.key]) || pg.label.replace(/^\d+\.\s*/, '')));
           panel.classList.remove('hidden');
           panel.classList.add('family-panel-expanded');
           panel.dataset.expanded = 'true';
           panel.innerHTML =
-            '<div class="family-panel-head"><strong>' + U.escapeHtml(bp ? bp.name : cust.family_label) + '</strong>'
-            + ' <span class="badge badge-accent">' + U.escapeHtml(cust.family_label) + '</span>'
-            + ' <span class="badge">' + U.escapeHtml(isEn() ? 'Billing: ' : 'Pembayaran: ') + U.escapeHtml(cust.invoice_label) + '</span></div>'
+            '<div class="family-panel-head"><strong>' + U.escapeHtml(tl(bp ? bp.name : cust.family_label)) + '</strong>'
+            + ' <span class="badge badge-accent">' + U.escapeHtml(tl(cust.family_label)) + '</span>'
+            + ' <span class="badge">' + U.escapeHtml(isEn() ? 'Billing: ' : 'Pembayaran: ') + U.escapeHtml(tl(cust.invoice_label)) + '</span></div>'
             + '<div class="hint" style="margin:8px 0 4px;">' + U.escapeHtml(isEn() ? 'Workflow for this service:' : 'Alur kerja layanan ini:') + '</div>'
             + '<ol class="family-stage-chips">' + cust.stages.map(st =>
-              '<li>' + U.escapeHtml(st.title) + (st.termin_badge ? ' <span class="badge">' + U.escapeHtml(st.termin_badge) + '</span>' : '') + '</li>').join('') + '</ol>'
+              '<li>' + U.escapeHtml(tl(st.title)) + (st.termin_badge ? ' <span class="badge">' + U.escapeHtml(tl(st.termin_badge)) + '</span>' : '') + '</li>').join('') + '</ol>'
             + '<div class="hint" style="margin:8px 0 4px;">' + U.escapeHtml(isEn() ? 'Your client portal will include:' : 'Portal klien Anda nanti berisi:') + '</div>'
             + '<div class="family-menu-chips">' + portalMenus.map(m => '<span class="badge">' + U.escapeHtml(m) + '</span>').join('') + '</div>'
             + (() => {
               const fit = FAMILY_FIT[cust.family];
               const priceText = plainPriceText(bp && bp.default_price);
-              const dpText = String((bp && bp.default_dp_percent) || cust.invoice_label || '').trim();
+              const dpText = tl(String((bp && bp.default_dp_percent) || cust.invoice_label || '').trim());
               let html = '<div style="margin-top:12px; border-top:1px solid var(--line); padding-top:10px;">'
                 + '<strong>' + U.escapeHtml(isEn() ? 'Price transparency' : 'Transparansi biaya') + '</strong>'
                 + '<div style="font-size:13.5px; margin-top:4px;">'
@@ -367,13 +448,13 @@
               : 'Detail opsional di bawah — 3 kolom bertanda \u2605 paling membantu kami; mengisi ketiganya saja sudah cukup.') + '</div>'
             + '<div class="grid-2" style="margin-top:8px;">'
             + cust.intake_fields.map((field, idx) =>
-              '<div class="field"><label for="req-brief-field-' + idx + '">' + (idx < 3 ? '<span aria-hidden="true">\u2605 </span>' : '') + U.escapeHtml(field)
+              '<div class="field"><label for="req-brief-field-' + idx + '">' + (idx < 3 ? '<span aria-hidden="true">\u2605 </span>' : '') + U.escapeHtml(tl(field))
               + ' <span class="hint">(' + U.escapeHtml(idx < 3 ? (isEn() ? 'optional, most helpful' : 'opsional, paling membantu') : (isEn() ? 'optional' : 'opsional')) + ')</span></label>'
               + '<input type="text" id="req-brief-field-' + idx + '" data-brief-field="' + U.escapeHtml(field)
-              + '" placeholder="' + U.escapeHtml((isEn() ? 'Example: ' : 'Contoh: ') + (BRIEF_FIELD_EXAMPLES[field] || '')) + '"'
+              + '" placeholder="' + U.escapeHtml((isEn() ? 'Example: ' : 'Contoh: ') + ((isEn() ? BRIEF_FIELD_EXAMPLES_EN[field] : BRIEF_FIELD_EXAMPLES[field]) || BRIEF_FIELD_EXAMPLES[field] || '')) + '"'
               + ' value="' + U.escapeHtml(savedAnswers[field] || '') + '"></div>').join('')
-            + '<div class="field"><label for="req-routing-answer">' + U.escapeHtml(cust.routing_question) + '</label>'
-            + '<select id="req-routing-answer">' + cust.routing_options.map(o => '<option>' + U.escapeHtml(o) + '</option>').join('') + '</select></div>'
+            + '<div class="field"><label for="req-routing-answer">' + U.escapeHtml(tl(cust.routing_question)) + '</label>'
+            + '<select id="req-routing-answer">' + cust.routing_options.map(o => '<option value="' + U.escapeHtml(o) + '">' + U.escapeHtml(tl(o)) + '</option>').join('') + '</select></div>'
             + '</div>';
         } else { panel.classList.add('hidden'); panel.classList.remove('family-panel-expanded'); delete panel.dataset.expanded; panel.innerHTML = ''; }
       }
@@ -392,7 +473,7 @@
       }
       if (briefEl && cust) {
         briefEl.placeholder = isEn()
-          ? 'Tell us about your ' + cust.family_label.toLowerCase() + ' needs: ' + cust.intake_fields.join('; ').toLowerCase() + '...'
+          ? 'Tell us about your ' + tl(cust.family_label).toLowerCase() + ' needs: ' + cust.intake_fields.map(f => tl(f)).join('; ').toLowerCase() + '...'
           : 'Ceritakan kebutuhan ' + cust.family_label.toLowerCase() + ' Anda: ' + cust.intake_fields.join('; ').toLowerCase() + '...';
       }
       const isCustom = sel.value === 'CUSTOM_BLANK';

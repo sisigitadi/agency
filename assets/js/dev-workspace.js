@@ -16,6 +16,10 @@
     return I18n && typeof I18n.getLang === 'function' && I18n.getLang() === 'en';
   }
 
+  function tl(value) {
+    return (I18n && typeof I18n.trLabel === 'function') ? I18n.trLabel(value) : value;
+  }
+
   const PROTECTED_BLUEPRINTS = [
     'COMPANY_PROFILE',
     'LANDING_PAGE',
@@ -1975,7 +1979,7 @@
     document.getElementById('adm-client-pin').value = '';
     const pinBadge = document.getElementById('adm-client-pin-status');
     if (pinBadge) {
-      pinBadge.textContent = proj.has_access_pin ? 'PIN Aktif' : 'Belum Diatur';
+      pinBadge.textContent = proj.has_access_pin ? (isEn() ? 'PIN Active' : 'PIN Aktif') : (isEn() ? 'Not Set Yet' : 'Belum Diatur');
       pinBadge.className = 'badge ' + (proj.has_access_pin ? 'badge-ok' : 'badge-warn');
     }
     document.getElementById('adm-proj-bp').value = proj.blueprint_id || 'COMPANY_PROFILE';
@@ -1986,8 +1990,8 @@
       const famLbl = pc.family_label || cust.family_label || '';
       const invLbl = pc.invoice_label || cust.invoice_label || '';
       famInvEl.innerHTML =
-        (famLbl ? '<span class="badge badge-accent">' + U.escapeHtml(famLbl) + '</span>' : '') +
-        (invLbl ? '<span class="badge">' + U.escapeHtml((isEn() ? 'Billing: ' : 'Pembayaran: ') + invLbl) + '</span>' : '');
+        (famLbl ? '<span class="badge badge-accent">' + U.escapeHtml(tl(famLbl)) + '</span>' : '') +
+        (invLbl ? '<span class="badge">' + U.escapeHtml((isEn() ? 'Billing: ' : 'Pembayaran: ') + tl(invLbl)) + '</span>' : '');
     }
     document.getElementById('adm-portal-active').checked = proj.is_portal_active !== false;
 
@@ -3177,7 +3181,7 @@
       '<div class="card-subtle"><strong>Tujuan &amp; Ringkasan Brief:</strong><div style="white-space:pre-wrap; margin-top:6px;">' + U.escapeHtml(lead.brief_summary) + '</div>' +
         (p.goals ? '<div class="hint" style="margin-top:6px;">Tujuan Bisnis: ' + U.escapeHtml(p.goals) + '</div>' : '') +
         (p.reference_urls ? '<div class="hint">Referensi: ' + U.escapeHtml(p.reference_urls) + '</div>' : '') +
-        (p.routing_question ? '<div class="hint" style="margin-top:6px;">' + U.escapeHtml(p.routing_question) + ' <strong>' + U.escapeHtml(p.routing_answer || '-') + '</strong></div>' : '') +
+        (p.routing_question ? '<div class="hint" style="margin-top:6px;">' + U.escapeHtml(tl(p.routing_question)) + ' <strong>' + U.escapeHtml(p.routing_answer || '-') + '</strong></div>' : '') +
         ((p.brief_answers && Object.keys(p.brief_answers).length)
           ? '<div style="margin-top:8px;"><strong>Detail khusus layanan:</strong><ul style="margin:6px 0 0;padding-left:18px;">'
             + Object.keys(p.brief_answers).map(k => '<li>' + U.escapeHtml(k) + ': ' + U.escapeHtml(p.brief_answers[k]) + '</li>').join('')
