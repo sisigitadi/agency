@@ -545,8 +545,8 @@
       if (propFinalLocked) {
         banner.classList.remove('hidden');
         banner.textContent = isEn()
-          ? 'This Proposal & Statement of Work has been approved and submitted final. Form fields and signature are locked and cannot be re-entered unless reopened for revision by the developer.'
-          : 'Proposal & Kesepakatan Kerja ini sudah disetujui dan dikirim final. Formulir isian, persetujuan, dan tanda tangan terkunci serta tidak dapat diisi kembali kecuali status review dibuka ke Perlu Revisi oleh pengembang.';
+          ? 'This Proposal & Statement of Work has been submitted final and is awaiting developer review (or already approved). Form fields and signature are locked and cannot be re-entered unless reopened for revision by the developer.'
+          : 'Proposal & Kesepakatan Kerja ini sudah dikirim final dan menunggu peninjauan pengembang (atau sudah disetujui). Formulir isian, persetujuan, dan tanda tangan terkunci serta tidak dapat diisi kembali kecuali status review dibuka ke Perlu Revisi oleh pengembang.';
       } else {
         banner.classList.add('hidden');
         banner.textContent = '';
@@ -1014,7 +1014,7 @@
   function computeDataCompleteness() {
     const form = document.getElementById('client-intake-form');
     if (!form) return { filled: 0, total: 0, pct: 0, sections: [] };
-    const inputs = Array.from(form.querySelectorAll('input[name], textarea[name]')).filter(el => !el.closest('[data-modular-block].hidden'));
+    const inputs = Array.from(form.querySelectorAll('input[name], textarea[name], input[data-dyn-arr]')).filter(el => !el.closest('[data-modular-block].hidden'));
     const filled = inputs.filter(el => String(el.value || '').trim().length > 0).length;
     const byBlock = new Map();
     inputs.forEach(el => {
@@ -1139,10 +1139,10 @@
     const validityDays = U.clientNumbers(Api.HubState.portalData).proposal_validity_days;
     const validUntil = com && (com.proposal_valid_until || com.valid_until);
     const validity = validUntil
-      ? (en ? ('this proposal and its price are valid until <strong>' + U.escapeHtml(U.formatDateDisplay(validUntil, String(validUntil))) + '</strong> (' + validityDays + ' days from issue). After that, price and schedule need re-confirmation before work starts.')
-            : ('proposal &amp; harga ini berlaku sampai <strong>' + U.escapeHtml(U.formatDateDisplay(validUntil, String(validUntil))) + '</strong> (' + validityDays + ' hari sejak diterbitkan). Lewat dari itu, harga dan jadwal perlu dikonfirmasi ulang sebelum proyek dimulai.'))
-      : (en ? 'this proposal and its price are valid for <strong>' + validityDays + ' days from the date it was issued</strong>. After that, price and schedule need re-confirmation before work starts.'
-            : 'proposal &amp; harga ini berlaku <strong>' + validityDays + ' hari sejak diterbitkan</strong>. Lewat dari itu, harga dan jadwal perlu dikonfirmasi ulang sebelum proyek dimulai.');
+      ? (en ? ('this proposal and its price are valid until <strong>' + U.escapeHtml(U.formatDateDisplay(validUntil, String(validUntil))) + '</strong> (' + nums.proposal_validity_days + ' days from issue). After that, price and schedule need re-confirmation before work starts.')
+            : ('proposal &amp; harga ini berlaku sampai <strong>' + U.escapeHtml(U.formatDateDisplay(validUntil, String(validUntil))) + '</strong> (' + nums.proposal_validity_days + ' hari sejak diterbitkan). Lewat dari itu, harga dan jadwal perlu dikonfirmasi ulang sebelum proyek dimulai.'))
+      : (en ? 'this proposal and its price are valid for <strong>' + nums.proposal_validity_days + ' days from the date it was issued</strong>. After that, price and schedule need re-confirmation before work starts.'
+            : 'proposal &amp; harga ini berlaku <strong>' + nums.proposal_validity_days + ' hari sejak diterbitkan</strong>. Lewat dari itu, harga dan jadwal perlu dikonfirmasi ulang sebelum proyek dimulai.');
     const bullets = en ? [
       '<strong>Validity:</strong> ' + validity,
       '<strong>DP (down payment)</strong>, where shown in the payment stages above, is a booking commitment, not an extra fee — it reduces the total package price. The work schedule starts counting once the DP is received; the rest is paid in the following stage(s).',
@@ -1290,7 +1290,7 @@
         const stageBadge = stageInv
           ? (' <span class="badge ' + (stageInv.status === 'PAID' ? 'badge-ok' : (stageInv.status === 'OVERDUE' ? 'badge-err' : 'badge-warn')) + '" style="margin-left:6px;">' + U.escapeHtml(U.translateStatusLabel(stageInv.status)) + '</span>')
           : '';
-        const settledBadge = (paidTotal > 0 && remTotal === 0)
+        const settledBadge = (paidTotal > 0 && remTotal === 0 && openTotal === 0)
           ? ' <span class="badge badge-ok" style="margin-left:6px;">' + U.escapeHtml(isEn() ? 'SETTLED' : 'LUNAS') + '</span>'
           : '';
         balBar.classList.remove('hidden');
@@ -1909,7 +1909,7 @@
       const fields = {};
       if (form) {
         Array.from(form.elements).forEach(el => {
-          if (el.name) fields[el.name] = el.value;
+          if (el.name && !el.closest('[data-modular-block].hidden')) fields[el.name] = el.value;
         });
       }
       const errors = [];
@@ -1945,6 +1945,7 @@
       const sigObj = collectSignaturePayload('uat');
       const errors = [];
       if (!testerName) errors.push({ id: 'uat-tester-name', msg: 'Nama penguji wajib diisi.' });
+      if (cases.length && !cases.every(x => x.status === 'PASS')) errors.push({ id: 'uat-tester-name', msg: 'Semua kasus uji harus PASS sebelum persetujuan final UAT.' });
       if (!sigObj.hasSig) {
         errors.push({
           id: sigObj.signatureMode === 'type' ? 'sig-type-name-uat' : 'sig-uat',
@@ -2003,6 +2004,7 @@
       const errors = [];
       if (!receiverName) errors.push({ id: 'bast-receiver-name', msg: 'Nama penerima resmi wajib diisi.' });
       if (!receiverRole) errors.push({ id: 'bast-receiver-role', msg: 'Jabatan penerima wajib diisi.' });
+      if (items.length && !checks.every(Boolean)) errors.push({ id: 'bast-chk-0', msg: 'Centang seluruh daftar periksa serah terima sebelum tanda tangan final.' });
       if (!sigObj.hasSig) {
         errors.push({
           id: sigObj.signatureMode === 'type' ? 'sig-type-name-bast' : 'sig-bast',
@@ -2203,7 +2205,7 @@
       if (dated.length) {
         const inv = dated[0];
         const due = U.formatDateDisplay(inv.due_date, String(inv.due_date));
-        return inv.status === 'OVERDUE'
+        return inv.status === 'OVERDUE' || String(inv.due_date || '') < new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta' }).format(new Date())
           ? (en ? ('Due date ' + due + ' has passed \u2014 please settle it so the schedule does not slip further.')
                 : ('Jatuh tempo ' + due + ' sudah lewat \u2014 mohon segera diselesaikan agar jadwal tidak makin bergeser.'))
           : (en ? ('Due date: ' + due + '. Work continues once payment is received.')
@@ -2216,8 +2218,8 @@
       const validUntil = com.proposal_valid_until || com.valid_until || data.proposal_valid_until;
       if (validUntil) {
         const d = U.formatDateDisplay(validUntil, String(validUntil));
-        return en ? ('Proposal valid until ' + d + ' (' + validityDays + ' days from issue) \u2014 approve before then to keep this price and schedule.')
-                  : ('Proposal berlaku sampai ' + d + ' (' + validityDays + ' hari sejak diterbitkan) \u2014 setujui sebelum tanggal itu agar harga & jadwal ini tetap berlaku.');
+        return en ? ('Proposal valid until ' + d + ' (' + nums.proposal_validity_days + ' days from issue) \u2014 approve before then to keep this price and schedule.')
+                  : ('Proposal berlaku sampai ' + d + ' (' + nums.proposal_validity_days + ' hari sejak diterbitkan) \u2014 setujui sebelum tanggal itu agar harga & jadwal ini tetap berlaku.');
       }
       return en ? 'Proposal is valid for ' + nums.proposal_validity_days + ' days from issue \u2014 approve within that window to keep this price and schedule.'
                 : 'Proposal berlaku ' + nums.proposal_validity_days + ' hari sejak diterbitkan \u2014 setujui dalam masa itu agar harga & jadwal ini tetap berlaku.';
@@ -2235,6 +2237,13 @@
       message = t('next.revision', 'Ada catatan penyesuaian dari pengembang pada salah satu dokumen.') + ' (' + getPageLabel(targetPage) + ')';
       deadline = targetOr(targetPage, en ? 'Please fix it soon \u2014 the next stage is waiting on this revision.'
                                          : 'Mohon segera diperbaiki \u2014 tahap berikutnya menunggu revisi ini.');
+    } else if (visiblePages.some(p => rev[p.key] && rev[p.key].status === 'PENDING_REVIEW' && p.key !== 'invoice')) {
+      const pendingReview = visiblePages.find(p => rev[p.key] && rev[p.key].status === 'PENDING_REVIEW' && p.key !== 'invoice');
+      targetPage = pendingReview.key;
+      owner = 'sigit';
+      message = en ? ('Your document in ' + getPageLabel(pendingReview.key) + ' has been submitted and is being reviewed by Sigit.')
+                   : ('Dokumen Anda di ' + getPageLabel(pendingReview.key) + ' sudah terkirim dan sedang ditinjau Sigit.');
+      deadline = slaSigit;
     } else {
       for (let i = 0; i < visiblePages.length; i++) {
         const p = visiblePages[i];
@@ -2303,6 +2312,13 @@
             targetPage = 'invoice';
             owner = 'sigit';
             message = en ? 'Payment proof received and is being verified by Sigit.' : 'Bukti pembayaran sudah diterima dan sedang diverifikasi Sigit.';
+            deadline = slaSigit;
+            break;
+          }
+          if (isAgreed && !stageInvs.length && !isClientPageStageDone('invoice', data)) {
+            targetPage = 'invoice';
+            owner = 'sigit';
+            message = en ? 'Price agreed. Sigit still needs to issue the invoice.' : 'Harga sudah disepakati. Sigit masih perlu menerbitkan tagihan.';
             deadline = slaSigit;
             break;
           }
@@ -3789,7 +3805,7 @@
       const fileInput = document.getElementById('asset-upload-file');
       const category = document.getElementById('asset-upload-category').value;
       const file = fileInput.files && fileInput.files[0];
-      const maxMb = (Api.HubState.portalData && Api.HubState.portalData.max_upload_mb) || 100;
+      const maxMb = (Api.HubState.portalData && Api.HubState.portalData.max_upload_mb) || 15;
       const check = U.validateFileForUpload(file, maxMb);
       if (!check.ok) { U.showToast(check.error); return; }
 
@@ -4052,7 +4068,7 @@
         return;
       }
 
-      const maxMb = (Api.HubState.portalData && Api.HubState.portalData.max_upload_mb) || 100;
+      const maxMb = (Api.HubState.portalData && Api.HubState.portalData.max_upload_mb) || 15;
       if (selectedFile) {
         const check = U.validateFileForUpload(selectedFile, maxMb);
         if (!check.ok) {

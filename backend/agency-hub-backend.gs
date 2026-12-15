@@ -5,7 +5,7 @@
  */
 
 const BACKEND_VERSION = '2.0.0';
-const BACKEND_REVISION = '2026-12-15-r97';
+const BACKEND_REVISION = '2026-12-15-r98';
 // Angka yang tampil ke klien (SLA, masa berlaku proposal, sesi portal,
 // ambang stale) TIDAK paten di kode: nilainya diatur pengembang di
 // Workspace Pengembang -> Pengaturan, tersimpan di sheet Settings, dan
@@ -469,13 +469,19 @@ function computeStaleQueue_(leads, submissions, invoices, nowOpt, thresholdOpt) 
   const items = [];
   const counts = { leads: 0, proposals: 0, data_reviews: 0, other_reviews: 0, invoices: 0 };
   (leads || []).forEach(function (l) {
-    if (!l || String(l.status || '').toUpperCase() !== 'NEW') return;
+    if (!l || ['NEW','FOLLOW_UP'].indexOf(String(l.status || '').toUpperCase()) === -1) return;
     const age = businessDaysSinceWib_(l.created_at, now);
     if (age === null || age <= threshold) return;
     counts.leads++;
     items.push({ kind: 'lead', id: l.request_id || '', label: sanitizeSingleLine_(l.client_name || l.request_id || '', 80), since: asString_(l.created_at), age_business_days: age, next_action: 'Tinjau lead & kirim proposal/estimasi' });
   });
+  const latestSubByPage = {};
   (submissions || []).forEach(function (s) {
+    if (!s) return;
+    const k = String(s.project_id || '') + '__' + String(s.page_key || '').toLowerCase();
+    if (!latestSubByPage[k] || String(s.submitted_at || '') > String(latestSubByPage[k].submitted_at || '')) latestSubByPage[k] = s;
+  });
+  Object.keys(latestSubByPage).map(function (k) { return latestSubByPage[k]; }).forEach(function (s) {
     if (!s || String(s.mode || '').toUpperCase() !== 'SUBMIT') return;
     if (String(s.review_status || '').toUpperCase() !== 'PENDING_REVIEW') return;
     const age = businessDaysSinceWib_(s.submitted_at, now);
@@ -499,6 +505,7 @@ function computeStaleQueue_(leads, submissions, invoices, nowOpt, thresholdOpt) 
       items.push({ kind: 'invoice_verify', id: inv.invoice_no || '', project_id: inv.project_id || '', label: sanitizeSingleLine_(inv.title || inv.invoice_no || '', 80), since: asString_(since), age_business_days: age, next_action: 'Verifikasi bukti pembayaran' });
     } else if ((status === 'UNPAID' || status === 'OVERDUE') && inv.due_date && String(inv.due_date).slice(0, 10) < todayStr) {
       const age = businessDaysSinceWib_(inv.due_date, now);
+      if (age === null || age <= threshold) return;
       counts.invoices++;
       items.push({ kind: 'invoice_overdue', id: inv.invoice_no || '', project_id: inv.project_id || '', label: sanitizeSingleLine_(inv.title || inv.invoice_no || '', 80), since: asString_(inv.due_date), age_business_days: age === null ? 0 : age, next_action: 'Ingatkan klien soal invoice lewat jatuh tempo' });
     }
@@ -2442,7 +2449,7 @@ function milestonesForBlueprint_(blueprintId) {
   if (!cust) return defaultMilestones_();
   return { urls: { staging: '', live: '', design: '', admin: '' },
     phases: cust.stages.map(function (st, i) {
-      return { phase: 'Fase ' + i, title: st.title, status: i === 0 ? 'DONE' : (i === 1 ? 'IN_PROGRESS' : 'PENDING'),
+      return { phase: 'Tahap ' + i, title: st.title, status: i === 0 ? 'DONE' : (i === 1 ? 'IN_PROGRESS' : 'PENDING'),
         termin_badge: st.termin_badge || '', target_date: '', notes: '', page_key: st.page_key || '', enabled: true };
     }) };
 }
@@ -4235,6 +4242,10 @@ function getAllBlueprints_() {
   return list.length ? list : defaults;
 }
 
+function blueprintExists_(bpId) {
+  const target = normalizeBlueprintId_(bpId || '');
+  return Boolean(target) && getAllBlueprints_().some(function (bp) { return bp.blueprint_id === target; });
+}
 function findBlueprintById_(bpId) {
   const target = normalizeBlueprintId_(bpId || 'COMPANY_PROFILE');
   const all = getAllBlueprints_();
@@ -5201,7 +5212,10 @@ function handleGetRequestConfig_(body) {
       return {
         blueprint_id: bp.blueprint_id,
         name: bp.name,
-        category: bp.category
+        category: bp.category,
+        default_price: bp.default_price,
+        default_dp_percent: bp.default_dp_percent,
+        default_timeline: bp.default_timeline
       };
     });
     return {
@@ -5275,7 +5289,10 @@ function handleGetRequestConfig_(body) {
     return {
       blueprint_id: bp.blueprint_id,
       name: bp.name,
-      category: bp.category
+      category: bp.category,
+      default_price: bp.default_price,
+      default_dp_percent: bp.default_dp_percent,
+      default_timeline: bp.default_timeline
     };
   });
   return {
@@ -5584,6 +5601,12 @@ function handleSubmitProjectRequest_(body) {
     }
     if (!isValidEmail_(clientEmail)) {
       return errOut_('VALIDATION', 'Format alamat email tidak valid.');
+    }
+    if (!briefSummary) return errOut_('VALIDATION', 'Ceritakan kebutuhan proyek secara singkat.');
+    const requestedBpId = normalizeBlueprintId_(body.blueprintId || body.blueprint_id || (invite && invite.preset_blueprint_id) || '');
+    if (!requestedBpId || !blueprintExists_(requestedBpId)) return errOut_('VALIDATION', 'Jenis layanan tidak dikenali. Pilih layanan yang tersedia.');
+    if (requestedBpId === 'CUSTOM_BLANK' && !sanitizeSingleLine_(body.customServiceName || body.custom_service_name || (body.payload && body.payload.custom_service_name) || '', 120)) {
+      return errOut_('VALIDATION', 'Tulis nama kebutuhan khusus Anda.');
     }
 
     const expectedOwnerKey = invite ? ('INV:' + invite.invite_code) : ('PUB:' + sha256Hex_(intakeToken || 'OPEN').slice(0, 16));
@@ -7410,7 +7433,7 @@ function handleAdminOverview_(body) {
   if (subSheet && subSheet.getLastRow() > 1) {
     const sCol = getHeaderColMap_(subSheet, HEADERS_SUBMISSIONS);
     const lastRow = subSheet.getLastRow();
-    const startRow = Math.max(2, lastRow - 99);
+    const startRow = 2;
     const numRows = lastRow - startRow + 1;
     const subRows = subSheet.getRange(startRow, 1, numRows, subSheet.getLastColumn()).getValues();
     for (let i = subRows.length - 1; i >= 0; i--) {
@@ -7443,7 +7466,7 @@ function handleAdminOverview_(body) {
   // dibatasi 10, jadi flag dihitung ulang per item agar tidak ada yang lolos.
   leads.forEach(function (l) {
     l.age_business_days = businessDaysSinceWib_(l.created_at);
-    l.is_stale = String(l.status || '').toUpperCase() === 'NEW' && l.age_business_days !== null && l.age_business_days > clientNumbers.stale_threshold_business_days;
+    l.is_stale = ['NEW','FOLLOW_UP'].indexOf(String(l.status || '').toUpperCase()) !== -1 && l.age_business_days !== null && l.age_business_days > clientNumbers.stale_threshold_business_days;
   });
   submissions.forEach(function (s) {
     s.age_business_days = businessDaysSinceWib_(s.submitted_at);
@@ -7456,7 +7479,7 @@ function handleAdminOverview_(body) {
     const since = status === 'VERIFYING' ? (inv.updated_at || inv.created_at || inv.issue_date) : inv.due_date;
     inv.age_business_days = businessDaysSinceWib_(since);
     inv.is_stale = (status === 'VERIFYING' && inv.age_business_days !== null && inv.age_business_days > clientNumbers.stale_threshold_business_days) ||
-      ((status === 'UNPAID' || status === 'OVERDUE') && Boolean(inv.due_date) && String(inv.due_date).slice(0, 10) < staleQueue.generated_at.slice(0, 10));
+      ((status === 'UNPAID' || status === 'OVERDUE') && inv.age_business_days !== null && inv.age_business_days > clientNumbers.stale_threshold_business_days);
   });
 
   const rootDriveId = String(settings.ROOT_DRIVE_FOLDER_ID || DEFAULT_ROOT_DRIVE_FOLDER_ID).trim() || DEFAULT_ROOT_DRIVE_FOLDER_ID;
@@ -7875,6 +7898,8 @@ function handleAdminConvertLeadToProject_(body) {
     }
 
     const bpId = normalizeBlueprintId_(opts.blueprint_id || lead.blueprint_id || '') || 'COMPANY_PROFILE';
+    if (!blueprintExists_(bpId)) return errOut_('VALIDATION', 'Template layanan tidak dikenali.');
+    if (lead.client_email && !isValidEmail_(lead.client_email)) return errOut_('VALIDATION', 'Email klien pada lead tidak valid. Perbaiki dulu sebelum konversi.');
     const bp = findBlueprintById_(bpId);
     const now = nowWib_();
     const activePages = normalizeActivePages_(opts.active_pages || activePagesForBlueprint_(bpId));
@@ -7890,7 +7915,7 @@ function handleAdminConvertLeadToProject_(body) {
         '1. Pembayaran dilakukan sesuai tahapan dan nominal resmi pada halaman Tagihan & Invoice.\n' +
         '2. Pengerjaan proyek dimulai setelah tahap Uang Muka (DP) terverifikasi.\n' +
         '3. Penambahan fitur besar atau perubahan di luar ruang lingkup proposal dicatat melalui halaman Permintaan Perubahan dan disepakati bersama terlebih dahulu.\n' +
-        '4. Pelunasan wajib diselesaikan sebelum serah terima akhir (BAST) dan peluncuran resmi.'
+        '4. Pelunasan wajib diselesaikan sebelum serah terima akhir hasil layanan, kecuali disepakati lain secara tertulis.'
       )).trim().slice(0, 1000),
       brief_notes: lead.brief_summary || '',
       price_agreed: false
@@ -8074,12 +8099,13 @@ function handleAdminSaveProject_(body) {
       return errOut_('VALIDATION', 'Proposal proyek ini sudah disetujui dan dikirim final, sehingga template layanan & ruang lingkup proposal tidak dapat diubah kembali kecuali status review dibuka ke Perlu Revisi di Tab 5.');
     }
     if (proposalLocked) bpId = existingBpId;
+    if (!blueprintExists_(bpId)) return errOut_('VALIDATION', 'Template layanan tidak dikenali.');
     const bp = findBlueprintById_(bpId);
 
     const activePages = normalizeActivePages_(p.active_pages || (existing ? existing.active_pages : null));
     const currentSettings = getSettingsMap_();
     const commercial = withResolvedStudioCommercial_(
-      p.commercial !== undefined ? p.commercial : (existing ? existing.commercial : {}),
+      Object.assign({}, existing ? existing.commercial : {}, p.commercial !== undefined ? p.commercial : {}),
       currentSettings
     );
     if (p.client_wa !== undefined) {
@@ -8152,6 +8178,9 @@ function handleAdminSaveProject_(body) {
       if (p.project_config === undefined || p.project_config.slug_aliases === undefined) {
         projectConfig.slug_aliases = Array.isArray(existing.project_config.slug_aliases) ? existing.project_config.slug_aliases.slice() : [];
       }
+      ['brief_answers','routing_answer','family','family_label','invoice_model','invoice_label','workflow_stages','intake_fields','page_labels'].forEach(function (k) {
+        if (p.project_config === undefined || p.project_config[k] === undefined) projectConfig[k] = existing.project_config[k];
+      });
     }
 
     const clientNameVal = sanitizeSheetCell_(String(p.client_name !== undefined ? p.client_name : (existing ? existing.client_name : projectId)).trim() || projectId);
@@ -8414,7 +8443,7 @@ function renumberMilestonesArray_(phases) {
     if (prefixNum) {
       ph.phase = prefixNum[1] + ' ' + num + (prefixNum[2] || '');
     } else if (/^Fase\b/i.test(raw)) {
-      ph.phase = 'Fase ' + num;
+      ph.phase = 'Tahap ' + num;
     } else {
       ph.phase = 'Tahap ' + num;
     }
@@ -9330,11 +9359,25 @@ function handleAdminSetPageReview_(body) {
       const sPidIdx = colIdx_(sCol, 'project_id', COL_AH_SUBMISSIONS.PROJECT_ID);
       const sPageIdx = colIdx_(sCol, 'page_key', COL_AH_SUBMISSIONS.PAGE_KEY);
       let foundSub = false;
+      const sModeIdx = colIdx_(sCol, 'mode', COL_AH_SUBMISSIONS.MODE);
+      const sAtIdx = colIdx_(sCol, 'submitted_at', COL_AH_SUBMISSIONS.SUBMITTED_AT);
+      let latestSubmitAt = '';
+      for (let j = 1; j < subRows.length; j++) {
+        if (normalizeProjectId_(asString_(subRows[j][sPidIdx])) === project.project_id &&
+            asString_(subRows[j][sPageIdx]).trim().toLowerCase() === pageKey &&
+            asString_(subRows[j][sModeIdx]).trim().toUpperCase() === 'SUBMIT') {
+          const at = asString_(subRows[j][sAtIdx]);
+          if (at > latestSubmitAt) latestSubmitAt = at;
+        }
+      }
       for (let i = 1; i < subRows.length; i++) {
         if (asString_(subRows[i][sIdIdx]).trim().toUpperCase() === submissionId) {
           if (normalizeProjectId_(asString_(subRows[i][sPidIdx])) !== project.project_id ||
               asString_(subRows[i][sPageIdx]).trim().toLowerCase() !== pageKey) {
             return errOut_('VALIDATION', 'ID kiriman tidak cocok dengan proyek atau halaman yang direview.');
+          }
+          if (asString_(subRows[i][sModeIdx]).trim().toUpperCase() !== 'SUBMIT' || asString_(subRows[i][sAtIdx]) < latestSubmitAt) {
+            return errOut_('VALIDATION', 'Hanya kiriman final terbaru yang dapat direview.');
           }
           subSheet.getRange(i + 1, colIdx_(sCol, 'review_status', COL_AH_SUBMISSIONS.REVIEW_STATUS) + 1).setValue(reviewStatus);
           subSheet.getRange(i + 1, colIdx_(sCol, 'review_note', COL_AH_SUBMISSIONS.REVIEW_NOTE) + 1).setValue(sanitizeSheetCell_(reviewNote));

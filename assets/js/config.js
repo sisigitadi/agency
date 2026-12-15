@@ -2425,7 +2425,7 @@ window.AgencyHubConfig = {
 {
       "blueprint_id": "MATERI_PRESENTASI",
       "name": "Materi Presentasi & Pelatihan (Add-on Narasumber)",
-      "category": "Narasumber & Pelatihan",
+      "category": "Acara & Pelatihan",
       "default_price": "Ditentukan Setelah Discovery Brief",
       "default_dp_percent": "DP 50% / Pelunasan 50%",
       "default_timeline": "Menyesuaikan Hasil Discovery Brief",
@@ -2597,7 +2597,26 @@ window.AgencyHubConfig = {
   ],
 
   getBlueprintCustomization: function (blueprintId) {
-    return this.BLUEPRINT_CUSTOMIZATION[blueprintId] || null;
+    if (this.BLUEPRINT_CUSTOMIZATION[blueprintId]) return this.BLUEPRINT_CUSTOMIZATION[blueprintId];
+    var internal = (this.INTERNAL_BLUEPRINT_IDS || []).indexOf(blueprintId) !== -1;
+    return {
+      family: internal ? 'web' : 'generic', family_label: internal ? 'Aplikasi Web & Chatbot' : 'Kustom',
+      invoice_model: 'standard', invoice_label: 'DP 50% / pelunasan 50%',
+      stages: [
+        { title: 'Pengajuan & Diskusi Kebutuhan', page_key: 'kickoff', termin_badge: '' },
+        { title: 'Proposal & Kesepakatan', page_key: 'proposal', termin_badge: '' },
+        { title: 'DP & Mulai Pengerjaan', page_key: 'invoice', termin_badge: 'DP 50%' },
+        { title: 'Pengumpulan Data & Materi', page_key: 'data', termin_badge: '' },
+        { title: 'Pengerjaan & Peninjauan', page_key: 'revisi', termin_badge: '' },
+        { title: 'Uji Coba & Persetujuan', page_key: 'uat', termin_badge: '' },
+        { title: 'Pelunasan & Serah Terima', page_key: 'bast', termin_badge: 'PELUNASAN' }
+      ],
+      active_pages: { kickoff: true, proposal: true, invoice: true, data: true, revisi: true, uat: true, golive: internal, bast: true },
+      page_labels: {},
+      intake_fields: ['Hasil akhir yang diharapkan', 'Target waktu', 'Batasan atau syarat khusus'],
+      routing_question: 'Seberapa jelas kebutuhan Anda saat ini?',
+      routing_options: ['Sudah jelas, tinggal proposal', 'Masih perlu diskusi', 'Butuh rekomendasi pendekatan']
+    };
   },
   milestonesForBlueprint: function (blueprintId) {
     var cust = this.getBlueprintCustomization(blueprintId);

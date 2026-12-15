@@ -256,13 +256,13 @@
       industry: ['Bidang Usaha / Industri', 'Contoh: Konstruksi, Klinik, Konsultan, Kuliner, Edukasi', 'Industry / Business Field', 'Example: Construction, Healthcare, Consulting, F&B, Education'],
       title: ['Judul / Kebutuhan Khusus', 'Contoh: Kebutuhan khusus yang ingin dicapai', 'Specific Title / Need', 'Example: The specific need you want to achieve'],
       goals: ['Tujuan Utama & Target Pengguna', 'Contoh: Hasil yang diharapkan dan siapa penggunanya', 'Main Goal & Target Users', 'Example: The outcome you want and who it is for'],
-      upload: ['Unggah dokumen pendukung bila ada (maks. 100 MB/file). Jangan unggah kata sandi atau kredensial.', 'Upload supporting documents if any (max. 100 MB/file). Never upload passwords or credentials.'] },
+      upload: ['Unggah dokumen pendukung bila ada (maks. 15 MB/file). Jangan unggah kata sandi atau kredensial.', 'Upload supporting documents if any (max. 15 MB/file). Never upload passwords or credentials.'] },
     acara: { webFields: false,
       deadline: ['Tanggal Acara / Target Pelaksanaan', 'Event Date / Target Date'],
       industry: ['Bidang Penyelenggara / Audiens', 'Contoh: Dinas, kampus, komunitas UMKM, perusahaan', 'Organizer / Audience Sector', 'Example: Government office, campus, SME community, company'],
       title: ['Judul Acara / Topik yang Diminta', 'Contoh: Seminar AI untuk UMKM', 'Event Title / Requested Topic', 'Example: AI Seminar for SMEs'],
       goals: ['Tujuan Acara & Target Peserta', 'Contoh: Peserta bisa praktik prompt untuk promosi usaha', 'Event Goal & Target Participants', 'Example: Participants can practice prompts for business promotion'],
-      upload: ['Unggah rundown, TOR, atau materi lama bila ada (maks. 100 MB/file).', 'Upload the rundown, TOR, or previous materials if any (max. 100 MB/file).'] },
+      upload: ['Unggah rundown, TOR, atau materi lama bila ada (maks. 15 MB/file).', 'Upload the rundown, TOR, or previous materials if any (max. 15 MB/file).'] },
     keamanan: { webFields: true,
       deadline: ['Target Tanggal Laporan / Selesai', 'Target Report / Completion Date'],
       industry: ['Sektor Organisasi', 'Contoh: Klinik, e-commerce, instansi, perusahaan jasa', 'Organization Sector', 'Example: Clinic, e-commerce, institution, services company'],
@@ -270,13 +270,13 @@
       reference: ['URL Terkait Lainnya (Jika Ada)', 'https://api.brandanda.com, https://portal.brandanda.com', 'Other Related URLs (If Any)', 'https://api.yourbrand.com, https://portal.yourbrand.com'],
       title: ['Judul Kebutuhan Keamanan', 'Contoh: Audit keamanan website toko online', 'Security Need Title', 'Example: Security audit for our online store website'],
       goals: ['Tujuan & Risiko yang Dikhawatirkan', 'Contoh: Tahu celah sebelum kampanye besar; khawatir data pelanggan bocor', 'Goal & Risks You Worry About', 'Example: Know the gaps before a big campaign; worried about customer data leaks'],
-      upload: ['Unggah tangkapan layar error atau contoh log yang sudah disamarkan (maks. 100 MB/file). Jangan unggah kata sandi/kredensial.', 'Upload error screenshots or redacted sample logs (max. 100 MB/file). Never upload passwords/credentials.'] },
+      upload: ['Unggah tangkapan layar error atau contoh log yang sudah disamarkan (maks. 15 MB/file). Jangan unggah kata sandi/kredensial.', 'Upload error screenshots or redacted sample logs (max. 15 MB/file). Never upload passwords/credentials.'] },
     ai_data: { webFields: false,
       deadline: ['Target Mulai / Selesai Batch', 'Target Start / Batch Completion Date'],
       industry: ['Bidang Proses / Data', 'Contoh: Layanan pelanggan, penjualan, operasional, edukasi', 'Process / Data Area', 'Example: Customer service, sales, operations, education'],
       title: ['Judul Kebutuhan AI / Data', 'Contoh: Evaluasi jawaban chatbot bahasa Indonesia', 'AI / Data Need Title', 'Example: Evaluating Indonesian chatbot answers'],
       goals: ['Tujuan Utama & Pengguna Hasilnya', 'Contoh: Kualitas jawaban naik; hasilnya dipakai tim CS', 'Main Goal & Who Uses the Result', 'Example: Better answer quality; results used by the CS team'],
-      upload: ['Unggah contoh dataset, guideline, atau rubrik bila ada (maks. 100 MB/file). Samarkan data pribadi.', 'Upload sample datasets, guidelines, or rubrics if any (max. 100 MB/file). Redact personal data.'] },
+      upload: ['Unggah contoh dataset, guideline, atau rubrik bila ada (maks. 15 MB/file). Samarkan data pribadi.', 'Upload sample datasets, guidelines, or rubrics if any (max. 15 MB/file). Redact personal data.'] },
     web: { webFields: true,
       deadline: ['Target Tanggal Selesai', 'Target Completion Date'],
       industry: ['Bidang Usaha / Industri', 'Contoh: Konstruksi, Klinik, Konsultan, Kuliner, Edukasi', 'Industry / Business Field', 'Example: Construction, Healthcare, Consulting, F&B, Education'],
@@ -284,7 +284,7 @@
       reference: ['Contoh Website Referensi yang Disukai', 'https://contoh1.com, https://contoh2.com', 'Favorite Reference Websites', 'https://example1.com, https://example2.com'],
       title: ['Judul / Kebutuhan Khusus Proyek', 'Contoh: Website Company Profile Dua Bahasa', 'Specific Project Title / Type', 'Example: Bilingual Company Profile Website'],
       goals: ['Tujuan Utama & Target Pengunjung', 'Contoh: Meningkatkan kepercayaan mitra bisnis & pesan WhatsApp', 'Main Goal & Target Audience', 'Example: Increase partner trust and WhatsApp inquiries'],
-      upload: ['Unggah logo, sketsa, atau dokumen kebutuhan bila ada (maks. 100 MB/file).', 'Upload logos, sketches, or requirement documents if any (max. 100 MB/file).'] },
+      upload: ['Unggah logo, sketsa, atau dokumen kebutuhan bila ada (maks. 15 MB/file).', 'Upload logos, sketches, or requirement documents if any (max. 15 MB/file).'] },
     visibilitas: { webFields: true,
       deadline: ['Target Tanggal Audit Selesai', 'Target Audit Completion Date'],
       industry: ['Bidang Usaha / Topik Website', 'Contoh: Klinik gigi, jasa hukum, kuliner, edukasi', 'Business Field / Website Topic', 'Example: Dental clinic, legal services, F&B, education'],
@@ -292,7 +292,7 @@
       reference: ['Website Kompetitor / Pembanding', 'https://kompetitor1.com, https://kompetitor2.com', 'Competitor / Comparison Websites', 'https://competitor1.com, https://competitor2.com'],
       title: ['Judul Kebutuhan Visibilitas', 'Contoh: Audit SEO/GEO website klinik', 'Visibility Need Title', 'Example: SEO/GEO audit for our clinic website'],
       goals: ['Target Pencarian & Audiens', 'Contoh: Muncul untuk pencarian klinik gigi Tangerang', 'Search Target & Audience', 'Example: Show up for dental clinic Tangerang searches'],
-      upload: ['Unggah tangkapan layar Search Console/Analytics bila ada (maks. 100 MB/file).', 'Upload Search Console/Analytics screenshots if any (max. 100 MB/file).'] },
+      upload: ['Unggah tangkapan layar Search Console/Analytics bila ada (maks. 15 MB/file).', 'Upload Search Console/Analytics screenshots if any (max. 15 MB/file).'] },
     retainer: { webFields: true,
       deadline: ['Target Tanggal Mulai Perawatan', 'Target Maintenance Start Date'],
       industry: ['Bidang Usaha / Jenis Sistem', 'Contoh: Toko online, portal anggota, website perusahaan', 'Business Field / System Type', 'Example: Online store, member portal, company website'],
@@ -300,13 +300,13 @@
       reference: ['Halaman / Fitur yang Sering Diubah', 'Contoh: Halaman promo, katalog produk, formulir pendaftaran', 'Pages / Features Changed Often', 'Example: Promo page, product catalog, registration form'],
       title: ['Judul Kebutuhan Perawatan', 'Contoh: Maintenance website dan perubahan kecil bulanan', 'Maintenance Need Title', 'Example: Website maintenance and monthly small changes'],
       goals: ['Tujuan Perawatan & Penggunanya', 'Contoh: Website selalu mutakhir; dipakai tim marketing', 'Maintenance Goal & Its Users', 'Example: Keep the site current; used by the marketing team'],
-      upload: ['Unggah daftar perubahan atau tangkapan layar masalah bila ada (maks. 100 MB/file). Jangan unggah kata sandi.', 'Upload change lists or problem screenshots if any (max. 100 MB/file). Never upload passwords.'] },
+      upload: ['Unggah daftar perubahan atau tangkapan layar masalah bila ada (maks. 15 MB/file). Jangan unggah kata sandi.', 'Upload change lists or problem screenshots if any (max. 15 MB/file). Never upload passwords.'] },
     konten: { webFields: false,
       deadline: ['Target Tanggal Tayang / Selesai', 'Target Publish / Completion Date'],
       industry: ['Bidang Brand / Topik Konten', 'Contoh: Edukasi AI, keamanan siber UMKM, promosi produk', 'Brand Field / Content Topic', 'Example: AI education, SME cybersecurity, product promotion'],
       title: ['Judul / Tema Konten', 'Contoh: Video edukasi phishing untuk karyawan', 'Content Title / Theme', 'Example: Phishing education video for employees'],
       goals: ['Tujuan Konten & Target Audiens', 'Contoh: Karyawan paham phishing; tayang di Instagram/TikTok', 'Content Goal & Target Audience', 'Example: Staff understand phishing; published on Instagram/TikTok'],
-      upload: ['Unggah aset brand, naskah, atau foto produk bila ada (maks. 100 MB/file).', 'Upload brand assets, scripts, or product photos if any (max. 100 MB/file).'] }
+      upload: ['Unggah aset brand, naskah, atau foto produk bila ada (maks. 15 MB/file).', 'Upload brand assets, scripts, or product photos if any (max. 15 MB/file).'] }
   };
 
   function syncOptionalDetails(cust, bp) {
@@ -322,11 +322,11 @@
       const label = document.getElementById(labelId);
       const input = document.getElementById(inputId);
       if (!values) return;
-      if (label) label.textContent = en ? values[2] : values[0];
+      if (label) label.textContent = (en ? values[2] : values[0]) + (en ? ' (Optional)' : ' (Opsional)');
       if (input && values.length > 2) input.placeholder = en ? values[3] : values[1];
     };
     const deadlineLabel = document.getElementById('req-target-deadline-label');
-    if (deadlineLabel) deadlineLabel.textContent = en ? copy.deadline[1] : copy.deadline[0];
+    if (deadlineLabel) deadlineLabel.textContent = (en ? copy.deadline[1] : copy.deadline[0]) + (en ? ' (Optional)' : ' (Opsional)');
     setField('req-industry-label', 'req-industry', copy.industry);
     setField('req-project-type-label', 'req-project-type', copy.title);
     setField('req-goals-label', 'req-goals', copy.goals);
@@ -417,7 +417,10 @@
     }).join('');
   }
 
+  let lastBlueprintArgs = null;
   function renderBlueprintsSelect(blueprints, selectedId, preselected, invalidSlug) {
+    captureBriefAnswers();
+    lastBlueprintArgs = { blueprints, selectedId, preselected, invalidSlug };
     const sel = document.getElementById('req-blueprint-id');
     const hintEl = document.getElementById('req-blueprint-hint');
     const customWrap = document.getElementById('req-custom-service-wrap');
@@ -595,9 +598,10 @@
     const customServiceName = customInput ? customInput.value.trim() : '';
     const extraType = document.getElementById('req-project-type').value.trim();
     const budgetEl = document.getElementById('req-budget-range');
+    const canonicalBp = (C.DEFAULT_BLUEPRINTS || []).find(b => b.blueprint_id === bpId);
     const resolvedType = (bpId === 'CUSTOM_BLANK' && customServiceName)
       ? customServiceName
-      : (extraType || customServiceName || optText);
+      : (extraType || customServiceName || (canonicalBp && canonicalBp.name) || optText);
     return {
       clientName: document.getElementById('req-client-name').value.trim(),
       companyName: document.getElementById('req-company-name').value.trim(),
@@ -606,6 +610,7 @@
       blueprintId: bpId,
       customServiceName,
       projectType: resolvedType,
+      extraTitle: extraType,
       industry: document.getElementById('req-industry').value.trim(),
       goals: document.getElementById('req-goals').value.trim(),
       briefSummary: document.getElementById('req-brief-summary').value.trim(),
@@ -632,7 +637,7 @@
       'req-client-email': d.clientEmail,
       'req-client-wa': d.clientWa,
       'req-custom-service': d.customServiceName,
-      'req-project-type': d.projectType,
+      'req-project-type': d.extraTitle,
       'req-industry': d.industry,
       'req-goals': d.goals,
       'req-brief-summary': d.briefSummary,
@@ -682,7 +687,7 @@
       const hasExtra = Boolean(
         (d.attachments && d.attachments.length) ||
         d.targetDeadline ||
-        d.projectType || d.industry || d.goals || d.referenceUrls || d.existingDomain
+        d.extraTitle || d.industry || d.goals || d.referenceUrls || d.existingDomain
       );
       if (hasExtra) extraDetails.open = true;
     }
@@ -927,7 +932,7 @@
       configReadyOk = true;
 
       const extraDetails = document.getElementById('intake-extra-details');
-      if (extraDetails) extraDetails.open = false;
+      if (extraDetails && !provisionalShown) extraDetails.open = false;
 
       if (!provisionalShown) {
         try {
@@ -1018,7 +1023,7 @@
       if (!(await awaitConfigReady())) { U.showToast(isEn() ? 'Form is still connecting, please retry in a moment.' : 'Formulir masih menghubungkan, coba lagi sebentar.'); return; }
       const input = document.getElementById('req-attachment-file');
       const file = input.files && input.files[0];
-      const maxMb = (Api.HubState.requestConfig && Api.HubState.requestConfig.max_upload_mb) || 100;
+      const maxMb = (Api.HubState.requestConfig && Api.HubState.requestConfig.max_upload_mb) || 15;
       const check = U.validateFileForUpload(file, maxMb);
       if (!check.ok) {
         U.showToast(check.error);
@@ -1315,7 +1320,7 @@
       Api.HubState.inviteCode = '';
       Api.HubState.intakeAttachments = [];
       const extraDetails = document.getElementById('intake-extra-details');
-      if (extraDetails) extraDetails.open = false;
+      if (extraDetails && !provisionalShown) extraDetails.open = false;
       document.getElementById('intake-invite-banner').classList.add('hidden');
       loadIntakeView('');
     });
@@ -1325,7 +1330,9 @@
       if (!intakeView || intakeView.classList.contains('hidden')) return;
       renderAttachmentsList();
       const bpSel = document.getElementById('req-blueprint-id');
-      if (bpSel) bpSel.dispatchEvent(new Event('change'));
+      if (bpSel && lastBlueprintArgs) {
+        renderBlueprintsSelect(lastBlueprintArgs.blueprints, bpSel.value, lastBlueprintArgs.preselected, lastBlueprintArgs.invalidSlug && !bpSel.value);
+      } else if (bpSel) bpSel.dispatchEvent(new Event('change'));
     });
   }
 

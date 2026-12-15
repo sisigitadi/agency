@@ -913,12 +913,15 @@
 
   function applyStudioBranding(agencyName, agencyTagline) {
     const C = global.AgencyHubConfig || {};
-    const name = String(agencyName || C.DEFAULT_AGENCY_NAME || 'Agency Hub Studio').trim();
+    const hub = global.AgencyHubApi && global.AgencyHubApi.HubState;
+    if (hub && agencyName) hub.agencyName = String(agencyName).trim();
+    if (hub && agencyTagline) hub.agencyTagline = String(agencyTagline).trim();
+    const name = String(agencyName || (hub && hub.agencyName) || C.DEFAULT_AGENCY_NAME || 'Agency Hub Studio').trim();
     const defaultTag = tr('app.tagline', C.DEFAULT_AGENCY_TAGLINE || 'Portal Permintaan & Pengelolaan Proyek Klien');
-    const suppliedTag = String(agencyTagline || '').trim();
+    const suppliedTag = String(agencyTagline || (hub && hub.agencyTagline) || '').trim();
     const isDefaultTag = !suppliedTag
       || suppliedTag === 'Portal Permintaan & Pengelolaan Proyek Klien'
-      || suppliedTag === 'Client Project Request & Management Portal';
+      || suppliedTag === 'Client Project Request & Management Portal' || suppliedTag === 'Client Request & Project Delivery Portal';
     const tagline = isDefaultTag ? defaultTag : suppliedTag;
     document.querySelectorAll('[data-agency-name="1"]').forEach(el => {
       el.textContent = name;
@@ -1127,8 +1130,8 @@
   function isProjectPriceAgreed(proj, invoicesOpt) {
     if (!proj || typeof proj !== 'object') return false;
     const com = proj.commercial || {};
-    if (com.price_agreed === true) return true;
     if (com.price_agreement_revoked === true) return false;
+    if (com.price_agreed === true) return true;
     if (proj.proposal_agreed_for_contact === true || proj.proposal_finalized === true) return true;
     const revMap = proj.review_status || {};
     const propRev = revMap.proposal && String(revMap.proposal.status || '').toUpperCase();
@@ -1138,7 +1141,7 @@
       return true;
     }
     const invList = Array.isArray(invoicesOpt) ? invoicesOpt : (Array.isArray(proj.invoices) ? proj.invoices : []);
-    if (invList.some(inv => inv && String(inv.status || '').toUpperCase() !== 'DRAFT')) return true;
+    if (invList.some(inv => inv && ['UNPAID','VERIFYING','OVERDUE','PAID'].indexOf(String(inv.status || '').toUpperCase()) !== -1)) return true;
     return false;
   }
 

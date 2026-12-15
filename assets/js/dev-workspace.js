@@ -1706,7 +1706,7 @@
       document.getElementById('adm-tg-chatid').value = s.TELEGRAM_CHAT_ID || '';
       document.getElementById('adm-tg-enabled').checked = Boolean(s.TELEGRAM_ENABLED);
       document.getElementById('adm-tg-on-draft').checked = Boolean(s.TELEGRAM_ON_DRAFT);
-      document.getElementById('adm-max-mb').value = s.MAX_UPLOAD_MB || 100;
+      document.getElementById('adm-max-mb').value = s.MAX_UPLOAD_MB || 15;
       const clientNums = U.clientNumbers(s);
       document.getElementById('adm-sla-response').value = clientNums.sla_response_business_days;
       document.getElementById('adm-sla-review').value = clientNums.sla_review_business_days;
@@ -2335,6 +2335,7 @@
     const openInvs = invs.filter(i => i.status === 'UNPAID' || i.status === 'VERIFYING' || i.status === 'OVERDUE');
     const openTotal = Math.round(openInvs.reduce((s, i) => s + (Number(i.grand_total) || 0), 0));
     const remainingTotal = agreedTotal > 0 ? Math.max(0, agreedTotal - paidTotal) : openTotal;
+    const unbilledTotal = agreedTotal > 0 ? Math.max(0, agreedTotal - paidTotal - openTotal) : 0;
     return {
       proj,
       agreedRaw,
@@ -2343,7 +2344,8 @@
       paidCount: paidInvs.length,
       openTotal,
       openCount: openInvs.length,
-      remainingTotal
+      remainingTotal,
+      unbilledTotal
     };
   }
 
@@ -2392,7 +2394,7 @@
       if (proj && agreed) {
         const fin = getProjectFinanceSummary(pid);
         const agreedText = fin.agreedTotal > 0 ? U.formatIdr(fin.agreedTotal) : (fin.agreedRaw || '-');
-        const remBadge = (fin.agreedTotal > 0 && fin.remainingTotal === 0 && fin.paidTotal > 0)
+        const remBadge = (fin.agreedTotal > 0 && fin.remainingTotal === 0 && fin.paidTotal > 0 && fin.openCount === 0)
           ? ' <span class="badge badge-ok">' + U.escapeHtml(isEn() ? 'SETTLED' : 'LUNAS') + '</span>'
           : '';
         summaryStrip.classList.remove('hidden');
@@ -2446,7 +2448,7 @@
     const fin = getProjectFinanceSummary(pid);
     box.classList.remove('hidden');
     const agreedText = fin.agreedTotal > 0 ? U.formatIdr(fin.agreedTotal) : (fin.agreedRaw || (isEn() ? 'Not set yet' : 'Belum ditentukan'));
-    const remBadge = (fin.agreedTotal > 0 && fin.remainingTotal === 0 && fin.paidTotal > 0)
+    const remBadge = (fin.agreedTotal > 0 && fin.remainingTotal === 0 && fin.paidTotal > 0 && fin.openCount === 0)
       ? '<span class="badge badge-ok" style="margin-left:6px;">' + (isEn() ? 'SETTLED' : 'LUNAS PENUH') + '</span>'
       : '';
     box.innerHTML =
@@ -2503,7 +2505,7 @@
   }
 
   function resetInvoiceBuilder() {
-    const today = new Date().toISOString().slice(0, 10);
+    const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta' }).format(new Date());
     const builderCard = document.getElementById('dev-invoice-builder-card');
     if (builderCard) U.clearFieldErrors(builderCard);
     U.clearFormErrorSummary('invoice-builder-error');
@@ -2535,7 +2537,7 @@
     const agreed = fin.agreedTotal;
     const m = String(com.dp_percent || '50%').match(/(\d+)\s*%/);
     const dpPct = m ? Math.min(100, Math.max(1, Number(m[1]))) : 50;
-    const today = new Date().toISOString().slice(0, 10);
+    const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta' }).format(new Date());
     const pcfg = proj.project_config || {};
     const cust = (C.getBlueprintCustomization && C.getBlueprintCustomization(proj.blueprint_id)) || {};
     const invModel = String(pcfg.invoice_model || cust.invoice_model || 'dp').toLowerCase();
@@ -2555,7 +2557,7 @@
 
     if (kind === 'dp') {
       pendingInvoiceTermCode = 'DP' + dpPct;
-      const amt = agreed > 0 ? Math.round(agreed * (dpPct / 100)) : 0;
+      const amt = agreed > 0 ? Math.min(fin.unbilledTotal, Math.round(agreed * (dpPct / 100))) : 0;
       const dpTitle = invModel === 'event' ? 'DP Booking Tanggal ' : (invModel === 'batch' ? 'DP Evaluasi Batch ' : (invModel === 'recurring' ? 'Invoice Periode Berjalan ' : 'Termin Uang Muka DP '));
       document.getElementById('inv-b-title').value = dpTitle + dpPct + '% (' + (proj.client_name || pid) + ')';
       document.getElementById('inv-b-admin-note').value =
@@ -2566,7 +2568,7 @@
       Api.HubState.invBuilderItems = [{ description: dpTitle.trim() + ' ' + dpPct + '% (' + (com.sow_number || pid) + ')', note: '', qty: 1, unit_price: amt }];
     } else if (kind === 'mid') {
       pendingInvoiceTermCode = 'T30';
-      const amt = agreed > 0 ? Math.round(agreed * 0.30) : 0;
+      const amt = agreed > 0 ? Math.min(fin.unbilledTotal, Math.round(agreed * 0.30)) : 0;
       document.getElementById('inv-b-title').value = (isEn() ? 'Progress Milestone Term (' : 'Termin Progres Pengerjaan (') + (proj.client_name || pid) + ')';
       document.getElementById('inv-b-admin-note').value =
         invModel === 'event' ? 'Termin progres persiapan materi dan rundown acara.'
@@ -2577,7 +2579,7 @@
       Api.HubState.invBuilderItems = [{ description: (isEn() ? 'Progress Term 30% (' : 'Termin Progres 30% (') + (com.sow_number || pid) + ')', note: '', qty: 1, unit_price: amt }];
     } else if (kind === 'full') {
       pendingInvoiceTermCode = 'T100';
-      const amt = agreed > 0 ? agreed : 0;
+      const amt = agreed > 0 ? fin.unbilledTotal : 0;
       document.getElementById('inv-b-title').value = (isEn() ? 'Full Project Settlement (' : 'Tagihan Penuh 100% Proyek (') + (proj.client_name || pid) + ')';
       document.getElementById('inv-b-admin-note').value = isEn()
         ? 'Full one-time settlement for the agreed project package.'
@@ -2586,7 +2588,7 @@
     } else {
       const remPct = Math.max(1, Math.min(99, 100 - dpPct));
       pendingInvoiceTermCode = agreed > 0 ? ('PL' + remPct) : 'PL';
-      const remAmt = agreed > 0 ? fin.remainingTotal : 0;
+      const remAmt = agreed > 0 ? fin.unbilledTotal : 0;
       document.getElementById('inv-b-title').value = (invModel === 'event' ? 'Pelunasan Acara (' : invModel === 'batch' ? 'Pelunasan & Serah Dataset (' : invModel === 'recurring' ? 'Pelunasan Periode (' : 'Termin Pelunasan Akhir (') + (proj.client_name || pid) + ')';
       document.getElementById('inv-b-admin-note').value =
         invModel === 'event' ? 'Pelunasan sisa tagihan acara sebelum hari-H / sesuai kesepakatan institusi.'
@@ -2634,7 +2636,7 @@
     projects.forEach(p => {
       agreedByPid[p.project_id] = U.isProjectPriceAgreed(p, all.filter(x => x.project_id === p.project_id));
     });
-    let invoices = (fProj ? all.filter(x => x.project_id === fProj) : all).filter(x => agreedByPid[x.project_id]);
+    let invoices = (fProj ? all.filter(x => x.project_id === fProj) : all);
     if (rawQ) {
       invoices = invoices.filter(inv => {
         const proj = projects.find(p => p.project_id === inv.project_id) || {};
@@ -4212,7 +4214,7 @@
               project_id: document.getElementById('conv-lead-custom-pid').value.trim().toUpperCase(),
               blueprint_id: targetBpId,
               package_price: document.getElementById('conv-lead-price').value.trim(),
-              active_pages: { kickoff: true, proposal: true, revisi: false, data: true, invoice: true, uat: false, golive: false, bast: false }
+              active_pages: C.activePagesForBlueprint(targetBpId)
             }
           }, 'POST');
           if (checkAuthExpiredResponse(res)) return;
@@ -4946,11 +4948,11 @@
       if (brandNameVal || (existing.submitted_brand_name && normalizeBrandCompare(brandNameVal) === normalizeBrandCompare(existing.submitted_brand_name))) {
         nextClarifiedFor = existing.submitted_brand_name || brandNameVal;
       }
-      const projectConfig = {
+      const projectConfig = Object.assign({}, existingCfg, {
         in_scope: document.getElementById('adm-cfg-in-scope').value.split(/\r?\n/).map(s => s.trim()).filter(Boolean),
         out_scope: document.getElementById('adm-cfg-out-scope').value.split(/\r?\n/).map(s => s.trim()).filter(Boolean),
         deliverables: parseLinesToDeliverables(document.getElementById('adm-cfg-deliverables').value, 'MOD'),
-        data_blocks: dataBlocks.length ? dataBlocks : ['brand_identity', 'visual_assets'],
+        data_blocks: dataBlocks,
         data_block_order: dbItems.map(x => x.key),
         custom_data_blocks: customDataBlocksPayload,
         scope_field_order: scopeFieldOrder,
@@ -4963,13 +4965,13 @@
         margin_notes: Array.isArray(existingCfg.margin_notes) ? existingCfg.margin_notes : [],
         is_archived: Boolean(existingCfg.is_archived || existing.is_archived),
         archived_at: existingCfg.archived_at || existing.archived_at || '',
-        checklists: {
+        checklists: Object.assign({}, existingChk, {
           uat_design: Api.HubState.pendingProjectUatDesign || existingChk.uat_design || C.DEFAULT_BLUEPRINTS[0].checklists.uat_design,
           uat_cases: parseLinesToUatCases(document.getElementById('adm-cfg-uat').value),
           golive: document.getElementById('adm-cfg-golive').value.split(/\r?\n/).map(s => s.trim()).filter(Boolean),
           bast: document.getElementById('adm-cfg-bast').value.split(/\r?\n/).map(s => s.trim()).filter(Boolean)
-        }
-      };
+        })
+      });
 
       const ovSettings = (Api.HubState.adminOverview && Api.HubState.adminOverview.settings) || {};
       const fallbackDevName = String(ovSettings.AGENCY_NAME || document.getElementById('adm-agency-name').value || C.DEFAULT_AGENCY_NAME).trim();
@@ -4986,7 +4988,7 @@
         is_portal_active: document.getElementById('adm-portal-active').checked,
         active_pages: activePages,
         project_config: projectConfig,
-        commercial: {
+        commercial: Object.assign({}, existingCom, {
           sow_number: document.getElementById('adm-sow-number').value.trim(),
           package_price: document.getElementById('adm-package-price').value.trim(),
           dp_percent: document.getElementById('adm-dp-percent').value.trim(),
@@ -4999,7 +5001,7 @@
           price_agreed: existingCom.price_agreed,
           price_agreed_at: existingCom.price_agreed_at || '',
           price_agreed_by: existingCom.price_agreed_by || ''
-        }
+        })
       };
       if (newClientPin) projectPayload.access_pin = newClientPin;
       if (devMilestonesDirtyPid === pid && Array.isArray(Api.HubState.devMilestones) && Api.HubState.devMilestones.length) {
@@ -6028,6 +6030,20 @@
       const newTgToken = document.getElementById('adm-tg-token').value.trim();
       const clearTgToken = document.getElementById('adm-clear-tg-token').checked;
 
+      const numberFields = [
+        ['adm-max-mb', 1, 15], ['adm-sla-response', 1, 30], ['adm-sla-review', 1, 30],
+        ['adm-proposal-validity', 1, 90], ['adm-client-session-hours', 1, 72], ['adm-stale-threshold', 1, 30]
+      ];
+      for (const [fid, lo, hi] of numberFields) {
+        const el = document.getElementById(fid);
+        const val = Number(el && el.value);
+        if (!el || el.value === '' || !Number.isFinite(val) || val < lo || val > hi) {
+          U.setFieldError(el, 'Isi angka ' + lo + '-' + hi + '.');
+          U.showToast('Angka pengaturan harus diisi dalam rentang yang tertera, tidak boleh kosong.');
+          if (el) el.focus();
+          return;
+        }
+      }
       const settingsPayload = {
         AGENCY_NAME: agencyName,
         AGENCY_TAGLINE: document.getElementById('adm-agency-tagline').value.trim(),
@@ -6044,7 +6060,7 @@
         CLEAR_TELEGRAM_TOKEN: clearTgToken,
         TELEGRAM_CHAT_ID: document.getElementById('adm-tg-chatid').value.trim(),
         TELEGRAM_ON_DRAFT: document.getElementById('adm-tg-on-draft').checked,
-        MAX_UPLOAD_MB: document.getElementById('adm-max-mb').value || '100',
+        MAX_UPLOAD_MB: document.getElementById('adm-max-mb').value || '15',
         SLA_RESPONSE_BUSINESS_DAYS: document.getElementById('adm-sla-response').value,
         SLA_REVIEW_BUSINESS_DAYS: document.getElementById('adm-sla-review').value,
         PROPOSAL_VALIDITY_DAYS: document.getElementById('adm-proposal-validity').value,

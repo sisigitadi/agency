@@ -28,6 +28,9 @@
   --line: #DCD5C2;
   --ok-bg: #EAF3E0;
   --ok-ink: #143D17;
+  --line-strong: #8A7A63;
+  --shadow-sm: 2px 2px 0 rgba(27,23,18,.14);
+  --ink-muted: #665B4D;
   --ok-border: #1E6B2E;
   --warn-bg: #FCF1DF;
   --warn-ink: #7A4B12;
@@ -862,7 +865,7 @@ code, .mono {
    Basis judul membuat badge turun utuh ke baris berikut di chip sempit,
    bukan memeras badge sampai huruf terakhir (N pada PELUNASAN) turun. */
 .family-stage-title {
-  flex: 1 1 150px; min-width: 0; overflow-wrap: break-word; word-break: normal;
+  flex: 1 1 110px; min-width: 0; overflow-wrap: break-word; word-break: normal;
 }
 .family-stage-chips li .badge {
   flex: 0 0 auto; width: max-content; min-width: max-content; max-width: none;
@@ -3781,4 +3784,19 @@ img, video { height: auto; }
   #developer-workspace-view .nav-strip { position: sticky; top: 0; z-index: 50; }
   .dev-theme .mobile-nav-select { min-height: 44px; }
   html { scroll-padding-top: 76px; }
+}
+
+/* Comprehensive audit r118: neatness/visibility */
+.badge { text-align: center; justify-content: center; }
+.family-panel-head .badge, .family-menu-chips .badge { line-height: 1.35; }
+.details-card-featured { margin-top: 16px; }
+.brand-tagline { min-height: 1.35em; }
+@media (max-width: 639px) {
+  html { scroll-padding-top: 168px; }
+  .family-stage-chips li { width: 100%; border-radius: 14px; }
+  .family-stage-title { flex-basis: 120px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto !important; }
+  *, *::before, *::after { animation-iteration-count: 1 !important; }
 }

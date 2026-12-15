@@ -248,7 +248,7 @@
         TELEGRAM_BOT_TOKEN: '',
         TELEGRAM_CHAT_ID: '',
         TELEGRAM_ON_DRAFT: false,
-        MAX_UPLOAD_MB: 100,
+        MAX_UPLOAD_MB: 15,
         SLA_RESPONSE_BUSINESS_DAYS: 1,
         SLA_REVIEW_BUSINESS_DAYS: 1,
         PROPOSAL_VALIDITY_DAYS: 14,
@@ -327,7 +327,7 @@
               '1. Pembayaran dilakukan sesuai tahapan dan nominal resmi pada halaman Tagihan & Invoice.',
               '2. Pengerjaan proyek dimulai setelah tahap Uang Muka (DP) terverifikasi.',
               '3. Penambahan fitur besar atau perubahan di luar ruang lingkup proposal dicatat melalui halaman Permintaan Perubahan dan disepakati bersama terlebih dahulu.',
-              '4. Pelunasan wajib diselesaikan sebelum serah terima akhir (BAST) dan peluncuran resmi.'
+              '4. Pelunasan wajib diselesaikan sebelum serah terima akhir hasil layanan, kecuali disepakati lain secara tertulis.'
             ].join('\n'),
             brief_notes: '',
             price_agreed: true
@@ -902,7 +902,7 @@
       assets: sanitizeMockClientAssets(projAssets),
       invoices: hasMockActiveInvoiceStage(proj) ? sanitizeMockPortalInvoices(projInvoices) : [],
       developer_bank: parseBankObj(db.settings.DEVELOPER_BANK_JSON),
-      max_upload_mb: Math.max(1, Math.min(100, Number(db.settings.MAX_UPLOAD_MB || 100) || 100)),
+      max_upload_mb: Math.max(1, Math.min(15, Number(db.settings.MAX_UPLOAD_MB || 15) || 15)),
       client_numbers: mockClientNumbers(db.settings),
       updated_at: proj.updated_at || ''
     };
@@ -1321,7 +1321,7 @@
     if (blockedExts.some(ext => lowerName.endsWith(ext)) || !mime || mime === 'image/svg+xml' || mime === 'text/html' || mime.includes('javascript')) {
       return mockErr('VALIDATION', 'Format file tidak diizinkan.');
     }
-    const maxMb = Math.max(1, Math.min(100, Number(db.settings.MAX_UPLOAD_MB || 100) || 100));
+    const maxMb = Math.max(1, Math.min(15, Number(db.settings.MAX_UPLOAD_MB || 15) || 15));
     const rawB64 = String(payload.base64Data || '').replace(/^data:[^;]+;base64,/i, '').trim();
     if (!rawB64) return mockErr('VALIDATION', 'Data file kosong.');
     const approxBytes = Math.ceil(rawB64.length * 0.75);
@@ -1522,7 +1522,7 @@
               requires_invite_pin: true,
               invite_pin_verified: false,
               pinInvalid: Boolean(candPin),
-              max_upload_mb: Math.max(1, Math.min(100, Number(db.settings.MAX_UPLOAD_MB || 100) || 100)),
+              max_upload_mb: Math.max(1, Math.min(15, Number(db.settings.MAX_UPLOAD_MB || 15) || 15)),
       client_numbers: mockClientNumbers(db.settings),
               blueprints: [],
               invite: null
@@ -1544,12 +1544,12 @@
           requires_invite_pin: Boolean(inv.invite_pin),
           invite_pin_verified: true,
           inviteSessionToken,
-          max_upload_mb: Math.max(1, Math.min(100, Number(db.settings.MAX_UPLOAD_MB || 100) || 100)),
+          max_upload_mb: Math.max(1, Math.min(15, Number(db.settings.MAX_UPLOAD_MB || 15) || 15)),
       client_numbers: mockClientNumbers(db.settings),
           blueprints: (db.blueprints || []).map(bp => ({
             blueprint_id: bp.blueprint_id,
             name: bp.name,
-            category: bp.category
+            category: bp.category, default_price: bp.default_price, default_dp_percent: bp.default_dp_percent, default_timeline: bp.default_timeline
           })),
           invite: {
             invite_code: inv.invite_code,
@@ -1575,7 +1575,7 @@
           public_request_enabled: false,
           requires_passcode: false,
           passcode_verified: false,
-          max_upload_mb: Math.max(1, Math.min(100, Number(db.settings.MAX_UPLOAD_MB || 100) || 100)),
+          max_upload_mb: Math.max(1, Math.min(15, Number(db.settings.MAX_UPLOAD_MB || 15) || 15)),
       client_numbers: mockClientNumbers(db.settings),
           blueprints: [],
           invite: null
@@ -1596,7 +1596,7 @@
           requires_passcode: true,
           passcode_verified: false,
           authExpired: Boolean(providedIntakeTok),
-          max_upload_mb: Math.max(1, Math.min(100, Number(db.settings.MAX_UPLOAD_MB || 100) || 100)),
+          max_upload_mb: Math.max(1, Math.min(15, Number(db.settings.MAX_UPLOAD_MB || 15) || 15)),
       client_numbers: mockClientNumbers(db.settings),
           blueprints: [],
           invite: null
@@ -1613,12 +1613,12 @@
         public_request_enabled: true,
         requires_passcode: requiresPass,
         passcode_verified: true,
-        max_upload_mb: Math.max(1, Math.min(100, Number(db.settings.MAX_UPLOAD_MB || 100) || 100)),
+        max_upload_mb: Math.max(1, Math.min(15, Number(db.settings.MAX_UPLOAD_MB || 15) || 15)),
       client_numbers: mockClientNumbers(db.settings),
         blueprints: (db.blueprints || []).map(bp => ({
           blueprint_id: bp.blueprint_id,
           name: bp.name,
-          category: bp.category
+          category: bp.category, default_price: bp.default_price, default_dp_percent: bp.default_dp_percent, default_timeline: bp.default_timeline
         })),
         invite: null
       };
@@ -1723,6 +1723,9 @@
       if (!clientName || !clientWa) {
         return mockErr('VALIDATION', 'Nama PIC dan nomor WhatsApp aktif wajib diisi.');
       }
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(payload.clientEmail || '').trim())) return mockErr('VALIDATION', 'Alamat email aktif wajib diisi dengan format yang valid.');
+      if (!String(payload.briefSummary || '').trim()) return mockErr('VALIDATION', 'Ceritakan kebutuhan proyek secara singkat.');
+      if (!(db.blueprints || []).some(b => b.blueprint_id === String(payload.blueprintId || '').trim().toUpperCase())) return mockErr('VALIDATION', 'Jenis layanan tidak dikenali. Pilih layanan yang tersedia.');
 
       const nowMs = Date.now();
       db.throttles.global = (db.throttles.global || []).filter(t => nowMs - t < 10 * 60 * 1000);
@@ -2411,7 +2414,7 @@
           TELEGRAM_ENABLED: Boolean(db.settings.TELEGRAM_ENABLED),
           TELEGRAM_CHAT_ID: db.settings.TELEGRAM_CHAT_ID || '',
           TELEGRAM_ON_DRAFT: Boolean(db.settings.TELEGRAM_ON_DRAFT),
-          MAX_UPLOAD_MB: Math.max(1, Math.min(100, Number(db.settings.MAX_UPLOAD_MB || 100) || 100)),
+          MAX_UPLOAD_MB: Math.max(1, Math.min(15, Number(db.settings.MAX_UPLOAD_MB || 15) || 15)),
           SLA_RESPONSE_BUSINESS_DAYS: mockClientNumbers(db.settings).sla_response_business_days,
           SLA_REVIEW_BUSINESS_DAYS: mockClientNumbers(db.settings).sla_review_business_days,
           PROPOSAL_VALIDITY_DAYS: mockClientNumbers(db.settings).proposal_validity_days,
@@ -2591,9 +2594,8 @@
       const pid = customPid || nextMockSeq(existingList, 'project_id', 'PRJ');
       const bpId = String(opts.blueprint_id || lead.blueprint_id || 'COMPANY_PROFILE').trim().toUpperCase();
       const bp = (db.blueprints || []).find(b => b.blueprint_id === bpId) || db.blueprints[0];
-      const activePages = Object.assign({
-        kickoff: true, proposal: true, revisi: false, data: true, invoice: true, uat: false, golive: false, bast: false
-      }, opts.active_pages || {});
+      if (!(db.blueprints || []).some(b => b.blueprint_id === bpId)) return mockErr('VALIDATION', 'Template layanan tidak dikenali.');
+      const activePages = Object.assign({}, C.activePagesForBlueprint(bpId), opts.active_pages || {});
 
       const pinProvided = String(opts.access_pin || '').trim();
       if (pinProvided && pinProvided.length < 6) {
@@ -2630,7 +2632,7 @@
             '1. Pembayaran dilakukan sesuai tahapan dan nominal resmi pada halaman Tagihan & Invoice.',
             '2. Pengerjaan proyek dimulai setelah tahap Uang Muka (DP) terverifikasi.',
             '3. Penambahan fitur besar atau perubahan di luar ruang lingkup proposal dicatat melalui halaman Permintaan Perubahan dan disepakati bersama terlebih dahulu.',
-            '4. Pelunasan wajib diselesaikan sebelum serah terima akhir (BAST) dan peluncuran resmi.'
+            '4. Pelunasan wajib diselesaikan sebelum serah terima akhir hasil layanan, kecuali disepakati lain secara tertulis.'
           ].join('\n')).trim(),
           brief_notes: lead.brief_summary || '',
           price_agreed: false
@@ -2769,10 +2771,13 @@
         if (!Array.isArray(nextCfg.slug_aliases) && Array.isArray(prev.project_config.slug_aliases)) {
           nextCfg.slug_aliases = prev.project_config.slug_aliases.slice();
         }
+        ['brief_answers','routing_answer','family','family_label','invoice_model','invoice_label','workflow_stages','intake_fields','page_labels'].forEach(k => {
+          if (nextCfg[k] === undefined && prev.project_config[k] !== undefined) nextCfg[k] = prev.project_config[k];
+        });
       }
 
       const resolvedCommercial = resolveMockCommercial(
-        p.commercial !== undefined ? p.commercial : (prev ? prev.commercial : {}),
+        Object.assign({}, prev ? prev.commercial : {}, p.commercial !== undefined ? p.commercial : {}),
         db.settings
       );
       if (proposalLocked && prev) {
@@ -3232,7 +3237,7 @@
       if (s.TELEGRAM_CHAT_ID !== undefined) db.settings.TELEGRAM_CHAT_ID = String(s.TELEGRAM_CHAT_ID).trim();
       if (s.TELEGRAM_ON_DRAFT !== undefined) db.settings.TELEGRAM_ON_DRAFT = Boolean(s.TELEGRAM_ON_DRAFT);
       if (s.MAX_UPLOAD_MB !== undefined) {
-        db.settings.MAX_UPLOAD_MB = Math.max(1, Math.min(100, Number(s.MAX_UPLOAD_MB || 100) || 100));
+        db.settings.MAX_UPLOAD_MB = Math.max(1, Math.min(15, Number(s.MAX_UPLOAD_MB || 15) || 15));
       }
       const mockNums = mockClientNumbers(Object.assign({}, db.settings, s));
       if (s.SLA_RESPONSE_BUSINESS_DAYS !== undefined) db.settings.SLA_RESPONSE_BUSINESS_DAYS = mockNums.sla_response_business_days;

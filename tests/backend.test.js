@@ -428,8 +428,8 @@ test('14. getRequestConfig rejects sequential invite code & accepts inviteToken'
   inviteSessionToken = tokAttempt.inviteSessionToken;
   assert.strictEqual(tokAttempt.invite.prospect_name, 'PT Berkah Mandiri');
   assert.strictEqual(tokAttempt.blueprints.length, 23);
-  assert.strictEqual(tokAttempt.blueprints[0].default_price, undefined);
-  assert.strictEqual(tokAttempt.blueprints[0].default_timeline, undefined);
+  assert(tokAttempt.blueprints[0].default_price, 'public config carries admin price text');
+  assert(tokAttempt.blueprints[0].default_timeline, 'public config carries admin timeline text');
 });
 
 test('15. uploadRequestAttachment rejects spoofed magic bytes & invalid base64', () => {
@@ -548,8 +548,8 @@ test('20. verifyRequestPasscode unlocks config & PUBLIC_REQUEST_ENABLED=false bl
   const cfgOpen = callPost({ action: 'getRequestConfig', intakeToken: okPass.intakeToken });
   assert.strictEqual(cfgOpen.passcode_verified, true);
   assert.strictEqual(cfgOpen.blueprints.length, 23);
-  assert.strictEqual(cfgOpen.blueprints[0].default_price, undefined);
-  assert.strictEqual(cfgOpen.blueprints[0].default_timeline, undefined);
+  assert(cfgOpen.blueprints[0].default_price, 'public price text present');
+  assert(cfgOpen.blueprints[0].default_timeline, 'public timeline text present');
 
   callPost({ action: 'adminSaveSettings', adminToken, settings: { PUBLIC_REQUEST_ENABLED: false } });
   const pubOff = callPost({ action: 'submitProjectRequest', intakeToken: okPass.intakeToken, clientName: 'X', clientWa: '628111' });
@@ -559,10 +559,10 @@ test('20. verifyRequestPasscode unlocks config & PUBLIC_REQUEST_ENABLED=false bl
 
 test('21. Stage 0 per-email throttle limits 3 requests/hour', () => {
   for (let i = 0; i < 3; i++) {
-    const r = callPost({ action: 'submitProjectRequest', clientName: 'Lead ' + i, clientEmail: 'spam@example.id', clientWa: '6281222' });
+    const r = callPost({ action: 'submitProjectRequest', clientName: 'Lead ' + i, clientEmail: 'spam@example.id', clientWa: '6281222', blueprintId: 'NARASUMBER_AI_CYBER', briefSummary: 'Butuh narasumber AI' });
     assert.strictEqual(r.ok, true);
   }
-  const fourth = callPost({ action: 'submitProjectRequest', clientName: 'Lead 4', clientEmail: 'spam@example.id', clientWa: '6281222' });
+  const fourth = callPost({ action: 'submitProjectRequest', clientName: 'Lead 4', clientEmail: 'spam@example.id', clientWa: '6281222', blueprintId: 'NARASUMBER_AI_CYBER', briefSummary: 'Butuh narasumber AI' });
   assert.strictEqual(fourth.ok, false);
   assert.strictEqual(fourth.error_code, 'RATE_LIMITED');
 });
@@ -605,7 +605,7 @@ test('24. Repeat conversion is idempotent & converted lead cannot revert status'
 });
 
 test('25. adminConvertLeadToProject rejects duplicate custom project_id with CONFLICT', () => {
-  const extraLead = callPost({ action: 'submitProjectRequest', clientName: 'Other', clientEmail: 'other@example.id', clientWa: '6281999' });
+  const extraLead = callPost({ action: 'submitProjectRequest', clientName: 'Other', clientEmail: 'other@example.id', clientWa: '6281999', blueprintId: 'WEB_APP_MVP', briefSummary: 'Butuh web app' });
   const dupConv = callPost({
     action: 'adminConvertLeadToProject',
     adminToken,
@@ -1466,7 +1466,7 @@ test('54. adminDeleteProject cascades deletion of project, submissions, invoices
     project: {
       project_id: 'PRJ-2026-DELTEST',
       client_name: 'Delete Target Co',
-      blueprint_id: 'COMPANY_PRO'
+      blueprint_id: 'COMPANY_PROFILE'
     }
   });
   assert.strictEqual(tempRes.ok, true);
@@ -1543,7 +1543,7 @@ test('56. Readable brand-slug portal links & invite PIN enforcement work without
     invite: {
       prospect_name: 'Klien Undangan PIN',
       prospect_email: 'pin-invite@example.com',
-      preset_blueprint_id: 'COMPANY_PRO'
+      preset_blueprint_id: 'COMPANY_PROFILE'
     }
   });
   assert.strictEqual(pinInv.ok, true);
@@ -3768,7 +3768,7 @@ test('92. GAS Backend auto-renames portal-created folder on client_name change w
   assert(backendGs.includes('invoice_label: sanitizeSingleLine_(parsed.invoice_label'), 'normalize preserves invoice label');
   const stylesCss = fs.readFileSync(path.join(ROOT, 'assets/styles.css'), 'utf8');
   assert(stylesCss.includes('background: #14532D;\n  color: #FFFFFF;'), 'workflow step numbers use high-contrast white on dark green');
-  assert(indexHtml.includes('20261215r117'), 'assets bumped to r117');
+  assert(indexHtml.includes('20261215r118'), 'assets bumped to r118');
   assert(stylesCss.includes('.sync-icon-badge,\n.btn-icon-only { width: 44px;'), 'icon controls are 44px tap targets');
   assert(stylesCss.includes('.ah-date-cell { height: 44px; }'), 'date cells are 44px tap targets');
   assert(stylesCss.includes('img, svg, video, canvas { max-width: 100%; }'), 'media never overflows its container');
@@ -3786,7 +3786,7 @@ test('92. GAS Backend auto-renames portal-created folder on client_name change w
   // invite session + PINV2 storage. Brief forwarding asserted above stays.
   const sha = (x) => crypto.createHash('sha256').update(String(x), 'utf8').digest('hex');
   assert(backendGs.includes('const DEFAULT_CLIENT_SESSION_MAX_HOURS = 12'), 'session hours default 12, editable in settings');
-  assert(backendGs.includes("const BACKEND_REVISION = '2026-12-15-r97'"));
+  assert(backendGs.includes("const BACKEND_REVISION = '2026-12-15-r98'"));
   assert(!backendGs.includes('"category": "Narasumber & Pelatihan"'), 'seed materi category uses new family label');
   assert((backendGs.match(/validateClientPinVersion_\(/g) || []).length >= 10, 'definition + client call sites');
   // Legacy client session (no pin_ver/max_expires_ms) is rejected.
@@ -3858,7 +3858,7 @@ test('92. GAS Backend auto-renames portal-created folder on client_name change w
   const inv2Submit = callPost({
     action: 'submitProjectRequest', inviteToken: inv2.invite_token, inviteSessionToken: inv2Cfg.inviteSessionToken,
     clientName: 'Klien PINV2', clientWa: '628111222333', clientEmail: 'pinv2-submit@example.com',
-    blueprintId: 'COMPANY_PROFILE',
+    blueprintId: 'COMPANY_PROFILE', briefSummary: 'Sesi undangan',
     payload: { brief_answers: { topik: 'Sesi undangan' }, routing_answer: 'Ya' }
   });
   assert.strictEqual(inv2Submit.ok, true);
@@ -4014,7 +4014,7 @@ test('92. GAS Backend auto-renames portal-created folder on client_name change w
     assert(intake3.includes("w.classList.contains('hidden')) ? ''"), 'hidden website fields not submitted for other families');
     const css3 = fs.readFileSync(path.join(ROOT, 'assets/styles.css'), 'utf8');
     assert(css3.includes('.family-stage-chips li .badge {\n  flex: 0 0 auto; width: max-content; min-width: max-content; max-width: none;'), 'termin badge PELUNASAN keeps intrinsic width, never breaks per letter');
-    assert(css3.includes('.family-stage-title {\n  flex: 1 1 150px; min-width: 0;'), 'stage title shrinks/wraps before badge at 390px');
+    assert(css3.includes('.family-stage-title {\n  flex: 1 1 110px; min-width: 0;'), 'stage title shrinks/wraps before badge at 390px');
     assert(intake3.includes('class=\"family-stage-title\"'), 'stage title wrapped in flexible span');
     assert(css3.includes('width: fit-content; max-width: 100%;\n  flex-wrap: wrap;'), 'stage chip wraps whole badge on narrow screens');
     // Semua label workflow: badge terpanjang harus muat utuh di panel 390px
@@ -4024,6 +4024,25 @@ test('92. GAS Backend auto-renames portal-created folder on client_name change w
     assert(badges3.length > 0 && badges3.some(b => b.toUpperCase() === 'PELUNASAN'), 'workflow termin badges present incl PELUNASAN');
     badges3.forEach(b => assert(b.length * 8.5 + 22 < 330, 'badge fits 390px panel unwrapped: ' + b));
     assert(!css3.includes('.badge, .project-pill'), 'badge not forced overflow-wrap anywhere');
+    passed += 1;
+  }
+
+
+  // Comprehensive audit r118 regressions.
+  {
+    const read = f => fs.readFileSync(path.join(ROOT, f), 'utf8');
+    const idx = read('index.html'), css = read('assets/styles.css'), intake = read('assets/js/intake.js');
+    const portal = read('assets/js/client-portal.js'), dev = read('assets/js/dev-workspace.js');
+    const api = read('assets/js/api.js'), cfg = read('assets/js/config.js'), backend = read('backend/agency-hub-backend.gs');
+    assert(!idx.includes('100 MB') && !api.includes('MAX_UPLOAD_MB: 100'), 'upload limit 15MB consistent');
+    assert(css.includes('--line-strong:') && css.includes('--shadow-sm:') && css.includes('--ink-muted:'), 'CSS vars defined');
+    assert(intake.includes('lastBlueprintArgs') && intake.includes('extraTitle'), 'language rerender + draft title separation');
+    assert(cfg.includes('family: internal ?') && cfg.includes("'Kustom'"), 'custom/legacy customization fallback');
+    assert(dev.includes('active_pages: C.activePagesForBlueprint(targetBpId)'), 'convert keeps family pages');
+    assert(dev.includes('Object.assign({}, existingCfg') && dev.includes('Object.assign({}, existingCom'), 'dev save preserves brief/commercial');
+    assert(backend.includes('blueprintExists_') && backend.includes('Hanya kiriman final terbaru'), 'backend validation + latest review');
+    assert(portal.includes('nums.proposal_validity_days') && !portal.includes('validityDays +'), 'proposal validity no crash');
+    assert(api.includes('Alamat email aktif wajib') && api.includes('C.activePagesForBlueprint(bpId)'), 'mock parity');
     passed += 1;
   }
 
