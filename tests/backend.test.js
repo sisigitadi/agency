@@ -401,6 +401,7 @@ test('12. adminLogout invalidates admin session', () => {
 
 // 13-20: Stage 0 Invites, Attachments, Lead Submit, Passcode, Throttle
 let inviteObj;
+let inviteSessionToken = '';
 test('13. adminCreateInvite generates invite_code + 32-hex invite_token', () => {
   inviteObj = callPost({
     action: 'adminCreateInvite',
@@ -416,8 +417,14 @@ test('14. getRequestConfig rejects sequential invite code & accepts inviteToken'
   const seqAttempt = callPost({ action: 'getRequestConfig', inviteToken: inviteObj.invite_code });
   assert.strictEqual(seqAttempt.ok, false);
   assert.strictEqual(seqAttempt.inviteInvalid, true);
-  const tokAttempt = callPost({ action: 'getRequestConfig', inviteToken: inviteObj.invite_token });
+  const noPinAttempt = callPost({ action: 'getRequestConfig', inviteToken: inviteObj.invite_token });
+  assert.strictEqual(noPinAttempt.requires_invite_pin, true);
+  assert.strictEqual(noPinAttempt.invite, null);
+  const tokAttempt = callPost({ action: 'getRequestConfig', inviteToken: inviteObj.invite_token, invitePin: inviteObj.invite_pin, checkInvitePin: true });
   assert.strictEqual(tokAttempt.ok, true);
+  assert.strictEqual(tokAttempt.invite_pin_verified, true);
+  assert(tokAttempt.inviteSessionToken, 'PIN verify issues an invite session');
+  inviteSessionToken = tokAttempt.inviteSessionToken;
   assert.strictEqual(tokAttempt.invite.prospect_name, 'PT Berkah Mandiri');
   assert.strictEqual(tokAttempt.blueprints.length, 23);
   assert.strictEqual(tokAttempt.blueprints[0].default_price, undefined);
@@ -428,6 +435,7 @@ test('15. uploadRequestAttachment rejects spoofed magic bytes & invalid base64',
   const fakePng = callPost({
     action: 'uploadRequestAttachment',
     inviteToken: inviteObj.invite_token,
+    inviteSessionToken,
     fileName: 'evil.png',
     mimeType: 'image/png',
     base64Data: PDF_B64
@@ -436,6 +444,7 @@ test('15. uploadRequestAttachment rejects spoofed magic bytes & invalid base64',
   const badB64 = callPost({
     action: 'uploadRequestAttachment',
     inviteToken: inviteObj.invite_token,
+    inviteSessionToken,
     fileName: 'bad.pdf',
     mimeType: 'application/pdf',
     base64Data: '!!!notbase64!!!'
@@ -448,6 +457,7 @@ test('16. uploadRequestAttachment sanitizes filename & saves file PRIVATE', () =
   uploadedAtt = callPost({
     action: 'uploadRequestAttachment',
     inviteToken: inviteObj.invite_token,
+    inviteSessionToken,
     fileName: '../brief-awal.pdf',
     mimeType: 'application/pdf',
     base64Data: PDF_B64
@@ -463,6 +473,7 @@ test('17. submitProjectRequest saves Lead, escapes formula, strips XSS URLs & em
   leadSubmit = callPost({
     action: 'submitProjectRequest',
     inviteToken: inviteObj.invite_token,
+    inviteSessionToken,
     clientName: '=IMPORTXML("https://evil.test","//a")',
     companyName: 'PT Berkah Mandiri',
     clientEmail: 'berkah@example.id',
@@ -3293,7 +3304,7 @@ test('86. api.js MockDB parity & revision alignment', () => {
   ].forEach(act => {
     assert(apiSrc.includes("action === '" + act + "'"), 'api.js handles mock action: ' + act);
   });
-  assert(apiSrc.includes('2026-12-12-r91'), 'api.js mock backend_rev aligned');
+  assert(apiSrc.includes('2026-12-15-r93'), 'api.js mock backend_rev aligned');
 });
 
 test('87. Frontend getClientBrandDisplayName & formatClientHeaderIdentity read payload.fields.BRAND_NAME (Edelweiss vs Croosfaith Devotion)', () => {
@@ -3682,6 +3693,13 @@ test('92. GAS Backend auto-renames portal-created folder on client_name change w
   // Unknown ?layanan= slug must warn, never claim the fallback was selected.
   assert(intakeJs.includes('invalidSlugPending'), 'invalid slug state is tracked');
   assert(intakeJs.includes('Tautan layanan tidak dikenali'), 'invalid slug shows an honest warning');
+  // ...and truly selects nothing: no Web App default, no family panel,
+  // placeholder option, draft cannot resurrect a selection, submit blocked.
+  assert(intakeJs.includes("(invalidSlug ? '' : 'WEB_APP_MVP')"), 'invalid slug gets no default blueprint');
+  assert(intakeJs.includes('Pilih jenis layanan'), 'invalid slug shows a choose-service placeholder');
+  assert(intakeJs.includes("else if (invalidSlug) sel.value = '';"), 'select value is emptied on invalid slug');
+  assert(intakeJs.includes('Boolean(topicBp || invalidSlug)'), 'saved draft cannot overwrite the empty selection');
+  assert(intakeJs.includes('Pilih jenis layanan terlebih dahulu'), 'submit requires choosing a service');
   // Direct slug load and dropdown switch render the same expanded panel.
   assert(intakeJs.includes('family-panel-expanded'), 'family panel renders expanded on every path');
   assert(intakeJs.includes("panel.dataset.expanded = 'true'"), 'expanded panel state is explicit');
@@ -3703,10 +3721,93 @@ test('92. GAS Backend auto-renames portal-created folder on client_name change w
   assert(backendGs.includes('projectConfig.brief_answers = leadPayload.brief_answers'), 'lead conversion forwards brief answers');
   assert(backendGs.includes('brief_answers: briefAnswers'), 'normalize preserves brief answers');
   assert(backendGs.includes('invoice_label: sanitizeSingleLine_(parsed.invoice_label'), 'normalize preserves invoice label');
-  assert(indexHtml.includes('20261215r98'), 'assets bumped to r98');
+  assert(indexHtml.includes('20261215r99'), 'assets bumped to r99');
   passed += 1;
 
-  assert(passed >= 95, 'At least 95 backend & parity checks must execute');
+
+  // Session hardening r93: 12h client cap, pin_ver invalidation, admin epoch,
+  // invite session + PINV2 storage. Brief forwarding asserted above stays.
+  const sha = (x) => crypto.createHash('sha256').update(String(x), 'utf8').digest('hex');
+  assert(backendGs.includes('const CLIENT_SESSION_MAX_MS = 12 * 60 * 60 * 1000'));
+  assert(backendGs.includes("const BACKEND_REVISION = '2026-12-15-r93'"));
+  assert.strictEqual((backendGs.match(/validateClientPinVersion_\(/g) || []).length, 10, 'definition + 9 client call sites');
+  // Legacy client session (no pin_ver/max_expires_ms) is rejected.
+  scriptCache['cli_sess_' + sha('legacy-client-token')] = {
+    val: JSON.stringify({ project_id: convRes.project_id, access_token: convRes.access_token }),
+    expiresAt: Date.now() + 7200 * 1000
+  };
+  assert.strictEqual(callPost({ action: 'getPortalState', clientToken: 'legacy-client-token' }).authExpired, true);
+  // Over-cap record is rejected even with a pin_ver present.
+  scriptCache['cli_sess_' + sha('overcap-client-token')] = {
+    val: JSON.stringify({
+      project_id: convRes.project_id, access_token: convRes.access_token, pin_ver: 'x',
+      created_at_ms: Date.now() - 13 * 60 * 60 * 1000, max_expires_ms: Date.now() + 60 * 60 * 1000
+    }),
+    expiresAt: Date.now() + 7200 * 1000
+  };
+  assert.strictEqual(callPost({ action: 'getPortalState', clientToken: 'overcap-client-token' }).authExpired, true);
+  // PIN reset rotates pin_ver and invalidates the previously issued session.
+  const preReset = callPost({ action: 'verifyClientPin', accessToken: convRes.access_token, clientPin });
+  assert.strictEqual(preReset.ok, true);
+  assert.strictEqual(callPost({ action: 'getPortalState', clientToken: preReset.clientToken }).ok, true);
+  const pinReset2 = callPost({ action: 'adminResetClientPin', adminToken, projectId: convRes.project_id });
+  assert.strictEqual(pinReset2.ok, true);
+  clientPin = pinReset2.generated_client_pin;
+  assert.strictEqual(callPost({ action: 'getPortalState', clientToken: preReset.clientToken }).authExpired, true);
+  const postReset = callPost({ action: 'verifyClientPin', accessToken: convRes.access_token, clientPin });
+  assert.strictEqual(postReset.ok, true);
+  clientToken = postReset.clientToken;
+  // Legacy admin session without epoch is rejected; password change rotates
+  // the epoch and invalidates other admin sessions.
+  scriptCache['admin_sess_' + sha('legacy-admin-token')] = {
+    val: JSON.stringify({ created_at_ms: Date.now(), max_expires_ms: Date.now() + 3600 * 1000 }),
+    expiresAt: Date.now() + 1800 * 1000
+  };
+  assert.strictEqual(callPost({ action: 'adminGetOverview', adminToken: 'legacy-admin-token' }).authExpired, true);
+  ctx.resetAdminLoginLockout();
+  const secondAdmin = callPost({ action: 'adminLogin', password: 'StrongPassword#2026' });
+  assert.strictEqual(secondAdmin.ok, true, JSON.stringify(secondAdmin));
+  const epochChange = callPost({ action: 'adminChangePassword', adminToken, currentPassword: 'StrongPassword#2026', newPassword: 'EpochStrong!2026' });
+  assert.strictEqual(epochChange.ok, true);
+  assert.strictEqual(callPost({ action: 'adminGetOverview', adminToken: secondAdmin.adminToken }).authExpired, true);
+  adminToken = epochChange.adminToken;
+  assert.strictEqual(callPost({ action: 'adminGetOverview', adminToken }).ok, true);
+  // Invite PINs are stored as PINV2 hashes, never exposed in overview, and
+  // submit requires the invite session (or PIN), not just the invite token.
+  const inv2 = callPost({
+    action: 'adminCreateInvite', adminToken,
+    invite: { prospect_name: 'Klien PINV2', prospect_email: 'pinv2@example.com', preset_blueprint_id: 'COMPANY_PROFILE' }
+  });
+  assert.strictEqual(inv2.ok, true);
+  const invRow = sheets.RequestInvites._data.find(r => r[0] === inv2.invite_code);
+  assert(String(invRow[10]).startsWith('PINV2$'), 'invite PIN stored hashed');
+  assert(!String(invRow[10]).includes(inv2.invite_pin));
+  const ov2 = callPost({ action: 'adminGetOverview', adminToken });
+  const ovInv = ov2.invites.find(iv => iv.invite_code === inv2.invite_code);
+  assert.strictEqual(ovInv.has_invite_pin, true);
+  assert.strictEqual(ovInv.invite_pin, undefined);
+  const bypassSubmit = callPost({
+    action: 'submitProjectRequest', inviteToken: inv2.invite_token,
+    clientName: 'Bypass', clientWa: '628111222333', clientEmail: 'bypass-pinv2@example.com'
+  });
+  assert.strictEqual(bypassSubmit.ok, false);
+  assert.strictEqual(bypassSubmit.authExpired, true, JSON.stringify(bypassSubmit));
+  const inv2Cfg = callPost({ action: 'getRequestConfig', inviteToken: inv2.invite_token, invitePin: inv2.invite_pin, checkInvitePin: true });
+  assert.strictEqual(inv2Cfg.invite_pin_verified, true);
+  assert(inv2Cfg.inviteSessionToken);
+  delete scriptCache.throttle_req_global;
+  const inv2Submit = callPost({
+    action: 'submitProjectRequest', inviteToken: inv2.invite_token, inviteSessionToken: inv2Cfg.inviteSessionToken,
+    clientName: 'Klien PINV2', clientWa: '628111222333', clientEmail: 'pinv2-submit@example.com',
+    blueprintId: 'COMPANY_PROFILE',
+    payload: { brief_answers: { topik: 'Sesi undangan' }, routing_answer: 'Ya' }
+  });
+  assert.strictEqual(inv2Submit.ok, true);
+  const inv2Lead = sheets.Leads._data.find(r => r[0] === inv2Submit.request_id);
+  assert(JSON.parse(inv2Lead[11]).brief_answers.topik === 'Sesi undangan', 'brief answers preserved through invite session submit');
+  passed += 1;
+
+  assert(passed >= 96, 'At least 96 backend & parity checks must execute');
   console.log('ALL_' + passed + '_BACKEND_TESTS: PASSED');
 })().catch((err) => {
   console.error('ASYNC_TEST_FAILED:', err);

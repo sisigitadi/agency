@@ -366,6 +366,7 @@
       const res = await Api.apiCall('getRequestConfig', {
         inviteToken: Api.HubState.inviteToken,
         invitePin: Api.HubState.invitePin || '',
+        inviteSessionToken: Api.HubState.inviteSessionToken || '',
         checkInvitePin: Boolean(Api.HubState.inviteToken),
         intakeToken: Api.getIntakeToken()
       }, 'POST');
@@ -384,6 +385,7 @@
       }
 
       Api.HubState.requestConfig = res;
+      if (res.inviteSessionToken) Api.HubState.inviteSessionToken = res.inviteSessionToken;
       U.applyStudioBranding(res.agency_name, res.agency_tagline);
       U.setSyncBadge(Api.HubState.isLiveApi ? 'sync.connected' : 'sync.local', Api.HubState.isLiveApi ? 'sync-live' : 'sync-local');
 
@@ -548,6 +550,8 @@
             const f = collectIntakeFields();
             const res = await Api.apiCall('uploadRequestAttachment', {
               inviteToken: Api.HubState.inviteToken,
+              inviteSessionToken: Api.HubState.inviteSessionToken || '',
+              invitePin: Api.HubState.invitePin || '',
               intakeToken: Api.getIntakeToken(),
               clientName: f.companyName || f.clientName || 'Prospek',
               fileName: compressed.fileName,
@@ -620,6 +624,8 @@
             if (att.drive_file_id) {
               const res = await Api.apiCall('updateRequestAttachment', {
                 inviteToken: Api.HubState.inviteToken,
+                inviteSessionToken: Api.HubState.inviteSessionToken || '',
+                invitePin: Api.HubState.invitePin || '',
                 intakeToken: Api.getIntakeToken(),
                 driveFileId: att.drive_file_id,
                 fileName: nextName
@@ -727,6 +733,8 @@
           try {
             const res = await Api.apiCall('submitProjectRequest', {
               inviteToken: Api.HubState.inviteToken,
+              inviteSessionToken: Api.HubState.inviteSessionToken || '',
+              invitePin: Api.HubState.invitePin || '',
               intakeToken: Api.getIntakeToken(),
               clientName: f.clientName,
               companyName: f.companyName,
@@ -810,6 +818,8 @@
       const customWrap = document.getElementById('req-custom-service-wrap');
       if (customWrap) customWrap.classList.add('hidden');
       Api.HubState.inviteToken = '';
+      Api.HubState.inviteSessionToken = '';
+      Api.HubState.invitePin = '';
       Api.HubState.inviteCode = '';
       Api.HubState.intakeAttachments = [];
       const extraDetails = document.getElementById('intake-extra-details');

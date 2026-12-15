@@ -5,7 +5,7 @@
  */
 
 const BACKEND_VERSION = '2.0.0';
-const BACKEND_REVISION = '2026-12-12-r91';
+const BACKEND_REVISION = '2026-12-15-r93';
 const DEFAULT_AGENCY_NAME = 'Agency Hub Studio';
 const DEFAULT_ROOT_DRIVE_FOLDER_ID = '1VGmPryh-6vOveD7knxisdwwh2QeiIiaY';
 const DEFAULT_SPREADSHEET_ID = '1lhNvGJajzoDgKyyUM8AGN9Nsoy60wmiT-lyVogHW3zk';
@@ -15,6 +15,9 @@ const HASH_ITERATIONS = 2000;
 const ADMIN_SESSION_TTL_SEC = 1800;
 const ADMIN_SESSION_MAX_MS = 14400 * 1000;
 const CLIENT_SESSION_TTL_SEC = 7200;
+const CLIENT_SESSION_MAX_MS = 12 * 60 * 60 * 1000;
+const INVITE_SESSION_TTL_SEC = 7200;
+const INVITE_SESSION_MAX_MS = 12 * 60 * 60 * 1000;
 const INTAKE_SESSION_TTL_SEC = 7200;
 const LOCKOUT_MAX_FAILS = 5;
 const LOCKOUT_WINDOW_MS = 15 * 60 * 1000;
@@ -758,6 +761,14 @@ function clearAuthFailures_(lockKey) {
   CacheService.getScriptCache().remove(lockKey);
 }
 
+function currentAdminEpoch_() {
+  const props = PropertiesService.getScriptProperties();
+  const salt = String(props.getProperty(PROP_KEYS.ADMIN_PASS_SALT) || '');
+  const hash = String(props.getProperty(PROP_KEYS.ADMIN_PASS_HASH) || '');
+  if (!salt || !hash) return '';
+  return sha256Hex_('admin-epoch-v1|' + salt + '|' + hash).slice(0, 32);
+}
+
 function verifyAdminToken_(adminToken, skipTouch) {
   const token = String(adminToken || '').trim();
   if (!token) return false;
@@ -765,7 +776,12 @@ function verifyAdminToken_(adminToken, skipTouch) {
   const key = 'admin_sess_' + sha256Hex_(token);
   const rec = parseJsonSafe_(cache.get(key), null);
   const now = Date.now();
-  if (!rec || !rec.max_expires_ms || now >= rec.max_expires_ms) {
+  const epoch = currentAdminEpoch_();
+  // Strict: legacy sessions without an epoch (or from before a password
+  // change, which rotates salt+hash and therefore the epoch) are rejected.
+  if (!rec || !rec.epoch || !epoch || !constantTimeEqual_(rec.epoch, epoch) ||
+      !rec.created_at_ms || !rec.max_expires_ms || now >= rec.max_expires_ms ||
+      (rec.max_expires_ms - rec.created_at_ms) > ADMIN_SESSION_MAX_MS) {
     if (rec) cache.remove(key);
     return false;
   }
@@ -780,9 +796,25 @@ function issueAdminSession_() {
   const token = generateRandomHex_(32);
   const now = Date.now();
   const key = 'admin_sess_' + sha256Hex_(token);
-  const rec = { created_at_ms: now, max_expires_ms: now + ADMIN_SESSION_MAX_MS };
+  const rec = { created_at_ms: now, max_expires_ms: now + ADMIN_SESSION_MAX_MS, epoch: currentAdminEpoch_() };
   CacheService.getScriptCache().put(key, JSON.stringify(rec), ADMIN_SESSION_TTL_SEC);
   return token;
+}
+
+function clientPinVersion_(project) {
+  if (!project || !project.access_pin_salt || !project.access_pin_hash) return '';
+  return sha256Hex_('client-pin-v1|' + project.project_id + '|' + project.access_pin_salt + '|' + project.access_pin_hash).slice(0, 32);
+}
+
+function validateClientPinVersion_(sess, project, clientToken) {
+  const expected = clientPinVersion_(project);
+  const ok = Boolean(sess && project && expected && sess.pin_ver &&
+    sess.project_id === project.project_id &&
+    constantTimeEqual_(sess.pin_ver, expected));
+  if (!ok && clientToken) {
+    CacheService.getScriptCache().remove('cli_sess_' + sha256Hex_(String(clientToken).trim()));
+  }
+  return ok;
 }
 
 function verifyClientToken_(clientToken, skipTouch) {
@@ -791,11 +823,82 @@ function verifyClientToken_(clientToken, skipTouch) {
   const cache = CacheService.getScriptCache();
   const key = 'cli_sess_' + sha256Hex_(token);
   const rec = parseJsonSafe_(cache.get(key), null);
-  if (!rec || !rec.project_id || !rec.access_token) return null;
+  const now = Date.now();
+  // Strict cap: legacy sessions without pin_ver/max_expires_ms, sessions past
+  // the absolute 12h cap, and records claiming a longer lifetime are rejected
+  // even though the sliding TTL would otherwise keep them alive forever.
+  if (!rec || !rec.project_id || !rec.access_token || !rec.pin_ver ||
+      !rec.created_at_ms || !rec.max_expires_ms || now >= rec.max_expires_ms ||
+      rec.created_at_ms > now || (rec.max_expires_ms - rec.created_at_ms) > CLIENT_SESSION_MAX_MS) {
+    if (rec) cache.remove(key);
+    return null;
+  }
   if (!skipTouch) {
-    cache.put(key, JSON.stringify(rec), CLIENT_SESSION_TTL_SEC);
+    const remSec = Math.max(1, Math.min(CLIENT_SESSION_TTL_SEC, Math.floor((rec.max_expires_ms - now) / 1000)));
+    cache.put(key, JSON.stringify(rec), remSec);
   }
   return rec;
+}
+
+function encodeInvitePin_(pin) {
+  const salt = generateRandomHex_(16);
+  return 'PINV2$' + salt + '$' + hashSecretIterative_(String(pin || ''), salt, HASH_ITERATIONS);
+}
+
+function invitePinMatches_(storedPin, candidatePin) {
+  const stored = String(storedPin || '').trim();
+  const candidate = String(candidatePin || '').trim();
+  if (!stored || !candidate) return false;
+  if (stored.indexOf('PINV2$') === 0) {
+    const parts = stored.split('$');
+    if (parts.length !== 3 || !parts[1] || !parts[2]) return false;
+    return constantTimeEqual_(hashSecretIterative_(candidate, parts[1], HASH_ITERATIONS), parts[2]);
+  }
+  // Legacy plaintext invite PINs issued before PINV2 still verify.
+  return constantTimeEqual_(candidate, stored);
+}
+
+function invitePinVersion_(invite) {
+  if (!invite || !invite.invite_pin) return '';
+  return sha256Hex_('invite-pin-v1|' + invite.invite_code + '|' + invite.invite_pin).slice(0, 32);
+}
+
+function issueInviteSession_(invite) {
+  const token = generateRandomHex_(32);
+  const now = Date.now();
+  const rec = {
+    invite_code: invite.invite_code,
+    pin_ver: invitePinVersion_(invite),
+    created_at_ms: now,
+    max_expires_ms: now + INVITE_SESSION_MAX_MS
+  };
+  CacheService.getScriptCache().put('inv_sess_' + sha256Hex_(token), JSON.stringify(rec), INVITE_SESSION_TTL_SEC);
+  return token;
+}
+
+function verifyInviteSession_(inviteSessionToken, invite) {
+  const token = String(inviteSessionToken || '').trim();
+  if (!token || !invite) return false;
+  const cache = CacheService.getScriptCache();
+  const key = 'inv_sess_' + sha256Hex_(token);
+  const rec = parseJsonSafe_(cache.get(key), null);
+  const now = Date.now();
+  if (!rec || rec.invite_code !== invite.invite_code || !rec.pin_ver ||
+      !constantTimeEqual_(rec.pin_ver, invitePinVersion_(invite)) ||
+      !rec.created_at_ms || !rec.max_expires_ms || now >= rec.max_expires_ms ||
+      rec.created_at_ms > now || (rec.max_expires_ms - rec.created_at_ms) > INVITE_SESSION_MAX_MS) {
+    if (rec) cache.remove(key);
+    return false;
+  }
+  const remSec = Math.max(1, Math.min(INVITE_SESSION_TTL_SEC, Math.floor((rec.max_expires_ms - now) / 1000)));
+  cache.put(key, JSON.stringify(rec), remSec);
+  return true;
+}
+
+function authorizeInvite_(body, invite) {
+  if (!invite || !invite.invite_pin) return true;
+  if (verifyInviteSession_(body && (body.inviteSessionToken || body.invite_session_token), invite)) return true;
+  return invitePinMatches_(invite.invite_pin, body && (body.invitePin || body.pin));
 }
 
 function verifyIntakeToken_(intakeToken) {
@@ -4638,9 +4741,9 @@ function handleGetRequestConfig_(body) {
     if (invite.status !== 'OPEN') {
       return errOut_('INVITE_INVALID', 'Link undangan ini sudah pernah digunakan.', { inviteInvalid: true, inviteUsed: true });
     }
-    if (invite.invite_pin && body && body.checkInvitePin === true) {
-      const candidatePin = String(body.invitePin || body.pin || '').trim();
-      if (!candidatePin || !constantTimeEqual_(candidatePin, invite.invite_pin)) {
+    if (invite.invite_pin && !authorizeInvite_(body, invite)) {
+      const candidatePin = String((body && (body.invitePin || body.pin)) || '').trim();
+      if (true) {
         return {
           ok: true,
           backend_version: BACKEND_VERSION,
@@ -4677,6 +4780,7 @@ function handleGetRequestConfig_(body) {
       passcode_verified: true,
       requires_invite_pin: Boolean(invite.invite_pin),
       invite_pin_verified: true,
+      inviteSessionToken: invite.invite_pin ? issueInviteSession_(invite) : '',
       max_upload_mb: maxUploadMb,
       blueprints: blueprints,
       invite: {
@@ -4761,6 +4865,9 @@ function verifyRequestAttachmentCaller_(body, settings) {
     invite = findInviteByToken_(inviteToken);
     if (!invite || invite.status !== 'OPEN') {
       return { ok: false, err: errOut_('INVITE_INVALID', 'Kode undangan tidak valid, sudah digunakan, atau kedaluwarsa.', { inviteInvalid: true }) };
+    }
+    if (!authorizeInvite_(body, invite)) {
+      return { ok: false, err: errOut_('AUTH_EXPIRED', 'Sesi PIN undangan berakhir. Masukkan PIN undangan ulang.', { authExpired: true, requires_invite_pin: true }) };
     }
   } else {
     if (!enabled) {
@@ -4972,6 +5079,13 @@ function handleSubmitProjectRequest_(body) {
     return errOut_('VALIDATION', 'Format alamat email tidak valid.');
   }
 
+  if (inviteToken) {
+    const preInvite = findInviteByToken_(inviteToken);
+    if (preInvite && preInvite.status === 'OPEN' && !authorizeInvite_(body, preInvite)) {
+      return errOut_('AUTH_EXPIRED', 'Sesi PIN undangan berakhir. Masukkan PIN undangan ulang.', { authExpired: true, requires_invite_pin: true });
+    }
+  }
+
   const throttleErr = checkStage0Throttle_(clientEmail);
   if (throttleErr) {
     return errOut_('RATE_LIMITED', throttleErr);
@@ -5036,6 +5150,9 @@ function handleSubmitProjectRequest_(body) {
       }
       if (invite.status !== 'OPEN') {
         return errOut_('INVITE_INVALID', 'Link undangan ini sudah pernah digunakan.', { inviteInvalid: true, inviteUsed: true });
+      }
+      if (!authorizeInvite_(body, invite)) {
+        return errOut_('AUTH_EXPIRED', 'Sesi PIN undangan berakhir. Masukkan PIN undangan ulang.', { authExpired: true, requires_invite_pin: true });
       }
     } else {
       if (!enabled) return errOut_('VALIDATION', 'Formulir permintaan proyek umum sedang dinonaktifkan.');
@@ -5443,9 +5560,13 @@ function handleVerifyClientPin_(body) {
 
     clearAuthFailures_(lockKey);
     const clientToken = generateRandomHex_(32);
+    const issuedAtMs = Date.now();
     CacheService.getScriptCache().put('cli_sess_' + sha256Hex_(clientToken), JSON.stringify({
       project_id: project.project_id,
-      access_token: project.access_token
+      access_token: project.access_token,
+      pin_ver: clientPinVersion_(project),
+      created_at_ms: issuedAtMs,
+      max_expires_ms: issuedAtMs + CLIENT_SESSION_MAX_MS
     }), CLIENT_SESSION_TTL_SEC);
 
     unlockedSettings = settings;
@@ -5573,6 +5694,7 @@ function handleGetPortalState_(body) {
   if (!project) {
     return errOut_('NOT_FOUND', 'Proyek tidak ditemukan.', { notFound: true });
   }
+  if (!validateClientPinVersion_(sess, project, body.clientToken)) return errOut_('AUTH_EXPIRED', 'Sesi portal klien telah berakhir. Masukkan PIN proyek ulang.', { authExpired: true });
   if (!project.is_portal_active) {
     return errOut_('PORTAL_DISABLED', 'Portal proyek ini sedang dinonaktifkan oleh pengembang.', { portalDisabled: true });
   }
@@ -5584,6 +5706,8 @@ function handleGetPortalSyncStatus_(body) {
   if (!sess) {
     return errOut_('AUTH_EXPIRED', 'Sesi portal klien telah berakhir. Masukkan PIN proyek ulang.', { authExpired: true });
   }
+  const project = findProjectByAccessToken_(sess.access_token);
+  if (!validateClientPinVersion_(sess, project, body.clientToken)) return errOut_('AUTH_EXPIRED', 'Sesi portal klien telah berakhir. Masukkan PIN proyek ulang.', { authExpired: true });
   return {
     ok: true,
     backend_version: BACKEND_VERSION,
@@ -5641,6 +5765,7 @@ function handleSaveSubmission_(body) {
 
   const settings = getSettingsMap_();
   const preProject = findProjectByAccessToken_(sess.access_token);
+  if (preProject && !validateClientPinVersion_(sess, preProject, body.clientToken)) return errOut_('AUTH_EXPIRED', 'Sesi portal klien telah berakhir. Masukkan PIN proyek ulang.', { authExpired: true });
   if (!preProject || !preProject.is_portal_active) {
     return errOut_('PORTAL_DISABLED', 'Portal proyek tidak ditemukan atau sedang dinonaktifkan.');
   }
@@ -5964,6 +6089,7 @@ function handleDeleteClientDraft_(body) {
 
   const writeRes = withScriptLock_(function () {
     const project = findProjectByAccessToken_(sess.access_token);
+    if (project && !validateClientPinVersion_(sess, project, body.clientToken)) return errOut_('AUTH_EXPIRED', 'Sesi portal klien telah berakhir. Masukkan PIN proyek ulang.', { authExpired: true });
     if (!project || !project.is_portal_active) {
       return errOut_('PORTAL_DISABLED', 'Portal proyek tidak ditemukan atau sedang dinonaktifkan.');
     }
@@ -6037,15 +6163,17 @@ function handleDeleteClientDraft_(body) {
 function handleUploadClientAsset_(body) {
   const isAdmin = body.adminToken ? verifyAdminToken_(body.adminToken) : false;
   let project = null;
+  let clientSess = null;
   if (isAdmin) {
     const pid = normalizeProjectId_(body.projectId || body.project_id);
     project = findProjectRow_(pid);
   } else {
-    const sess = verifyClientToken_(body.clientToken);
-    if (!sess) {
+    clientSess = verifyClientToken_(body.clientToken);
+    if (!clientSess) {
       return errOut_('AUTH_EXPIRED', 'Sesi portal klien telah berakhir. Masukkan PIN proyek ulang.', { authExpired: true });
     }
-    project = findProjectByAccessToken_(sess.access_token);
+    project = findProjectByAccessToken_(clientSess.access_token);
+    if (project && !validateClientPinVersion_(clientSess, project, body.clientToken)) return errOut_('AUTH_EXPIRED', 'Sesi portal klien telah berakhir. Masukkan PIN proyek ulang.', { authExpired: true });
   }
 
   if (!project || (!isAdmin && !project.is_portal_active)) {
@@ -6168,6 +6296,9 @@ function resolveAssetCaller_(body) {
       return { ok: false, err: errOut_('AUTH_EXPIRED', 'Sesi portal klien telah berakhir. Masukkan PIN proyek ulang.', { authExpired: true }) };
     }
     project = findProjectByAccessToken_(sess.access_token);
+    if (project && !validateClientPinVersion_(sess, project, body.clientToken)) {
+      return { ok: false, err: errOut_('AUTH_EXPIRED', 'Sesi portal klien telah berakhir. Masukkan PIN proyek ulang.', { authExpired: true }) };
+    }
   }
   if (!project || (!isAdmin && !project.is_portal_active)) {
     return { ok: false, err: errOut_('PORTAL_DISABLED', 'Proyek tidak ditemukan atau portal dinonaktifkan.') };
@@ -6336,6 +6467,8 @@ function handleSubmitInvoicePayment_(body) {
   const clientNote = sanitizeSingleLine_(body.clientNote || body.client_note || '', 500);
 
   if (!invoiceNo) return errOut_('VALIDATION', 'Nomor invoice wajib diisi.');
+  const sessProject = findProjectByAccessToken_(sess.access_token);
+  if (!validateClientPinVersion_(sess, sessProject, body.clientToken)) return errOut_('AUTH_EXPIRED', 'Sesi portal klien telah berakhir. Masukkan PIN proyek ulang.', { authExpired: true });
 
   const settings = getSettingsMap_();
   let resolvedProofUrl = '';
@@ -6361,6 +6494,7 @@ function handleSubmitInvoicePayment_(body) {
 
   const writeRes = withScriptLock_(function () {
     const project = findProjectByAccessToken_(sess.access_token);
+    if (project && !validateClientPinVersion_(sess, project, body.clientToken)) return errOut_('AUTH_EXPIRED', 'Sesi portal klien telah berakhir. Masukkan PIN proyek ulang.', { authExpired: true });
     if (!project || !project.is_portal_active) {
       return errOut_('PORTAL_DISABLED', 'Portal proyek tidak ditemukan atau sedang dinonaktifkan.');
     }
@@ -6576,6 +6710,7 @@ function handleConfirmClientPriceAgreement_(body) {
 
   const writeRes = withScriptLock_(function () {
     const project = findProjectByAccessToken_(sess.access_token);
+    if (project && !validateClientPinVersion_(sess, project, body.clientToken)) return errOut_('AUTH_EXPIRED', 'Sesi portal klien telah berakhir. Masukkan PIN proyek ulang.', { authExpired: true });
     if (!project || !project.is_portal_active) return errOut_('PORTAL_DISABLED', 'Portal proyek dinonaktifkan.');
     if (!hasActiveInvoiceStage_(project)) return errOut_('VALIDATION', 'Halaman Tagihan & Invoice sedang dinonaktifkan.');
 
@@ -6776,7 +6911,12 @@ function handleAdminOverview_(body) {
       developer_bank: parseJsonSafe_(developerBankJson, defaultDeveloperBank_())
     },
     blueprints: blueprints,
-    invites: invites,
+    invites: invites.map(function (iv) {
+      const copy = Object.assign({}, iv);
+      copy.has_invite_pin = Boolean(copy.invite_pin);
+      delete copy.invite_pin;
+      return copy;
+    }),
     leads: leads,
     projects: projects,
     submissions: submissions,
@@ -6880,7 +7020,7 @@ function handleAdminCreateInvite_(body) {
       now,
       '',
       inviteToken,
-      invitePin
+      encodeInvitePin_(invitePin)
     ]);
     SpreadsheetApp.flush();
     bumpSyncVersion_('__ADMIN_ONLY__');

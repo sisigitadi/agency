@@ -1598,13 +1598,14 @@
     } else {
       invBody.innerHTML = invites.map(iv => {
         const tok = iv.invite_token || iv.invite_code;
-        const pinCode = iv.invite_pin || '';
+        const pinCode = iv.invite_pin || ''; // PINV2: raw PIN only shown once at creation
+        const hasPin = Boolean(pinCode || iv.has_invite_pin);
         const invUrl = buildUrl({ invite: tok, pin: pinCode });
         const stCls = iv.status === 'USED' ? 'badge-ok' : (iv.status === 'EXPIRED' ? 'badge-err' : 'badge-dark');
-        const waMsg = 'Halo ' + (iv.prospect_name || 'Bapak/Ibu') + ', silakan lengkapi brief awal permintaan proyek Anda melalui tautan privat berikut:\n' + invUrl + (pinCode ? ('\nPIN Undangan: ' + pinCode) : '');
+        const waMsg = 'Halo ' + (iv.prospect_name || 'Bapak/Ibu') + ', silakan lengkapi brief awal permintaan proyek Anda melalui tautan privat berikut:\n' + invUrl + (pinCode ? ('\nPIN Undangan: ' + pinCode) : (hasPin ? '\nPIN Undangan: (dikirim terpisah oleh studio)' : ''));
         const waHref = U.sanitizeHttpUrl('https://wa.me/?text=' + encodeURIComponent(waMsg), false);
         return '<tr>' +
-          '<td data-label="Kode"><code class="tabular-nums">' + U.escapeHtml(iv.invite_code) + '</code>' + (pinCode ? ' <span class="badge badge-dark tabular-nums">PIN: ' + U.escapeHtml(pinCode) + '</span>' : '') + '</td>' +
+          '<td data-label="Kode"><code class="tabular-nums">' + U.escapeHtml(iv.invite_code) + '</code>' + (pinCode ? ' <span class="badge badge-dark tabular-nums">PIN: ' + U.escapeHtml(pinCode) + '</span>' : (hasPin ? ' <span class="badge badge-dark">PIN tersimpan (hash)</span>' : '')) + '</td>' +
           '<td data-label="Calon Klien"><strong>' + U.escapeHtml(iv.prospect_name || '-') + '</strong><br><span class="hint">' + U.escapeHtml(iv.prospect_wa || iv.prospect_email || '') + '</span></td>' +
           '<td data-label="Paket"><code>' + U.escapeHtml(iv.preset_blueprint_id) + '</code></td>' +
           '<td data-label="Status"><span class="badge ' + stCls + '">' + U.escapeHtml(U.translateStatusLabel(iv.status)) + '</span></td>' +
