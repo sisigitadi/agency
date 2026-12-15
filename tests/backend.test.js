@@ -3768,7 +3768,7 @@ test('92. GAS Backend auto-renames portal-created folder on client_name change w
   assert(backendGs.includes('invoice_label: sanitizeSingleLine_(parsed.invoice_label'), 'normalize preserves invoice label');
   const stylesCss = fs.readFileSync(path.join(ROOT, 'assets/styles.css'), 'utf8');
   assert(stylesCss.includes('background: #14532D;\n  color: #FFFFFF;'), 'workflow step numbers use high-contrast white on dark green');
-  assert(indexHtml.includes('20261215r108'), 'assets bumped to r108');
+  assert(indexHtml.includes('20261215r109'), 'assets bumped to r109');
   assert(stylesCss.includes('.sync-icon-badge,\n.btn-icon-only { width: 44px;'), 'icon controls are 44px tap targets');
   assert(stylesCss.includes('.ah-date-cell { height: 44px; }'), 'date cells are 44px tap targets');
   assert(stylesCss.includes('img, svg, video, canvas { max-width: 100%; }'), 'media never overflows its container');
@@ -3964,6 +3964,21 @@ test('92. GAS Backend auto-renames portal-created folder on client_name change w
     const idEx = exKeys(intakeSrc2.split('BRIEF_FIELD_EXAMPLES = {')[1].split('};')[0]);
     const enEx = exKeys(intakeSrc2.split('BRIEF_FIELD_EXAMPLES_EN = {')[1].split('};')[0]);
     assert.deepStrictEqual([...idEx].filter(k => !enEx.has(k)), [], 'every ID example has an EN example');
+    passed += 1;
+  }
+
+  // Display mode: light default, dark + system toggle persisted, dark palette present.
+  {
+    const idx2 = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+    assert((idx2.match(/data-toggle-theme/g) || []).length >= 3, 'theme toggle in all three headers');
+    assert(idx2.includes("localStorage.getItem('agency-display-mode') || 'light'"), 'light is the default display mode');
+    assert(idx2.includes('prefers-color-scheme: dark'), 'system mode resolves from OS preference');
+    const i18n2 = fs.readFileSync(path.join(ROOT, 'assets/js/i18n.js'), 'utf8');
+    assert(i18n2.includes("'hdr.theme_dark': 'Gelap'") && i18n2.includes("'hdr.theme_dark': 'Dark'"), 'theme labels ID+EN');
+    assert(i18n2.includes('agency-display-mode') && i18n2.includes('applyTheme'), 'theme preference persisted');
+    const css2 = fs.readFileSync(path.join(ROOT, 'assets/styles.css'), 'utf8');
+    assert(css2.includes('html[data-theme="dark"]') && css2.includes('color-scheme: dark'), 'dark palette defined');
+    assert(css2.includes('.theme-toggle-btn { min-height: 44px; }'), 'theme toggle tap target 44px');
     passed += 1;
   }
 

@@ -794,6 +794,10 @@
       'notes.client_title': 'Catatan Lapangan Studio (Margin Notes)',
       'notes.dev_title': 'Catatan Lapangan Proyek (Margin Notes)',
       'hdr.currency_aria': 'Pilih mata uang tampilan',
+      'hdr.theme_light': 'Terang',
+      'hdr.theme_dark': 'Gelap',
+      'hdr.theme_system': 'Sistem',
+      'hdr.theme_aria': 'Mode tampilan: {current}. Ketuk untuk {next}',
       'inv.base_idr_note': 'Tagihan transfer bank acuan:',
       'dev.search_ph': 'Cari nama proyek, nama klien, no. telp/WA, atau no. invoice...',
       'dev.search_aria': 'Pencarian cepat workspace pengembang',
@@ -1594,6 +1598,10 @@
       'notes.client_title': 'Studio Field Notes (Margin Notes)',
       'notes.dev_title': 'Project Field Notes (Margin Notes)',
       'hdr.currency_aria': 'Select display currency',
+      'hdr.theme_light': 'Light',
+      'hdr.theme_dark': 'Dark',
+      'hdr.theme_system': 'System',
+      'hdr.theme_aria': 'Display mode: {current}. Tap for {next}',
       'inv.base_idr_note': 'Bank transfer settlement amount:',
       'dev.search_ph': 'Search project name, client name, phone/WA, or invoice no...',
       'dev.search_aria': 'Quick search developer workspace',
@@ -2071,6 +2079,49 @@
       btn.setAttribute('aria-label', nextLbl);
       btn.setAttribute('title', nextLbl);
     });
+
+    const pref = getThemePref();
+    const order = ['light', 'dark', 'system'];
+    const nextPref = order[(order.indexOf(pref) + 1) % order.length];
+    scope.querySelectorAll('[data-toggle-theme]').forEach(btn => {
+      const codeEl = btn.querySelector('.theme-toggle-code');
+      if (codeEl) codeEl.textContent = t('hdr.theme_' + pref);
+      const lbl = t('hdr.theme_aria', { current: t('hdr.theme_' + pref), next: t('hdr.theme_' + nextPref) });
+      btn.setAttribute('aria-label', lbl);
+      btn.setAttribute('title', lbl);
+    });
+  }
+
+  const THEME_STORAGE_KEY = 'agency-display-mode';
+
+  function getThemePref() {
+    try {
+      const v = global.localStorage && global.localStorage.getItem(THEME_STORAGE_KEY);
+      if (v === 'dark' || v === 'system' || v === 'light') return v;
+    } catch (e) { }
+    return 'light';
+  }
+
+  function resolveTheme(pref) {
+    if (pref === 'system') {
+      return (global.matchMedia && global.matchMedia('(prefers-color-scheme: dark)').matches) ? 'dark' : 'light';
+    }
+    return pref === 'dark' ? 'dark' : 'light';
+  }
+
+  function applyTheme(pref) {
+    const clean = (pref === 'dark' || pref === 'system') ? pref : 'light';
+    const resolved = resolveTheme(clean);
+    if (typeof document !== 'undefined' && document.documentElement) {
+      document.documentElement.setAttribute('data-theme', resolved);
+      document.documentElement.setAttribute('data-theme-pref', clean);
+      const meta = document.querySelector('meta[name="theme-color"]');
+      if (meta) meta.setAttribute('content', resolved === 'dark' ? '#241C12' : '#C49A6C');
+    }
+    try {
+      if (global.localStorage) global.localStorage.setItem(THEME_STORAGE_KEY, clean);
+    } catch (e) { }
+    applyDomTranslations();
   }
 
   function setLang(nextLang) {
@@ -2090,7 +2141,20 @@
   function bindLangSwitcher() {
     if (typeof document === 'undefined') return;
     applyDomTranslations();
+    applyTheme(getThemePref());
+    if (global.matchMedia) {
+      const mq = global.matchMedia('(prefers-color-scheme: dark)');
+      const onScheme = () => { if (getThemePref() === 'system') applyTheme('system'); };
+      if (mq.addEventListener) mq.addEventListener('change', onScheme);
+      else if (mq.addListener) mq.addListener(onScheme);
+    }
     document.addEventListener('click', (e) => {
+      const themeBtn = e.target && e.target.closest && e.target.closest('[data-toggle-theme]');
+      if (themeBtn) {
+        const order = ['light', 'dark', 'system'];
+        applyTheme(order[(order.indexOf(getThemePref()) + 1) % order.length]);
+        return;
+      }
       const toggleBtn = e.target && e.target.closest && e.target.closest('[data-toggle-lang]');
       if (toggleBtn) {
         setLang(currentLang === 'id' ? 'en' : 'id');
@@ -2111,6 +2175,8 @@
     t,
     trLabel,
     applyDomTranslations,
-    bindLangSwitcher
+    bindLangSwitcher,
+    getThemePref,
+    applyTheme
   };
 })(window);

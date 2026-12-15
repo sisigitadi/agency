@@ -3738,3 +3738,89 @@ img, video { height: auto; }
   .client-pager-bar { padding: 12px; gap: 8px; }
   .ah-date-popover { width: min(320px, calc(100vw - 16px)); }
 }
+
+/* Mode tampilan (r109): Terang default, Gelap, Sistem. Gelap = kertas kraft malam,
+   tetap field-note hangat (bukan hitam generik), kontras teks dijaga >= 4.5:1. */
+.theme-toggle-btn { min-height: 44px; }
+html[data-theme="dark"] {
+  color-scheme: dark;
+  --kraft: #5C4226;
+  --kraft-deep: #C49A6C;
+  --paper: #2A2118;
+  --orange: #F07B4F;
+  --orange-text: #FFB37A;
+  --sky: #8FC3E4;
+  --sky-text: #A8D4F0;
+  --rule: #4A3C2A;
+  --rule-line: rgba(143, 195, 228, 0.16);
+  --bg: #1D1710;
+  --card: #2A2118;
+  --surface: #2A2118;
+  --subtle: #372B1E;
+  --ink: #F5EBD7;
+  --ink-soft: #D8C8AC;
+  --muted: #D8C8AC;
+  --accent: #E4572E;
+  --accent-hover: #F07B4F;
+  --accent-ink: #FFB37A;
+  --accent-tint: #3D2A1C;
+  --dark: #120D08;
+  --dark-hover: #241A10;
+  --subtle-border: #A68B66;
+  --line: #4A3C2A;
+  --ok-bg: #1E3320;
+  --ok-ink: #B7E4C7;
+  --ok-border: #4C9A5F;
+  --warn-bg: #3A2C14;
+  --warn-ink: #F5CE8F;
+  --warn-border: #C49A6C;
+  --err-bg: #3D1D1D;
+  --err-ink: #F5B5B5;
+  --err-border: #E06C6C;
+  --info-bg: #1C3038;
+  --info-ink: #A8D4F0;
+  --info-border: #6FA8C9;
+  --shadow-float: 4px 4px 0 rgba(0, 0, 0, 0.45);
+}
+html[data-theme="dark"] .dev-theme {
+  --bg: #1D1710;
+  --card: #2A2118;
+  --surface: #2A2118;
+  --subtle: #372B1E;
+  --ink: #F5EBD7;
+  --ink-soft: #D8C8AC;
+  --muted: #D8C8AC;
+  --accent: #E4572E;
+  --accent-hover: #F07B4F;
+  --accent-ink: #FFB37A;
+  --accent-tint: #3D2A1C;
+  --dark: #120D08;
+  --dark-hover: #241A10;
+  --subtle-border: #A68B66;
+  --line: #4A3C2A;
+  background-color: var(--bg);
+  background-image: radial-gradient(rgba(196, 154, 108, 0.22) 1px, transparent 1.2px);
+}
+html[data-theme="dark"] .portal-header,
+html[data-theme="dark"] .dev-theme .portal-header,
+html[data-theme="dark"] .portal-footer,
+html[data-theme="dark"] .dev-theme .portal-footer { color: #F5EBD7; }
+html[data-theme="dark"] .portal-header .hint,
+html[data-theme="dark"] .dev-theme .portal-header .hint { color: #EBD9B8; }
+html[data-theme="dark"] .brand-mark,
+html[data-theme="dark"] .dev-theme .brand-mark { color: #F5EBD7; }
+html[data-theme="dark"] .nav-strip::after {
+  background: repeating-linear-gradient(90deg, #372B1E 0 3px, #2A2118 3px 4px);
+}
+html[data-theme="dark"] .tape-note,
+html[data-theme="dark"] .brand-mismatch-banner { background: #372B1E; }
+html[data-theme="dark"] .details-card-featured {
+  background: linear-gradient(135deg, #33281B 0%, #2A2118 100%);
+}
+html[data-theme="dark"] .clip-pull-wire { color: #D8C8AC; }
+html[data-theme="dark"] .dev-theme .dev-mode-pill { background: rgba(42, 33, 24, 0.85); }
+html[data-theme="dark"] .dev-theme .card-subtle { background: rgba(196, 154, 108, 0.08); }
+html[data-theme="dark"] ::placeholder { color: #B8A888; opacity: 1; }
+@media print {
+  html[data-theme="dark"] { color-scheme: light; }
+}
