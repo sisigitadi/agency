@@ -9,6 +9,7 @@
     id: {
       // Shared & header
       'app.title_suffix': 'Permintaan Proyek & Portal Klien',
+      'app.tagline': 'Portal Permintaan & Pengelolaan Proyek Klien',
       'hdr.client_badge': 'Mode Klien',
       'hdr.has_link': 'Buka Portal',
       'hdr.switch_link': 'Ganti Proyek',
@@ -808,6 +809,7 @@
     en: {
       // Shared & header
       'app.title_suffix': 'Project Request & Client Portal',
+      'app.tagline': 'Client Project Request & Management Portal',
       'hdr.client_badge': 'Client Mode',
       'hdr.has_link': 'Open Portal',
       'hdr.switch_link': 'Switch Project',

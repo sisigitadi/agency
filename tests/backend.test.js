@@ -3768,7 +3768,17 @@ test('92. GAS Backend auto-renames portal-created folder on client_name change w
   assert(backendGs.includes('invoice_label: sanitizeSingleLine_(parsed.invoice_label'), 'normalize preserves invoice label');
   const stylesCss = fs.readFileSync(path.join(ROOT, 'assets/styles.css'), 'utf8');
   assert(stylesCss.includes('background: #14532D;\n  color: #FFFFFF;'), 'workflow step numbers use high-contrast white on dark green');
-  assert(indexHtml.includes('20261215r105'), 'assets bumped to r105');
+  assert(indexHtml.includes('20261215r107'), 'assets bumped to r107');
+  assert(stylesCss.includes('.sync-icon-badge,\n.btn-icon-only { width: 44px;'), 'icon controls are 44px tap targets');
+  assert(stylesCss.includes('.ah-date-cell { height: 44px; }'), 'date cells are 44px tap targets');
+  assert(stylesCss.includes('img, svg, video, canvas { max-width: 100%; }'), 'media never overflows its container');
+  assert(stylesCss.includes('@media (max-width: 639px)'), 'mobile rules present');
+  assert(stylesCss.includes('.brief-field textarea {'), 'brief spacing rules present');
+  const i18nTagSrc = fs.readFileSync(path.join(ROOT, 'assets/js/i18n.js'), 'utf8');
+  assert(i18nTagSrc.includes("'app.tagline': 'Portal Permintaan & Pengelolaan Proyek Klien'"), 'ID header tagline present');
+  assert(i18nTagSrc.includes("'app.tagline': 'Client Project Request & Management Portal'"), 'EN header tagline present');
+  const uiUtilsSrc = fs.readFileSync(path.join(ROOT, 'assets/js/ui-utils.js'), 'utf8');
+  assert(uiUtilsSrc.includes('isDefaultTag ? defaultTag : suppliedTag'), 'default header tagline follows language, custom tagline preserved');
   passed += 1;
 
 

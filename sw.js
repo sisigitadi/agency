@@ -4,23 +4,23 @@
  * with offline fallback to cached shell. External API POST requests bypass SW.
  */
 
-const SW_CACHE_NAME = 'agency-hub-shell-v20261215r105';
+const SW_CACHE_NAME = 'agency-hub-shell-v20261215r107';
 const SHELL_PRECACHE = [
   './',
   './?developer=1',
   'index.html',
   'manifest.webmanifest',
   'manifest-dev.webmanifest',
-  'assets/styles.css?v=20261215r105',
-  'assets/js/config.js?v=20261215r105',
-  'assets/js/currency.js?v=20261215r105',
-  'assets/js/i18n.js?v=20261215r105',
-  'assets/js/ui-utils.js?v=20261215r105',
-  'assets/js/api.js?v=20261215r105',
-  'assets/js/intake.js?v=20261215r105',
-  'assets/js/client-portal.js?v=20261215r105',
-  'assets/js/dev-workspace.js?v=20261215r105',
-  'assets/js/app.js?v=20261215r105',
+  'assets/styles.css?v=20261215r107',
+  'assets/js/config.js?v=20261215r107',
+  'assets/js/currency.js?v=20261215r107',
+  'assets/js/i18n.js?v=20261215r107',
+  'assets/js/ui-utils.js?v=20261215r107',
+  'assets/js/api.js?v=20261215r107',
+  'assets/js/intake.js?v=20261215r107',
+  'assets/js/client-portal.js?v=20261215r107',
+  'assets/js/dev-workspace.js?v=20261215r107',
+  'assets/js/app.js?v=20261215r107',
   'assets/img/logo-192.png',
   'assets/img/dev-icon-192.png',
   'assets/img/dev-icon-512.png'

@@ -915,7 +915,11 @@
     const C = global.AgencyHubConfig || {};
     const name = String(agencyName || C.DEFAULT_AGENCY_NAME || 'Agency Hub Studio').trim();
     const defaultTag = tr('app.tagline', C.DEFAULT_AGENCY_TAGLINE || 'Portal Permintaan & Pengelolaan Proyek Klien');
-    const tagline = String(agencyTagline || defaultTag).trim();
+    const suppliedTag = String(agencyTagline || '').trim();
+    const isDefaultTag = !suppliedTag
+      || suppliedTag === 'Portal Permintaan & Pengelolaan Proyek Klien'
+      || suppliedTag === 'Client Project Request & Management Portal';
+    const tagline = isDefaultTag ? defaultTag : suppliedTag;
     document.querySelectorAll('[data-agency-name="1"]').forEach(el => {
       el.textContent = name;
       el.removeAttribute('aria-busy');
