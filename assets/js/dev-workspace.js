@@ -1507,8 +1507,219 @@
   function normalizeClientWaDigits(raw) {
     const digits = String(raw || '').replace(/[^\d]/g, '');
     if (!digits) return '';
-    return digits.startsWith('0') ? ('62' + digits.slice(1)) : digits;
+    return U.normalizeWaDigits ? U.normalizeWaDigits(raw) : digits;
   }
+
+
+  /* --- Template WhatsApp pengembang -> klien (wa.me prefilled) --- */
+  let lastWaTplLang = '';
+  function waTplSettings() {
+    const ov = Api.HubState.adminOverview || {};
+    return U.resolveWaTemplates(ov.settings && ov.settings.WA_TEMPLATES);
+  }
+  function devWaBtnHtml(tplKey, labelKey, fallbackLabel, rawWa, vars) {
+    const tpl = waTplSettings()[tplKey] || {};
+    const msg = U.fillWaTemplate(isEn() ? (tpl.en || tpl.id) : (tpl.id || tpl.en), vars || {});
+    const href = U.buildWaHref(rawWa, msg);
+    const label = t(labelKey, fallbackLabel);
+    if (!href) {
+      return '<button type="button" class="btn btn-sm wa-tpl-btn" disabled title="' +
+        U.escapeHtml(t('wa.no_number', 'Nomor WhatsApp klien belum ada/tidak valid.')) + '">' +
+        U.escapeHtml(label) + '</button>';
+    }
+    return '<a href="' + U.escapeHtml(href) + '" target="_blank" rel="noopener noreferrer" class="btn btn-sm wa-tpl-btn">' +
+      U.escapeHtml(label) + '</a>';
+  }
+  function waBaseVars(ov) {
+    const s = (ov && ov.settings) || {};
+    const nums = U.clientNumbers(s);
+    return {
+      studio: s.AGENCY_NAME || C.DEFAULT_AGENCY_NAME,
+      sla: nums.sla_response_business_days,
+      validitas: nums.proposal_validity_days,
+      nama: '', proyek: '', nomor: '', status: '', aksi: '', batas: '',
+      portal: '', total: '', tahap: '', bank: ''
+    };
+  }
+  function currentStageOf(proj) {
+    const phases = (proj && proj.milestones && Array.isArray(proj.milestones.phases))
+      ? proj.milestones.phases : [];
+    return phases.find(ph => ph && ph.status === 'IN_PROGRESS') ||
+      phases.find(ph => ph && ph.status === 'PENDING') ||
+      phases[phases.length - 1] || null;
+  }
+  function projectWaVars(proj, ov, pageKey) {
+    const vars = waBaseVars(ov);
+    if (!proj) return vars;
+    const stage = currentStageOf(proj);
+    vars.nama = proj.client_name || (isEn() ? 'there' : 'Bapak/Ibu');
+    vars.proyek = getProjectEffectiveBrand(proj) || proj.client_name || proj.project_id || '';
+    vars.nomor = proj.project_id || '';
+    vars.tahap = stage ? tl(stage.title || stage.phase || '') : '';
+    vars.status = stage ? U.translateStatusLabel(stage.status) : '';
+    vars.batas = stage && stage.target_date ? U.formatDateDisplay(stage.target_date, '') : '';
+    vars.portal = (proj.access_token || proj.client_name)
+      ? buildClientPortalUrl(proj, pageKey || '') : '';
+    return vars;
+  }
+  function leadWaVars(lead, ov) {
+    const vars = waBaseVars(ov);
+    const qual = leadQualification(lead);
+    vars.nama = lead.client_name || (isEn() ? 'there' : 'Bapak/Ibu');
+    vars.proyek = lead.project_type || lead.company_name || (isEn() ? 'your project' : 'proyek Anda');
+    vars.nomor = lead.request_id || '';
+    vars.status = U.translateStatusLabel(lead.status);
+    vars.aksi = qual.missing.length
+      ? ((isEn() ? 'please complete: ' : 'mohon lengkapi: ') + qual.missing.join(', '))
+      : (isEn() ? 'we review your brief and reply with the next steps'
+                : 'kami tinjau brief Anda lalu kabari langkah berikutnya');
+    vars.batas = lead.target_deadline ? U.formatDateDisplay(lead.target_deadline, '') : '';
+    return vars;
+  }
+  function invoiceWaVars(inv, proj, ov) {
+    const vars = projectWaVars(proj, ov, 'invoice');
+    const pi = (inv && inv.payment_info) || getDeveloperBankDefault();
+    vars.nomor = inv.invoice_no || vars.nomor;
+    vars.total = U.formatIdr(inv.grand_total);
+    vars.batas = inv.due_date ? U.formatDateDisplay(inv.due_date, '') : '';
+    vars.status = U.translateStatusLabel(inv.status);
+    vars.bank = [pi.bank, pi.account_no, pi.holder_name ? ('a.n. ' + pi.holder_name) : '']
+      .filter(Boolean).join(' ');
+    vars.aksi = inv.status === 'PAID'
+      ? (isEn() ? 'we continue to the next stage' : 'kami lanjutkan ke tahap berikutnya')
+      : (isEn() ? 'please transfer and upload the payment proof in the portal'
+                : 'silakan transfer lalu unggah bukti bayar di portal');
+    vars.portal = (proj && (proj.access_token || proj.client_name))
+      ? buildClientPortalUrl(proj, 'invoice', { invoice: inv.invoice_no }) : '';
+    return vars;
+  }
+  function invoiceWaTplKey(inv) {
+    if (inv.status === 'PAID') return 'payment_verified';
+    if (/pelunasan|final payment|termin akhir/i.test(String(inv.title || ''))) return 'completion';
+    return 'dp_invoice';
+  }
+  const WA_BTN_LABELS = {
+    lead_response: ['wa.btn_lead', 'WA: Respons Lead'],
+    proposal_ready: ['wa.btn_proposal', 'WA: Proposal Siap'],
+    dp_invoice: ['wa.btn_invoice', 'WA: Tagihan'],
+    payment_verified: ['wa.btn_paid', 'WA: Pembayaran Terverifikasi'],
+    data_needed: ['wa.btn_data', 'WA: Data / Review'],
+    progress_milestone: ['wa.btn_progress', 'WA: Update Progres'],
+    completion: ['wa.btn_completion', 'WA: Selesai / Pelunasan'],
+    event_reminder: ['wa.btn_event', 'WA: Pengingat Jadwal']
+  };
+  function waBtnFor(tplKey, rawWa, vars) {
+    const lbl = WA_BTN_LABELS[tplKey] || ['wa.btn_progress', 'WhatsApp'];
+    return devWaBtnHtml(tplKey, lbl[0], lbl[1], rawWa, vars);
+  }
+  function renderProjectWaActions(proj) {
+    const ov = Api.HubState.adminOverview || {};
+    const row = document.getElementById('adm-wa-project-actions');
+    const propRow = document.getElementById('adm-wa-proposal-actions');
+    if (!proj) {
+      [row, propRow].forEach(el => { if (el) { el.innerHTML = ''; el.classList.add('hidden'); } });
+      return;
+    }
+    const rawWa = getResolvedProjectClientWa(proj, ov);
+    const nums = U.clientNumbers(ov.settings || {});
+    if (propRow) {
+      const vars = projectWaVars(proj, ov, 'proposal');
+      const com = U.resolveStudioCommercial(proj.commercial,
+        (ov.settings && ov.settings.AGENCY_NAME) || C.DEFAULT_AGENCY_NAME,
+        (ov.settings && ov.settings.AGENCY_WHATSAPP) || '');
+      vars.nomor = com.sow_number || ('SOW/' + proj.project_id);
+      const rev = (proj.review_status && proj.review_status.proposal) || {};
+      vars.status = rev.status ? U.translateStatusLabel(rev.status)
+        : (isEn() ? 'Ready to review' : 'Siap ditinjau');
+      vars.aksi = isEn() ? 'please review and sign the proposal in the portal'
+                         : 'silakan tinjau dan tanda tangani proposal di portal';
+      vars.batas = '';
+      propRow.innerHTML = waBtnFor('proposal_ready', rawWa, vars);
+      propRow.classList.remove('hidden');
+    }
+    if (row) {
+      const dataVars = projectWaVars(proj, ov, 'data');
+      const dataRev = (proj.review_status && proj.review_status.data) || {};
+      dataVars.sla = nums.sla_review_business_days;
+      dataVars.status = dataRev.status ? U.translateStatusLabel(dataRev.status)
+        : (isEn() ? 'Waiting for your data' : 'Menunggu data Anda');
+      dataVars.aksi = dataRev.status === 'REVISION_NEEDED'
+        ? (isEn() ? 'please fix the noted items and resubmit' : 'mohon perbaiki catatan review lalu kirim ulang')
+        : (dataRev.status === 'PENDING_REVIEW'
+          ? (isEn() ? 'no action needed, we are reviewing it' : 'tidak perlu tindakan, sedang kami tinjau')
+          : (isEn() ? 'please complete the data/materials form in the portal'
+                    : 'mohon lengkapi form data/materi di portal'));
+      const progVars = projectWaVars(proj, ov, 'kickoff');
+      progVars.aksi = isEn() ? 'please check the progress in the portal'
+                             : 'silakan pantau progresnya di portal';
+      const invoices = (ov.invoices || []).filter(x => x.project_id === proj.project_id);
+      const finalInv = invoices.filter(x => x.status !== 'PAID' && x.status !== 'VOID')
+        .sort((a, b) => String(b.due_date || '').localeCompare(String(a.due_date || '')))[0];
+      const compVars = finalInv ? invoiceWaVars(finalInv, proj, ov)
+        : projectWaVars(proj, ov, 'bast');
+      if (!finalInv) { compVars.total = ''; compVars.batas = ''; }
+      compVars.aksi = finalInv
+        ? (isEn() ? 'please settle the final payment and confirm handover in the portal'
+                  : 'silakan lunasi pembayaran akhir dan konfirmasi serah terima di portal')
+        : (isEn() ? 'please confirm completion/handover in the portal'
+                  : 'silakan konfirmasi penyelesaian/serah terima di portal');
+      const eventVars = projectWaVars(proj, ov, 'kickoff');
+      eventVars.aksi = isEn() ? 'your readiness/attendance for this schedule'
+                              : 'kesiapan/kehadiran Anda pada jadwal ini';
+      row.innerHTML =
+        waBtnFor('data_needed', rawWa, dataVars) +
+        waBtnFor('progress_milestone', rawWa, progVars) +
+        waBtnFor('completion', rawWa, compVars) +
+        waBtnFor('event_reminder', rawWa, eventVars);
+      row.classList.remove('hidden');
+    }
+  }
+  function renderWaTemplateSettings(settings) {
+    const host = document.getElementById('adm-wa-templates');
+    if (!host) return;
+    const lang = isEn() ? 'en' : 'id';
+    const existing = {};
+    host.querySelectorAll('[data-wa-tpl-key]').forEach(el => {
+      existing[el.getAttribute('data-wa-tpl-key') + ':' + el.getAttribute('data-wa-tpl-lang')] = el.value;
+    });
+    if (host.children.length && lastWaTplLang === lang && !settings) return;
+    lastWaTplLang = lang;
+    const templates = U.resolveWaTemplates(
+      settings ? settings.WA_TEMPLATES : ((Api.HubState.adminOverview || {}).settings || {}).WA_TEMPLATES);
+    const meta = C.WA_TEMPLATE_META || [];
+    const groupHtml = (group, titleKey, fallback) => {
+      const items = meta.filter(m => m.group === group);
+      if (!items.length) return '';
+      return '<h3 class="wa-tpl-group-title">' + U.escapeHtml(t(titleKey, fallback)) + '</h3>' +
+        items.map(m => {
+          const tpl = templates[m.key] || { id: '', en: '' };
+          const valId = existing[m.key + ':id'] !== undefined ? existing[m.key + ':id'] : tpl.id;
+          const valEn = existing[m.key + ':en'] !== undefined ? existing[m.key + ':en'] : tpl.en;
+          return '<div class="wa-tpl-item">' +
+            '<strong class="wa-tpl-item-title">' + U.escapeHtml(isEn() ? m.label_en : m.label_id) + '</strong>' +
+            '<div class="grid-2">' +
+              '<div class="field"><label for="adm-wa-tpl-' + m.key + '-id">' + U.escapeHtml(t('wa.tpl_id_lbl', 'Bahasa Indonesia')) + '</label>' +
+                '<textarea id="adm-wa-tpl-' + m.key + '-id" rows="4" maxlength="1200" data-wa-tpl-key="' + m.key + '" data-wa-tpl-lang="id">' + U.escapeHtml(valId) + '</textarea></div>' +
+              '<div class="field"><label for="adm-wa-tpl-' + m.key + '-en">' + U.escapeHtml(t('wa.tpl_en_lbl', 'English')) + '</label>' +
+                '<textarea id="adm-wa-tpl-' + m.key + '-en" rows="4" maxlength="1200" data-wa-tpl-key="' + m.key + '" data-wa-tpl-lang="en">' + U.escapeHtml(valEn) + '</textarea></div>' +
+            '</div></div>';
+        }).join('');
+    };
+    host.innerHTML =
+      groupHtml('dev', 'wa.tpl_dev_group', 'Dari Studio ke Klien') +
+      groupHtml('client', 'wa.tpl_client_group', 'Dari Klien ke Studio (tombol di portal klien)');
+  }
+  function collectWaTemplateSettings() {
+    const out = {};
+    document.querySelectorAll('[data-wa-tpl-key]').forEach(el => {
+      const key = el.getAttribute('data-wa-tpl-key');
+      const lang = el.getAttribute('data-wa-tpl-lang');
+      if (!out[key]) out[key] = { id: '', en: '' };
+      out[key][lang] = el.value;
+    });
+    return out;
+  }
+
 
   function renderClientAccessCard(proj, waOverride) {
     const card = document.getElementById('adm-client-access-card');
@@ -1658,6 +1869,7 @@
         ? document.activeElement.value
         : undefined;
       renderClientAccessCard(activeProj, typingWa);
+      renderProjectWaActions(activeProj);
       renderDevMarginNotes(activePid);
       applyDevProposalLockState(activeProj, ov);
     }
@@ -1713,6 +1925,7 @@
       document.getElementById('adm-proposal-validity').value = clientNums.proposal_validity_days;
       document.getElementById('adm-client-session-hours').value = clientNums.client_session_max_hours;
       document.getElementById('adm-stale-threshold').value = clientNums.stale_threshold_business_days;
+      renderWaTemplateSettings(s);
 
       const bankDef = getDeveloperBankDefault();
       document.getElementById('adm-bank-name').value = bankDef.bank || '';
@@ -1734,6 +1947,7 @@
         linkEl.classList.add('hidden');
       }
     });
+    if (preserveForms) renderWaTemplateSettings(null);
     document.getElementById('adm-gas-url').value = Api.getApiUrl();
   }
 
@@ -1949,6 +2163,7 @@
       });
       updateProjectDriveFolderUI('');
       renderBrandMismatchBanner(null);
+      renderProjectWaActions(null);
       renderDevMarginNotes('');
       applyDevProposalLockState(null, ov);
       return;
@@ -2026,6 +2241,7 @@
     Api.HubState.devPageItems = buildDevPageItemsFromProject(proj);
 
     renderDevMarginNotes(proj.project_id);
+    renderProjectWaActions(proj);
     applyDevProposalLockState(proj, ov);
   }
 
@@ -2117,6 +2333,20 @@
             '<div class="actions-row">' +
               (shareUrl ? '<a href="' + U.escapeHtml(shareUrl) + '" target="_blank" rel="noopener noreferrer" class="btn btn-sm">' + U.escapeHtml(isEn() ? 'Open Tab' : 'Buka Link Tab') + '</a>' : '') +
               (shareUrl ? '<button type="button" class="btn btn-sm" data-copy-url="' + U.escapeHtml(shareUrl) + '" data-copy-lbl="Link ' + U.escapeHtml((linkedMeta && linkedMeta.shortTitle) || ph.title) + '">' + U.escapeHtml(isEn() ? 'Copy Link' : 'Salin Link Tab') + '</button>' : '') +
+              (proj ? waBtnFor('progress_milestone', getResolvedProjectClientWa(proj, Api.HubState.adminOverview || {}),
+                Object.assign(projectWaVars(proj, Api.HubState.adminOverview || {}, linkedKey || 'kickoff'), {
+                  tahap: tl(ph.title || ph.phase || ''),
+                  status: U.translateStatusLabel(ph.status),
+                  batas: ph.target_date ? U.formatDdMmYyyy(ph.target_date) : '',
+                  aksi: isEn() ? 'please check the progress in the portal' : 'silakan pantau progresnya di portal'
+                })) : '') +
+              (proj ? waBtnFor('event_reminder', getResolvedProjectClientWa(proj, Api.HubState.adminOverview || {}),
+                Object.assign(projectWaVars(proj, Api.HubState.adminOverview || {}, linkedKey || 'kickoff'), {
+                  tahap: tl(ph.title || ph.phase || ''),
+                  status: U.translateStatusLabel(ph.status),
+                  batas: ph.target_date ? U.formatDdMmYyyy(ph.target_date) : '',
+                  aksi: isEn() ? 'your readiness/attendance for this schedule' : 'kesiapan/kehadiran Anda pada jadwal ini'
+                })) : '') +
             '</div>' +
           '</div>' +
         '</div>';
@@ -2708,7 +2938,7 @@
           '<button type="button" class="btn btn-sm" data-inv-edit="' + U.escapeHtml(inv.invoice_no) + '">Ubah</button>' +
           (inv.status !== 'PAID' && inv.status !== 'VOID' ? '<button type="button" class="btn btn-sm btn-primary" data-inv-paid="' + U.escapeHtml(inv.invoice_no) + '">Tandai Lunas</button>' : '') +
           (invUrl ? '<button type="button" class="btn btn-sm" data-copy-url="' + U.escapeHtml(invUrl) + '" data-copy-lbl="Tautan Tagihan">Salin Tautan</button>' : '') +
-          '<button type="button" class="btn btn-sm" data-inv-wa="' + U.escapeHtml(inv.invoice_no) + '">Kirim WA</button>' +
+          waBtnFor(invoiceWaTplKey(inv), getResolvedProjectClientWa(proj, ov), invoiceWaVars(inv, proj, ov)) +
           '<button type="button" class="btn btn-sm" data-inv-print="' + U.escapeHtml(inv.invoice_no) + '">Cetak PDF</button>' +
           '<button type="button" class="btn btn-sm btn-danger" data-inv-del="' + U.escapeHtml(inv.invoice_no) + '">Hapus</button>' +
         '</div></td>' +
@@ -2839,6 +3069,18 @@
         '<td data-label="Waktu" class="tabular-nums">' + U.escapeHtml(sub.submitted_at) + '</td>' +
         '<td data-label="Aksi"><div class="actions-row">' +
           '<button type="button" class="btn btn-sm btn-dark" data-inspect-sub="' + U.escapeHtml(sub.submission_id) + '">Periksa &amp; Nilai</button>' +
+          (subProj ? waBtnFor(sub.page_key === 'proposal' ? 'proposal_ready' : 'data_needed',
+            getResolvedProjectClientWa(subProj, ov),
+            Object.assign(projectWaVars(subProj, ov, sub.page_key), {
+              nomor: sub.submission_id,
+              status: U.translateStatusLabel(rev || sub.mode),
+              sla: U.clientNumbers(ov.settings || {}).sla_review_business_days,
+              aksi: rev === 'REVISION_NEEDED'
+                ? (isEn() ? 'please fix the noted items and resubmit' : 'mohon perbaiki catatan review lalu kirim ulang')
+                : (rev === 'APPROVED'
+                  ? (isEn() ? 'approved, we continue to the next stage' : 'sudah disetujui, kami lanjutkan ke tahap berikutnya')
+                  : (isEn() ? 'no action needed, we are reviewing it' : 'tidak perlu tindakan, sedang kami tinjau'))
+            })) : '') +
           '<button type="button" class="btn btn-sm btn-danger" data-del-sub="' + U.escapeHtml(sub.submission_id) + '">' + U.escapeHtml(t('common.remove', 'Hapus')) + '</button>' +
         '</div></td>' +
       '</tr>';
@@ -3189,6 +3431,9 @@
             + Object.keys(p.brief_answers).map(k => '<li>' + U.escapeHtml(k) + ': ' + U.escapeHtml(p.brief_answers[k]) + '</li>').join('')
             + '</ul></div>' : '') +
         (atts ? '<div style="margin-top:8px;"><strong>Lampiran Drive:</strong><ul style="margin:6px 0 0;padding-left:0;list-style:none;">' + atts + '</ul></div>' : '') +
+      '</div>' +
+      '<div class="wa-template-row" style="margin-top:12px;">' +
+        waBtnFor('lead_response', lead.client_wa, leadWaVars(lead, Api.HubState.adminOverview || {})) +
       '</div>';
   }
 
@@ -3739,26 +3984,6 @@
             else U.showToast((res && res.error) ? res.error : 'Gagal memperbarui invoice.');
           } catch (err) { U.showToast('Kendala koneksi: ' + err.message); }
         });
-        return;
-      }
-
-      const waInvBtn = e.target.closest('[data-inv-wa]');
-      if (waInvBtn) {
-        const waInv = waInvBtn.getAttribute('data-inv-wa');
-        const ov = Api.HubState.adminOverview || {};
-        const inv = (ov.invoices || []).find(x => x.invoice_no === waInv);
-        if (!inv) return;
-        const proj = (ov.projects || []).find(p => p.project_id === inv.project_id) || {};
-        if (!proj.access_token) {
-          U.showToast('Token akses proyek tidak tersedia untuk tautan invoice.');
-          return;
-        }
-        const pi = inv.payment_info || getDeveloperBankDefault();
-        const url = buildClientPortalUrl(proj, 'invoice', { invoice: inv.invoice_no });
-        const targetWa = normalizeClientWaDigits(getResolvedProjectClientWa(proj, ov));
-        const msg = 'Halo ' + (proj.client_name || inv.project_id) + ',\nBerikut tagihan proyek Anda:\nNo. Invoice: ' + inv.invoice_no + '\nJudul: ' + inv.title + '\nTotal: ' + U.formatIdr(inv.grand_total) + '\nJatuh Tempo: ' + U.formatDateDisplay(inv.due_date, '-') + '\nTransfer ke ' + (pi.bank || '-') + ' ' + (pi.account_no || '-') + ' a.n. ' + (pi.holder_name || '-') + '\nDetail & unggah bukti bayar:\n' + url;
-        const waHref = U.sanitizeHttpUrl('https://wa.me/' + targetWa + '?text=' + encodeURIComponent(msg), false);
-        if (waHref) window.open(waHref, '_blank', 'noopener,noreferrer');
         return;
       }
 
@@ -6066,6 +6291,7 @@
         PROPOSAL_VALIDITY_DAYS: document.getElementById('adm-proposal-validity').value,
         CLIENT_SESSION_MAX_HOURS: document.getElementById('adm-client-session-hours').value,
         STALE_THRESHOLD_BUSINESS_DAYS: document.getElementById('adm-stale-threshold').value,
+        WA_TEMPLATES: collectWaTemplateSettings(),
         DEVELOPER_BANK_JSON: JSON.stringify({
           bank: document.getElementById('adm-bank-name').value.trim(),
           account_no: document.getElementById('adm-bank-acc').value.trim(),

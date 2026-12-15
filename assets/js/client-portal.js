@@ -2122,6 +2122,82 @@
     }
   }
 
+
+  /* Tombol WhatsApp klien -> studio (wa.me prefilled, tidak auto-kirim).
+   * Hanya tampil bila nomor studio memang terbuka untuk klien ini
+   * (proposal disetujui, aturan PDP yang sama dengan contact bar). */
+  function renderClientWaButtons(data) {
+    const targets = [
+      ['page-proposal', 'client_proposal_question', 'wa.btn_client_proposal', 'Tanya Proposal via WhatsApp'],
+      ['page-invoice', 'client_payment_proof', 'wa.btn_client_proof', 'Kabar Bukti Bayar via WhatsApp'],
+      ['page-data', 'client_data_submitted', 'wa.btn_client_data', 'Kabar Data Terkirim via WhatsApp'],
+      ['page-kickoff', 'client_progress_question', 'wa.btn_client_progress', 'Tanya Progres via WhatsApp'],
+      ['page-bast', 'client_completion_confirmation', 'wa.btn_client_completion', 'Konfirmasi Selesai via WhatsApp']
+    ];
+    const com = data ? U.resolveStudioCommercial(data.commercial || {},
+      data.agency_name || C.DEFAULT_AGENCY_NAME, data.agency_whatsapp || '') : {};
+    const waRaw = (data && data.proposal_agreed_for_contact)
+      ? String(data.agency_whatsapp || com.developer_contact || '').trim() : '';
+    const templates = U.resolveWaTemplates(data && data.wa_templates);
+    const phases = (data && data.milestones && Array.isArray(data.milestones.phases))
+      ? data.milestones.phases : [];
+    const stage = phases.find(ph => ph && ph.status === 'IN_PROGRESS') ||
+      phases.find(ph => ph && ph.status === 'PENDING') || phases[phases.length - 1] || null;
+    const invoices = (data && Array.isArray(data.invoices)) ? data.invoices : [];
+    const proofInv = invoices.find(x => x.status === 'VERIFYING') ||
+      invoices.filter(x => x.status !== 'PAID' && x.status !== 'VOID')
+        .sort((a, b) => String(a.due_date || '').localeCompare(String(b.due_date || '')))[0] ||
+      invoices[invoices.length - 1] || null;
+    const finalInv = invoices.filter(x => x.status !== 'PAID' && x.status !== 'VOID')
+      .sort((a, b) => String(b.due_date || '').localeCompare(String(a.due_date || '')))[0] || proofInv;
+    const nums = U.clientNumbers(data || {});
+    targets.forEach(([sectionId, tplKey, labelKey, fallback]) => {
+      const section = document.getElementById(sectionId);
+      if (!section) return;
+      let row = section.querySelector(':scope > .client-wa-row');
+      const tpl = templates[tplKey] || {};
+      const pageKey = sectionId.replace('page-', '');
+      const rev = (data && data.review_status && data.review_status[pageKey]) || {};
+      const vars = {
+        studio: (data && data.agency_name) || C.DEFAULT_AGENCY_NAME,
+        nama: (data && data.client_name) || '',
+        proyek: (data && (data.brand_name || data.client_name)) || '',
+        nomor: (data && data.project_id) || '',
+        status: rev.status ? U.translateStatusLabel(rev.status)
+          : (stage ? U.translateStatusLabel(stage.status) : ''),
+        tahap: stage ? tl(stage.title || stage.phase || '') : '',
+        total: '', batas: '', aksi: '', portal: '',
+        sla: nums.sla_review_business_days, validitas: nums.proposal_validity_days, bank: ''
+      };
+      if (tplKey === 'client_proposal_question') {
+        vars.nomor = com.sow_number || vars.nomor;
+      } else if (tplKey === 'client_payment_proof' && proofInv) {
+        vars.nomor = proofInv.invoice_no || vars.nomor;
+        vars.total = U.formatIdr(proofInv.grand_total);
+        vars.status = U.translateStatusLabel(proofInv.status);
+        vars.batas = proofInv.due_date ? U.formatDateDisplay(proofInv.due_date, '') : '';
+      } else if (tplKey === 'client_completion_confirmation' && finalInv) {
+        vars.nomor = finalInv.invoice_no || vars.nomor;
+        vars.total = U.formatIdr(finalInv.grand_total);
+        vars.status = U.translateStatusLabel(finalInv.status);
+        vars.batas = finalInv.due_date ? U.formatDateDisplay(finalInv.due_date, '') : '';
+      }
+      const msg = U.fillWaTemplate(isEn() ? (tpl.en || tpl.id) : (tpl.id || tpl.en), vars);
+      const href = waRaw ? U.buildWaHref(waRaw, msg) : '';
+      if (!href) {
+        if (row) row.remove();
+        return;
+      }
+      if (!row) {
+        row = document.createElement('div');
+        row.className = 'wa-template-row client-wa-row no-print';
+        section.insertBefore(row, section.firstChild);
+      }
+      row.innerHTML = '<a href="' + U.escapeHtml(href) + '" target="_blank" rel="noopener noreferrer" class="btn btn-sm wa-tpl-btn">' +
+        U.escapeHtml(t(labelKey, fallback)) + '</a>';
+    });
+  }
+
   function renderClientStudioContactBar(data) {
     const bar = document.getElementById('client-studio-contact-bar');
     if (!bar) return;
@@ -3108,6 +3184,7 @@
     renderClientKickoff(res);
     renderClientAssetsList();
     renderClientStudioContactBar(res);
+    renderClientWaButtons(res);
     renderClientInvoices(res);
     renderReviewBanners(res);
     applySavedState(res.latest_states);

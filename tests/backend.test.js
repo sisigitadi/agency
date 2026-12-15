@@ -3343,7 +3343,7 @@ test('86. api.js MockDB parity & revision alignment', () => {
   ].forEach(act => {
     assert(apiSrc.includes("action === '" + act + "'"), 'api.js handles mock action: ' + act);
   });
-  assert(apiSrc.includes('2026-12-15-r93'), 'api.js mock backend_rev aligned');
+  assert(apiSrc.includes('2026-12-15-r99'), 'api.js mock backend_rev aligned');
 });
 
 test('87. Frontend getClientBrandDisplayName & formatClientHeaderIdentity read payload.fields.BRAND_NAME (Edelweiss vs Croosfaith Devotion)', () => {
@@ -3768,7 +3768,7 @@ test('92. GAS Backend auto-renames portal-created folder on client_name change w
   assert(backendGs.includes('invoice_label: sanitizeSingleLine_(parsed.invoice_label'), 'normalize preserves invoice label');
   const stylesCss = fs.readFileSync(path.join(ROOT, 'assets/styles.css'), 'utf8');
   assert(stylesCss.includes('background: #14532D;\n  color: #FFFFFF;'), 'workflow step numbers use high-contrast white on dark green');
-  assert(indexHtml.includes('20261215r118'), 'assets bumped to r118');
+  assert(indexHtml.includes('20261215r119'), 'assets bumped to r119');
   assert(stylesCss.includes('.sync-icon-badge,\n.btn-icon-only { width: 44px;'), 'icon controls are 44px tap targets');
   assert(stylesCss.includes('.ah-date-cell { height: 44px; }'), 'date cells are 44px tap targets');
   assert(stylesCss.includes('img, svg, video, canvas { max-width: 100%; }'), 'media never overflows its container');
@@ -3786,7 +3786,7 @@ test('92. GAS Backend auto-renames portal-created folder on client_name change w
   // invite session + PINV2 storage. Brief forwarding asserted above stays.
   const sha = (x) => crypto.createHash('sha256').update(String(x), 'utf8').digest('hex');
   assert(backendGs.includes('const DEFAULT_CLIENT_SESSION_MAX_HOURS = 12'), 'session hours default 12, editable in settings');
-  assert(backendGs.includes("const BACKEND_REVISION = '2026-12-15-r98'"));
+  assert(backendGs.includes("const BACKEND_REVISION = '2026-12-15-r99'"));
   assert(!backendGs.includes('"category": "Narasumber & Pelatihan"'), 'seed materi category uses new family label');
   assert((backendGs.match(/validateClientPinVersion_\(/g) || []).length >= 10, 'definition + client call sites');
   // Legacy client session (no pin_ver/max_expires_ms) is rejected.
@@ -4046,7 +4046,102 @@ test('92. GAS Backend auto-renames portal-created folder on client_name change w
     passed += 1;
   }
 
-  assert(passed >= 96, 'At least 96 backend & parity checks must execute');
+
+  // WhatsApp templates r119: editable ID/EN defaults persisted in
+  // Settings (backend + mock), wa.me prefilled buttons dev->client and
+  // client->studio, no auto-send.
+  {
+    const read = f => fs.readFileSync(path.join(ROOT, f), 'utf8');
+    const cfgSrc = read('assets/js/config.js');
+    const devSrc = read('assets/js/dev-workspace.js');
+    const portalSrc = read('assets/js/client-portal.js');
+    const idxSrc = read('index.html');
+    const cssSrc = read('assets/styles.css');
+    const WA_KEYS = ['lead_response', 'proposal_ready', 'dp_invoice', 'payment_verified',
+      'data_needed', 'progress_milestone', 'completion', 'event_reminder',
+      'client_proposal_question', 'client_payment_proof', 'client_data_submitted',
+      'client_progress_question', 'client_completion_confirmation'];
+    WA_KEYS.forEach(k => assert(cfgSrc.includes('"' + k + '"'), 'WA template default: ' + k));
+    // Config defaults and backend defaults must not drift apart.
+    const cfgDefaults = mSb.window.AgencyHubConfig.WA_TEMPLATES_DEFAULT;
+    assert.deepStrictEqual(Object.keys(cfgDefaults).sort(), WA_KEYS.slice().sort());
+    const backendDefaults = ctx.resolveWaTemplates_(null);
+    WA_KEYS.forEach(k => {
+      assert.strictEqual(backendDefaults[k].id, cfgDefaults[k].id, 'backend ID default matches config: ' + k);
+      assert.strictEqual(backendDefaults[k].en, cfgDefaults[k].en, 'backend EN default matches config: ' + k);
+      assert(cfgDefaults[k].id.includes('{nama}') || cfgDefaults[k].id.includes('{studio}'), 'placeholder in ID: ' + k);
+    });
+    // Seeded into Settings sheet on setup.
+    assert(sheets.Settings._data.some(r => r[0] === 'WA_TEMPLATES_JSON'), 'WA templates seeded in Settings');
+    // Save custom text; unknown keys dropped, overlong text capped,
+    // blank language falls back to default.
+    const waSave = callPost({ action: 'adminSaveSettings', adminToken, settings: {
+      WA_TEMPLATES: {
+        lead_response: { id: 'Halo {nama}, lead {nomor} diterima.', en: '' },
+        client_payment_proof: { id: 'Bukti {nomor} {total} terkirim.', en: 'Proof {nomor} sent.' },
+        bogus_key: { id: 'x', en: 'y' },
+        dp_invoice: { id: 'x'.repeat(5000), en: 'Invoice {nomor}' }
+      }
+    } });
+    assert.strictEqual(waSave.ok, true, JSON.stringify(waSave));
+    const ovWa = callPost({ action: 'adminGetOverview', adminToken });
+    assert.strictEqual(ovWa.settings.WA_TEMPLATES.lead_response.id, 'Halo {nama}, lead {nomor} diterima.');
+    assert.strictEqual(ovWa.settings.WA_TEMPLATES.lead_response.en, cfgDefaults.lead_response.en, 'blank EN falls back to default');
+    assert.strictEqual(ovWa.settings.WA_TEMPLATES.bogus_key, undefined, 'unknown template key dropped');
+    assert.strictEqual(ovWa.settings.WA_TEMPLATES.dp_invoice.id.length, 1200, 'template text capped');
+    assert.strictEqual(ovWa.settings.WA_TEMPLATES.event_reminder.id, cfgDefaults.event_reminder.id, 'unsaved template keeps default');
+    // Portal state exposes only the client->studio templates.
+    const portalWa = callPost({ action: 'getPortalState', clientToken });
+    assert.strictEqual(portalWa.ok, true, JSON.stringify(portalWa));
+    assert.deepStrictEqual(Object.keys(portalWa.wa_templates).sort(),
+      WA_KEYS.filter(k => k.startsWith('client_')).sort(), 'portal gets client templates only');
+    assert.strictEqual(portalWa.wa_templates.client_payment_proof.id, 'Bukti {nomor} {total} terkirim.');
+    // Restore defaults for later/manual checks.
+    callPost({ action: 'adminSaveSettings', adminToken, settings: { WA_TEMPLATES: {} } });
+    const ovWa2 = callPost({ action: 'adminGetOverview', adminToken });
+    assert.strictEqual(ovWa2.settings.WA_TEMPLATES.lead_response.id, cfgDefaults.lead_response.id);
+    // Mock parity: save + overview + portal subset.
+    const mockWaSave = await MockApi.apiCall('adminSaveSettings', {
+      adminToken: aTok,
+      settings: { WA_TEMPLATES: { progress_milestone: { id: 'Progres {tahap} {status}', en: 'Progress {tahap}' } } }
+    }, 'POST');
+    assert.strictEqual(mockWaSave.ok, true, JSON.stringify(mockWaSave));
+    const mockOvWa = await MockApi.apiCall('adminGetOverview', { adminToken: aTok }, 'POST');
+    assert.strictEqual(mockOvWa.settings.WA_TEMPLATES.progress_milestone.id, 'Progres {tahap} {status}');
+    assert.strictEqual(mockOvWa.settings.WA_TEMPLATES.lead_response.id, cfgDefaults.lead_response.id, 'mock defaults parity');
+    const mockPortalWa = await MockApi.apiCall('getPortalState', { clientToken: vRes.clientToken }, 'POST');
+    assert(mockPortalWa.wa_templates && mockPortalWa.wa_templates.client_proposal_question, 'mock portal client templates');
+    assert.strictEqual(mockPortalWa.wa_templates.lead_response, undefined, 'mock portal hides dev templates');
+    // Fill/normalize/build helpers.
+    const U2 = mSb.window.AgencyHubUtils;
+    assert.strictEqual(U2.normalizeWaDigits('0812-3456-7890'), '6281234567890');
+    assert.strictEqual(U2.normalizeWaDigits('+62 812 3456 7890'), '6281234567890');
+    assert.strictEqual(U2.normalizeWaDigits('81234567890'), '6281234567890');
+    const filled = U2.fillWaTemplate('Halo {nama}\nPortal: {portal}\nStatus: {status}',
+      { nama: 'Budi', portal: '', status: 'Baru' });
+    assert.strictEqual(filled, 'Halo Budi\nStatus: Baru', 'empty labelled line dropped');
+    assert(U2.buildWaHref('081234567890', 'Halo dunia').startsWith('https://wa.me/6281234567890?text=Halo%20dunia'));
+    assert.strictEqual(U2.buildWaHref('123', 'x'), '', 'invalid number yields no link');
+    // Placements: lead detail, project/proposal rows, invoice row,
+    // submissions, milestone stage, settings editor, client pages.
+    assert(devSrc.includes("waBtnFor('lead_response'"), 'lead detail WA button');
+    assert(idxSrc.includes('id="adm-wa-project-actions"') && idxSrc.includes('id="adm-wa-proposal-actions"'), 'project/proposal WA rows');
+    assert(devSrc.includes('invoiceWaTplKey(inv)'), 'invoice WA follows status (DP/verified/completion)');
+    assert(!devSrc.includes('data-inv-wa'), 'hardcoded invoice WA handler removed');
+    assert(devSrc.includes("sub.page_key === 'proposal' ? 'proposal_ready' : 'data_needed'"), 'submission WA button');
+    assert(devSrc.includes("waBtnFor('progress_milestone'") && devSrc.includes("waBtnFor('event_reminder'"), 'milestone progress/event WA');
+    assert(idxSrc.includes('id="adm-wa-templates"') && devSrc.includes('collectWaTemplateSettings()'), 'editable templates in settings');
+    assert(devSrc.includes('WA_TEMPLATES: collectWaTemplateSettings()'), 'templates saved with settings');
+    assert(portalSrc.includes('renderClientWaButtons') && portalSrc.includes('proposal_agreed_for_contact'), 'client WA buttons respect PDP unlock');
+    ['client_proposal_question', 'client_payment_proof', 'client_data_submitted',
+     'client_progress_question', 'client_completion_confirmation']
+      .forEach(k => assert(portalSrc.includes(k), 'client WA placement: ' + k));
+    assert(cssSrc.includes('.wa-template-row .wa-tpl-btn') && cssSrc.includes('min-height: 44px'), 'WA buttons 44px wrap-safe');
+    assert(idxSrc.includes('{nama} {proyek} {nomor} {status} {aksi} {batas} {portal}'), 'placeholders documented in settings');
+    passed += 1;
+  }
+
+  assert(passed >= 97, 'At least 97 backend & parity checks must execute');
   console.log('ALL_' + passed + '_BACKEND_TESTS: PASSED');
 })().catch((err) => {
   console.error('ASYNC_TEST_FAILED:', err);

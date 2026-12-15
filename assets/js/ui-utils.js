@@ -51,6 +51,65 @@
     };
   }
 
+
+  // --- Template WhatsApp: normalisasi nomor, gabung default+tersimpan,
+  // isi placeholder, bangun tautan wa.me (prefilled, tidak auto-kirim).
+  function normalizeWaDigits(raw) {
+    let digits = String(raw === undefined || raw === null ? '' : raw).replace(/[^\d]/g, '');
+    if (!digits) return '';
+    if (digits.startsWith('0')) digits = '62' + digits.slice(1);
+    else if (digits.startsWith('8') && digits.length >= 9) digits = '62' + digits;
+    return digits;
+  }
+
+  function resolveWaTemplates(saved) {
+    const C = global.AgencyHubConfig || {};
+    const defaults = C.WA_TEMPLATES_DEFAULT || {};
+    let src = saved;
+    if (typeof src === 'string') {
+      try { src = JSON.parse(src); } catch (e) { src = null; }
+    }
+    if (!src || typeof src !== 'object' || Array.isArray(src)) src = {};
+    const out = {};
+    Object.keys(defaults).forEach(key => {
+      const d = defaults[key] || {};
+      const s = (src[key] && typeof src[key] === 'object') ? src[key] : {};
+      const clean = (txt) => String(txt || '')
+        .replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g, '')
+        .replace(/\r\n?/g, '\n').trim().slice(0, 1200);
+      out[key] = {
+        id: clean(s.id) || (d.id || ''),
+        en: clean(s.en) || (d.en || '')
+      };
+    });
+    return out;
+  }
+
+  function fillWaTemplate(text, vars) {
+    const v = vars || {};
+    const lines = String(text || '').split(/\r?\n/).map(line => {
+      let drop = false;
+      const filled = line.replace(/\{([a-z_]+)\}/gi, (m, name) => {
+        const key = String(name).toLowerCase();
+        if (!Object.prototype.hasOwnProperty.call(v, key)) return m;
+        const val = String(v[key] === undefined || v[key] === null ? '' : v[key]).trim();
+        // Baris "Label: {portal}" dibuang utuh bila nilainya kosong,
+        // supaya pesan tidak menampilkan label menggantung.
+        if (!val && /^\s*[^:{}]{1,40}:\s*\{[a-z_]+\}\s*$/i.test(line)) drop = true;
+        return val;
+      });
+      return drop ? null : filled;
+    }).filter(line => line !== null);
+    return lines.join('\n').replace(/\n{3,}/g, '\n\n').trim();
+  }
+
+  function buildWaHref(rawNumber, message) {
+    const digits = normalizeWaDigits(rawNumber);
+    if (digits.length < 9 || digits.length > 15) return '';
+    return sanitizeHttpUrl(
+      'https://wa.me/' + digits + '?text=' + encodeURIComponent(String(message || '')), false);
+  }
+
   function tr(key, fallback) {
     if (global.AgencyHubI18n && typeof global.AgencyHubI18n.t === 'function') {
       return global.AgencyHubI18n.t(key, fallback);
@@ -1525,6 +1584,10 @@
     computeLatestProgressDate,
     runIsolatedPrint,
     openProjectSummaryModal,
-    clientNumbers
+    clientNumbers,
+    normalizeWaDigits,
+    resolveWaTemplates,
+    fillWaTemplate,
+    buildWaHref
   };
 })(window);

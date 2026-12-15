@@ -23,6 +23,146 @@ window.AgencyHubConfig = {
     stale_threshold_business_days: 1
   },
 
+  // Template pesan WhatsApp (pengembang -> klien & klien -> studio).
+  // Teks aktif dapat diubah pengembang di Pengaturan (tersimpan di
+  // Settings WA_TEMPLATES_JSON); ini hanya default. Placeholder:
+  // {nama} {proyek} {nomor} {status} {aksi} {batas} {portal}
+  // {total} {tahap} {sla} {validitas} {studio} {bank}
+  WA_TEMPLATE_META: [
+    {
+        "key": "lead_response",
+        "group": "dev",
+        "label_id": "Respons Lead Baru",
+        "label_en": "New Lead Response"
+    },
+    {
+        "key": "proposal_ready",
+        "group": "dev",
+        "label_id": "Proposal Siap Ditinjau",
+        "label_en": "Proposal Ready"
+    },
+    {
+        "key": "dp_invoice",
+        "group": "dev",
+        "label_id": "Invoice DP / Tagihan",
+        "label_en": "Down Payment / Invoice"
+    },
+    {
+        "key": "payment_verified",
+        "group": "dev",
+        "label_id": "Pembayaran Terverifikasi",
+        "label_en": "Payment Verified"
+    },
+    {
+        "key": "data_needed",
+        "group": "dev",
+        "label_id": "Data Dibutuhkan / Hasil Review",
+        "label_en": "Data Needed / Review Result"
+    },
+    {
+        "key": "progress_milestone",
+        "group": "dev",
+        "label_id": "Update Progres / Milestone",
+        "label_en": "Progress / Milestone Update"
+    },
+    {
+        "key": "completion",
+        "group": "dev",
+        "label_id": "Selesai / Pelunasan",
+        "label_en": "Completion / Final Payment"
+    },
+    {
+        "key": "event_reminder",
+        "group": "dev",
+        "label_id": "Pengingat Acara / Jadwal",
+        "label_en": "Event / Schedule Reminder"
+    },
+    {
+        "key": "client_proposal_question",
+        "group": "client",
+        "label_id": "Klien: Tanya Proposal",
+        "label_en": "Client: Proposal Question"
+    },
+    {
+        "key": "client_payment_proof",
+        "group": "client",
+        "label_id": "Klien: Bukti Bayar Terkirim",
+        "label_en": "Client: Payment Proof Sent"
+    },
+    {
+        "key": "client_data_submitted",
+        "group": "client",
+        "label_id": "Klien: Data Terkirim",
+        "label_en": "Client: Data Submitted"
+    },
+    {
+        "key": "client_progress_question",
+        "group": "client",
+        "label_id": "Klien: Tanya Progres",
+        "label_en": "Client: Progress Question"
+    },
+    {
+        "key": "client_completion_confirmation",
+        "group": "client",
+        "label_id": "Klien: Konfirmasi Selesai / Pelunasan",
+        "label_en": "Client: Completion / Final Payment Confirmation"
+    }
+],
+  WA_TEMPLATES_DEFAULT: {
+    "lead_response": {
+        "id": "Halo {nama}, terima kasih sudah menghubungi {studio}. Permintaan {proyek} ({nomor}) sudah kami terima.\nStatus: {status}\nLangkah berikutnya: {aksi}\nKami kabari lagi maks. {sla} hari kerja.\nTarget Anda: {batas}\nPortal: {portal}",
+        "en": "Hello {nama}, thank you for contacting {studio}. We received your {proyek} request ({nomor}).\nStatus: {status}\nNext step: {aksi}\nWe will update you within {sla} business day(s).\nYour target: {batas}\nPortal: {portal}"
+    },
+    "proposal_ready": {
+        "id": "Halo {nama}, proposal {proyek} ({nomor}) sudah siap ditinjau.\nStatus: {status}\nLangkah berikutnya: {aksi}\nProposal & harga berlaku {validitas} hari sejak diterbitkan.\nBatas: {batas}\nPortal: {portal}",
+        "en": "Hello {nama}, the proposal for {proyek} ({nomor}) is ready to review.\nStatus: {status}\nNext step: {aksi}\nThe proposal & price are valid for {validitas} days from issue.\nDeadline: {batas}\nPortal: {portal}"
+    },
+    "dp_invoice": {
+        "id": "Halo {nama}, berikut tagihan {proyek}.\nNo. Invoice: {nomor}\nTotal: {total}\nJatuh tempo: {batas}\nTransfer ke: {bank}\nLangkah berikutnya: {aksi}\nPortal: {portal}",
+        "en": "Hello {nama}, here is the invoice for {proyek}.\nInvoice No.: {nomor}\nTotal: {total}\nDue date: {batas}\nTransfer to: {bank}\nNext step: {aksi}\nPortal: {portal}"
+    },
+    "payment_verified": {
+        "id": "Halo {nama}, pembayaran {proyek} ({nomor}) sebesar {total} sudah kami verifikasi. Terima kasih.\nStatus: {status}\nLangkah berikutnya: {aksi}\nPortal: {portal}",
+        "en": "Hello {nama}, your payment for {proyek} ({nomor}) of {total} has been verified. Thank you.\nStatus: {status}\nNext step: {aksi}\nPortal: {portal}"
+    },
+    "data_needed": {
+        "id": "Halo {nama}, terkait data/materi {proyek} ({nomor}).\nStatus: {status}\nYang dibutuhkan: {aksi}\nBatas: {batas}\nKiriman Anda kami tinjau maks. {sla} hari kerja setelah lengkap.\nPortal: {portal}",
+        "en": "Hello {nama}, regarding the data/materials for {proyek} ({nomor}).\nStatus: {status}\nWhat is needed: {aksi}\nDeadline: {batas}\nWe review your submission within {sla} business day(s) once complete.\nPortal: {portal}"
+    },
+    "progress_milestone": {
+        "id": "Halo {nama}, update progres {proyek} ({nomor}).\nTahap: {tahap}\nStatus: {status}\nLangkah berikutnya: {aksi}\nTarget tahap: {batas}\nPortal: {portal}",
+        "en": "Hello {nama}, a progress update on {proyek} ({nomor}).\nStage: {tahap}\nStatus: {status}\nNext step: {aksi}\nStage target: {batas}\nPortal: {portal}"
+    },
+    "completion": {
+        "id": "Halo {nama}, {proyek} ({nomor}) sudah sampai tahap penyelesaian.\nStatus: {status}\nTagihan pelunasan: {total}\nJatuh tempo: {batas}\nLangkah berikutnya: {aksi}\nPortal: {portal}",
+        "en": "Hello {nama}, {proyek} ({nomor}) has reached the completion stage.\nStatus: {status}\nFinal payment: {total}\nDue date: {batas}\nNext step: {aksi}\nPortal: {portal}"
+    },
+    "event_reminder": {
+        "id": "Halo {nama}, pengingat jadwal {proyek} ({nomor}).\nAcara/tahap: {tahap}\nTanggal: {batas}\nStatus: {status}\nMohon konfirmasi: {aksi}\nPortal: {portal}",
+        "en": "Hello {nama}, a schedule reminder for {proyek} ({nomor}).\nEvent/stage: {tahap}\nDate: {batas}\nStatus: {status}\nPlease confirm: {aksi}\nPortal: {portal}"
+    },
+    "client_proposal_question": {
+        "id": "Halo {studio}, saya {nama} dari proyek {proyek} ({nomor}).\nStatus proposal: {status}\nSaya ingin bertanya tentang proposalnya:\n",
+        "en": "Hello {studio}, I am {nama} from the {proyek} project ({nomor}).\nProposal status: {status}\nI have a question about the proposal:\n"
+    },
+    "client_payment_proof": {
+        "id": "Halo {studio}, saya {nama} dari proyek {proyek}. Bukti pembayaran invoice {nomor} sebesar {total} sudah saya kirim lewat portal.\nStatus: {status}\nMohon diverifikasi, terima kasih.",
+        "en": "Hello {studio}, I am {nama} from the {proyek} project. I have sent the payment proof for invoice {nomor} ({total}) via the portal.\nStatus: {status}\nPlease verify it, thank you."
+    },
+    "client_data_submitted": {
+        "id": "Halo {studio}, saya {nama} dari proyek {proyek} ({nomor}). Data/materi sudah saya kirim lewat portal.\nStatus: {status}\nMohon ditinjau, terima kasih.",
+        "en": "Hello {studio}, I am {nama} from the {proyek} project ({nomor}). I have submitted the data/materials via the portal.\nStatus: {status}\nPlease review them, thank you."
+    },
+    "client_progress_question": {
+        "id": "Halo {studio}, saya {nama} dari proyek {proyek} ({nomor}).\nTahap saat ini: {tahap}\nStatus: {status}\nSaya ingin menanyakan progresnya:\n",
+        "en": "Hello {studio}, I am {nama} from the {proyek} project ({nomor}).\nCurrent stage: {tahap}\nStatus: {status}\nI would like to ask about the progress:\n"
+    },
+    "client_completion_confirmation": {
+        "id": "Halo {studio}, saya {nama} dari proyek {proyek} ({nomor}).\nStatus: {status}\nPelunasan: {total}\nSaya ingin mengonfirmasi penyelesaian/pelunasannya, terima kasih.",
+        "en": "Hello {studio}, I am {nama} from the {proyek} project ({nomor}).\nStatus: {status}\nFinal payment: {total}\nI would like to confirm the completion/final payment, thank you."
+    }
+},
+
   PAGES: [
     { key: 'kickoff', label: '1. Progres & Panduan', desc: 'Tahapan pengerjaan proyek serta tautan pratinjau dan website resmi.' },
     { key: 'proposal', label: '2. Proposal & Kesepakatan', desc: 'Rincian pekerjaan, nilai investasi, dan tanda tangan persetujuan.' },

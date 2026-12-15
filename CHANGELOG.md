@@ -1,5 +1,9 @@
 # Riwayat Perubahan (Changelog)
 
+## Template WhatsApp (2026-12-15, aset r119, backend r99)
+
+- Template pesan WhatsApp ID/EN yang dapat diubah pengembang di Tab 7 Pengaturan (tersimpan di Settings `WA_TEMPLATES_JSON`, paritas mock): 8 template studio ke klien (respons lead, proposal siap, invoice DP/tagihan, pembayaran terverifikasi, data/review, update progres, selesai/pelunasan, pengingat jadwal) dan 5 template klien ke studio (tanya proposal, kabar bukti bayar, kabar data terkirim, tanya progres, konfirmasi selesai). Placeholder `{nama} {proyek} {nomor} {status} {aksi} {batas} {portal} {total} {tahap} {sla} {validitas} {studio} {bank}` terisi dari data nyata (nomor WA ternormalisasi, status, aksi berikutnya, tenggat/jatuh tempo, angka SLA/validitas dari Pengaturan, tautan portal). Tombol membuka `wa.me` dengan pesan prefilled untuk diperiksa dan dikirim manual — tidak ada pengiriman otomatis. Tombol klien hanya tampil setelah nomor WhatsApp studio terbuka (proposal disetujui, aturan PDP).
+
 ## v2.0.0 (2026-12-07)
 
 ### Keamanan & Autentikasi

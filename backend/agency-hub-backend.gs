@@ -5,7 +5,7 @@
  */
 
 const BACKEND_VERSION = '2.0.0';
-const BACKEND_REVISION = '2026-12-15-r98';
+const BACKEND_REVISION = '2026-12-15-r99';
 // Angka yang tampil ke klien (SLA, masa berlaku proposal, sesi portal,
 // ambang stale) TIDAK paten di kode: nilainya diatur pengembang di
 // Workspace Pengembang -> Pengaturan, tersimpan di sheet Settings, dan
@@ -18,6 +18,71 @@ const DEFAULT_CLIENT_SESSION_MAX_HOURS = 12;
 // sekian hari kerja (Senin-Jumat, Asia/Jakarta). Tanpa cron/trigger:
 // flag dihitung saat admin overview dimuat (lihat computeStaleQueue_).
 const DEFAULT_STALE_THRESHOLD_BUSINESS_DAYS = 1;
+
+// Template pesan WhatsApp default (pengembang -> klien & klien -> studio).
+// Teks aktif diatur pengembang di Pengaturan, tersimpan sebagai JSON di
+// Settings WA_TEMPLATES_JSON; konstanta ini hanya fallback bila kosong.
+// Placeholder: {nama} {proyek} {nomor} {status} {aksi} {batas} {portal}
+// {total} {tahap} {sla} {validitas} {studio} {bank}. Pesan hanya
+// prefilled lewat tautan wa.me, tidak pernah terkirim otomatis.
+const WA_TEMPLATE_MAX_CHARS = 1200;
+const DEFAULT_WA_TEMPLATES = {
+  "lead_response": {
+    "id": "Halo {nama}, terima kasih sudah menghubungi {studio}. Permintaan {proyek} ({nomor}) sudah kami terima.\nStatus: {status}\nLangkah berikutnya: {aksi}\nKami kabari lagi maks. {sla} hari kerja.\nTarget Anda: {batas}\nPortal: {portal}",
+    "en": "Hello {nama}, thank you for contacting {studio}. We received your {proyek} request ({nomor}).\nStatus: {status}\nNext step: {aksi}\nWe will update you within {sla} business day(s).\nYour target: {batas}\nPortal: {portal}"
+  },
+  "proposal_ready": {
+    "id": "Halo {nama}, proposal {proyek} ({nomor}) sudah siap ditinjau.\nStatus: {status}\nLangkah berikutnya: {aksi}\nProposal & harga berlaku {validitas} hari sejak diterbitkan.\nBatas: {batas}\nPortal: {portal}",
+    "en": "Hello {nama}, the proposal for {proyek} ({nomor}) is ready to review.\nStatus: {status}\nNext step: {aksi}\nThe proposal & price are valid for {validitas} days from issue.\nDeadline: {batas}\nPortal: {portal}"
+  },
+  "dp_invoice": {
+    "id": "Halo {nama}, berikut tagihan {proyek}.\nNo. Invoice: {nomor}\nTotal: {total}\nJatuh tempo: {batas}\nTransfer ke: {bank}\nLangkah berikutnya: {aksi}\nPortal: {portal}",
+    "en": "Hello {nama}, here is the invoice for {proyek}.\nInvoice No.: {nomor}\nTotal: {total}\nDue date: {batas}\nTransfer to: {bank}\nNext step: {aksi}\nPortal: {portal}"
+  },
+  "payment_verified": {
+    "id": "Halo {nama}, pembayaran {proyek} ({nomor}) sebesar {total} sudah kami verifikasi. Terima kasih.\nStatus: {status}\nLangkah berikutnya: {aksi}\nPortal: {portal}",
+    "en": "Hello {nama}, your payment for {proyek} ({nomor}) of {total} has been verified. Thank you.\nStatus: {status}\nNext step: {aksi}\nPortal: {portal}"
+  },
+  "data_needed": {
+    "id": "Halo {nama}, terkait data/materi {proyek} ({nomor}).\nStatus: {status}\nYang dibutuhkan: {aksi}\nBatas: {batas}\nKiriman Anda kami tinjau maks. {sla} hari kerja setelah lengkap.\nPortal: {portal}",
+    "en": "Hello {nama}, regarding the data/materials for {proyek} ({nomor}).\nStatus: {status}\nWhat is needed: {aksi}\nDeadline: {batas}\nWe review your submission within {sla} business day(s) once complete.\nPortal: {portal}"
+  },
+  "progress_milestone": {
+    "id": "Halo {nama}, update progres {proyek} ({nomor}).\nTahap: {tahap}\nStatus: {status}\nLangkah berikutnya: {aksi}\nTarget tahap: {batas}\nPortal: {portal}",
+    "en": "Hello {nama}, a progress update on {proyek} ({nomor}).\nStage: {tahap}\nStatus: {status}\nNext step: {aksi}\nStage target: {batas}\nPortal: {portal}"
+  },
+  "completion": {
+    "id": "Halo {nama}, {proyek} ({nomor}) sudah sampai tahap penyelesaian.\nStatus: {status}\nTagihan pelunasan: {total}\nJatuh tempo: {batas}\nLangkah berikutnya: {aksi}\nPortal: {portal}",
+    "en": "Hello {nama}, {proyek} ({nomor}) has reached the completion stage.\nStatus: {status}\nFinal payment: {total}\nDue date: {batas}\nNext step: {aksi}\nPortal: {portal}"
+  },
+  "event_reminder": {
+    "id": "Halo {nama}, pengingat jadwal {proyek} ({nomor}).\nAcara/tahap: {tahap}\nTanggal: {batas}\nStatus: {status}\nMohon konfirmasi: {aksi}\nPortal: {portal}",
+    "en": "Hello {nama}, a schedule reminder for {proyek} ({nomor}).\nEvent/stage: {tahap}\nDate: {batas}\nStatus: {status}\nPlease confirm: {aksi}\nPortal: {portal}"
+  },
+  "client_proposal_question": {
+    "id": "Halo {studio}, saya {nama} dari proyek {proyek} ({nomor}).\nStatus proposal: {status}\nSaya ingin bertanya tentang proposalnya:\n",
+    "en": "Hello {studio}, I am {nama} from the {proyek} project ({nomor}).\nProposal status: {status}\nI have a question about the proposal:\n"
+  },
+  "client_payment_proof": {
+    "id": "Halo {studio}, saya {nama} dari proyek {proyek}. Bukti pembayaran invoice {nomor} sebesar {total} sudah saya kirim lewat portal.\nStatus: {status}\nMohon diverifikasi, terima kasih.",
+    "en": "Hello {studio}, I am {nama} from the {proyek} project. I have sent the payment proof for invoice {nomor} ({total}) via the portal.\nStatus: {status}\nPlease verify it, thank you."
+  },
+  "client_data_submitted": {
+    "id": "Halo {studio}, saya {nama} dari proyek {proyek} ({nomor}). Data/materi sudah saya kirim lewat portal.\nStatus: {status}\nMohon ditinjau, terima kasih.",
+    "en": "Hello {studio}, I am {nama} from the {proyek} project ({nomor}). I have submitted the data/materials via the portal.\nStatus: {status}\nPlease review them, thank you."
+  },
+  "client_progress_question": {
+    "id": "Halo {studio}, saya {nama} dari proyek {proyek} ({nomor}).\nTahap saat ini: {tahap}\nStatus: {status}\nSaya ingin menanyakan progresnya:\n",
+    "en": "Hello {studio}, I am {nama} from the {proyek} project ({nomor}).\nCurrent stage: {tahap}\nStatus: {status}\nI would like to ask about the progress:\n"
+  },
+  "client_completion_confirmation": {
+    "id": "Halo {studio}, saya {nama} dari proyek {proyek} ({nomor}).\nStatus: {status}\nPelunasan: {total}\nSaya ingin mengonfirmasi penyelesaian/pelunasannya, terima kasih.",
+    "en": "Hello {studio}, I am {nama} from the {proyek} project ({nomor}).\nStatus: {status}\nFinal payment: {total}\nI would like to confirm the completion/final payment, thank you."
+  }
+};
+const CLIENT_WA_TEMPLATE_KEYS = ['client_proposal_question', 'client_payment_proof',
+  'client_data_submitted', 'client_progress_question', 'client_completion_confirmation'];
+
 const DEFAULT_AGENCY_NAME = 'Agency Hub Studio';
 const DEFAULT_ROOT_DRIVE_FOLDER_ID = '1VGmPryh-6vOveD7knxisdwwh2QeiIiaY';
 const DEFAULT_SPREADSHEET_ID = '1lhNvGJajzoDgKyyUM8AGN9Nsoy60wmiT-lyVogHW3zk';
@@ -946,6 +1011,39 @@ function getClientNumbers_(settings) {
     client_session_max_hours: clampClientNumber_(s.CLIENT_SESSION_MAX_HOURS, DEFAULT_CLIENT_SESSION_MAX_HOURS, 1, 72),
     stale_threshold_business_days: clampClientNumber_(s.STALE_THRESHOLD_BUSINESS_DAYS, DEFAULT_STALE_THRESHOLD_BUSINESS_DAYS, 0, 30)
   };
+}
+
+
+/* Template WhatsApp aktif: default digabung teks tersimpan pengembang.
+ * Hanya kunci/bahasa yang dikenal yang dipertahankan; teks dibatasi
+ * WA_TEMPLATE_MAX_CHARS dan karakter kontrol dibuang (baris baru tetap). */
+function sanitizeWaTemplateText_(raw) {
+  return String(raw === undefined || raw === null ? '' : raw)
+    .replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g, '')
+    .replace(/\r\n?/g, '\n')
+    .trim()
+    .slice(0, WA_TEMPLATE_MAX_CHARS);
+}
+
+function resolveWaTemplates_(saved) {
+  const src = parseJsonSafe_(saved, {});
+  const out = {};
+  Object.keys(DEFAULT_WA_TEMPLATES).forEach(function (key) {
+    const d = DEFAULT_WA_TEMPLATES[key] || {};
+    const s = (src && typeof src === 'object' && !Array.isArray(src) &&
+      src[key] && typeof src[key] === 'object') ? src[key] : {};
+    const idText = sanitizeWaTemplateText_(s.id);
+    const enText = sanitizeWaTemplateText_(s.en);
+    out[key] = { id: idText || d.id || '', en: enText || d.en || '' };
+  });
+  return out;
+}
+
+function clientWaTemplates_(settings) {
+  const all = resolveWaTemplates_(settings && settings.WA_TEMPLATES_JSON);
+  const out = {};
+  CLIENT_WA_TEMPLATE_KEYS.forEach(function (key) { out[key] = all[key]; });
+  return out;
 }
 
 function normalizeProjectId_(rawId) {
@@ -4027,7 +4125,8 @@ function initializePortalSpreadsheet_(ss) {
     ['PROPOSAL_VALIDITY_DAYS', String(DEFAULT_PROPOSAL_VALIDITY_DAYS), 'Masa berlaku proposal & harga (hari sejak diterbitkan)'],
     ['CLIENT_SESSION_MAX_HOURS', String(DEFAULT_CLIENT_SESSION_MAX_HOURS), 'Masa sesi portal klien setelah PIN benar (jam, maks 72)'],
     ['STALE_THRESHOLD_BUSINESS_DAYS', String(DEFAULT_STALE_THRESHOLD_BUSINESS_DAYS), 'Ambang antrean stale pengembang (hari kerja menunggu tindakan)'],
-    ['DEVELOPER_BANK_JSON', JSON.stringify(defaultDeveloperBank_()), 'Rekening bank tujuan & QRIS default untuk Invoice Builder']
+    ['DEVELOPER_BANK_JSON', JSON.stringify(defaultDeveloperBank_()), 'Rekening bank tujuan & QRIS default untuk Invoice Builder'],
+    ['WA_TEMPLATES_JSON', JSON.stringify(DEFAULT_WA_TEMPLATES), 'Template pesan WhatsApp ID/EN (diatur di Workspace Pengembang > Pengaturan)']
   ];
 
   const sCol = getHeaderColMap_(settingsSheet, HEADERS_SETTINGS);
@@ -6180,6 +6279,7 @@ function buildPortalPayload_(settings, project, requestedPage, isPreview) {
     developer_bank: parseJsonSafe_(settings.DEVELOPER_BANK_JSON, defaultDeveloperBank_()),
     max_upload_mb: getClampedMaxUploadMb_(settings),
     client_numbers: getClientNumbers_(settings),
+    wa_templates: clientWaTemplates_(settings),
     updated_at: workProject.updated_at || ''
   };
 }
@@ -7518,6 +7618,7 @@ function handleAdminOverview_(body) {
       PROPOSAL_VALIDITY_DAYS: clientNumbers.proposal_validity_days,
       CLIENT_SESSION_MAX_HOURS: clientNumbers.client_session_max_hours,
       STALE_THRESHOLD_BUSINESS_DAYS: clientNumbers.stale_threshold_business_days,
+      WA_TEMPLATES: resolveWaTemplates_(settings.WA_TEMPLATES_JSON),
       DEVELOPER_BANK_JSON: developerBankJson,
       developer_bank: parseJsonSafe_(developerBankJson, defaultDeveloperBank_())
     },
@@ -9570,6 +9671,10 @@ function handleAdminSaveSettings_(body) {
     }
     bankObj.qris_url = sanitizeHttpUrl_(bankObj.qris_url, false);
     updates.DEVELOPER_BANK_JSON = JSON.stringify(bankObj);
+  }
+  if (s.WA_TEMPLATES !== undefined || s.WA_TEMPLATES_JSON !== undefined) {
+    updates.WA_TEMPLATES_JSON = JSON.stringify(resolveWaTemplates_(
+      s.WA_TEMPLATES !== undefined ? s.WA_TEMPLATES : s.WA_TEMPLATES_JSON));
   }
   if (s.CLEAR_TELEGRAM_TOKEN !== true && s.TELEGRAM_BOT_TOKEN !== undefined && String(s.TELEGRAM_BOT_TOKEN).trim()) {
     const rawTgTok = String(s.TELEGRAM_BOT_TOKEN).trim();

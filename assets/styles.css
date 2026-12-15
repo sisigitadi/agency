@@ -3800,3 +3800,41 @@ img, video { height: auto; }
   html { scroll-behavior: auto !important; }
   *, *::before, *::after { animation-iteration-count: 1 !important; }
 }
+
+/* Template WhatsApp r119: baris tombol rapi, target sentuh 44px,
+   label panjang membungkus utuh (tidak patah per huruf). */
+.wa-template-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.wa-template-row .wa-tpl-btn {
+  min-height: 44px;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: break-word;
+  word-break: normal;
+  text-align: center;
+}
+.client-wa-row { margin-bottom: 12px; }
+.wa-tpl-group-title {
+  font-size: 14px;
+  margin: 16px 0 10px;
+}
+.wa-tpl-group-title:first-child { margin-top: 0; }
+.wa-tpl-item {
+  border-top: 1px solid var(--line);
+  padding: 12px 0 4px;
+}
+.wa-tpl-item-title {
+  display: block;
+  font-size: 13px;
+  margin-bottom: 8px;
+  overflow-wrap: break-word;
+  word-break: normal;
+}
+.wa-tpl-item textarea { width: 100%; max-width: 100%; }
+@media (max-width: 639px) {
+  .wa-template-row .wa-tpl-btn { flex: 1 1 160px; }
+}

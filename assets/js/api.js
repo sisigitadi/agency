@@ -254,6 +254,7 @@
         PROPOSAL_VALIDITY_DAYS: 14,
         CLIENT_SESSION_MAX_HOURS: 12,
         STALE_THRESHOLD_BUSINESS_DAYS: 1,
+        WA_TEMPLATES_JSON: JSON.stringify(C.WA_TEMPLATES_DEFAULT || {}),
         DEVELOPER_BANK_JSON: JSON.stringify({
           bank: 'BCA',
           account_no: '1234567890',
@@ -726,6 +727,18 @@
     return out;
   }
 
+  function resolveMockWaTemplates(saved) {
+    return (U && typeof U.resolveWaTemplates === 'function')
+      ? U.resolveWaTemplates(saved)
+      : (C.WA_TEMPLATES_DEFAULT || {});
+  }
+  function mockClientWaTemplates(settings) {
+    const all = resolveMockWaTemplates(settings && settings.WA_TEMPLATES_JSON);
+    const out = {};
+    Object.keys(all).forEach(k => { if (k.startsWith('client_')) out[k] = all[k]; });
+    return out;
+  }
+
   function resolveMockCommercial(com, settings) {
     const out = Object.assign({}, com || {});
     const s = settings || {};
@@ -866,7 +879,7 @@
     return {
       ok: true,
       backend_version: C.APP_VERSION,
-      backend_rev: '2026-12-15-r93',
+      backend_rev: '2026-12-15-r99',
       sync_version: getMockSyncVersion(db, proj.project_id),
       preview: Boolean(isPreview),
       page_locked: pageLocked,
@@ -904,6 +917,7 @@
       developer_bank: parseBankObj(db.settings.DEVELOPER_BANK_JSON),
       max_upload_mb: Math.max(1, Math.min(15, Number(db.settings.MAX_UPLOAD_MB || 15) || 15)),
       client_numbers: mockClientNumbers(db.settings),
+      wa_templates: mockClientWaTemplates(db.settings),
       updated_at: proj.updated_at || ''
     };
   }
@@ -2033,7 +2047,7 @@
       return {
         ok: true,
         backend_version: C.APP_VERSION,
-        backend_rev: '2026-12-15-r93',
+        backend_rev: '2026-12-15-r99',
         sync_version: getMockSyncVersion(db, proj.project_id),
         page_key: pageKey,
         restored_state: restored ? sanitizeMockLatestStates({ x: restored }).x : null
@@ -2138,7 +2152,7 @@
       return {
         ok: true,
         backend_version: C.APP_VERSION,
-        backend_rev: '2026-12-15-r93',
+        backend_rev: '2026-12-15-r99',
         sync_version: getMockSyncVersion(db, proj.project_id),
         asset: outAsset
       };
@@ -2161,7 +2175,7 @@
       return {
         ok: true,
         backend_version: C.APP_VERSION,
-        backend_rev: '2026-12-15-r93',
+        backend_rev: '2026-12-15-r99',
         sync_version: getMockSyncVersion(db, proj.project_id),
         deleted_asset_id: assetId
       };
@@ -2265,7 +2279,7 @@
       return {
         ok: true,
         backend_version: C.APP_VERSION,
-        backend_rev: '2026-12-15-r93',
+        backend_rev: '2026-12-15-r99',
         sync_version: getMockSyncVersion(db, proj.project_id),
         invoice_no: inv.invoice_no,
         status: nextStatus,
@@ -2311,7 +2325,7 @@
       return {
         ok: true,
         backend_version: C.APP_VERSION,
-        backend_rev: '2026-12-15-r93',
+        backend_rev: '2026-12-15-r99',
         sync_version: getMockSyncVersion(db, 'admin'),
         server_time: now
       };
@@ -2394,7 +2408,7 @@
       return {
         ok: true,
         backend_version: C.APP_VERSION,
-        backend_rev: '2026-12-15-r93',
+        backend_rev: '2026-12-15-r99',
         sync_version: getMockSyncVersion(db, 'admin'),
         spreadsheet_url: ssUrl,
         root_drive_url: 'https://drive.google.com/drive/folders/' + rootDriveId,
@@ -2420,6 +2434,7 @@
           PROPOSAL_VALIDITY_DAYS: mockClientNumbers(db.settings).proposal_validity_days,
           CLIENT_SESSION_MAX_HOURS: mockClientNumbers(db.settings).client_session_max_hours,
           STALE_THRESHOLD_BUSINESS_DAYS: mockClientNumbers(db.settings).stale_threshold_business_days,
+          WA_TEMPLATES: resolveMockWaTemplates(db.settings.WA_TEMPLATES_JSON),
           DEVELOPER_BANK_JSON: bankJsonStr,
           developer_bank: parseBankObj(bankJsonStr),
           has_telegram_token: Boolean(db.settings.TELEGRAM_BOT_TOKEN),
@@ -2506,7 +2521,7 @@
       }
       bumpMockSyncVersion(db, '__ADMIN_ONLY__');
       saveMockDb(db);
-      return { ok: true, backend_version: C.APP_VERSION, backend_rev: '2026-12-15-r93', invite_code: code, status: rec.status };
+      return { ok: true, backend_version: C.APP_VERSION, backend_rev: '2026-12-15-r99', invite_code: code, status: rec.status };
     }
 
     if (action === 'adminDeleteInvite') {
@@ -2516,7 +2531,7 @@
       if (db.invites.length === before) return mockErr('NOT_FOUND', 'Undangan tidak ditemukan.');
       bumpMockSyncVersion(db, '__ADMIN_ONLY__');
       saveMockDb(db);
-      return { ok: true, backend_version: C.APP_VERSION, backend_rev: '2026-12-15-r93', deleted_invite_code: code };
+      return { ok: true, backend_version: C.APP_VERSION, backend_rev: '2026-12-15-r99', deleted_invite_code: code };
     }
 
     if (action === 'adminUpdateLeadStatus') {
@@ -2557,7 +2572,7 @@
       lead.payload.is_custom_service = lead.blueprint_id === 'CUSTOM_BLANK';
       bumpMockSyncVersion(db, '__ADMIN_ONLY__');
       saveMockDb(db);
-      return { ok: true, backend_version: C.APP_VERSION, backend_rev: '2026-12-15-r93', lead };
+      return { ok: true, backend_version: C.APP_VERSION, backend_rev: '2026-12-15-r99', lead };
     }
 
     if (action === 'adminDeleteLead') {
@@ -2567,7 +2582,7 @@
       if (db.leads.length === before) return mockErr('NOT_FOUND', 'Permintaan tidak ditemukan.');
       bumpMockSyncVersion(db, '__ADMIN_ONLY__');
       saveMockDb(db);
-      return { ok: true, backend_version: C.APP_VERSION, backend_rev: '2026-12-15-r93', deleted_request_id: reqId };
+      return { ok: true, backend_version: C.APP_VERSION, backend_rev: '2026-12-15-r99', deleted_request_id: reqId };
     }
 
     if (action === 'adminConvertLeadToProject') {
@@ -2857,7 +2872,7 @@
       const out = {
         ok: true,
         backend_version: C.APP_VERSION,
-        backend_rev: '2026-12-15-r93',
+        backend_rev: '2026-12-15-r99',
         project_id: rawPid,
         access_token: accessToken,
         has_access_pin: true,
@@ -2911,7 +2926,7 @@
       return {
         ok: true,
         backend_version: C.APP_VERSION,
-        backend_rev: '2026-12-15-r93',
+        backend_rev: '2026-12-15-r99',
         project_id: pid,
         page_order: savedPageOrder,
         active_pages: db.projects[pid].active_pages,
@@ -2930,7 +2945,7 @@
       else db.blueprints.push(record);
       bumpMockSyncVersion(db, '__ADMIN_ONLY__');
       saveMockDb(db);
-      return { ok: true, backend_version: C.APP_VERSION, backend_rev: '2026-12-08-r72', blueprint_id: bpId, updated_at: now };
+      return { ok: true, backend_version: C.APP_VERSION, backend_rev: '2026-12-15-r99', blueprint_id: bpId, updated_at: now };
     }
 
     if (action === 'adminDeleteBlueprint') {
@@ -3065,7 +3080,7 @@
       return {
         ok: true,
         backend_version: C.APP_VERSION,
-        backend_rev: '2026-12-15-r93',
+        backend_rev: '2026-12-15-r99',
         sync_version: getMockSyncVersion(db, pid || 'admin'),
         deleted_submission_id: subId,
         project_id: pid,
@@ -3245,6 +3260,10 @@
       if (s.PROPOSAL_VALIDITY_DAYS !== undefined) db.settings.PROPOSAL_VALIDITY_DAYS = mockNums.proposal_validity_days;
       if (s.CLIENT_SESSION_MAX_HOURS !== undefined) db.settings.CLIENT_SESSION_MAX_HOURS = mockNums.client_session_max_hours;
       if (s.STALE_THRESHOLD_BUSINESS_DAYS !== undefined) db.settings.STALE_THRESHOLD_BUSINESS_DAYS = mockNums.stale_threshold_business_days;
+      if (s.WA_TEMPLATES !== undefined || s.WA_TEMPLATES_JSON !== undefined) {
+        db.settings.WA_TEMPLATES_JSON = JSON.stringify(resolveMockWaTemplates(
+          s.WA_TEMPLATES !== undefined ? s.WA_TEMPLATES : s.WA_TEMPLATES_JSON));
+      }
       if (s.DEVELOPER_BANK_JSON !== undefined) {
         db.settings.DEVELOPER_BANK_JSON = typeof s.DEVELOPER_BANK_JSON === 'string'
           ? s.DEVELOPER_BANK_JSON
@@ -3306,7 +3325,7 @@
       proj.updated_at = now;
       bumpMockSyncVersion(db, pid);
       saveMockDb(db);
-      return { ok: true, backend_version: C.APP_VERSION, backend_rev: '2026-12-15-r93', project_id: pid, margin_notes: notes, note: updatedNote, sync_version: getMockSyncVersion(db, pid) };
+      return { ok: true, backend_version: C.APP_VERSION, backend_rev: '2026-12-15-r99', project_id: pid, margin_notes: notes, note: updatedNote, sync_version: getMockSyncVersion(db, pid) };
     }
 
     if (action === 'adminDeleteProjectNote') {
