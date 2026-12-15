@@ -279,13 +279,61 @@
     return base.toISOString().slice(0, 10);
   }
 
-  function showToast(msg) {
+  function showToast(msg, opts) {
     const el = document.getElementById('toast');
     if (!el) return;
-    el.textContent = String(msg || '');
+    const o = opts || {};
+    el.textContent = '';
+    const span = document.createElement('span');
+    span.textContent = String(msg || '');
+    el.appendChild(span);
+    if (o.actionLabel && typeof o.onAction === 'function') {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'toast-action-btn';
+      btn.textContent = String(o.actionLabel);
+      btn.addEventListener('click', () => {
+        el.classList.remove('show');
+        clearTimeout(el._t);
+        o.onAction();
+      });
+      el.appendChild(btn);
+    }
     el.classList.add('show');
     clearTimeout(el._t);
-    el._t = setTimeout(() => el.classList.remove('show'), 4000);
+    el._t = setTimeout(() => el.classList.remove('show'), Number(o.durationMs) > 0 ? Number(o.durationMs) : 4000);
+  }
+
+  // Label daftar hasil pekerjaan bersama menyesuaikan family layanan:
+  // itemnya hasil yang sudah disepakati tetapi belum tertulis di form.
+  function familyDeliverableLabel(family, en) {
+    const map = {
+      acara: ['Hasil Acara & Materi', 'Event & Material Deliverables'],
+      keamanan: ['Hasil Audit & Keamanan', 'Security Audit Deliverables'],
+      ai_data: ['Hasil AI & Data', 'AI & Data Deliverables'],
+      web: ['Hasil Pekerjaan', 'Deliverables'],
+      visibilitas: ['Hasil Audit Visibilitas', 'Visibility Audit Deliverables'],
+      retainer: ['Hasil Pendampingan Periode Ini', 'This Period\'s Support Deliverables'],
+      konten: ['Hasil Konten', 'Content Deliverables'],
+      generic: ['Hasil Pekerjaan', 'Deliverables']
+    };
+    const pair = map[String(family || '').trim()] || map.generic;
+    return en ? pair[1] : pair[0];
+  }
+
+  function familyDeliverablePlaceholder(family, en) {
+    const map = {
+      acara: ['Contoh: Materi presentasi final untuk peserta', 'Example: Final presentation deck for attendees'],
+      keamanan: ['Contoh: Laporan temuan dan rekomendasi perbaikan', 'Example: Findings and remediation report'],
+      ai_data: ['Contoh: Dataset hasil anotasi siap pakai', 'Example: Ready-to-use annotated dataset'],
+      web: ['Contoh: Halaman katalog produk', 'Example: Product catalog page'],
+      visibilitas: ['Contoh: Laporan audit SEO dan rekomendasi prioritas', 'Example: SEO audit report with priority fixes'],
+      retainer: ['Contoh: Laporan pemeliharaan bulan ini', 'Example: This month\'s maintenance report'],
+      konten: ['Contoh: Video explainer versi final', 'Example: Final explainer video'],
+      generic: ['Contoh: Hasil akhir yang sudah disepakati', 'Example: Agreed final deliverable']
+    };
+    const pair = map[String(family || '').trim()] || map.generic;
+    return en ? pair[1] : pair[0];
   }
 
   async function withButtonLock(btn, busyText, fn) {
@@ -1555,6 +1603,8 @@
     initDatePickers,
     formatDateDisplay,
     showToast,
+    familyDeliverableLabel,
+    familyDeliverablePlaceholder,
     withButtonLock,
     copyText,
     openCopyFallbackModal,

@@ -69,7 +69,7 @@
   <link
     href="https://fonts.googleapis.com/css2?family=Jost:wght@400;500;600;700&family=Source+Serif+4:opsz,wght@8..60,400;8..60,600&family=IBM+Plex+Mono:wght@400;500&family=Caveat:wght@500;600&display=swap"
     rel="stylesheet">
-  <link rel="stylesheet" href="assets/styles.css?v=20261215r123">
+  <link rel="stylesheet" href="assets/styles.css?v=20261215r124">
 </head>
 
 <body>
@@ -707,6 +707,20 @@
                 </thead>
                 <tbody id="rev-baseline-tbody"></tbody>
               </table>
+            </div>
+
+            <div class="shared-deliv-box" id="rev-shared-box">
+              <div class="hint" id="rev-shared-hint" data-i18n="rev.shared_hint">Ada hasil pekerjaan yang sudah disepakati tetapi belum tertulis di daftar di atas? Tambahkan di sini. Item berlabel
+                "Belum tertulis di form" tampil sama untuk Anda dan Sigit, dan bukan tambahan di luar kesepakatan awal.</div>
+              <div class="shared-deliv-add-row">
+                <div class="field" style="flex:1; margin:0;">
+                  <label for="rev-shared-input" id="rev-shared-label" data-i18n="rev.shared_label">Hasil Pekerjaan yang Belum Tertulis</label>
+                  <input type="text" id="rev-shared-input" maxlength="200" autocomplete="off"
+                    data-i18n-placeholder="rev.shared_ph" placeholder="Contoh: Hasil akhir yang sudah disepakati">
+                </div>
+                <button type="button" class="btn btn-primary" id="btn-add-shared-deliv" data-i18n="rev.shared_add">+ Tambah Hasil Pekerjaan</button>
+              </div>
+              <div class="hint shared-deliv-sync-note" id="rev-shared-sync-note" data-i18n="rev.shared_sync">Daftar ini tersinkron otomatis: tambahan dari Sigit langsung muncul di sini tanpa perlu memuat ulang halaman.</div>
             </div>
 
             <div class="repeat-head">
@@ -1910,6 +1924,23 @@
                 </div>
               </div>
               <textarea id="adm-cfg-deliverables"></textarea>
+              <div class="shared-deliv-box" id="adm-shared-box">
+                <div class="repeat-head" style="margin-bottom:6px;">
+                  <span class="field-label" id="adm-shared-title" data-i18n="dev.shared_title">Daftar Bersama: Belum Tertulis di Form</span>
+                  <span class="badge badge-neutral" id="adm-shared-count">0</span>
+                </div>
+                <div class="hint" data-i18n="dev.shared_hint">Hasil yang sudah disepakati tetapi belum tertulis di form. Klien melihat daftar yang sama di halaman Permintaan Perubahan dan bisa ikut menambahkan; hapus hanya item sendiri.</div>
+                <div id="adm-shared-list" class="shared-deliv-list"></div>
+                <div class="shared-deliv-add-row">
+                  <div class="field" style="flex:1; margin:0;">
+                    <label for="adm-shared-input" id="adm-shared-label" data-i18n="dev.shared_label">Hasil Pekerjaan yang Belum Tertulis</label>
+                    <input type="text" id="adm-shared-input" maxlength="200" autocomplete="off"
+                      data-i18n-placeholder="dev.shared_ph" placeholder="Contoh: Hasil akhir yang sudah disepakati">
+                  </div>
+                  <button type="button" class="btn btn-primary" id="btn-adm-add-shared-deliv" data-i18n="dev.shared_add">+ Tambah</button>
+                </div>
+                <div class="hint shared-deliv-sync-note" data-i18n="dev.shared_sync">Tersinkron otomatis: tambahan dari klien langsung muncul di sini tanpa perlu memuat ulang.</div>
+              </div>
             </div>
             <div class="field scope-field-card" draggable="true" data-scope-field-id="adm-cfg-uat">
               <div class="scope-field-toolbar">
@@ -2886,14 +2917,14 @@
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
   <!-- Critical path only: client portal & developer workspace lazy-load on demand (app.js). -->
-  <script>window.__AGENCY_ASSET_VERSION__ = '20261215r123';</script>
-  <script defer src="assets/js/config.js?v=20261215r123"></script>
-  <script defer src="assets/js/currency.js?v=20261215r123"></script>
-  <script defer src="assets/js/i18n.js?v=20261215r123"></script>
-  <script defer src="assets/js/ui-utils.js?v=20261215r123"></script>
-  <script defer src="assets/js/api.js?v=20261215r123"></script>
-  <script defer src="assets/js/intake.js?v=20261215r123"></script>
-  <script defer src="assets/js/app.js?v=20261215r123"></script>
+  <script>window.__AGENCY_ASSET_VERSION__ = '20261215r124';</script>
+  <script defer src="assets/js/config.js?v=20261215r124"></script>
+  <script defer src="assets/js/currency.js?v=20261215r124"></script>
+  <script defer src="assets/js/i18n.js?v=20261215r124"></script>
+  <script defer src="assets/js/ui-utils.js?v=20261215r124"></script>
+  <script defer src="assets/js/api.js?v=20261215r124"></script>
+  <script defer src="assets/js/intake.js?v=20261215r124"></script>
+  <script defer src="assets/js/app.js?v=20261215r124"></script>
 </body>
 
 </html>

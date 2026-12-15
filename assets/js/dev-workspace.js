@@ -659,10 +659,18 @@
 
   function snapshotDevQueues(ov) {
     const data = ov || {};
+    const sharedClient = new Map();
+    (data.projects || []).forEach(proj => {
+      const items = (proj.project_config && Array.isArray(proj.project_config.shared_deliverables))
+        ? proj.project_config.shared_deliverables : [];
+      items.filter(it => it && it.added_by === 'client')
+        .forEach(it => sharedClient.set(proj.project_id + ':' + it.id, it.name));
+    });
     return {
       leadIds: new Set((data.leads || []).filter(l => l.status === 'NEW').map(l => l.request_id)),
       invNos: new Set((data.invoices || []).filter(i => i.status === 'VERIFYING').map(i => i.invoice_no)),
-      subIds: new Set((data.submissions || []).filter(s => s.mode === 'SUBMIT' && s.review_status === 'PENDING_REVIEW').map(s => s.submission_id))
+      subIds: new Set((data.submissions || []).filter(s => s.mode === 'SUBMIT' && s.review_status === 'PENDING_REVIEW').map(s => s.submission_id)),
+      sharedClient
     };
   }
 
@@ -677,6 +685,19 @@
     if (newSubs > 0) parts.push(newSubs + ' kiriman dokumen baru');
     if (parts.length) {
       U.showToast('Pembaruan masuk: ' + parts.join(', ') + '.');
+    }
+    // Item daftar bersama baru dari klien: sebut namanya agar langsung jelas.
+    if (prevSnap.sharedClient) {
+      const fresh = [];
+      (nextOv.projects || []).forEach(proj => {
+        const items = (proj.project_config && Array.isArray(proj.project_config.shared_deliverables))
+          ? proj.project_config.shared_deliverables : [];
+        items.filter(it => it && it.added_by === 'client' && !prevSnap.sharedClient.has(proj.project_id + ':' + it.id))
+          .forEach(it => fresh.push('"' + it.name + '" (' + proj.project_id + ')'));
+      });
+      if (fresh.length) {
+        U.showToast((isEn() ? 'Client added deliverable(s) not written in the form yet: ' : 'Klien menambahkan hasil pekerjaan yang belum tertulis di form: ') + fresh.join(', ') + '.');
+      }
     }
   }
 
@@ -1871,6 +1892,7 @@
       renderClientAccessCard(activeProj, typingWa);
       renderProjectWaActions(activeProj);
       renderDevMarginNotes(activePid);
+      renderDevSharedDeliverables(activePid);
       applyDevProposalLockState(activeProj, ov);
     }
     renderDevInvoicesTable();
@@ -2054,6 +2076,132 @@
     }
   }
 
+
+  // Daftar hasil pekerjaan bersama (pengembang + klien): satu daftar,
+  // tampil sama di dua sisi, hapus hanya item sendiri, tersinkron
+  // otomatis lewat auto-sync tanpa memuat ulang halaman.
+  function sharedDeliverablesOfProject(proj) {
+    const items = (proj && proj.project_config && Array.isArray(proj.project_config.shared_deliverables))
+      ? proj.project_config.shared_deliverables : [];
+    return items.filter(it => it && it.id && it.name);
+  }
+
+  function renderDevSharedDeliverables(projectId) {
+    const listEl = document.getElementById('adm-shared-list');
+    if (!listEl) return;
+    const ov = Api.HubState.adminOverview || {};
+    const proj = (ov.projects || []).find(p => p.project_id === projectId) || null;
+    const cfg = (proj && proj.project_config) || {};
+    const items = sharedDeliverablesOfProject(proj);
+    const famLabel = U.familyDeliverableLabel ? U.familyDeliverableLabel(cfg.family, isEn()) : (isEn() ? 'Deliverables' : 'Hasil Pekerjaan');
+    const titleEl = document.getElementById('adm-shared-title');
+    if (titleEl) titleEl.textContent = (isEn() ? 'Shared List: ' : 'Daftar Bersama: ') + famLabel + (isEn() ? ' Not Written in the Form Yet' : ' Belum Tertulis di Form');
+    const labelEl = document.getElementById('adm-shared-label');
+    if (labelEl) labelEl.textContent = famLabel + (isEn() ? ' Not Written Yet' : ' yang Belum Tertulis');
+    const input = document.getElementById('adm-shared-input');
+    if (input && U.familyDeliverablePlaceholder) input.placeholder = U.familyDeliverablePlaceholder(cfg.family, isEn());
+    const countEl = document.getElementById('adm-shared-count');
+    if (countEl) countEl.textContent = String(items.length);
+    if (!proj) {
+      listEl.innerHTML = '<div class="hint">' + U.escapeHtml(isEn() ? 'Select a project first.' : 'Pilih proyek dulu.') + '</div>';
+      return;
+    }
+    if (!items.length) {
+      listEl.innerHTML = '<div class="hint">' + U.escapeHtml(isEn()
+        ? 'No shared items yet. Add agreed deliverables that are not written in the form yet; the client sees the same list.'
+        : 'Belum ada item bersama. Tambahkan hasil yang sudah disepakati tetapi belum tertulis di form; klien melihat daftar yang sama.') + '</div>';
+      return;
+    }
+    listEl.innerHTML = items.map(it => {
+      const byClient = it.added_by === 'client';
+      const byLabel = byClient
+        ? (isEn() ? 'Added by client' : 'Ditambah klien')
+        : (isEn() ? 'Added by Sigit' : 'Ditambah Sigit');
+      const delBtn = !byClient
+        ? '<button type="button" class="btn btn-sm btn-danger shared-deliv-del" data-adm-shared-del="' + U.escapeHtml(it.id) + '">' + U.escapeHtml(isEn() ? 'Delete' : 'Hapus') + '</button>'
+        : '';
+      return '<div class="shared-deliv-item">' +
+        '<span class="shared-deliv-name">' + U.escapeHtml(it.name) + '</span>' +
+        '<span class="shared-deliv-badges">' +
+          '<span class="badge badge-warn">' + U.escapeHtml(isEn() ? 'Not written in the form yet' : 'Belum tertulis di form') + '</span>' +
+          '<span class="badge badge-neutral">' + U.escapeHtml(byLabel) + '</span>' +
+          delBtn +
+        '</span></div>';
+    }).join('');
+  }
+
+  async function addSharedDeliverableDev(restoreItem, triggerBtn) {
+    const pid = document.getElementById('adm-project-select').value;
+    if (!pid) { U.showToast(isEn() ? 'Select a project first.' : 'Pilih proyek dulu.'); return; }
+    const input = document.getElementById('adm-shared-input');
+    const name = restoreItem ? restoreItem.name : String((input && input.value) || '').trim();
+    if (name.length < 3) {
+      U.showToast(isEn() ? 'Write the deliverable name first (min. 3 characters).' : 'Tulis dulu nama hasil pekerjaannya (minimal 3 karakter).');
+      if (input) input.focus();
+      return;
+    }
+    const btn = triggerBtn || document.getElementById('btn-adm-add-shared-deliv');
+    try {
+      const res = await U.withButtonLock(btn, isEn() ? 'Adding...' : 'Menambah...', () => Api.apiCall('addSharedDeliverable', {
+        adminToken: Api.getAdminToken(),
+        projectId: pid,
+        name,
+        restoreId: restoreItem ? restoreItem.id : ''
+      }, 'POST'));
+      if (checkAuthExpiredResponse(res)) return;
+      if (!res || !res.ok) {
+        U.showToast((res && res.error) ? res.error : (isEn() ? 'Failed to add deliverable.' : 'Gagal menambahkan hasil pekerjaan.'));
+        return;
+      }
+      if (input && !restoreItem) input.value = '';
+      await loadAdminOverview({ preserveForms: true, silent: true });
+      renderDevSharedDeliverables(pid);
+      U.showToast(isEn()
+        ? ('Added "' + name + '". The client sees the same list automatically.')
+        : ('"' + name + '" ditambahkan. Klien melihat daftar yang sama secara otomatis.'));
+    } catch (err) {
+      U.showToast((isEn() ? 'Connection issue: ' : 'Kendala koneksi: ') + err.message);
+    }
+  }
+
+  async function deleteSharedDeliverableDev(itemId, triggerBtn) {
+    const pid = document.getElementById('adm-project-select').value;
+    const ov = Api.HubState.adminOverview || {};
+    const proj = (ov.projects || []).find(p => p.project_id === pid) || null;
+    const item = sharedDeliverablesOfProject(proj).find(x => x.id === itemId);
+    if (!pid || !item) return;
+    await U.openConfirmModal({
+      title: isEn() ? 'Delete this deliverable?' : 'Hapus hasil pekerjaan ini?',
+      desc: isEn()
+        ? ('"' + item.name + '" will be removed from the shared list for you and the client. You can undo right after.')
+        : ('"' + item.name + '" akan dihapus dari daftar bersama untuk lo dan klien. Masih bisa diurungkan setelahnya.'),
+      okLabel: isEn() ? 'Yes, delete' : 'Ya, hapus',
+      danger: true,
+      onConfirm: async () => {
+        try {
+          const res = await U.withButtonLock(triggerBtn, isEn() ? 'Deleting...' : 'Menghapus...', () => Api.apiCall('deleteSharedDeliverable', {
+            adminToken: Api.getAdminToken(),
+            projectId: pid,
+            itemId
+          }, 'POST'));
+          if (checkAuthExpiredResponse(res)) return;
+          if (!res || !res.ok) {
+            U.showToast((res && res.error) ? res.error : (isEn() ? 'Failed to delete.' : 'Gagal menghapus.'));
+            return;
+          }
+          await loadAdminOverview({ preserveForms: true, silent: true });
+          renderDevSharedDeliverables(pid);
+          U.showToast(
+            isEn() ? ('"' + item.name + '" deleted.') : ('"' + item.name + '" dihapus.'),
+            { actionLabel: isEn() ? 'Undo' : 'Urungkan', durationMs: 8000, onAction: () => addSharedDeliverableDev(item, null) }
+          );
+        } catch (err) {
+          U.showToast((isEn() ? 'Connection issue: ' : 'Kendala koneksi: ') + err.message);
+        }
+      }
+    });
+  }
+
   function renderDevMarginNotes(projectId) {
     const listEl = document.getElementById('adm-margin-notes-list');
     if (!listEl) return;
@@ -2165,6 +2313,7 @@
       renderBrandMismatchBanner(null);
       renderProjectWaActions(null);
       renderDevMarginNotes('');
+      renderDevSharedDeliverables('');
       applyDevProposalLockState(null, ov);
       return;
     }
@@ -2241,6 +2390,7 @@
     Api.HubState.devPageItems = buildDevPageItemsFromProject(proj);
 
     renderDevMarginNotes(proj.project_id);
+    renderDevSharedDeliverables(proj.project_id);
     renderProjectWaActions(proj);
     applyDevProposalLockState(proj, ov);
   }
@@ -3624,6 +3774,10 @@
     if (closePwaGuideBtn) {
       closePwaGuideBtn.addEventListener('click', () => U.closeModalAccessible('dev-pwa-guide-modal'));
     }
+    const admSharedInput = document.getElementById('adm-shared-input');
+    if (admSharedInput) admSharedInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') { e.preventDefault(); addSharedDeliverableDev(null, null); }
+    });
     document.getElementById('btn-dev-refresh').addEventListener('click', async function () {
       await U.withButtonLock(this, 'Memuat...', async () => {
         const ok = await loadAdminOverview();
@@ -3817,6 +3971,18 @@
           renderInvoiceBuilderItems();
           U.showToast((isEn() ? 'Added item: ' : 'Item ditambahkan: ') + (catItem.label || catItem.description));
         }
+        return;
+      }
+
+      const addSharedBtn = e.target.closest('#btn-adm-add-shared-deliv');
+      if (addSharedBtn) {
+        await addSharedDeliverableDev(null, addSharedBtn);
+        return;
+      }
+
+      const delSharedBtn = e.target.closest('[data-adm-shared-del]');
+      if (delSharedBtn) {
+        await deleteSharedDeliverableDev(delSharedBtn.getAttribute('data-adm-shared-del'), delSharedBtn);
         return;
       }
 

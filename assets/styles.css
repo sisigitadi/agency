@@ -4067,3 +4067,50 @@ input:disabled, select:disabled, textarea:disabled {
   }
   input, textarea { box-shadow: none !important; background-image: none !important; }
 }
+
+/* Daftar hasil pekerjaan bersama (pengembang + klien, r124) */
+.shared-deliv-box {
+  border: 1px dashed var(--line-strong, var(--line));
+  background: var(--card-subtle, var(--card));
+  padding: 12px 14px;
+  margin: 0 0 18px;
+}
+.scope-field-card .shared-deliv-box { margin: 10px 0 0; }
+.shared-deliv-add-row {
+  display: flex;
+  gap: 10px;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  margin-top: 10px;
+}
+.shared-deliv-add-row .field { min-width: min(260px, 100%); }
+.shared-deliv-add-row .btn { min-height: 44px; white-space: normal; }
+.shared-deliv-sync-note { margin-top: 8px; }
+.shared-deliv-list { margin-top: 10px; display: grid; gap: 8px; }
+.shared-deliv-item {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+  border: 1px solid var(--line);
+  background: var(--card);
+  padding: 8px 10px;
+}
+.shared-deliv-item .shared-deliv-name { flex: 1 1 180px; min-width: 0; overflow-wrap: anywhere; font-weight: 600; }
+.shared-deliv-badges { display: inline-flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.shared-deliv-del { min-height: 44px; }
+.toast .toast-action-btn {
+  margin-left: 12px;
+  min-height: 44px;
+  padding: 6px 14px;
+  border: 1px solid var(--paper);
+  background: transparent;
+  color: var(--paper);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+.toast .toast-action-btn:focus-visible { outline: 3px solid var(--orange); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) {
+  .toast.show { animation: none; }
+}

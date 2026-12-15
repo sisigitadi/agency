@@ -3343,7 +3343,7 @@ test('86. api.js MockDB parity & revision alignment', () => {
   ].forEach(act => {
     assert(apiSrc.includes("action === '" + act + "'"), 'api.js handles mock action: ' + act);
   });
-  assert(apiSrc.includes('2026-12-15-r100'), 'api.js mock backend_rev aligned');
+  assert(apiSrc.includes('2026-12-15-r101'), 'api.js mock backend_rev aligned');
 });
 
 test('87. Frontend getClientBrandDisplayName & formatClientHeaderIdentity read payload.fields.BRAND_NAME (Edelweiss vs Croosfaith Devotion)', () => {
@@ -3768,7 +3768,7 @@ test('92. GAS Backend auto-renames portal-created folder on client_name change w
   assert(backendGs.includes('invoice_label: sanitizeSingleLine_(parsed.invoice_label'), 'normalize preserves invoice label');
   const stylesCss = fs.readFileSync(path.join(ROOT, 'assets/styles.css'), 'utf8');
   assert(stylesCss.includes('background: #14532D;\n  color: #FFFFFF;'), 'workflow step numbers use high-contrast white on dark green');
-  assert(indexHtml.includes('20261215r123'), 'assets bumped to r123');
+  assert(indexHtml.includes('20261215r124'), 'assets bumped to r124');
   // Affordance r121: dropdown berchevron tegas, isian teks bercekungan.
   assert(stylesCss.includes('Affordance kontrol r121'), 'affordance block present');
   assert(stylesCss.includes('select {\n  appearance: none;'), 'select uses custom chevron, not faint native arrow');
@@ -3799,7 +3799,7 @@ test('92. GAS Backend auto-renames portal-created folder on client_name change w
   // invite session + PINV2 storage. Brief forwarding asserted above stays.
   const sha = (x) => crypto.createHash('sha256').update(String(x), 'utf8').digest('hex');
   assert(backendGs.includes('const DEFAULT_CLIENT_SESSION_MAX_HOURS = 12'), 'session hours default 12, editable in settings');
-  assert(backendGs.includes("const BACKEND_REVISION = '2026-12-15-r100'"));
+  assert(backendGs.includes("const BACKEND_REVISION = '2026-12-15-r101'"));
   assert(!backendGs.includes('"category": "Narasumber & Pelatihan"'), 'seed materi category uses new family label');
   assert((backendGs.match(/validateClientPinVersion_\(/g) || []).length >= 10, 'definition + client call sites');
   // Legacy client session (no pin_ver/max_expires_ms) is rejected.
@@ -4197,6 +4197,107 @@ test('92. GAS Backend auto-renames portal-created folder on client_name change w
     });
     assert.strictEqual(saveN.ok, true, 'milestones saved');
     assert.strictEqual(saveN.active_pages.revisi, true, 'revisi page auto-opens when its milestone starts');
+    passed += 1;
+  }
+
+
+  // r124: shared deliverables list (developer + client) on the change
+  // request page, all families, auto-sync notifications, own-delete only.
+  {
+    const portalSrc3 = fs.readFileSync(path.join(ROOT, 'assets/js/client-portal.js'), 'utf8');
+    const devSrc3 = fs.readFileSync(path.join(ROOT, 'assets/js/dev-workspace.js'), 'utf8');
+    const idxSrc3 = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+    const utilsSrc3 = fs.readFileSync(path.join(ROOT, 'assets/js/ui-utils.js'), 'utf8');
+    assert(idxSrc3.includes('id="btn-add-shared-deliv"') && idxSrc3.includes('id="btn-adm-add-shared-deliv"'), 'add buttons both sides');
+    assert(portalSrc3.includes('Belum tertulis di form') && devSrc3.includes('Belum tertulis di form'), 'unwritten label both sides, not tambahan');
+    assert(portalSrc3.includes('Ditambah Sigit') && portalSrc3.includes('Ditambah klien'), 'added-by labels client side');
+    assert(devSrc3.includes('Ditambah klien') && devSrc3.includes('Ditambah Sigit'), 'added-by labels dev side');
+    assert(utilsSrc3.includes('familyDeliverableLabel') && utilsSrc3.includes('Hasil Acara & Materi') && utilsSrc3.includes('Hasil Audit & Keamanan') && utilsSrc3.includes('Hasil Konten'), 'family labels adapt');
+    assert(portalSrc3.includes('CLIENT_SYNC_INTERVAL_MS = 15000'), 'client auto-refresh polling 15s');
+    assert(portalSrc3.includes('snapshotFocusAndScroll') && portalSrc3.includes('restoreFocusAndScroll'), 'auto-refresh preserves focus/scroll/inputs');
+    assert(portalSrc3.includes('notifySharedDeliverableDiff'), 'client notified of Sigit additions');
+    assert(devSrc3.includes('Klien menambahkan hasil pekerjaan yang belum tertulis di form'), 'developer notified of client additions');
+    assert(portalSrc3.includes("actionLabel: isEn() ? 'Undo' : 'Urungkan'") && devSrc3.includes("actionLabel: isEn() ? 'Undo' : 'Urungkan'"), 'delete undo both sides');
+    assert(gsCode.includes('handleAddSharedDeliverable_') && gsCode.includes('handleDeleteSharedDeliverable_'), 'backend handlers');
+    assert(gsCode.includes('Hanya pihak yang menambahkan item ini yang dapat menghapusnya'), 'own-delete enforced backend');
+
+    const convS = callPost({
+      action: 'adminSaveProject', adminToken,
+      project: {
+        project_id: 'PRJ-SHARED-DELIV', client_name: 'Shared Co', client_email: 'shared@example.com',
+        blueprint_id: 'NARASUMBER_AI_CYBER', access_pin: '445566',
+        active_pages: { kickoff: true, proposal: true, invoice: true, data: true, revisi: true, uat: false, golive: false, bast: false }
+      }
+    });
+    assert.strictEqual(convS.ok, true, 'shared project saved');
+    const cliS = callPost({ action: 'verifyClientPin', accessToken: convS.access_token, clientPin: '445566' });
+    assert.strictEqual(cliS.ok, true, 'client pin ok');
+
+    const addDev = callPost({ action: 'addSharedDeliverable', adminToken, projectId: 'PRJ-SHARED-DELIV', name: 'Materi presentasi final peserta' });
+    assert.strictEqual(addDev.ok, true, 'developer adds shared item');
+    assert.strictEqual(addDev.item.added_by, 'developer');
+    assert.strictEqual(addDev.item.added_by_name, 'Sigit');
+
+    const addCli = callPost({ action: 'addSharedDeliverable', clientToken: cliS.clientToken, name: 'Sertifikat peserta digital' });
+    assert.strictEqual(addCli.ok, true, 'client adds shared item');
+    assert.strictEqual(addCli.item.added_by, 'client');
+    assert.strictEqual(addCli.shared_deliverables.length, 2, 'both sides in one list');
+
+    const dup = callPost({ action: 'addSharedDeliverable', clientToken: cliS.clientToken, name: 'materi presentasi final peserta' });
+    assert.strictEqual(dup.ok, false, 'duplicate rejected');
+
+    const portalS = callPost({ action: 'getPortalState', clientToken: cliS.clientToken });
+    assert.strictEqual(portalS.project_config.shared_deliverables.length, 2, 'client sees developer item');
+    assert.strictEqual(portalS.project_config.family, 'acara', 'family carried for labels');
+    const ovS = callPost({ action: 'adminGetOverview', adminToken });
+    const prjS = ovS.projects.find(x => x.project_id === 'PRJ-SHARED-DELIV');
+    assert.strictEqual(prjS.project_config.shared_deliverables.length, 2, 'developer sees client item');
+
+    const delOther = callPost({ action: 'deleteSharedDeliverable', clientToken: cliS.clientToken, itemId: addDev.item.id });
+    assert.strictEqual(delOther.ok, false, 'client cannot delete developer item');
+    const delOtherDev = callPost({ action: 'deleteSharedDeliverable', adminToken, projectId: 'PRJ-SHARED-DELIV', itemId: addCli.item.id });
+    assert.strictEqual(delOtherDev.ok, false, 'developer cannot delete client item');
+
+    const delOwn = callPost({ action: 'deleteSharedDeliverable', clientToken: cliS.clientToken, itemId: addCli.item.id });
+    assert.strictEqual(delOwn.ok, true, 'client deletes own item');
+    assert.strictEqual(delOwn.shared_deliverables.length, 1);
+    const undo = callPost({ action: 'addSharedDeliverable', clientToken: cliS.clientToken, name: addCli.item.name, restoreId: addCli.item.id });
+    assert.strictEqual(undo.ok, true, 'undo restores deleted item');
+    assert.strictEqual(undo.item.id, addCli.item.id, 'undo keeps same id');
+
+    // Ordinary project save must not wipe/resurrect the shared list.
+    const saveAgain = callPost({
+      action: 'adminSaveProject', adminToken,
+      project: { project_id: 'PRJ-SHARED-DELIV', client_name: 'Shared Co', project_config: Object.assign({}, prjS.project_config, { shared_deliverables: [] }) }
+    });
+    assert.strictEqual(saveAgain.ok, true, 'project re-save ok');
+    const ovS2 = callPost({ action: 'adminGetOverview', adminToken });
+    const prjS2 = ovS2.projects.find(x => x.project_id === 'PRJ-SHARED-DELIV');
+    assert.strictEqual(prjS2.project_config.shared_deliverables.length, 2, 'shared list preserved across project save');
+
+    const noAuth = callPost({ action: 'addSharedDeliverable', name: 'Tanpa token sama sekali' });
+    assert.strictEqual(noAuth.ok, false, 'unauthenticated add rejected');
+
+    // Mock parity on the mock Edelweiss project.
+    const mAddDev = await MockApi.apiCall('addSharedDeliverable', { adminToken: aTok, projectId: 'PRJ-M-EDEL', name: 'Halaman katalog produk' }, 'POST');
+    assert.strictEqual(mAddDev.ok, true, 'mock developer adds');
+    let mCliTok = vRes.clientToken;
+    const mProbe = await MockApi.apiCall('getPortalState', { clientToken: mCliTok }, 'POST');
+    if (!mProbe.ok) {
+      const mRePin = await MockApi.apiCall('verifyClientPin', { accessToken: 'edelweiss', clientPin: '654321' }, 'POST');
+      assert.strictEqual(mRePin.ok, true, 'mock client re-login');
+      mCliTok = mRePin.clientToken;
+    }
+    const mAddCli = await MockApi.apiCall('addSharedDeliverable', { clientToken: mCliTok, name: 'Halaman testimoni pelanggan' }, 'POST');
+    assert.strictEqual(mAddCli.ok, true, 'mock client adds');
+    assert.strictEqual(mAddCli.shared_deliverables.length, 2, 'mock one shared list');
+    const mDelOther = await MockApi.apiCall('deleteSharedDeliverable', { clientToken: mCliTok, itemId: mAddDev.item.id }, 'POST');
+    assert.strictEqual(mDelOther.ok, false, 'mock own-delete enforced');
+    const mPortal = await MockApi.apiCall('getPortalState', { clientToken: mCliTok }, 'POST');
+    assert.strictEqual(mPortal.project_config.shared_deliverables.length, 2, 'mock client sees both');
+    const mOvS = await MockApi.apiCall('adminGetOverview', { adminToken: aTok }, 'POST');
+    const mPrjS = mOvS.projects.find(x => x.project_id === 'PRJ-M-EDEL');
+    assert.strictEqual(mPrjS.project_config.shared_deliverables.length, 2, 'mock developer sees both');
     passed += 1;
   }
 

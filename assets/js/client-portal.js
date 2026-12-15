@@ -140,7 +140,7 @@
 
   const sigModes = { proposal: 'draw', revisi: 'draw', uat: 'draw', bast: 'draw' };
   const savedDriveSig = { proposal: null, revisi: null, uat: null, bast: null };
-  const CLIENT_SYNC_INTERVAL_MS = 20000;
+  const CLIENT_SYNC_INTERVAL_MS = 15000;
   const CLIENT_SYNC_COOLDOWN_MS = 5000;
 
   let clientSyncTimer = null;
@@ -734,6 +734,177 @@
     }
   }
 
+
+  // Daftar hasil pekerjaan bersama: pengembang & klien sama-sama bisa
+  // tambah, tampil sama di dua sisi, hapus hanya item sendiri. Item =
+  // sudah disepakati tetapi belum tertulis di form, bukan tambahan.
+  function sharedDeliverablesOf(data) {
+    const cfg = (data && data.project_config) || {};
+    return (Array.isArray(cfg.shared_deliverables) ? cfg.shared_deliverables : [])
+      .filter(it => it && it.id && it.name);
+  }
+
+  function captureRevBaselineInputs() {
+    const map = {};
+    document.querySelectorAll('[data-rev-status]').forEach(el => {
+      map[el.getAttribute('data-rev-status')] = { status: el.value, note: '' };
+    });
+    document.querySelectorAll('[data-rev-note]').forEach(el => {
+      const k = el.getAttribute('data-rev-note');
+      if (!map[k]) map[k] = { status: 'Pertahankan', note: '' };
+      map[k].note = el.value;
+    });
+    return map;
+  }
+
+  function renderRevBaselineTable(data) {
+    const cfg = (data && data.project_config) || {};
+    const deliverables = Array.isArray(cfg.deliverables) ? cfg.deliverables : [];
+    const shared = sharedDeliverablesOf(data);
+    const prevInputs = captureRevBaselineInputs();
+    const famLabel = U.familyDeliverableLabel ? U.familyDeliverableLabel(cfg.family, isEn()) : (isEn() ? 'Deliverables' : 'Hasil Pekerjaan');
+    const titleEl = document.querySelector('#page-revisi [data-i18n="rev.table_title"]');
+    if (titleEl) titleEl.textContent = (isEn() ? 'Review: ' : 'Evaluasi Daftar ') + famLabel;
+    const sharedLabelEl = document.getElementById('rev-shared-label');
+    if (sharedLabelEl) sharedLabelEl.textContent = famLabel + (isEn() ? ' Not Written Yet' : ' yang Belum Tertulis');
+    const sharedInput = document.getElementById('rev-shared-input');
+    if (sharedInput && U.familyDeliverablePlaceholder) {
+      sharedInput.placeholder = U.familyDeliverablePlaceholder(cfg.family, isEn());
+    }
+    const decisionCell = (code) =>
+      '<td data-label="' + U.escapeHtml(tl('Keputusan Klien')) + '"><select class="table-input" aria-label="Keputusan ' + U.escapeHtml(code) + '" data-rev-status="' + U.escapeHtml(code) + '">' +
+        '<option value="Pertahankan">' + U.escapeHtml(tl('Pertahankan')) + '</option>' +
+        '<option value="Revisi">' + U.escapeHtml(tl('Perlu Revisi')) + '</option>' +
+        '<option value="Nonaktifkan">' + U.escapeHtml(tl('Batalkan')) + '</option>' +
+      '</select></td>' +
+      '<td data-label="' + U.escapeHtml(tl('Catatan Penyesuaian')) + '"><input type="text" class="table-input" aria-label="Catatan ' + U.escapeHtml(code) + '" data-rev-note="' + U.escapeHtml(code) + '" placeholder="' + U.escapeHtml(tl('Catatan penyesuaian...')) + '"></td>';
+    const baselineRows = deliverables.map(f =>
+      '<tr>' +
+        '<td data-label="' + U.escapeHtml(tl('Kode')) + '"><code>' + U.escapeHtml(f.code) + '</code></td>' +
+        '<td data-label="' + U.escapeHtml(famLabel) + '">' + U.escapeHtml(f.name) + '</td>' +
+        decisionCell(f.code) +
+      '</tr>'
+    ).join('');
+    const sharedRows = shared.map(it => {
+      const byClient = it.added_by === 'client';
+      const byLabel = byClient
+        ? (isEn() ? 'Added by you (client)' : 'Ditambah klien')
+        : (isEn() ? 'Added by Sigit' : 'Ditambah Sigit');
+      const delBtn = byClient && !isPreviewMode()
+        ? ' <button type="button" class="btn btn-sm btn-danger shared-deliv-del" data-shared-del="' + U.escapeHtml(it.id) + '">' + U.escapeHtml(isEn() ? 'Delete' : 'Hapus') + '</button>'
+        : '';
+      return '<tr data-shared-row="' + U.escapeHtml(it.id) + '">' +
+        '<td data-label="' + U.escapeHtml(tl('Kode')) + '"><span class="badge badge-warn">' + U.escapeHtml(isEn() ? 'Not written in the form yet' : 'Belum tertulis di form') + '</span></td>' +
+        '<td data-label="' + U.escapeHtml(famLabel) + '">' + U.escapeHtml(it.name) +
+          ' <span class="shared-deliv-badges"><span class="badge badge-neutral">' + U.escapeHtml(byLabel) + '</span>' + delBtn + '</span></td>' +
+        decisionCell(it.id) +
+      '</tr>';
+    }).join('');
+    const tbody = document.getElementById('rev-baseline-tbody');
+    if (!tbody) return;
+    tbody.innerHTML = (baselineRows + sharedRows) ||
+      '<tr><td colspan="4" class="hint">' + U.escapeHtml(tl('Belum ada daftar hasil pekerjaan. Gunakan bagian permintaan perubahan di bawah.')) + '</td></tr>';
+    // Pulihkan keputusan/catatan yang sedang diisi agar auto-refresh
+    // tidak menghapus ketikan klien.
+    Object.keys(prevInputs).forEach(code => {
+      const sEl = U.findByAttrValue(document, 'data-rev-status', code);
+      const nEl = U.findByAttrValue(document, 'data-rev-note', code);
+      if (sEl && prevInputs[code].status) sEl.value = prevInputs[code].status;
+      if (nEl) nEl.value = prevInputs[code].note || '';
+    });
+  }
+
+  function diffSharedDeliverables(prevData, nextData, ownRole) {
+    const prev = sharedDeliverablesOf(prevData);
+    const next = sharedDeliverablesOf(nextData);
+    const prevIds = new Set(prev.map(x => x.id));
+    const nextIds = new Set(next.map(x => x.id));
+    return {
+      added: next.filter(x => !prevIds.has(x.id) && x.added_by !== ownRole),
+      removed: prev.filter(x => !nextIds.has(x.id) && x.added_by !== ownRole),
+      changed: JSON.stringify(prev) !== JSON.stringify(next)
+    };
+  }
+
+  function notifySharedDeliverableDiff(diff, otherLabel) {
+    if (!diff || (!diff.added.length && !diff.removed.length)) return;
+    const parts = [];
+    diff.added.forEach(it => parts.push((isEn() ? 'added' : 'menambahkan') + ' "' + it.name + '"'));
+    diff.removed.forEach(it => parts.push((isEn() ? 'removed' : 'menghapus') + ' "' + it.name + '"'));
+    U.showToast(otherLabel + ' ' + parts.join(', ') + (isEn() ? ' on the shared deliverables list.' : ' pada daftar hasil pekerjaan bersama.'));
+  }
+
+  async function addSharedDeliverableClient(restoreItem) {
+    if (isPreviewMode()) { U.showToast(isEn() ? 'Developer preview mode is read-only.' : 'Mode pratinjau pengembang bersifat hanya-baca.'); return; }
+    const input = document.getElementById('rev-shared-input');
+    const name = restoreItem ? restoreItem.name : String((input && input.value) || '').trim();
+    if (name.length < 3) {
+      U.showToast(isEn() ? 'Write the deliverable name first (min. 3 characters).' : 'Tulis dulu nama hasil pekerjaannya (minimal 3 karakter).');
+      if (input) input.focus();
+      return;
+    }
+    const btn = document.getElementById('btn-add-shared-deliv');
+    try {
+      const res = await U.withButtonLock(btn, isEn() ? 'Adding...' : 'Menambah...', () => Api.apiCall('addSharedDeliverable', {
+        clientToken: Api.getClientToken(Api.HubState.accessToken),
+        name,
+        restoreId: restoreItem ? restoreItem.id : ''
+      }, 'POST'));
+      if (!res || !res.ok) {
+        U.showToast((res && res.error) ? res.error : (isEn() ? 'Failed to add deliverable.' : 'Gagal menambahkan hasil pekerjaan.'));
+        return;
+      }
+      if (!Api.HubState.portalData.project_config) Api.HubState.portalData.project_config = {};
+      Api.HubState.portalData.project_config.shared_deliverables = res.shared_deliverables || [];
+      if (res.sync_version) Api.HubState.clientSyncVersion = res.sync_version;
+      lastClientSyncCheckAt = Date.now();
+      if (input && !restoreItem) input.value = '';
+      renderRevBaselineTable(Api.HubState.portalData);
+      U.showToast(isEn()
+        ? ('Added "' + name + '". Sigit sees the same list automatically.')
+        : ('"' + name + '" ditambahkan. Sigit melihat daftar yang sama secara otomatis.'));
+    } catch (err) {
+      U.showToast((isEn() ? 'Connection issue: ' : 'Kendala koneksi: ') + err.message);
+    }
+  }
+
+  async function deleteSharedDeliverableClient(itemId, triggerBtn) {
+    if (isPreviewMode()) return;
+    const items = sharedDeliverablesOf(Api.HubState.portalData);
+    const item = items.find(x => x.id === itemId);
+    if (!item) return;
+    await U.openConfirmModal({
+      title: isEn() ? 'Delete this deliverable?' : 'Hapus hasil pekerjaan ini?',
+      desc: isEn()
+        ? ('"' + item.name + '" will be removed from the shared list for you and Sigit. You can undo right after.')
+        : ('"' + item.name + '" akan dihapus dari daftar bersama untuk Anda dan Sigit. Masih bisa diurungkan setelahnya.'),
+      okLabel: isEn() ? 'Yes, delete' : 'Ya, hapus',
+      danger: true,
+      onConfirm: async () => {
+        try {
+          const res = await U.withButtonLock(triggerBtn, isEn() ? 'Deleting...' : 'Menghapus...', () => Api.apiCall('deleteSharedDeliverable', {
+            clientToken: Api.getClientToken(Api.HubState.accessToken),
+            itemId
+          }, 'POST'));
+          if (!res || !res.ok) {
+            U.showToast((res && res.error) ? res.error : (isEn() ? 'Failed to delete.' : 'Gagal menghapus.'));
+            return;
+          }
+          Api.HubState.portalData.project_config.shared_deliverables = res.shared_deliverables || [];
+          if (res.sync_version) Api.HubState.clientSyncVersion = res.sync_version;
+          lastClientSyncCheckAt = Date.now();
+          renderRevBaselineTable(Api.HubState.portalData);
+          U.showToast(
+            isEn() ? ('"' + item.name + '" deleted.') : ('"' + item.name + '" dihapus.'),
+            { actionLabel: isEn() ? 'Undo' : 'Urungkan', durationMs: 8000, onAction: () => addSharedDeliverableClient(item) }
+          );
+        } catch (err) {
+          U.showToast((isEn() ? 'Connection issue: ' : 'Kendala koneksi: ') + err.message);
+        }
+      }
+    });
+  }
+
   function renderDynamicProjectConfig(data) {
     const cfg = (data && data.project_config) ? data.project_config : {};
     const inScope = Array.isArray(cfg.in_scope) ? cfg.in_scope : [];
@@ -763,20 +934,7 @@
       }
     }
 
-    document.getElementById('rev-baseline-tbody').innerHTML = deliverables.length
-      ? deliverables.map(f =>
-          '<tr>' +
-            '<td data-label="' + U.escapeHtml(tl('Kode')) + '"><code>' + U.escapeHtml(f.code) + '</code></td>' +
-            '<td data-label="' + U.escapeHtml(tl('Hasil Pekerjaan')) + '">' + U.escapeHtml(f.name) + '</td>' +
-            '<td data-label="' + U.escapeHtml(tl('Keputusan Klien')) + '"><select class="table-input" aria-label="Keputusan ' + U.escapeHtml(f.code) + '" data-rev-status="' + U.escapeHtml(f.code) + '">' +
-              '<option value="Pertahankan">' + U.escapeHtml(tl('Pertahankan')) + '</option>' +
-              '<option value="Revisi">' + U.escapeHtml(tl('Perlu Revisi')) + '</option>' +
-              '<option value="Nonaktifkan">' + U.escapeHtml(tl('Batalkan')) + '</option>' +
-            '</select></td>' +
-            '<td data-label="' + U.escapeHtml(tl('Catatan Penyesuaian')) + '"><input type="text" class="table-input" aria-label="Catatan ' + U.escapeHtml(f.code) + '" data-rev-note="' + U.escapeHtml(f.code) + '" placeholder="' + U.escapeHtml(tl('Catatan penyesuaian...')) + '"></td>' +
-          '</tr>'
-        ).join('')
-      : '<tr><td colspan="4" class="hint">' + U.escapeHtml(tl('Belum ada daftar hasil pekerjaan. Gunakan bagian permintaan perubahan di bawah.')) + '</td></tr>';
+    renderRevBaselineTable(data);
 
     // Family-aware data page: block titles, checklist labels and the intake
     // brief answers follow the service family, not the generic web template.
@@ -1872,9 +2030,17 @@
       const deliverables = Array.isArray(cfg.deliverables) ? cfg.deliverables : [];
       const baseline = deliverables.map(f => ({
         code: f.code,
+        name: f.name,
         status: (U.findByAttrValue(document, 'data-rev-status', f.code) || {}).value || 'Pertahankan',
         note: ((U.findByAttrValue(document, 'data-rev-note', f.code) || {}).value || '').trim()
-      }));
+      })).concat(sharedDeliverablesOf(data).map(it => ({
+        code: it.id,
+        name: it.name,
+        shared: true,
+        added_by: it.added_by,
+        status: (U.findByAttrValue(document, 'data-rev-status', it.id) || {}).value || 'Pertahankan',
+        note: ((U.findByAttrValue(document, 'data-rev-note', it.id) || {}).value || '').trim()
+      })));
       const sigObj = collectSignaturePayload('revisi');
       const errors = [];
       if (!clientName) errors.push({ id: 'rev-client-name', msg: 'Nama pengisi wajib diisi.' });
@@ -2681,9 +2847,43 @@
     return Object.keys(pads).some(k => pads[k] && pads[k].drawing);
   }
 
+  function snapshotFocusAndScroll() {
+    const active = document.activeElement;
+    const snap = { scrollY: window.scrollY || 0, id: '', revNote: '', revStatus: '', value: null, selStart: null, selEnd: null };
+    if (active && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA' || active.tagName === 'SELECT')) {
+      snap.id = active.id || '';
+      snap.revNote = active.getAttribute ? (active.getAttribute('data-rev-note') || '') : '';
+      snap.revStatus = active.getAttribute ? (active.getAttribute('data-rev-status') || '') : '';
+      snap.value = active.value;
+      try { snap.selStart = active.selectionStart; snap.selEnd = active.selectionEnd; } catch (e) { }
+    }
+    return snap;
+  }
+
+  function restoreFocusAndScroll(snap) {
+    if (!snap) return;
+    let el = null;
+    if (snap.revNote) el = U.findByAttrValue(document, 'data-rev-note', snap.revNote);
+    else if (snap.revStatus) el = U.findByAttrValue(document, 'data-rev-status', snap.revStatus);
+    else if (snap.id) el = document.getElementById(snap.id);
+    if (el && snap.value !== null && document.activeElement !== el) {
+      // Kembalikan ketikan yang belum tersimpan + fokus persis seperti semula.
+      if (el.value !== snap.value) el.value = snap.value;
+      try {
+        el.focus({ preventScroll: true });
+        if (snap.selStart !== null && el.setSelectionRange) el.setSelectionRange(snap.selStart, snap.selEnd);
+      } catch (e) { }
+    }
+    if (Math.abs((window.scrollY || 0) - snap.scrollY) > 2) {
+      window.scrollTo(0, snap.scrollY);
+    }
+  }
+
   function applyPortalSyncPayload(res, opts) {
     const o = opts || {};
+    const focusSnap = snapshotFocusAndScroll();
     const prevData = Api.HubState.portalData || {};
+    const sharedDiff = diffSharedDeliverables(prevData, res, 'client');
     const prevLatest = prevData.latest_states || {};
     Api.HubState.portalData = res;
     if (res.sync_version) Api.HubState.clientSyncVersion = res.sync_version;
@@ -2797,6 +2997,8 @@
       switchPortalPage(curPage);
     }
 
+    restoreFocusAndScroll(focusSnap);
+    if (!o.manual) notifySharedDeliverableDiff(sharedDiff, 'Sigit');
     if (o.manual) {
       U.showToast('Pembaruan portal berhasil dimuat.');
     }
@@ -2858,6 +3060,19 @@
       }
 
       if (isClientActivelyEditing()) {
+        // Daftar bersama tetap diperbarui otomatis walau klien sedang
+        // mengisi form: hanya tabelnya yang dirender ulang, ketikan,
+        // fokus, dan posisi scroll dijaga. Pembaruan lain menunggu banner.
+        const sharedDiff = diffSharedDeliverables(Api.HubState.portalData, stateRes, 'client');
+        if (sharedDiff.changed) {
+          const focusSnap = snapshotFocusAndScroll();
+          if (!Api.HubState.portalData.project_config) Api.HubState.portalData.project_config = {};
+          Api.HubState.portalData.project_config.shared_deliverables =
+            (stateRes.project_config && stateRes.project_config.shared_deliverables) || [];
+          renderRevBaselineTable(Api.HubState.portalData);
+          restoreFocusAndScroll(focusSnap);
+          notifySharedDeliverableDiff(sharedDiff, 'Sigit');
+        }
         pendingPortalSyncPayload = stateRes;
         if (stateRes.sync_version) Api.HubState.clientSyncVersion = stateRes.sync_version;
         showPortalSyncBanner(true);
@@ -3880,6 +4095,18 @@
         }
       });
     }
+
+    const btnAddShared = document.getElementById('btn-add-shared-deliv');
+    if (btnAddShared) btnAddShared.addEventListener('click', () => addSharedDeliverableClient(null));
+    const sharedInput = document.getElementById('rev-shared-input');
+    if (sharedInput) sharedInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') { e.preventDefault(); addSharedDeliverableClient(null); }
+    });
+    const revTbody = document.getElementById('rev-baseline-tbody');
+    if (revTbody) revTbody.addEventListener('click', (e) => {
+      const delBtn = e.target.closest('[data-shared-del]');
+      if (delBtn) deleteSharedDeliverableClient(delBtn.getAttribute('data-shared-del'), delBtn);
+    });
 
     document.getElementById('btn-add-cr-add').addEventListener('click', () => {
       if (isPreviewMode()) return;

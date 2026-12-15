@@ -5,20 +5,20 @@
  * while deployments still refresh in the background. API POST bypasses SW.
  */
 
-const SW_CACHE_NAME = 'agency-hub-shell-v20261215r123';
+const SW_CACHE_NAME = 'agency-hub-shell-v20261215r124';
 const SHELL_PRECACHE = [
   './',
   'index.html',
   'manifest.webmanifest',
   'manifest-dev.webmanifest',
-  'assets/styles.css?v=20261215r123',
-  'assets/js/config.js?v=20261215r123',
-  'assets/js/currency.js?v=20261215r123',
-  'assets/js/i18n.js?v=20261215r123',
-  'assets/js/ui-utils.js?v=20261215r123',
-  'assets/js/api.js?v=20261215r123',
-  'assets/js/intake.js?v=20261215r123',
-  'assets/js/app.js?v=20261215r123',
+  'assets/styles.css?v=20261215r124',
+  'assets/js/config.js?v=20261215r124',
+  'assets/js/currency.js?v=20261215r124',
+  'assets/js/i18n.js?v=20261215r124',
+  'assets/js/ui-utils.js?v=20261215r124',
+  'assets/js/api.js?v=20261215r124',
+  'assets/js/intake.js?v=20261215r124',
+  'assets/js/app.js?v=20261215r124',
   'assets/img/logo-192.png',
   'assets/img/dev-icon-192.png'
 ];

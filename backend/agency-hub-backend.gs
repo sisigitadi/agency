@@ -5,7 +5,7 @@
  */
 
 const BACKEND_VERSION = '2.0.0';
-const BACKEND_REVISION = '2026-12-15-r100';
+const BACKEND_REVISION = '2026-12-15-r101';
 // Angka yang tampil ke klien (SLA, masa berlaku proposal, sesi portal,
 // ambang stale) TIDAK paten di kode: nilainya diatur pengembang di
 // Workspace Pengembang -> Pengaturan, tersimpan di sheet Settings, dan
@@ -3980,6 +3980,34 @@ function hasActiveInvoiceStage_(project) {
   });
 }
 
+
+// Daftar hasil pekerjaan bersama (pengembang + klien) di halaman
+// Permintaan Perubahan. Item di sini adalah hasil yang SUDAH disepakati
+// tetapi belum tertulis di form proposal ("Belum tertulis di form"),
+// bukan tambahan di luar kesepakatan. Daftar baseline proposal tetap
+// terkunci; daftar bersama ini field terpisah agar tidak melanggar kunci.
+function normalizeSharedDeliverables_(raw) {
+  if (!Array.isArray(raw)) return [];
+  const out = [];
+  const seen = {};
+  for (let i = 0; i < raw.length && out.length < 100; i++) {
+    const it = raw[i];
+    if (!it || typeof it !== 'object') continue;
+    const id = sanitizeSingleLine_(it.id || '', 48).replace(/[^A-Za-z0-9_-]/g, '');
+    const name = sanitizeSingleLine_(it.name || '', 200);
+    if (!id || !name || seen[id]) continue;
+    seen[id] = true;
+    out.push({
+      id: id,
+      name: name,
+      added_by: it.added_by === 'client' ? 'client' : 'developer',
+      added_by_name: sanitizeSingleLine_(it.added_by_name || '', 80),
+      created_at: sanitizeSingleLine_(it.created_at || '', 40)
+    });
+  }
+  return out;
+}
+
 function normalizeProjectConfig_(rawJson, fallbackBlueprint) {
   const fallback = buildProjectConfigFromBlueprint_(fallbackBlueprint || getDefaultBlueprintsSeed_()[0]);
   const parsed = parseJsonSafe_(rawJson, null);
@@ -3989,6 +4017,7 @@ function normalizeProjectConfig_(rawJson, fallbackBlueprint) {
       brand_clarified_for: '',
       slug_aliases: [],
       margin_notes: [],
+      shared_deliverables: [],
       is_archived: false,
       archived_at: ''
     });
@@ -4083,6 +4112,7 @@ function normalizeProjectConfig_(rawJson, fallbackBlueprint) {
     brand_clarified_for: sanitizeSingleLine_(parsed.brand_clarified_for || '', 120),
     slug_aliases: slugAliases,
     margin_notes: Array.isArray(parsed.margin_notes) ? parsed.margin_notes : [],
+    shared_deliverables: normalizeSharedDeliverables_(parsed.shared_deliverables),
     is_archived: Boolean(parsed.is_archived),
     archived_at: asString_(parsed.archived_at || '')
   };
@@ -8248,6 +8278,9 @@ function handleAdminSaveProject_(body) {
       if (p.project_config === undefined || p.project_config.margin_notes === undefined) {
         projectConfig.margin_notes = Array.isArray(existing.project_config.margin_notes) ? existing.project_config.margin_notes : [];
       }
+      // Daftar bersama hanya diubah lewat aksi khusus tambah/hapus agar
+      // simpan proyek biasa tidak menimpa/menghidupkan item yang terhapus.
+      projectConfig.shared_deliverables = normalizeSharedDeliverables_(existing.project_config.shared_deliverables);
       if (p.project_config === undefined || p.project_config.is_archived === undefined) {
         projectConfig.is_archived = Boolean(existing.project_config.is_archived);
         projectConfig.archived_at = existing.project_config.archived_at || '';
@@ -9963,6 +9996,159 @@ function handleAdminDeleteProjectNote_(body) {
   return res;
 }
 
+
+function resolveSharedDeliverableActor_(body) {
+  const adminTok = String((body && body.adminToken) || '').trim();
+  if (adminTok) {
+    if (!verifyAdminToken_(adminTok)) return { error: errOut_('AUTH_EXPIRED', 'Sesi pengembang telah berakhir. Silakan masuk ulang.', { authExpired: true }) };
+    const pid = normalizeProjectId_(body.projectId || body.project_id || '');
+    if (!pid) return { error: errOut_('VALIDATION', 'Kode proyek wajib diisi.') };
+    return { role: 'developer', projectId: pid, sess: null };
+  }
+  const sess = verifyClientToken_(body && body.clientToken);
+  if (!sess) return { error: errOut_('AUTH_EXPIRED', 'Sesi portal klien telah berakhir. Masukkan PIN proyek ulang.', { authExpired: true }) };
+  return { role: 'client', projectId: normalizeProjectId_(sess.project_id), sess: sess };
+}
+
+function loadSharedDeliverableProject_(actor) {
+  const project = actor.role === 'client'
+    ? findProjectByAccessToken_(actor.sess.access_token)
+    : findProjectRow_(actor.projectId);
+  if (!project || !project.is_portal_active) {
+    return { error: errOut_('PORTAL_DISABLED', 'Portal proyek tidak ditemukan atau sedang dinonaktifkan.') };
+  }
+  if (actor.role === 'client' && !validateClientPinVersion_(actor.sess, project)) {
+    return { error: errOut_('AUTH_EXPIRED', 'PIN portal telah diperbarui. Silakan masuk ulang menggunakan PIN baru.', { authExpired: true }) };
+  }
+  if (project.project_config && project.project_config.is_archived) {
+    return { error: errOut_('VALIDATION', 'Proyek ini sudah berstatus Arsip Selesai (hanya-baca). Hubungi studio untuk membuka kembali.') };
+  }
+  return { project: project };
+}
+
+function writeSharedDeliverables_(project, items) {
+  const ss = getPortalSpreadsheet_();
+  const sheet = ss.getSheetByName(PORTAL_SHEETS.PROJECTS);
+  const col = getHeaderColMap_(sheet, HEADERS_PROJECTS);
+  const cfg = project.project_config || normalizeProjectConfig_('', null);
+  cfg.shared_deliverables = items;
+  const cfgJson = JSON.stringify(cfg);
+  const sizeErr = assertCellSizeLimit_(cfgJson, 'shared deliverables');
+  if (sizeErr) return errOut_('VALIDATION', sizeErr);
+  const now = nowWib_();
+  sheet.getRange(project.rowIndex, colIdx_(col, 'project_config_json', COL_AH_PROJECTS.PROJECT_CONFIG_JSON) + 1).setValue(cfgJson);
+  sheet.getRange(project.rowIndex, colIdx_(col, 'updated_at', COL_AH_PROJECTS.UPDATED_AT) + 1).setValue(now);
+  SpreadsheetApp.flush();
+  return null;
+}
+
+function notifySharedDeliverableChange_(project, actorRole, verb, item) {
+  try {
+    const settings = getSettingsMap_();
+    if (!asBool_(settings.EMAIL_ENABLED, true)) return 'DISABLED';
+    const agency = sanitizeAgencyName_(settings.AGENCY_NAME);
+    const who = actorRole === 'client' ? 'Klien' : 'Sigit (pengembang)';
+    const subject = '[' + agency + '] Hasil Pekerjaan ' + verb + ' (' + sanitizeSingleLine_(project.project_id, 32) + ')';
+    const bodyTxt = who + ' ' + verb.toLowerCase() + ' hasil pekerjaan pada daftar bersama halaman Permintaan Perubahan proyek ' +
+      project.project_id + ' (' + sanitizeSingleLine_(project.client_name || '-', 80) + ').\n\n' +
+      'Item: ' + item.name + '\nStatus: Belum tertulis di form (sudah disepakati, bukan tambahan di luar kesepakatan awal).\n' +
+      'Daftar ini tampil sama di portal klien dan workspace pengembang.\n\nSalam,\n' + agency;
+    if (actorRole === 'client') {
+      const recipient = resolveAdminEmail_(settings);
+      if (!recipient) return 'NO_ADMIN_EMAIL';
+      const opts = { to: recipient, subject: subject, body: bodyTxt };
+      if (isValidEmail_(project.client_email)) opts.replyTo = String(project.client_email).trim();
+      MailApp.sendEmail(opts);
+      return 'SENT_ADMIN';
+    }
+    if (!asBool_(settings.EMAIL_CLIENT_COPY, true) || !isValidEmail_(project.client_email)) return 'NO_CLIENT_EMAIL';
+    MailApp.sendEmail({ to: String(project.client_email).trim(), subject: subject, body: bodyTxt });
+    return 'SENT_CLIENT';
+  } catch (err) {
+    return 'ERROR: ' + err.message;
+  }
+}
+
+function handleAddSharedDeliverable_(body) {
+  const actor = resolveSharedDeliverableActor_(body || {});
+  if (actor.error) return actor.error;
+  const name = sanitizeSingleLine_((body && body.name) || '', 200);
+  if (name.length < 3) return errOut_('VALIDATION', 'Nama hasil pekerjaan minimal 3 karakter.');
+  const restoreId = sanitizeSingleLine_((body && body.restoreId) || '', 48).replace(/[^A-Za-z0-9_-]/g, '');
+
+  const res = withScriptLock_(function () {
+    const loaded = loadSharedDeliverableProject_(actor);
+    if (loaded.error) return loaded.error;
+    const project = loaded.project;
+    const cfg = project.project_config || {};
+    const items = normalizeSharedDeliverables_(cfg.shared_deliverables);
+    if (items.length >= 100) return errOut_('VALIDATION', 'Daftar hasil pekerjaan bersama sudah mencapai batas 100 item.');
+    const key = name.toLowerCase();
+    const baseline = Array.isArray(cfg.deliverables) ? cfg.deliverables : [];
+    const dupBaseline = baseline.some(function (d) { return String((d && d.name) || '').trim().toLowerCase() === key; });
+    if (dupBaseline) return errOut_('VALIDATION', 'Hasil pekerjaan ini sudah tertulis di daftar proposal.');
+    const dupShared = items.some(function (d) { return d.name.toLowerCase() === key || (restoreId && d.id === restoreId); });
+    if (dupShared) return errOut_('VALIDATION', 'Hasil pekerjaan ini sudah ada di daftar bersama.');
+    const item = {
+      id: restoreId || ('SHR-' + generateRandomHex_(5).toUpperCase()),
+      name: name,
+      added_by: actor.role,
+      added_by_name: actor.role === 'client'
+        ? sanitizeSingleLine_(project.client_name || 'Klien', 80)
+        : 'Sigit',
+      created_at: nowWib_()
+    };
+    items.push(item);
+    const writeErr = writeSharedDeliverables_(project, items);
+    if (writeErr) return writeErr;
+    return {
+      ok: true, backend_version: BACKEND_VERSION, backend_rev: BACKEND_REVISION,
+      project_id: project.project_id, item: item, shared_deliverables: items,
+      _notifyProject: { project_id: project.project_id, client_name: project.client_name, client_email: project.client_email }
+    };
+  });
+  if (res && res.ok) {
+    res.sync_version = bumpSyncVersion_(res.project_id);
+    res.email_status = notifySharedDeliverableChange_(res._notifyProject, actor.role, 'Ditambahkan', res.item);
+    delete res._notifyProject;
+  }
+  return res;
+}
+
+function handleDeleteSharedDeliverable_(body) {
+  const actor = resolveSharedDeliverableActor_(body || {});
+  if (actor.error) return actor.error;
+  const itemId = sanitizeSingleLine_((body && (body.itemId || body.id)) || '', 48).replace(/[^A-Za-z0-9_-]/g, '');
+  if (!itemId) return errOut_('VALIDATION', 'ID hasil pekerjaan wajib diisi.');
+
+  const res = withScriptLock_(function () {
+    const loaded = loadSharedDeliverableProject_(actor);
+    if (loaded.error) return loaded.error;
+    const project = loaded.project;
+    const items = normalizeSharedDeliverables_((project.project_config || {}).shared_deliverables);
+    const idx = items.findIndex(function (d) { return d.id === itemId; });
+    if (idx === -1) return errOut_('NOT_FOUND', 'Hasil pekerjaan tidak ditemukan di daftar bersama.');
+    if (items[idx].added_by !== actor.role) {
+      return errOut_('VALIDATION', 'Hanya pihak yang menambahkan item ini yang dapat menghapusnya.');
+    }
+    const removed = items[idx];
+    items.splice(idx, 1);
+    const writeErr = writeSharedDeliverables_(project, items);
+    if (writeErr) return writeErr;
+    return {
+      ok: true, backend_version: BACKEND_VERSION, backend_rev: BACKEND_REVISION,
+      project_id: project.project_id, removed_item: removed, shared_deliverables: items,
+      _notifyProject: { project_id: project.project_id, client_name: project.client_name, client_email: project.client_email }
+    };
+  });
+  if (res && res.ok) {
+    res.sync_version = bumpSyncVersion_(res.project_id);
+    res.email_status = notifySharedDeliverableChange_(res._notifyProject, actor.role, 'Dihapus', res.removed_item);
+    delete res._notifyProject;
+  }
+  return res;
+}
+
 function handleAdminSetProjectArchived_(body) {
   if (!verifyAdminToken_(body.adminToken)) {
     return errOut_('AUTH_EXPIRED', 'Sesi pengembang telah berakhir. Silakan masuk ulang.', { authExpired: true });
@@ -10225,6 +10411,8 @@ function doPost(e) {
     if (action === 'submitInvoicePayment') return jsonOut_(handleSubmitInvoicePayment_(body));
     if (action === 'deleteInvoicePaymentProof') return jsonOut_(handleDeleteInvoicePaymentProof_(body));
     if (action === 'confirmClientPriceAgreement') return jsonOut_(handleConfirmClientPriceAgreement_(body));
+    if (action === 'addSharedDeliverable') return jsonOut_(handleAddSharedDeliverable_(body));
+    if (action === 'deleteSharedDeliverable') return jsonOut_(handleDeleteSharedDeliverable_(body));
 
     if (action === 'adminGetOverview') return jsonOut_(handleAdminOverview_(body));
     if (action === 'adminGetSyncStatus') return jsonOut_(handleAdminGetSyncStatus_(body));

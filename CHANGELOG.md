@@ -1,5 +1,10 @@
 # Riwayat Perubahan (Changelog)
 
+## Daftar Hasil Pekerjaan Bersama (2026-12-15, aset r124, backend r101)
+
+- Halaman Permintaan Perubahan (klien) dan Tab 2 Proyek (pengembang) kini berbagi satu daftar hasil pekerjaan yang sudah disepakati tetapi belum tertulis di form, berlabel "Belum tertulis di form" (bukan tambahan di luar kesepakatan awal). Pengembang dan klien sama-sama bisa menambah; tiap item berlabel "Ditambah Sigit" / "Ditambah klien"; hapus hanya item sendiri dengan konfirmasi dan tombol Urungkan. Berlaku semua family layanan dengan label menyesuaikan (mis. Hasil Acara & Materi, Hasil Audit & Keamanan, Hasil Konten). Daftar baseline proposal tetap terkunci; daftar bersama tersimpan terpisah di `project_config.shared_deliverables` dan tidak tertimpa simpan proyek biasa.
+- Sinkronisasi otomatis tanpa memuat ulang: polling sync 15 detik di kedua sisi, daftar bersama diperbarui terarah walau sedang mengisi form (ketikan, fokus, dan posisi scroll dijaga), notifikasi toast menyebut item baru dari pihak lain, plus notifikasi email ke pihak lain mengikuti pengaturan email.
+
 ## Template WhatsApp (2026-12-15, aset r119, backend r99)
 
 - Template pesan WhatsApp ID/EN yang dapat diubah pengembang di Tab 7 Pengaturan (tersimpan di Settings `WA_TEMPLATES_JSON`, paritas mock): 8 template studio ke klien (respons lead, proposal siap, invoice DP/tagihan, pembayaran terverifikasi, data/review, update progres, selesai/pelunasan, pengingat jadwal) dan 5 template klien ke studio (tanya proposal, kabar bukti bayar, kabar data terkirim, tanya progres, konfirmasi selesai). Placeholder `{nama} {proyek} {nomor} {status} {aksi} {batas} {portal} {total} {tahap} {sla} {validitas} {studio} {bank}` terisi dari data nyata (nomor WA ternormalisasi, status, aksi berikutnya, tenggat/jatuh tempo, angka SLA/validitas dari Pengaturan, tautan portal). Tombol membuka `wa.me` dengan pesan prefilled untuk diperiksa dan dikirim manual — tidak ada pengiriman otomatis. Tombol klien hanya tampil setelah nomor WhatsApp studio terbuka (proposal disetujui, aturan PDP).
