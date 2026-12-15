@@ -3768,7 +3768,7 @@ test('92. GAS Backend auto-renames portal-created folder on client_name change w
   assert(backendGs.includes('invoice_label: sanitizeSingleLine_(parsed.invoice_label'), 'normalize preserves invoice label');
   const stylesCss = fs.readFileSync(path.join(ROOT, 'assets/styles.css'), 'utf8');
   assert(stylesCss.includes('background: #14532D;\n  color: #FFFFFF;'), 'workflow step numbers use high-contrast white on dark green');
-  assert(indexHtml.includes('20261215r116'), 'assets bumped to r116');
+  assert(indexHtml.includes('20261215r117'), 'assets bumped to r117');
   assert(stylesCss.includes('.sync-icon-badge,\n.btn-icon-only { width: 44px;'), 'icon controls are 44px tap targets');
   assert(stylesCss.includes('.ah-date-cell { height: 44px; }'), 'date cells are 44px tap targets');
   assert(stylesCss.includes('img, svg, video, canvas { max-width: 100%; }'), 'media never overflows its container');
@@ -4013,8 +4013,16 @@ test('92. GAS Backend auto-renames portal-created folder on client_name change w
     assert(intake3.includes('routingAnswersByBlueprint'), 'routing answer preserved per blueprint');
     assert(intake3.includes("w.classList.contains('hidden')) ? ''"), 'hidden website fields not submitted for other families');
     const css3 = fs.readFileSync(path.join(ROOT, 'assets/styles.css'), 'utf8');
-    assert(css3.includes('.family-stage-chips li .badge {\n  flex: none; white-space: nowrap; overflow-wrap: normal; word-break: normal;'), 'termin badge PELUNASAN never breaks per letter');
-    assert(css3.includes('max-width: 100%; flex-wrap: wrap; overflow-wrap: break-word; word-break: normal;'), 'stage chip wraps whole badge on narrow screens');
+    assert(css3.includes('.family-stage-chips li .badge {\n  flex: 0 0 auto; width: max-content; min-width: max-content; max-width: none;'), 'termin badge PELUNASAN keeps intrinsic width, never breaks per letter');
+    assert(css3.includes('.family-stage-title {\n  flex: 1 1 150px; min-width: 0;'), 'stage title shrinks/wraps before badge at 390px');
+    assert(intake3.includes('class=\"family-stage-title\"'), 'stage title wrapped in flexible span');
+    assert(css3.includes('width: fit-content; max-width: 100%;\n  flex-wrap: wrap;'), 'stage chip wraps whole badge on narrow screens');
+    // Semua label workflow: badge terpanjang harus muat utuh di panel 390px
+    // (panel ~330px setelah padding); estimasi kasar 11px Jost + letter-spacing.
+    const cfg3 = fs.readFileSync(path.join(ROOT, 'assets/js/config.js'), 'utf8');
+    const badges3 = [...cfg3.matchAll(/termin_badge:\s*["']([^"']+)["']/g)].map(m => m[1]);
+    assert(badges3.length > 0 && badges3.some(b => b.toUpperCase() === 'PELUNASAN'), 'workflow termin badges present incl PELUNASAN');
+    badges3.forEach(b => assert(b.length * 8.5 + 22 < 330, 'badge fits 390px panel unwrapped: ' + b));
     assert(!css3.includes('.badge, .project-pill'), 'badge not forced overflow-wrap anywhere');
     passed += 1;
   }

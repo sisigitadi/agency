@@ -515,7 +515,7 @@
             + ' <span class="badge">' + U.escapeHtml(isEn() ? 'Billing: ' : 'Pembayaran: ') + U.escapeHtml(tl(cust.invoice_label)) + '</span></div>'
             + '<div class="hint" style="margin:8px 0 4px;">' + U.escapeHtml(isEn() ? 'Workflow for this service:' : 'Alur kerja layanan ini:') + '</div>'
             + '<ol class="family-stage-chips">' + cust.stages.map(st =>
-              '<li>' + U.escapeHtml(tl(st.title)) + (st.termin_badge ? ' <span class="badge">' + U.escapeHtml(tl(st.termin_badge)) + '</span>' : '') + '</li>').join('') + '</ol>'
+              '<li><span class="family-stage-title">' + U.escapeHtml(tl(st.title)) + '</span>' + (st.termin_badge ? ' <span class="badge">' + U.escapeHtml(tl(st.termin_badge)) + '</span>' : '') + '</li>').join('') + '</ol>'
             + '<div class="hint" style="margin:8px 0 4px;">' + U.escapeHtml(isEn() ? 'Your client portal will include:' : 'Portal klien Anda nanti berisi:') + '</div>'
             + '<div class="family-menu-chips">' + portalMenus.map(m => '<span class="badge">' + U.escapeHtml(m) + '</span>').join('') + '</div>'
             + (() => {
