@@ -3687,7 +3687,26 @@ test('92. GAS Backend auto-renames portal-created folder on client_name change w
   assert(intakeJs.includes("panel.dataset.expanded = 'true'"), 'expanded panel state is explicit');
   passed += 1;
 
-  assert(passed >= 94, 'At least 94 backend & parity checks must execute');
+  // Portal/dev consistency: family labels, billing model, brief forwarding,
+  // per-family data/checklist labels, termin templates, manual blueprint choice.
+  const clientJs = fs.readFileSync(path.join(ROOT, 'assets/js/client-portal.js'), 'utf8');
+  const devJs = fs.readFileSync(path.join(ROOT, 'assets/js/dev-workspace.js'), 'utf8');
+  assert(clientJs.includes("famLabels[pageKey] || t('page.' + pageKey + '.short'"), 'mobile short label uses family page_labels');
+  assert(clientJs.includes('client-family-invoice-badges'), 'client billing shows family/invoice badges');
+  assert(clientJs.includes('FAMILY_DATA_TITLES') && clientJs.includes('FAMILY_CHECKLISTS'), 'data blocks and checklists are family-aware');
+  assert(clientJs.includes('data-brief-answers'), 'intake brief answers shown on data page');
+  assert(devJs.includes('adm-proj-family-invoice'), 'dev project form shows family/invoice labels');
+  assert(devJs.includes("invModel === 'event'") && devJs.includes("invModel === 'recurring'") && devJs.includes("invModel === 'batch'"), 'termin templates follow invoice model');
+  assert(!devJs.includes("invModel === 'event' ? 'Pelunasan sisa tagihan sebelum peluncuran website"), 'event termin never uses website launch text');
+  assert(indexHtml.includes('adm-new-project-blueprint'), 'manual project offers blueprint choice');
+  assert(devJs.includes('chosenBpId'), 'manual project uses chosen blueprint, not the first');
+  assert(backendGs.includes('projectConfig.brief_answers = leadPayload.brief_answers'), 'lead conversion forwards brief answers');
+  assert(backendGs.includes('brief_answers: briefAnswers'), 'normalize preserves brief answers');
+  assert(backendGs.includes('invoice_label: sanitizeSingleLine_(parsed.invoice_label'), 'normalize preserves invoice label');
+  assert(indexHtml.includes('20261215r97'), 'assets bumped to r97');
+  passed += 1;
+
+  assert(passed >= 95, 'At least 95 backend & parity checks must execute');
   console.log('ALL_' + passed + '_BACKEND_TESTS: PASSED');
 })().catch((err) => {
   console.error('ASYNC_TEST_FAILED:', err);

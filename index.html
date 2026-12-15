@@ -64,7 +64,7 @@
   <link
     href="https://fonts.googleapis.com/css2?family=Jost:wght@400;500;600;700&family=Source+Serif+4:opsz,wght@8..60,400;8..60,600&family=IBM+Plex+Mono:wght@400;500&family=Caveat:wght@500;600&display=swap"
     rel="stylesheet">
-  <link rel="stylesheet" href="assets/styles.css?v=20261215r96">
+  <link rel="stylesheet" href="assets/styles.css?v=20261215r97">
 </head>
 
 <body>
@@ -1611,7 +1611,10 @@
                 Aktif</label><select id="adm-project-select"></select></div>
             <div class="field"><label for="adm-new-project-id" data-i18n="dev.new_proj_lbl">Buat Proyek Manual (Tanpa
                 Lead)</label><input type="text" id="adm-new-project-id" data-i18n-placeholder="dev.new_proj_ph"
-                placeholder="Contoh: PRJ-2026-BRANDX"></div>
+                placeholder="Contoh: PRJ-2026-BRANDX">
+              <label for="adm-new-project-blueprint" style="margin-top:8px;">Jenis Layanan / Template Awal</label>
+              <select id="adm-new-project-blueprint"></select>
+              <div class="hint" style="margin-top:4px;">Menentukan tahap, menu portal, field data, dan model pembayaran proyek manual ini.</div></div>
             <div class="field" style="justify-content:flex-end;"><button type="button" class="btn btn-dark"
                 id="btn-create-project" data-i18n="dev.create_proj_btn">+ Buat Proyek Baru</button></div>
           </div>
@@ -1648,7 +1651,8 @@
           <div id="adm-brand-mismatch-banner" class="brand-mismatch-banner hidden" role="region" aria-live="polite"></div>
           <div class="grid-3" style="margin-bottom:12px;">
             <div class="field"><label for="adm-proj-bp" data-i18n="dev.base_bp_lbl">Paket Layanan Dasar</label><select
-                id="adm-proj-bp"></select></div>
+                id="adm-proj-bp"></select>
+              <div id="adm-proj-family-invoice" class="hint" style="margin-top:6px; display:flex; flex-wrap:wrap; gap:6px;"></div></div>
             <div class="field" style="justify-content:flex-end;">
               <div class="actions-row">
                 <button type="button" class="btn btn-sm" id="btn-apply-bp-to-project" data-i18n="dev.apply_bp">Terapkan
@@ -2795,15 +2799,15 @@
   <div id="dev-print-invoice-host" aria-hidden="true"></div>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
-  <script src="assets/js/config.js?v=20261215r96"></script>
-  <script src="assets/js/currency.js?v=20261215r96"></script>
-  <script src="assets/js/i18n.js?v=20261215r96"></script>
-  <script src="assets/js/ui-utils.js?v=20261215r96"></script>
-  <script src="assets/js/api.js?v=20261215r96"></script>
-  <script src="assets/js/intake.js?v=20261215r96"></script>
-  <script src="assets/js/client-portal.js?v=20261215r96"></script>
-  <script src="assets/js/dev-workspace.js?v=20261215r96"></script>
-  <script src="assets/js/app.js?v=20261215r96"></script>
+  <script src="assets/js/config.js?v=20261215r97"></script>
+  <script src="assets/js/currency.js?v=20261215r97"></script>
+  <script src="assets/js/i18n.js?v=20261215r97"></script>
+  <script src="assets/js/ui-utils.js?v=20261215r97"></script>
+  <script src="assets/js/api.js?v=20261215r97"></script>
+  <script src="assets/js/intake.js?v=20261215r97"></script>
+  <script src="assets/js/client-portal.js?v=20261215r97"></script>
+  <script src="assets/js/dev-workspace.js?v=20261215r97"></script>
+  <script src="assets/js/app.js?v=20261215r97"></script>
 </body>
 
 </html>

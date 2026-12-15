@@ -2535,13 +2535,23 @@
           brief_notes: lead.brief_summary || '',
           price_agreed: false
         },
-        project_config: {
+        project_config: Object.assign({}, (function () {
+          const cust = C.getBlueprintCustomization ? C.getBlueprintCustomization(bp.blueprint_id) : null;
+          return cust ? {
+            family: cust.family, family_label: cust.family_label,
+            invoice_model: cust.invoice_model, invoice_label: cust.invoice_label,
+            workflow_stages: cust.stages, intake_fields: cust.intake_fields,
+            routing_question: cust.routing_question, page_labels: cust.page_labels
+          } : {};
+        })(), {
+          brief_answers: (lead.payload && lead.payload.brief_answers) || {},
+          routing_answer: (lead.payload && lead.payload.routing_answer) || '',
           in_scope: bp.scope.in_scope.slice(),
           out_scope: bp.scope.out_scope.slice(),
           deliverables: bp.scope.deliverables.map(x => Object.assign({}, x)),
           data_blocks: bp.data_blocks.slice(),
           checklists: JSON.parse(JSON.stringify(bp.checklists))
-        },
+        }),
         milestones: { urls: { staging: '', live: '', design: '', admin: '' }, phases: C.milestonesForBlueprint(bp.blueprint_id) },
         review_status: {},
         drive_folder_id: 'mock_prj_' + pid,

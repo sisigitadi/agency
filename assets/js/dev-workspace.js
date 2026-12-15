@@ -1397,7 +1397,7 @@
     const bpOptionsHtml = blueprints.map(b =>
       '<option value="' + U.escapeHtml(b.blueprint_id) + '">' + U.escapeHtml(b.name) + ' (' + U.escapeHtml(b.blueprint_id) + ')</option>'
     ).join('');
-    ['inv-create-bp', 'conv-lead-bp', 'adm-proj-bp', 'bp-edit-select'].forEach(id => {
+    ['inv-create-bp', 'conv-lead-bp', 'adm-proj-bp', 'bp-edit-select', 'adm-new-project-blueprint'].forEach(id => {
       const el = document.getElementById(id);
       if (!el) return;
       const prev = el.value;
@@ -1762,6 +1762,16 @@
       pinBadge.className = 'badge ' + (proj.has_access_pin ? 'badge-ok' : 'badge-warn');
     }
     document.getElementById('adm-proj-bp').value = proj.blueprint_id || 'COMPANY_PROFILE';
+    const famInvEl = document.getElementById('adm-proj-family-invoice');
+    if (famInvEl) {
+      const pc = proj.project_config || {};
+      const cust = (C.getBlueprintCustomization && C.getBlueprintCustomization(proj.blueprint_id)) || {};
+      const famLbl = pc.family_label || cust.family_label || '';
+      const invLbl = pc.invoice_label || cust.invoice_label || '';
+      famInvEl.innerHTML =
+        (famLbl ? '<span class="badge badge-accent">' + U.escapeHtml(famLbl) + '</span>' : '') +
+        (invLbl ? '<span class="badge">' + U.escapeHtml((isEn() ? 'Billing: ' : 'Pembayaran: ') + invLbl) + '</span>' : '');
+    }
     document.getElementById('adm-portal-active').checked = proj.is_portal_active !== false;
 
     const ovSettings = (Api.HubState.adminOverview && Api.HubState.adminOverview.settings) || {};
@@ -2305,6 +2315,11 @@
     const m = String(com.dp_percent || '50%').match(/(\d+)\s*%/);
     const dpPct = m ? Math.min(100, Math.max(1, Number(m[1]))) : 50;
     const today = new Date().toISOString().slice(0, 10);
+    const pcfg = proj.project_config || {};
+    const cust = (C.getBlueprintCustomization && C.getBlueprintCustomization(proj.blueprint_id)) || {};
+    const invModel = String(pcfg.invoice_model || cust.invoice_model || 'dp').toLowerCase();
+    const famKey = String(pcfg.family || cust.family || '').toLowerCase();
+    const isWebFam = famKey === 'web' || !famKey;
 
     document.getElementById('inv-builder-heading').textContent = isEn() ? 'Create Invoice (Payment Term)' : 'Buat Tagihan Baru (Termin Pembayaran)';
     const noInput = document.getElementById('inv-b-no');
@@ -2320,18 +2335,24 @@
     if (kind === 'dp') {
       pendingInvoiceTermCode = 'DP' + dpPct;
       const amt = agreed > 0 ? Math.round(agreed * (dpPct / 100)) : 0;
-      document.getElementById('inv-b-title').value = (isEn() ? 'Down Payment ' : 'Termin Uang Muka DP ') + dpPct + '% (' + (proj.client_name || pid) + ')';
-      document.getElementById('inv-b-admin-note').value = isEn()
-        ? ('Initial down payment (' + dpPct + '%) to start project execution.')
+      const dpTitle = invModel === 'event' ? 'DP Booking Tanggal ' : (invModel === 'batch' ? 'DP Evaluasi Batch ' : (invModel === 'recurring' ? 'Invoice Periode Berjalan ' : 'Termin Uang Muka DP '));
+      document.getElementById('inv-b-title').value = dpTitle + dpPct + '% (' + (proj.client_name || pid) + ')';
+      document.getElementById('inv-b-admin-note').value =
+        invModel === 'event' ? ('DP booking ' + dpPct + '% untuk mengunci tanggal acara/pelatihan.')
+        : invModel === 'batch' ? ('DP batch evaluasi ' + dpPct + '% setelah pilot disepakati.')
+        : invModel === 'recurring' ? 'Invoice periode berjalan sesuai kesepakatan berkala.'
         : ('Pembayaran termin uang muka ' + dpPct + '% untuk memulai pengerjaan proyek.');
-      Api.HubState.invBuilderItems = [{ description: 'DP ' + dpPct + '% (' + (com.sow_number || pid) + ')', note: '', qty: 1, unit_price: amt }];
+      Api.HubState.invBuilderItems = [{ description: dpTitle.trim() + ' ' + dpPct + '% (' + (com.sow_number || pid) + ')', note: '', qty: 1, unit_price: amt }];
     } else if (kind === 'mid') {
       pendingInvoiceTermCode = 'T30';
       const amt = agreed > 0 ? Math.round(agreed * 0.30) : 0;
       document.getElementById('inv-b-title').value = (isEn() ? 'Progress Milestone Term (' : 'Termin Progres Pengerjaan (') + (proj.client_name || pid) + ')';
-      document.getElementById('inv-b-admin-note').value = isEn()
-        ? 'Progress installment payment upon preview/staging delivery.'
-        : 'Pembayaran termin progres setelah hasil rancangan & modul utama ditinjau.';
+      document.getElementById('inv-b-admin-note').value =
+        invModel === 'event' ? 'Termin progres persiapan materi dan rundown acara.'
+        : invModel === 'batch' ? 'Termin progres evaluasi batch yang sedang berjalan.'
+        : invModel === 'recurring' ? 'Invoice periode berikutnya sesuai laporan berkala.'
+        : isWebFam ? 'Pembayaran termin progres setelah hasil rancangan & modul utama ditinjau.'
+        : 'Pembayaran termin progres setelah hasil tahap ini ditinjau bersama.';
       Api.HubState.invBuilderItems = [{ description: (isEn() ? 'Progress Term 30% (' : 'Termin Progres 30% (') + (com.sow_number || pid) + ')', note: '', qty: 1, unit_price: amt }];
     } else if (kind === 'full') {
       pendingInvoiceTermCode = 'T100';
@@ -2345,10 +2366,13 @@
       const remPct = Math.max(1, Math.min(99, 100 - dpPct));
       pendingInvoiceTermCode = agreed > 0 ? ('PL' + remPct) : 'PL';
       const remAmt = agreed > 0 ? fin.remainingTotal : 0;
-      document.getElementById('inv-b-title').value = (isEn() ? 'Final Settlement (' : 'Termin Pelunasan Akhir (') + (proj.client_name || pid) + ')';
-      document.getElementById('inv-b-admin-note').value = isEn()
-        ? 'Final balance settlement prior to launch and handover.'
-        : 'Pelunasan sisa tagihan sebelum peluncuran website dan serah terima resmi.';
+      document.getElementById('inv-b-title').value = (invModel === 'event' ? 'Pelunasan Acara (' : invModel === 'batch' ? 'Pelunasan & Serah Dataset (' : invModel === 'recurring' ? 'Pelunasan Periode (' : 'Termin Pelunasan Akhir (') + (proj.client_name || pid) + ')';
+      document.getElementById('inv-b-admin-note').value =
+        invModel === 'event' ? 'Pelunasan sisa tagihan acara sebelum hari-H / sesuai kesepakatan institusi.'
+        : invModel === 'batch' ? 'Pelunasan setelah laporan temuan dan dataset diserahkan.'
+        : invModel === 'recurring' ? 'Pelunasan periode berjalan setelah laporan berkala diterima.'
+        : isWebFam ? 'Pelunasan sisa tagihan sebelum peluncuran website dan serah terima resmi.'
+        : 'Pelunasan sisa tagihan sebelum serah terima hasil layanan resmi.';
       Api.HubState.invBuilderItems = [{ description: (isEn() ? 'Final Balance Settlement (' : 'Pelunasan Sisa Tagihan (') + (com.sow_number || pid) + ')', note: '', qty: 1, unit_price: remAmt }];
     }
     if (noInput && !noInput.readOnly && pendingInvoiceTermCode) {
@@ -4512,7 +4536,9 @@
         rawInput.focus();
         return;
       }
-      const bp = ((Api.HubState.adminOverview && Api.HubState.adminOverview.blueprints) || [])[0] || C.DEFAULT_BLUEPRINTS[0];
+      const bpList = (Api.HubState.adminOverview && Api.HubState.adminOverview.blueprints) || C.DEFAULT_BLUEPRINTS;
+      const chosenBpId = (document.getElementById('adm-new-project-blueprint') || {}).value || '';
+      const bp = bpList.find(b => b.blueprint_id === chosenBpId) || bpList[0] || C.DEFAULT_BLUEPRINTS[0];
       const ov = Api.HubState.adminOverview || {};
       const agencyName = (ov.settings && ov.settings.AGENCY_NAME) || C.DEFAULT_AGENCY_NAME;
       const yearStr = new Date().getFullYear();

@@ -3476,7 +3476,7 @@ function buildProjectConfigFromBlueprint_(bp) {
     family: cust ? cust.family : '', family_label: cust ? cust.family_label : '',
     invoice_model: cust ? cust.invoice_model : '', invoice_label: cust ? cust.invoice_label : '',
     workflow_stages: cust ? cust.stages : [], intake_fields: cust ? cust.intake_fields : [],
-    routing_question: cust ? cust.routing_question : '', page_labels: cust ? cust.page_labels : {},
+    routing_question: cust ? cust.routing_question : '', page_labels: cust ? cust.page_labels : {}, brief_answers: {}, routing_answer: '',
     in_scope: Array.isArray(scope.in_scope) ? scope.in_scope.slice() : [],
     out_scope: Array.isArray(scope.out_scope) ? scope.out_scope.slice() : [],
     deliverables: Array.isArray(scope.deliverables) ? scope.deliverables.map(function (d) { return Object.assign({}, d); }) : [],
@@ -3574,7 +3574,23 @@ function normalizeProjectConfig_(rawJson, fallbackBlueprint) {
       if (slugAliases.length >= 10) break;
     }
   }
+  const briefAnswers = {};
+  if (parsed.brief_answers && typeof parsed.brief_answers === 'object') {
+    Object.keys(parsed.brief_answers).slice(0, 30).forEach(function (k) {
+      briefAnswers[sanitizeSingleLine_(k, 120)] = sanitizeSingleLine_(parsed.brief_answers[k], 500);
+    });
+  }
   return {
+    family: asString_(parsed.family || fallback.family || ''),
+    family_label: sanitizeSingleLine_(parsed.family_label || fallback.family_label || '', 80),
+    invoice_model: asString_(parsed.invoice_model || fallback.invoice_model || ''),
+    invoice_label: sanitizeSingleLine_(parsed.invoice_label || fallback.invoice_label || '', 120),
+    workflow_stages: Array.isArray(parsed.workflow_stages) ? parsed.workflow_stages : fallback.workflow_stages,
+    intake_fields: Array.isArray(parsed.intake_fields) ? parsed.intake_fields : fallback.intake_fields,
+    routing_question: sanitizeSingleLine_(parsed.routing_question || fallback.routing_question || '', 200),
+    routing_answer: sanitizeSingleLine_(parsed.routing_answer || '', 200),
+    page_labels: (parsed.page_labels && typeof parsed.page_labels === 'object') ? parsed.page_labels : fallback.page_labels,
+    brief_answers: briefAnswers,
     in_scope: Array.isArray(parsed.in_scope) ? parsed.in_scope : fallback.in_scope,
     out_scope: Array.isArray(parsed.out_scope) ? parsed.out_scope : fallback.out_scope,
     deliverables: Array.isArray(parsed.deliverables) ? parsed.deliverables : fallback.deliverables,
@@ -7134,6 +7150,11 @@ function handleAdminConvertLeadToProject_(body) {
       price_agreed: false
     };
     const projectConfig = buildProjectConfigFromBlueprint_(bp);
+    const leadPayload = (lead.payload && typeof lead.payload === 'object') ? lead.payload : {};
+    if (leadPayload.brief_answers && typeof leadPayload.brief_answers === 'object') {
+      projectConfig.brief_answers = leadPayload.brief_answers;
+    }
+    if (leadPayload.routing_answer) projectConfig.routing_answer = String(leadPayload.routing_answer).slice(0, 200);
     const milestones = milestonesForBlueprint_(bpId);
     const displayName = lead.company_name || lead.client_name || projectId;
 

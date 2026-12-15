@@ -125,9 +125,10 @@
     const custom = findCustomStage(pageKey, data);
     const linkedTitle = resolveLinkedBuiltinInvoiceTitle(pageKey, data);
     const p = C.PAGES.find(x => x.key === pageKey);
+    const famLabels = ((data || Api.HubState.portalData || {}).project_config || {}).page_labels || {};
     const raw = custom
       ? (custom.title || pageKey)
-      : (linkedTitle || t('page.' + pageKey + '.short', (p && p.label) || pageKey));
+      : (linkedTitle || famLabels[pageKey] || t('page.' + pageKey + '.short', (p && p.label) || pageKey));
     const stripped = U.stripOrderPrefix ? U.stripOrderPrefix(raw) : raw;
     const num = getStageDisplayNum(pageKey, data);
     return num > 0 ? (num + '. ' + stripped) : raw;
@@ -773,8 +774,55 @@
         ).join('')
       : '<tr><td colspan="4" class="hint">Belum ada daftar hasil pekerjaan. Gunakan bagian permintaan perubahan di bawah.</td></tr>';
 
+    // Family-aware data page: block titles, checklist labels and the intake
+    // brief answers follow the service family, not the generic web template.
+    const FAMILY_DATA_TITLES = {
+      acara: { brand_identity: 'Identitas Acara & Penyelenggara', copy_services: 'Topik, Audiens & Rundown', visual_assets: 'Materi, Logo & Dokumen Acara' },
+      keamanan: { brand_identity: 'Identitas Organisasi & Kontak Teknis', copy_services: 'Aset, Akses & Temuan Awal', visual_assets: 'Dokumen & Bukti Pendukung' },
+      ai_data: { brand_identity: 'Identitas Organisasi & Kontak', copy_services: 'Dataset, Rubrik & Kebutuhan AI', visual_assets: 'File Data & Dokumen Pendukung' },
+      visibilitas: { brand_identity: 'Identitas Bisnis & Website', copy_services: 'Keyword, Kompetitor & Konten', visual_assets: 'Aset & Dokumen Pendukung' },
+      retainer: { brand_identity: 'Identitas Bisnis & Sistem', copy_services: 'Kebutuhan Rutin & Prioritas', visual_assets: 'Akses & Dokumen Pendukung' },
+      konten: { brand_identity: 'Identitas Brand & Kontak', copy_services: 'Konsep, Naskah & Referensi', visual_assets: 'Aset Brand, Logo & File Sumber' }
+    };
+    const FAMILY_CHECKLISTS = {
+      acara: { uat: 'Materi dan rundown acara diperiksa bersama', golive: 'Kesiapan hari-H dikonfirmasi bersama', bast: 'Materi dan dokumentasi acara diterima klien' },
+      keamanan: { uat: 'Temuan dan rekomendasi keamanan diperiksa bersama', golive: 'Perbaikan prioritas dikonfirmasi bersama', bast: 'Laporan keamanan diterima klien' },
+      ai_data: { uat: 'Hasil AI/dataset diperiksa bersama dan sesuai rubrik', golive: 'Hasil akhir siap dipakai dikonfirmasi bersama', bast: 'Dataset dan laporan diterima klien' },
+      visibilitas: { uat: 'Temuan audit SEO/GEO diperiksa bersama', golive: 'Rekomendasi prioritas dikonfirmasi bersama', bast: 'Laporan audit diterima klien' },
+      retainer: { uat: 'Laporan periode ini diperiksa bersama', golive: 'Kebutuhan periode berikutnya dikonfirmasi', bast: 'Laporan bulanan diterima klien' },
+      konten: { uat: 'Preview konten diperiksa bersama (revisi maks 2x)', golive: 'File final siap diterbitkan dikonfirmasi', bast: 'File final konten diterima klien' }
+    };
+    const famKey = String(cfg.family || '').trim();
+    const famTitles = FAMILY_DATA_TITLES[famKey] || null;
+    const famChk = FAMILY_CHECKLISTS[famKey] || null;
+    const GENERIC_CHK = 'Hasil layanan diperiksa bersama dan sesuai ruang lingkup';
+    const mapChkItems = (items, kind) => (Array.isArray(items) ? items : []).map(item => {
+      const s = String(item || '');
+      if (!famChk) return s;
+      if (s === GENERIC_CHK) return famChk.uat;
+      if (/^Hasil layanan diterima klien$/.test(s)) return famChk.bast;
+      return s;
+    });
+
     const formEl = document.getElementById('client-intake-form');
     if (formEl) {
+      // Intake brief answers forwarded into the project: show read-only at top
+      // of the data page so clients never re-type what they already sent.
+      formEl.querySelectorAll('[data-brief-answers="1"]').forEach(el => el.remove());
+      const briefAnswers = (cfg.brief_answers && typeof cfg.brief_answers === 'object') ? cfg.brief_answers : {};
+      const briefKeys = Object.keys(briefAnswers).filter(k => String(briefAnswers[k] || '').trim());
+      if (briefKeys.length) {
+        const sec = document.createElement('div');
+        sec.className = 'card-subtle';
+        sec.setAttribute('data-brief-answers', '1');
+        sec.innerHTML = '<h2 class="font-display" style="font-size:15px; margin:0 0 8px;">' +
+          U.escapeHtml(isEn() ? 'From Your Initial Brief' : 'Dari Brief Awal Anda') + '</h2>' +
+          '<div class="hint" style="margin-bottom:10px;">' + U.escapeHtml(isEn() ? 'Already received at intake — just complete or correct the sections below.' : 'Sudah kami terima saat pengajuan — tinggal lengkapi atau koreksi bagian di bawah.') + '</div>' +
+          '<ul style="margin:0; padding-left:18px;">' +
+          briefKeys.map(k => '<li><strong>' + U.escapeHtml(k) + ':</strong> ' + U.escapeHtml(briefAnswers[k]) + '</li>').join('') +
+          '</ul>';
+        formEl.insertBefore(sec, formEl.firstChild);
+      }
       formEl.querySelectorAll('[data-custom-data-block="1"]').forEach(el => el.remove());
       const customList = Array.isArray(cfg.custom_data_blocks) ? cfg.custom_data_blocks : [];
       customList.forEach(blk => {
@@ -822,11 +870,13 @@
         if (!headEl.dataset.origTitle) {
           headEl.dataset.origTitle = U.stripOrderPrefix ? U.stripOrderPrefix(headEl.textContent) : headEl.textContent.trim();
         }
+        const famTitle = famTitles && famTitles[el.getAttribute('data-modular-block')];
+        const blockTitle = famTitle || headEl.dataset.origTitle;
         if (!el.classList.contains('hidden')) {
           visBlockNum += 1;
-          headEl.textContent = visBlockNum + '. ' + headEl.dataset.origTitle;
+          headEl.textContent = visBlockNum + '. ' + blockTitle;
         } else {
-          headEl.textContent = headEl.dataset.origTitle;
+          headEl.textContent = blockTitle;
         }
       });
     }
@@ -846,7 +896,8 @@
         ).join('')
       : '<tr><td colspan="3" class="hint">Tidak ada checklist desain tambahan.</td></tr>';
 
-    const uatCases = Array.isArray(chk.uat_cases) ? chk.uat_cases : [];
+    const uatCases = (Array.isArray(chk.uat_cases) ? chk.uat_cases : []).map(c =>
+      (famChk && c && c.label === GENERIC_CHK) ? Object.assign({}, c, { label: famChk.uat }) : c);
     document.getElementById('uat-cases-tbody').innerHTML = uatCases.length
       ? uatCases.map(c =>
           '<tr>' +
@@ -863,7 +914,7 @@
       : '<tr><td colspan="4" class="hint">Daftar hal yang diuji belum ditambahkan oleh tim studio.</td></tr>';
 
     const goliveWrap = document.getElementById('golive-checklist-wrap');
-    const goliveItems = Array.isArray(chk.golive) ? chk.golive : [];
+    const goliveItems = mapChkItems(chk.golive, 'golive');
     if (goliveItems.length) {
       goliveWrap.innerHTML = goliveItems.map((item, idx) =>
         '<label class="check-label" for="gl-chk-' + idx + '">' +
@@ -880,7 +931,7 @@
     }
 
     const bastWrap = document.getElementById('bast-checklist-wrap');
-    const bastItems = Array.isArray(chk.bast) ? chk.bast : [];
+    const bastItems = mapChkItems(chk.bast, 'bast');
     if (bastItems.length) {
       bastWrap.innerHTML = bastItems.map((item, idx) =>
         '<label class="check-label" for="bast-chk-' + idx + '">' +
@@ -1064,6 +1115,24 @@
     if (inlineTermsEl) {
       const termsTxt = (com && com.payment_terms) || U.getDefaultPaymentTerms(isEn() ? 'en' : 'id');
       inlineTermsEl.innerHTML = U.renderPaymentTermsHtml(termsTxt, isEn() ? 'en' : 'id');
+    }
+
+    // Family + billing model badges: event/recurring/batch clients see their
+    // own payment model on the billing page, not generic DP/pelunasan.
+    const pcfg = (data && data.project_config) || {};
+    let famBadgeEl = document.getElementById('client-family-invoice-badges');
+    if (!famBadgeEl && agreeCard && agreeCard.parentNode) {
+      famBadgeEl = document.createElement('div');
+      famBadgeEl.id = 'client-family-invoice-badges';
+      famBadgeEl.style.cssText = 'display:flex; flex-wrap:wrap; gap:6px; margin:0 0 12px;';
+      agreeCard.parentNode.insertBefore(famBadgeEl, agreeCard);
+    }
+    if (famBadgeEl) {
+      const badges = [];
+      if (pcfg.family_label) badges.push('<span class="badge badge-accent">' + U.escapeHtml(pcfg.family_label) + '</span>');
+      if (pcfg.invoice_label) badges.push('<span class="badge">' + U.escapeHtml((isEn() ? 'Billing: ' : 'Pembayaran: ') + pcfg.invoice_label) + '</span>');
+      famBadgeEl.innerHTML = badges.join('');
+      famBadgeEl.classList.toggle('hidden', !badges.length);
     }
 
     if (agreeBadge) {
