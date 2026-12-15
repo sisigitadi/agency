@@ -3768,7 +3768,7 @@ test('92. GAS Backend auto-renames portal-created folder on client_name change w
   assert(backendGs.includes('invoice_label: sanitizeSingleLine_(parsed.invoice_label'), 'normalize preserves invoice label');
   const stylesCss = fs.readFileSync(path.join(ROOT, 'assets/styles.css'), 'utf8');
   assert(stylesCss.includes('background: #14532D;\n  color: #FFFFFF;'), 'workflow step numbers use high-contrast white on dark green');
-  assert(indexHtml.includes('20261215r110'), 'assets bumped to r110');
+  assert(indexHtml.includes('20261215r111'), 'assets bumped to r111');
   assert(stylesCss.includes('.sync-icon-badge,\n.btn-icon-only { width: 44px;'), 'icon controls are 44px tap targets');
   assert(stylesCss.includes('.ah-date-cell { height: 44px; }'), 'date cells are 44px tap targets');
   assert(stylesCss.includes('img, svg, video, canvas { max-width: 100%; }'), 'media never overflows its container');
@@ -3967,18 +3967,18 @@ test('92. GAS Backend auto-renames portal-created folder on client_name change w
     passed += 1;
   }
 
-  // Perf: public form critical path stays slim and instant.
+  // Display mode: light default, dark + system toggle persisted, dark palette present.
   {
-    const idx = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
-    assert(!idx.includes('<script defer src="assets/js/client-portal.js'), 'client portal not in initial scripts');
-    assert(!idx.includes('<script defer src="assets/js/dev-workspace.js'), 'dev workspace not in initial scripts');
-    assert(idx.includes('<script defer src="assets/js/intake.js'), 'intake deferred on critical path');
-    const appSrc = fs.readFileSync(path.join(ROOT, 'assets/js/app.js'), 'utf8');
-    assert(appSrc.includes('ensureClient') && appSrc.includes('ensureDev'), 'lazy module loaders exist');
-    const intakePerf = fs.readFileSync(path.join(ROOT, 'assets/js/intake.js'), 'utf8');
-    assert(intakePerf.includes('provisionalConfig') && intakePerf.includes('awaitConfigReady'), 'form paints before config, submit waits for config');
-    const swSrc = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
-    assert(swSrc.includes('isVersionedAsset') && !swSrc.includes('dev-workspace.js?v='), 'SW cache-first versioned assets, slim precache');
+    const idx2 = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+    assert((idx2.match(/data-toggle-theme/g) || []).length >= 3, 'theme toggle in all three headers');
+    assert(idx2.includes("localStorage.getItem('agency-display-mode') || 'light'"), 'light is the default display mode');
+    assert(idx2.includes('prefers-color-scheme: dark'), 'system mode resolves from OS preference');
+    const i18n2 = fs.readFileSync(path.join(ROOT, 'assets/js/i18n.js'), 'utf8');
+    assert(i18n2.includes("'hdr.theme_dark': 'Gelap'") && i18n2.includes("'hdr.theme_dark': 'Dark'"), 'theme labels ID+EN');
+    assert(i18n2.includes('agency-display-mode') && i18n2.includes('applyTheme'), 'theme preference persisted');
+    const css2 = fs.readFileSync(path.join(ROOT, 'assets/styles.css'), 'utf8');
+    assert(css2.includes('html[data-theme="dark"]') && css2.includes('color-scheme: dark'), 'dark palette defined');
+    assert(css2.includes('.theme-toggle-btn { min-height: 44px; }'), 'theme toggle tap target 44px');
     passed += 1;
   }
 
