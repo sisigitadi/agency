@@ -1267,6 +1267,149 @@
     renderInvoiceProjectBalance(pid);
   }
 
+  /* --- Antrean stale & kelengkapan lead ---
+   * Stale = menunggu tindakan pengembang > 1 hari kerja (Senin-Jumat,
+   * Asia/Jakarta). Backend r96+ mengirim flag is_stale/age_business_days
+   * + ringkasan stale_queue di admin overview; hitungan lokal di bawah
+   * adalah fallback untuk backend lama/mode mock, dengan definisi sama:
+   * umur = jumlah tanggal hari kerja setelah tanggal kejadian s.d.
+   * hari ini WIB (masuk Jumat -> Senin 1, Selasa 2 = stale). */
+  const STALE_THRESHOLD_BUSINESS_DAYS = 1;
+
+  function wibTodayParts() {
+    const nowWib = new Date(Date.now() + 7 * 60 * 60 * 1000);
+    return { y: nowWib.getUTCFullYear(), mo: nowWib.getUTCMonth() + 1, d: nowWib.getUTCDate() };
+  }
+
+  function businessDaysSinceWib(value) {
+    const m = String(value || '').trim().match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (!m) return null;
+    const startMs = Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+    const t = wibTodayParts();
+    const todayMs = Date.UTC(t.y, t.mo - 1, t.d);
+    if (todayMs <= startMs) return 0;
+    let count = 0;
+    for (let ms = startMs + 86400000, steps = 0; ms <= todayMs && steps < 370; ms += 86400000, steps++) {
+      const dow = new Date(ms).getUTCDay();
+      if (dow >= 1 && dow <= 5) count++;
+    }
+    return count;
+  }
+
+  function staleInfo(item, sinceValue, actionable) {
+    const age = (item && typeof item.age_business_days === 'number')
+      ? item.age_business_days
+      : businessDaysSinceWib(sinceValue);
+    const isStale = actionable && (item && typeof item.is_stale === 'boolean'
+      ? item.is_stale
+      : (age !== null && age > STALE_THRESHOLD_BUSINESS_DAYS));
+    return { age: age, isStale: Boolean(isStale) };
+  }
+
+  function leadStaleInfo(l) {
+    return staleInfo(l, l && l.created_at, Boolean(l) && l.status === 'NEW');
+  }
+
+  function submissionStaleInfo(s) {
+    return staleInfo(s, s && s.submitted_at, Boolean(s) && s.mode === 'SUBMIT' && s.review_status === 'PENDING_REVIEW');
+  }
+
+  function invoiceStaleInfo(inv) {
+    if (!inv) return { age: null, isStale: false };
+    if (inv.status === 'VERIFYING') {
+      return staleInfo(inv, inv.updated_at || inv.created_at || inv.issue_date, true);
+    }
+    if (inv.status === 'UNPAID' || inv.status === 'OVERDUE') {
+      const t = wibTodayParts();
+      const todayStr = t.y + '-' + String(t.mo).padStart(2, '0') + '-' + String(t.d).padStart(2, '0');
+      const overdue = Boolean(inv.due_date) && String(inv.due_date).slice(0, 10) < todayStr;
+      const info = staleInfo(inv, inv.due_date, overdue);
+      // is_stale backend untuk invoice memakai definisi sama; bila flag
+      // backend ada, hormati, tapi jangan tandai stale bila belum lewat tempo.
+      return { age: info.age, isStale: overdue && info.isStale !== false && (typeof inv.is_stale === 'boolean' ? inv.is_stale : true) };
+    }
+    return { age: null, isStale: false };
+  }
+
+  function staleBadgeHtml(info) {
+    if (!info || !info.isStale) return '';
+    const ageTxt = (info.age !== null && info.age !== undefined)
+      ? (' ' + info.age + (isEn() ? ' business days' : ' hari kerja'))
+      : '';
+    return ' <span class="badge badge-err" title="' + U.escapeHtml(isEn()
+      ? 'Waiting for developer action for more than 1 business day'
+      : 'Menunggu tindakan pengembang lebih dari 1 hari kerja') + '">Stale' + U.escapeHtml(ageTxt) + '</span>';
+  }
+
+  function computeStaleQueueLocal(ov) {
+    const items = [];
+    (ov.leads || []).forEach(l => {
+      const info = leadStaleInfo(l);
+      if (info.isStale) items.push({ kind: 'lead', id: l.request_id || '', label: l.client_name || l.request_id || '', age_business_days: info.age || 0 });
+    });
+    (ov.submissions || []).forEach(s => {
+      const info = submissionStaleInfo(s);
+      if (!info.isStale) return;
+      const kind = s.page_key === 'proposal' ? 'proposal' : (s.page_key === 'data' ? 'data_review' : 'review');
+      items.push({ kind, id: s.submission_id || '', project_id: s.project_id || '', label: s.client_name || s.project_id || '', age_business_days: info.age || 0 });
+    });
+    (ov.invoices || []).forEach(inv => {
+      const info = invoiceStaleInfo(inv);
+      if (info.isStale) items.push({ kind: inv.status === 'VERIFYING' ? 'invoice_verify' : 'invoice_overdue', id: inv.invoice_no || '', project_id: inv.project_id || '', label: inv.title || inv.invoice_no || '', age_business_days: info.age || 0 });
+    });
+    items.sort((a, b) => b.age_business_days - a.age_business_days);
+    const counts = { leads: 0, proposals: 0, data_reviews: 0, other_reviews: 0, invoices: 0 };
+    items.forEach(it => {
+      if (it.kind === 'lead') counts.leads++;
+      else if (it.kind === 'proposal') counts.proposals++;
+      else if (it.kind === 'data_review') counts.data_reviews++;
+      else if (it.kind === 'review') counts.other_reviews++;
+      else counts.invoices++;
+    });
+    return { total: items.length, counts, oldest: items.slice(0, 10) };
+  }
+
+  /* Kelengkapan/kualifikasi lead dari data yang sudah ada: email valid,
+   * budget jelas, jawaban brief khusus layanan, ringkasan, target,
+   * konteks usaha. Skor hanya alat bantu urutan tindak lanjut. */
+  function leadQualification(l) {
+    const p = (l && l.payload) || {};
+    const checks = [];
+    const email = String((l && l.client_email) || '').trim();
+    checks.push({ key: 'email', label: 'email', ok: /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email), weight: 20 });
+    const budget = String((l && l.budget_range) || '').trim();
+    const budgetVague = /belum|diskusi|fleksibel|menyesuaikan|tbd|-$/i.test(budget) && !/\d/.test(budget);
+    checks.push({ key: 'budget', label: 'budget jelas', ok: Boolean(budget) && !budgetVague, weight: 20 });
+    const answers = (p.brief_answers && typeof p.brief_answers === 'object') ? p.brief_answers : {};
+    const filledAnswers = Object.keys(answers).filter(k => String(answers[k] || '').trim()).length;
+    const expectedAnswers = Array.isArray(p.intake_fields) ? p.intake_fields.length : 0;
+    const briefRatio = expectedAnswers > 0
+      ? Math.min(1, filledAnswers / expectedAnswers)
+      : (filledAnswers > 0 ? 1 : 0);
+    checks.push({ key: 'brief_answers', label: 'detail brief layanan', ok: briefRatio >= 0.6, weight: 25, ratio: briefRatio });
+    checks.push({ key: 'brief_summary', label: 'ringkasan kebutuhan', ok: String((l && l.brief_summary) || '').trim().length >= 80, weight: 15 });
+    checks.push({ key: 'target', label: 'target waktu', ok: Boolean(String((l && l.target_deadline) || '').trim()), weight: 10 });
+    checks.push({ key: 'context', label: 'konteks usaha/tujuan', ok: Boolean(String((l && l.company_name) || '').trim() || String(p.goals || '').trim() || String(p.routing_answer || '').trim()), weight: 10 });
+    let score = 0;
+    checks.forEach(c => { score += c.weight * (c.ratio !== undefined ? c.ratio : (c.ok ? 1 : 0)); });
+    score = Math.round(score);
+    const missing = checks.filter(c => !c.ok).map(c => c.label);
+    const level = score >= 80 ? 'lengkap' : (score >= 50 ? 'cukup' : 'minim');
+    return { score, level, missing, filledAnswers, expectedAnswers };
+  }
+
+  function leadQualificationBadgeHtml(l) {
+    const q = leadQualification(l);
+    const cls = q.level === 'lengkap' ? 'badge-ok' : (q.level === 'cukup' ? 'badge-warn' : 'badge-err');
+    const label = isEn()
+      ? (q.level === 'lengkap' ? 'Complete' : (q.level === 'cukup' ? 'Partial' : 'Thin'))
+      : (q.level === 'lengkap' ? 'Lengkap' : (q.level === 'cukup' ? 'Cukup' : 'Minim'));
+    const title = (isEn() ? 'Lead completeness ' : 'Kelengkapan lead ') + q.score + '%'
+      + (q.expectedAnswers ? ('; brief ' + q.filledAnswers + '/' + q.expectedAnswers) : '')
+      + (q.missing.length ? ((isEn() ? '; missing: ' : '; kurang: ') + q.missing.join(', ')) : '');
+    return ' <span class="badge ' + cls + '" title="' + U.escapeHtml(title) + '">' + U.escapeHtml(label + ' ' + q.score + '%') + '</span>';
+  }
+
   function renderQueueSummary() {
     const ov = Api.HubState.adminOverview || {};
     const leadsCount = (ov.leads || []).filter(l => l.status === 'NEW').length;
@@ -1279,6 +1422,49 @@
     if (lEl) lEl.textContent = String(leadsCount);
     if (iEl) iEl.textContent = String(invCount);
     if (sEl) sEl.textContent = String(subCount);
+
+    // Baris ringkasan stale: dibuat dinamis di dalam bar antrean yang
+    // sudah ada (tanpa mengubah markup halaman). Backend r96+ adalah
+    // sumber utama; lokal hanya fallback backend lama/mock.
+    const bar = document.getElementById('dev-queue-summary');
+    if (!bar) return;
+    let staleEl = document.getElementById('dev-stale-summary');
+    if (!staleEl) {
+      staleEl = document.createElement('div');
+      staleEl.id = 'dev-stale-summary';
+      staleEl.setAttribute('role', 'status');
+      staleEl.style.cssText = 'flex:1 1 100%;margin-top:8px;';
+      bar.appendChild(staleEl);
+    }
+    const sq = (ov.stale_queue && typeof ov.stale_queue.total === 'number')
+      ? ov.stale_queue
+      : computeStaleQueueLocal(ov);
+    const c = sq.counts || {};
+    if (!sq.total) {
+      staleEl.className = 'hint';
+      staleEl.textContent = isEn()
+        ? 'No stale queue: nothing has waited over 1 business day.'
+        : 'Tidak ada antrean stale: belum ada yang menunggu lebih dari 1 hari kerja.';
+      return;
+    }
+    const parts = [];
+    if (c.leads) parts.push(c.leads + ' lead');
+    if (c.proposals) parts.push(c.proposals + ' proposal');
+    if (c.data_reviews) parts.push(c.data_reviews + ' review data');
+    if (c.other_reviews) parts.push(c.other_reviews + ' review lain');
+    if (c.invoices) parts.push(c.invoices + ' invoice');
+    const oldest = Array.isArray(sq.oldest) && sq.oldest.length ? sq.oldest[0] : null;
+    const oldestTxt = oldest
+      ? ((isEn() ? ' Oldest: ' : ' Tertua: ') + (oldest.id || oldest.label || '-')
+        + (oldest.label && oldest.id ? (' (' + oldest.label + ')') : '')
+        + ', ' + (oldest.age_business_days || 0) + (isEn() ? ' business days.' : ' hari kerja.')
+        + (oldest.next_action ? (' ' + oldest.next_action + '.') : ''))
+      : '';
+    staleEl.className = 'alert alert-warn';
+    staleEl.textContent = (isEn()
+      ? ('Stale over 1 business day: ' + sq.total + ' item(s) — ' + parts.join(', ') + '.')
+      : ('Stale >1 hari kerja: ' + sq.total + ' item — ' + parts.join(', ') + '.'))
+      + oldestTxt;
   }
 
   function buildClientAccessOneLiner(proj, portalUrl, pinVal) {
@@ -1545,7 +1731,16 @@
     const ov = Api.HubState.adminOverview || {};
     const allLeads = ov.leads || [];
     const fStatus = (document.getElementById('lead-filter-status').value || '').toUpperCase();
-    const leads = allLeads.filter(l => !fStatus || l.status === fStatus);
+    // Stale dulu, lalu NEW tertua, lalu sisanya; CONVERTED/ARCHIVED di bawah.
+    const leads = allLeads.filter(l => !fStatus || l.status === fStatus).slice().sort((a, b) => {
+      const ia = leadStaleInfo(a); const ib = leadStaleInfo(b);
+      if (ia.isStale !== ib.isStale) return ia.isStale ? -1 : 1;
+      const rank = s => (s === 'NEW' ? 0 : (s === 'CONVERTED' ? 2 : (s === 'ARCHIVED' ? 3 : 1)));
+      if (rank(a.status) !== rank(b.status)) return rank(a.status) - rank(b.status);
+      const ageDiff = (ib.age || 0) - (ia.age || 0);
+      if (ageDiff) return ageDiff;
+      return String(b.created_at || '').localeCompare(String(a.created_at || ''));
+    });
 
     const leadsBody = document.getElementById('adm-leads-tbody');
     if (!leads.length) {
@@ -1569,12 +1764,21 @@
       leadsBody.innerHTML = leads.map(l => {
         const stCls = l.status === 'CONVERTED' ? 'badge-ok' : (l.status === 'NEW' ? 'badge-dark' : (l.status === 'ARCHIVED' ? 'badge-neutral' : 'badge-warn'));
         const isCustom = l.blueprint_id === 'CUSTOM_BLANK' || Boolean(l.payload && l.payload.is_custom_service);
+        const stale = leadStaleInfo(l);
+        const qual = leadQualification(l);
+        const ageHint = (l.status === 'NEW' && stale.age !== null)
+          ? '<br><span class="hint">' + U.escapeHtml((isEn() ? 'Age: ' : 'Umur: ') + stale.age + (isEn() ? ' business day(s)' : ' hari kerja')) + '</span>'
+          : '';
+        const missingHint = (l.status === 'NEW' && qual.missing.length)
+          ? '<br><span class="hint">' + U.escapeHtml((isEn() ? 'Missing: ' : 'Kurang: ') + qual.missing.join(', ')) + '</span>'
+          : '';
         return '<tr>' +
-          '<td data-label="Tiket"><code class="tabular-nums">' + U.escapeHtml(l.request_id) + '</code><br><span class="hint">' + U.escapeHtml(l.created_at) + '</span></td>' +
-          '<td data-label="Calon Klien"><strong>' + U.escapeHtml(l.client_name) + '</strong>' + (l.company_name ? '<br>' + U.escapeHtml(l.company_name) : '') + '<br><span class="hint">WA: ' + U.escapeHtml(l.client_wa) + '</span></td>' +
+          '<td data-label="Tiket"><code class="tabular-nums">' + U.escapeHtml(l.request_id) + '</code><br><span class="hint">' + U.escapeHtml(l.created_at) + '</span>' + ageHint + '</td>' +
+          '<td data-label="Calon Klien"><strong>' + U.escapeHtml(l.client_name) + '</strong>' + (l.company_name ? '<br>' + U.escapeHtml(l.company_name) : '') + '<br><span class="hint">WA: ' + U.escapeHtml(l.client_wa) + (l.client_email ? (' | ' + U.escapeHtml(l.client_email)) : '') + '</span>' + missingHint + '</td>' +
           '<td data-label="Layanan &amp; Anggaran"><strong>' + U.escapeHtml(l.project_type) + '</strong>' + (isCustom ? ' <span class="badge badge-warn">Kustom</span>' : '') + '<br><span class="hint">Target: ' + U.escapeHtml(U.formatDateDisplay(l.target_deadline, 'Discovery Brief')) + (l.budget_range ? (' | ' + U.escapeHtml(l.budget_range)) : '') + '</span></td>' +
           '<td data-label="Ringkasan Kebutuhan"><span class="hint" style="white-space:pre-line;">' + U.escapeHtml((l.brief_summary || '').slice(0, 140)) + '</span></td>' +
           '<td data-label="Status"><span class="badge ' + stCls + '">' + U.escapeHtml(U.translateStatusLabel(l.status)) + '</span>' +
+            staleBadgeHtml(stale) + leadQualificationBadgeHtml(l) +
             (l.converted_project_id ? '<br><span class="hint">-&gt; <code>' + U.escapeHtml(l.converted_project_id) + '</code></span>' : '') +
           '</td>' +
           '<td data-label="Aksi"><div class="actions-row">' +
@@ -2453,6 +2657,15 @@
       }
       return;
     }
+    // Stale dulu (bukti bayar belum diverifikasi >1 hari kerja / lewat
+    // jatuh tempo), lalu yang paling mendesak jatuh temponya.
+    invoices = invoices.slice().sort((a, b) => {
+      const ia = invoiceStaleInfo(a); const ib = invoiceStaleInfo(b);
+      if (ia.isStale !== ib.isStale) return ia.isStale ? -1 : 1;
+      const ageDiff = (ib.age || 0) - (ia.age || 0);
+      if (ia.isStale && ageDiff) return ageDiff;
+      return String(a.due_date || '9999-12-31').localeCompare(String(b.due_date || '9999-12-31'));
+    });
     tbody.innerHTML = invoices.map(inv => {
       const stCls = inv.status === 'PAID' ? 'badge-ok' : (inv.status === 'OVERDUE' ? 'badge-err' : (inv.status === 'DRAFT' || inv.status === 'VOID' ? 'badge-neutral' : 'badge-warn'));
       const proj = projects.find(p => p.project_id === inv.project_id) || {};
@@ -2469,7 +2682,7 @@
         '<td data-label="Proyek &amp; Judul"><strong>' + U.escapeHtml(inv.project_id) + '</strong><br>' + U.escapeHtml(inv.title) + '</td>' +
         '<td data-label="Jatuh Tempo" class="tabular-nums">' + U.escapeHtml(U.formatDateDisplay(inv.due_date, '-')) + getDevInvoiceDueBadgeHtml(inv) + '</td>' +
         '<td data-label="Total" class="tabular-nums"><strong>' + U.formatIdr(inv.grand_total) + '</strong></td>' +
-        '<td data-label="Status"><span class="badge ' + stCls + '">' + U.escapeHtml(U.translateStatusLabel(inv.status)) + '</span></td>' +
+        '<td data-label="Status"><span class="badge ' + stCls + '">' + U.escapeHtml(U.translateStatusLabel(inv.status)) + '</span>' + staleBadgeHtml(invoiceStaleInfo(inv)) + '</td>' +
         '<td data-label="Bukti">' + proofHtml +
           (inv.client_note ? '<span class="hint">' + U.escapeHtml(inv.client_note) + '</span>' : '') +
         '</td>' +
@@ -2549,11 +2762,19 @@
     const fProj = document.getElementById('sub-filter-project').value;
     const fPage = document.getElementById('sub-filter-page').value;
     const fMode = document.getElementById('sub-filter-mode').value;
+    // Review stale (proposal/data/lainnya menunggu >1 hari kerja) dulu,
+    // lalu pending review tertua, baru sisanya.
     const list = allSubs.filter(s =>
       (!fProj || s.project_id === fProj) &&
       (!fPage || s.page_key === fPage) &&
       (!fMode || s.mode === fMode)
-    );
+    ).slice().sort((a, b) => {
+      const ia = submissionStaleInfo(a); const ib = submissionStaleInfo(b);
+      if (ia.isStale !== ib.isStale) return ia.isStale ? -1 : 1;
+      const ageDiff = (ib.age || 0) - (ia.age || 0);
+      if (ageDiff && (ia.isStale || (a.review_status === 'PENDING_REVIEW' && b.review_status === 'PENDING_REVIEW'))) return ageDiff;
+      return String(b.submitted_at || '').localeCompare(String(a.submitted_at || ''));
+    });
     const tbody = document.getElementById('adm-submissions-tbody');
     if (!list.length) {
       if ((fProj || fPage || fMode) && allSubs.length) {
@@ -2595,7 +2816,7 @@
       return '<tr>' +
         '<td data-label="ID"><code class="tabular-nums">' + U.escapeHtml(sub.submission_id) + '</code></td>' +
         '<td data-label="Proyek &amp; Halaman"><strong>' + U.escapeHtml(sub.project_id) + '</strong><br>' + U.escapeHtml(pageLabel) + '</td>' +
-        '<td data-label="Status"><span class="badge ' + (sub.mode === 'SUBMIT' ? 'badge-dark' : 'badge-neutral') + '">' + U.escapeHtml(modeLabel) + '</span> ' + revBadge + '</td>' +
+        '<td data-label="Status"><span class="badge ' + (sub.mode === 'SUBMIT' ? 'badge-dark' : 'badge-neutral') + '">' + U.escapeHtml(modeLabel) + '</span> ' + revBadge + staleBadgeHtml(submissionStaleInfo(sub)) + '</td>' +
         '<td data-label="Klien &amp; Ringkasan"><strong>' + U.escapeHtml(sub.client_name || '-') + '</strong>' + brandDiffBadge + '<br><span class="hint">' + U.escapeHtml((sub.summary_text || '').slice(0, 130)) + '</span></td>' +
         '<td data-label="Waktu" class="tabular-nums">' + U.escapeHtml(sub.submitted_at) + '</td>' +
         '<td data-label="Aksi"><div class="actions-row">' +
@@ -2926,7 +3147,16 @@
       '</li>';
     }).join('');
     const isCustomReq = lead.blueprint_id === 'CUSTOM_BLANK' || Boolean(p.is_custom_service);
+    const qualDetail = leadQualification(lead);
+    const staleDetail = leadStaleInfo(lead);
     bodyEl.innerHTML =
+      '<div style="margin-bottom:10px;">' +
+        '<span class="badge ' + (qualDetail.level === 'lengkap' ? 'badge-ok' : (qualDetail.level === 'cukup' ? 'badge-warn' : 'badge-err')) + '">' +
+          U.escapeHtml((isEn() ? 'Lead completeness ' : 'Kelengkapan lead ') + qualDetail.score + '%') + '</span>' +
+        staleBadgeHtml(staleDetail) +
+        (qualDetail.expectedAnswers ? ' <span class="hint">' + U.escapeHtml((isEn() ? 'Service brief ' : 'Brief layanan ') + qualDetail.filledAnswers + '/' + qualDetail.expectedAnswers + (isEn() ? ' answered' : ' terjawab')) + '</span>' : '') +
+        (qualDetail.missing.length ? '<div class="hint" style="margin-top:4px;">' + U.escapeHtml((isEn() ? 'Still missing: ' : 'Masih kurang: ') + qualDetail.missing.join(', ') + (isEn() ? '. Ask for these before sending the proposal.' : '. Minta ini sebelum kirim proposal.')) + '</div>' : '') +
+      '</div>' +
       (isCustomReq ? '<div class="alert alert-info" style="margin-bottom:10px;"><strong>Permintaan Layanan Kustom:</strong> Calon klien menuliskan layanan ini secara mandiri. Anda dapat menyimpannya sebagai template baru di Tab 6 bila diperlukan.</div>' : '') +
       '<div class="grid-2" style="margin-bottom:12px;">' +
         '<div class="card-subtle" style="margin:0;"><strong>Nama:</strong> ' + U.escapeHtml(lead.client_name) + '<br><strong>Perusahaan:</strong> ' + U.escapeHtml(lead.company_name || '-') + '<br><strong>WA / Email:</strong> ' + U.escapeHtml(lead.client_wa) + ' / ' + U.escapeHtml(lead.client_email || '-') + '</div>' +

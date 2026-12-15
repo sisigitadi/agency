@@ -100,6 +100,80 @@
     'Pengguna dashboard': 'Owner dan manajer toko'
   };
 
+  // Short fit / not-fit lines and the factors that move the final price,
+  // per service family. Deliberately no numbers here: the only price and
+  // payment terms shown come from the blueprint's own default_price /
+  // default_dp_percent, and the final figure lands in the proposal.
+  const FAMILY_FIT = {
+    acara: {
+      cocok: ['Ada acara/pelatihan dengan tanggal atau rencana tanggal yang jelas', 'Butuh pembicara/pelatih yang juga praktik, bukan teori saja'],
+      bukan: ['Butuh sertifikasi resmi berlisensi (kami bukan lembaga sertifikasi)', 'Acara hiburan umum tanpa topik AI/keamanan siber'],
+      faktor: 'durasi sesi, jumlah peserta, online/offline dan kota, materi & sertifikat peserta, serta kebutuhan kustomisasi topik',
+      cocokEn: ['You have an event/training with a date or a planned date', 'You want a speaker/trainer who is hands-on, not theory-only'],
+      bukanEn: ['You need an officially licensed certification (we are not a certification body)', 'A general entertainment event with no AI/cybersecurity topic'],
+      faktorEn: 'session duration, participant count, online/offline and city, materials & participant certificates, and topic customization'
+    },
+    keamanan: {
+      cocok: ['Punya website/sistem sendiri dan ingin tahu celah risikonya', 'Butuh laporan temuan yang bisa ditindaklanjuti tim Anda'],
+      bukan: ['Menguji website milik orang lain tanpa izin tertulis', 'Butuh jaminan "100% aman" — tidak ada pengujian yang bisa menjanjikan itu'],
+      faktor: 'jumlah website/endpoint/server, kedalaman pengujian, jendela waktu pengujian, kebutuhan NDA/laporan compliance, dan pendampingan perbaikan',
+      cocokEn: ['You own a website/system and want to know its risk gaps', 'You need findings your team can actually act on'],
+      bukanEn: ['Testing someone else\'s website without written permission', 'You need a "100% secure" guarantee — no assessment can promise that'],
+      faktorEn: 'number of websites/endpoints/servers, assessment depth, testing window, NDA/compliance reporting needs, and remediation support'
+    },
+    ai_data: {
+      cocok: ['Ada proses/data nyata yang ingin dibantu AI atau dievaluasi kualitasnya', 'Siap menyediakan contoh data/guideline untuk diuji'],
+      bukan: ['Berharap AI menggantikan seluruh tim tanpa pengawasan manusia', 'Belum ada data/proses sama sekali dan ingin hasil instan'],
+      faktor: 'volume tugas/data, kompleksitas integrasi dan API, bahasa & format output, kebutuhan dataset/rubrik, serta jadwal/shift',
+      cocokEn: ['You have a real process/dataset to assist with AI or evaluate for quality', 'You can provide sample data/guidelines for testing'],
+      bukanEn: ['Expecting AI to replace the whole team with no human oversight', 'No data/process at all yet, but expecting instant results'],
+      faktorEn: 'task/data volume, integration and API complexity, language & output format, dataset/rubric needs, and schedule/shifts'
+    },
+    web: {
+      cocok: ['Butuh website/aplikasi/chatbot yang jelas tujuan dan penggunanya', 'Materi dasar (logo, teks, foto) siap atau bisa disiapkan bertahap'],
+      bukan: ['Ingin meniru persis website kompetitor termasuk isinya', 'Butuh aplikasi skala besar multi-tim dalam hitungan hari'],
+      faktor: 'jumlah halaman/fitur, integrasi (pembayaran, API, WhatsApp), bahasa, kesiapan materi dari Anda, dan tenggat waktu',
+      cocokEn: ['You need a website/app/chatbot with a clear purpose and users', 'Basic materials (logo, copy, photos) are ready or can be prepared in stages'],
+      bukanEn: ['Copying a competitor\'s website exactly, including its content', 'A large multi-team application within a few days'],
+      faktorEn: 'number of pages/features, integrations (payments, APIs, WhatsApp), languages, readiness of your materials, and deadline'
+    },
+    visibilitas: {
+      cocok: ['Website sudah ada dan ingin lebih mudah ditemukan di pencarian/AI', 'Siap memberi akses Search Console/Analytics untuk diaudit'],
+      bukan: ['Berharap jaminan peringkat 1 / pasti dikutip AI — itu tidak bisa dijanjikan siapa pun', 'Website belum ada sama sekali (mulai dari pembuatan website dulu)'],
+      faktor: 'ukuran & kondisi website saat ini, jumlah kata kunci/topik target, kondisi teknis (kecepatan, struktur), dan jumlah halaman yang diperbaiki',
+      cocokEn: ['Your website exists and should be easier to find in search/AI answers', 'You can grant Search Console/Analytics access for the audit'],
+      bukanEn: ['Expecting a guaranteed #1 ranking / AI citation — nobody can promise that', 'No website yet (start with building one first)'],
+      faktorEn: 'current site size & condition, number of target keywords/topics, technical state (speed, structure), and pages to fix'
+    },
+    retainer: {
+      cocok: ['Website/sistem sudah jalan dan butuh perawatan rutin yang terjadwal', 'Ingin ada yang siaga untuk perubahan kecil dan pemantauan'],
+      bukan: ['Butuh pembangunan fitur besar baru (itu proyek tersendiri)', 'Butuh siaga 24/7 seperti NOC — layanan ini mengikuti jam kerja yang disepakati'],
+      faktor: 'jumlah website/sistem yang dirawat, kuota perubahan kecil per bulan, jam layanan (SLA) yang disepakati, dan kebutuhan laporan berkala',
+      cocokEn: ['Your website/system is live and needs scheduled routine care', 'You want someone on hand for small changes and monitoring'],
+      bukanEn: ['Building large new features (that is a separate project)', '24/7 NOC-style standby — this service follows agreed working hours'],
+      faktorEn: 'number of sites/systems maintained, monthly small-change quota, agreed service hours (SLA), and periodic reporting needs'
+    },
+    konten: {
+      cocok: ['Butuh konten edukasi/promosi AI & keamanan siber yang akurat isinya', 'Aset brand (logo, warna, foto) tersedia'],
+      bukan: ['Konten viral umum tanpa kaitan AI/keamanan siber', 'Revisi tanpa batas — revisi dibatasi sesuai kesepakatan awal'],
+      faktor: 'jumlah & durasi konten, format/platform, ada/tidaknya naskah, aset brand yang tersedia, dan hak pakai',
+      cocokEn: ['You need AI & cybersecurity education/promo content that is accurate', 'Brand assets (logo, colors, photos) are available'],
+      bukanEn: ['General viral content unrelated to AI/cybersecurity', 'Unlimited revisions — revisions are capped as agreed up front'],
+      faktorEn: 'number & duration of pieces, format/platform, whether a script exists, available brand assets, and usage rights'
+    }
+  };
+
+  // Blueprint price strings still say "Discovery Brief"; show the plain
+  // wording instead without inventing any figure.
+  function plainPriceText(raw) {
+    const s = String(raw || '').trim();
+    if (!s) return '';
+    if (/discovery/i.test(s)) {
+      return isEn() ? 'Set in the proposal after our needs discussion' : 'Ditentukan di proposal setelah diskusi kebutuhan';
+    }
+    return s;
+  }
+
   let lastRenderedBlueprintId = '';
   function captureBriefAnswers() {
     if (!lastRenderedBlueprintId) return;
@@ -238,8 +312,8 @@
         const bp = list.find(b => b.blueprint_id === sel.value);
         const slug = Object.keys(C.SERVICE_TOPICS || {}).find(k => C.SERVICE_TOPICS[k] === sel.value);
         hintEl.textContent = (isEn()
-          ? 'Cost and timeline estimates are prepared after our discovery brief discussion with you.'
-          : 'Biaya dan perkiraan waktu pengerjaan akan diberikan setelah diskusi kebutuhan awal (discovery brief).')
+          ? 'The final price and timeline are set in the proposal after a short needs discussion — no payment before you approve it.'
+          : 'Harga final dan perkiraan waktu ditetapkan di proposal setelah diskusi kebutuhan singkat — belum ada pembayaran sebelum proposal Anda setujui.')
           + (slug ? (isEn() ? ' Details: sigitadi.id/' : ' Detail layanan: sigitadi.id/') + slug : '');
       }
       const panel = document.getElementById('intake-family-panel');
@@ -262,10 +336,39 @@
               '<li>' + U.escapeHtml(st.title) + (st.termin_badge ? ' <span class="badge">' + U.escapeHtml(st.termin_badge) + '</span>' : '') + '</li>').join('') + '</ol>'
             + '<div class="hint" style="margin:8px 0 4px;">' + U.escapeHtml(isEn() ? 'Your client portal will include:' : 'Portal klien Anda nanti berisi:') + '</div>'
             + '<div class="family-menu-chips">' + portalMenus.map(m => '<span class="badge">' + U.escapeHtml(m) + '</span>').join('') + '</div>'
-            + '<div class="grid-2" style="margin-top:12px;">'
+            + (() => {
+              const fit = FAMILY_FIT[cust.family];
+              const priceText = plainPriceText(bp && bp.default_price);
+              const dpText = String((bp && bp.default_dp_percent) || cust.invoice_label || '').trim();
+              let html = '<div style="margin-top:12px; border-top:1px solid var(--line); padding-top:10px;">'
+                + '<strong>' + U.escapeHtml(isEn() ? 'Price transparency' : 'Transparansi biaya') + '</strong>'
+                + '<div style="font-size:13.5px; margin-top:4px;">'
+                + (priceText ? '<div>' + U.escapeHtml(isEn() ? 'Price: ' : 'Harga: ') + '<strong>' + U.escapeHtml(priceText) + '</strong></div>' : '')
+                + (dpText ? '<div>' + U.escapeHtml(isEn() ? 'Payment scheme: ' : 'Skema pembayaran: ') + '<strong>' + U.escapeHtml(dpText) + '</strong></div>' : '')
+                + '<div class="hint">' + U.escapeHtml(isEn()
+                  ? 'The final figure is written in the proposal before you commit to anything; work starts only after you approve it and the down payment is verified.'
+                  : 'Angka final tertulis di proposal sebelum Anda berkomitmen apa pun; pekerjaan baru dimulai setelah proposal disetujui dan DP terverifikasi.') + '</div>'
+                + (fit ? '<div class="hint">' + U.escapeHtml((isEn() ? 'What moves the price: ' : 'Yang memengaruhi harga: ') + (isEn() ? fit.faktorEn : fit.faktor) + '.') + '</div>' : '')
+                + '</div>';
+              if (fit) {
+                const cocok = isEn() ? fit.cocokEn : fit.cocok;
+                const bukan = isEn() ? fit.bukanEn : fit.bukan;
+                html += '<div class="grid-2" style="margin-top:10px;">'
+                  + '<div><strong style="font-size:13.5px;">' + U.escapeHtml(isEn() ? 'A good fit if:' : 'Cocok jika:') + '</strong>'
+                  + '<ul style="margin:4px 0 0; padding-left:18px; font-size:13px;">' + cocok.map(x => '<li>' + U.escapeHtml(x) + '</li>').join('') + '</ul></div>'
+                  + '<div><strong style="font-size:13.5px;">' + U.escapeHtml(isEn() ? 'Not a fit if:' : 'Bukan untuk:') + '</strong>'
+                  + '<ul style="margin:4px 0 0; padding-left:18px; font-size:13px;">' + bukan.map(x => '<li>' + U.escapeHtml(x) + '</li>').join('') + '</ul></div>'
+                  + '</div>';
+              }
+              return html + '</div>';
+            })()
+            + '<div class="hint" style="margin-top:12px;">' + U.escapeHtml(isEn()
+              ? 'Optional details below — the 3 fields marked \u2605 help us most; filling just those is already plenty.'
+              : 'Detail opsional di bawah — 3 kolom bertanda \u2605 paling membantu kami; mengisi ketiganya saja sudah cukup.') + '</div>'
+            + '<div class="grid-2" style="margin-top:8px;">'
             + cust.intake_fields.map((field, idx) =>
-              '<div class="field"><label for="req-brief-field-' + idx + '">' + U.escapeHtml(field)
-              + ' <span class="hint">(' + U.escapeHtml(isEn() ? 'optional' : 'opsional') + ')</span></label>'
+              '<div class="field"><label for="req-brief-field-' + idx + '">' + (idx < 3 ? '<span aria-hidden="true">\u2605 </span>' : '') + U.escapeHtml(field)
+              + ' <span class="hint">(' + U.escapeHtml(idx < 3 ? (isEn() ? 'optional, most helpful' : 'opsional, paling membantu') : (isEn() ? 'optional' : 'opsional')) + ')</span></label>'
               + '<input type="text" id="req-brief-field-' + idx + '" data-brief-field="' + U.escapeHtml(field)
               + '" placeholder="' + U.escapeHtml((isEn() ? 'Example: ' : 'Contoh: ') + (BRIEF_FIELD_EXAMPLES[field] || '')) + '"'
               + ' value="' + U.escapeHtml(savedAnswers[field] || '') + '"></div>').join('')
@@ -394,7 +497,7 @@
     if (extraDetails) {
       const hasExtra = Boolean(
         (d.attachments && d.attachments.length) ||
-        d.clientEmail || d.budgetRange || d.targetDeadline ||
+        d.targetDeadline ||
         d.projectType || d.industry || d.goals || d.referenceUrls || d.existingDomain
       );
       if (hasExtra) extraDetails.open = true;
@@ -782,6 +885,13 @@
       if (!f.clientName) {
         firstBad = U.setFieldError('req-client-name', t('intake.err_name', 'Nama lengkap penanggung jawab wajib diisi.'));
       }
+      if (!f.clientEmail) {
+        const el = U.setFieldError('req-client-email', t('intake.err_email', 'Email aktif wajib diisi — proposal dan kode PIN dikirim ke email ini.'));
+        if (!firstBad) firstBad = el;
+      } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(f.clientEmail)) {
+        const el = U.setFieldError('req-client-email', t('intake.err_email_invalid', 'Format email belum benar, contoh: nama@perusahaan.com.'));
+        if (!firstBad) firstBad = el;
+      }
       if (!f.clientWa) {
         const el = U.setFieldError('req-client-wa', t('intake.err_wa', 'Nomor WhatsApp aktif wajib diisi.'));
         if (!firstBad) firstBad = el;
@@ -800,7 +910,7 @@
       }
 
       if (firstBad) {
-        showIntakeFormError(t('intake.err_required_all', 'Mohon lengkapi nama, nomor WhatsApp, dan ringkasan kebutuhan proyek sebelum mengirim.'));
+        showIntakeFormError(t('intake.err_required_all', 'Mohon lengkapi nama, email aktif, nomor WhatsApp, dan ringkasan kebutuhan proyek sebelum mengirim.'));
         if (typeof firstBad.focus === 'function') firstBad.focus();
         return;
       }
@@ -858,8 +968,8 @@
             document.getElementById('intake-success-card').classList.remove('hidden');
             document.getElementById('intake-ticket-id').textContent = res.request_id;
             document.getElementById('intake-ticket-summary').textContent = isEn()
-              ? ('Service: ' + f.projectType + ' | Pricing & timeline will be prepared after our discovery brief.')
-              : ('Layanan: ' + f.projectType + ' | Biaya & estimasi waktu akan disiapkan setelah diskusi discovery brief.');
+              ? ('Service: ' + f.projectType + ' | We respond within 1 business day to ' + f.clientEmail + '; price & timeline follow in the proposal after a short needs discussion.')
+              : ('Layanan: ' + f.projectType + ' | Kami merespons maks. 1 hari kerja ke ' + f.clientEmail + '; harga & estimasi waktu menyusul di proposal setelah diskusi kebutuhan singkat.');
 
             const studioName = res.agency_name || (Api.HubState.requestConfig && Api.HubState.requestConfig.agency_name) || C.DEFAULT_AGENCY_NAME;
             const emailBtn = document.getElementById('btn-intake-email-confirm');

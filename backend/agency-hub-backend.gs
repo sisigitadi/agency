@@ -5,7 +5,11 @@
  */
 
 const BACKEND_VERSION = '2.0.0';
-const BACKEND_REVISION = '2026-12-15-r95';
+const BACKEND_REVISION = '2026-12-15-r96';
+// Antrean dianggap stale bila menunggu tindakan pengembang lebih dari
+// sekian hari kerja (Senin-Jumat, Asia/Jakarta). Tanpa cron/trigger:
+// flag dihitung saat admin overview dimuat (lihat computeStaleQueue_).
+const STALE_THRESHOLD_BUSINESS_DAYS = 1;
 const DEFAULT_AGENCY_NAME = 'Agency Hub Studio';
 const DEFAULT_ROOT_DRIVE_FOLDER_ID = '1VGmPryh-6vOveD7knxisdwwh2QeiIiaY';
 const DEFAULT_SPREADSHEET_ID = '1lhNvGJajzoDgKyyUM8AGN9Nsoy60wmiT-lyVogHW3zk';
@@ -409,6 +413,95 @@ function nowWib_() {
 
 function yearWib_() {
   return Utilities.formatDate(new Date(), 'Asia/Jakarta', 'yyyy');
+}
+
+/* --- Stale queue (pengingat tanpa cron) ---
+ * Timestamp sheet disimpan sebagai teks WIB 'yyyy-MM-dd HH:mm:ss'
+ * (lihat nowWib_). Umur hari kerja = jumlah tanggal Senin-Jumat yang
+ * sudah berlalu sejak tanggal kejadian (eksklusif) sampai hari ini WIB
+ * (inklusif). Contoh: masuk Jumat -> Senin = 1, Selasa = 2 (stale).
+ * Masuk Senin -> Selasa = 1 (belum stale), Rabu = 2 (stale). */
+function wibDateParts_(value) {
+  const m = String(value || '').trim().match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (!m) return null;
+  const y = Number(m[1]); const mo = Number(m[2]); const d = Number(m[3]);
+  if (mo < 1 || mo > 12 || d < 1 || d > 31) return null;
+  return { y: y, mo: mo, d: d, utcMs: Date.UTC(y, mo - 1, d) };
+}
+
+function businessDaysSinceWib_(value, nowOpt) {
+  const start = wibDateParts_(value);
+  if (!start) return null;
+  const todayStr = Utilities.formatDate(nowOpt || new Date(), 'Asia/Jakarta', 'yyyy-MM-dd');
+  const today = wibDateParts_(todayStr);
+  if (!today || today.utcMs <= start.utcMs) return 0;
+  let count = 0;
+  // Batas iterasi 370 hari agar data lama/rusak tidak membuat loop panjang.
+  for (let ms = start.utcMs + 86400000, steps = 0; ms <= today.utcMs && steps < 370; ms += 86400000, steps++) {
+    const dow = new Date(ms).getUTCDay();
+    if (dow >= 1 && dow <= 5) count++;
+  }
+  return count;
+}
+
+function isStaleBusinessAge_(value, nowOpt) {
+  const age = businessDaysSinceWib_(value, nowOpt);
+  return age !== null && age > STALE_THRESHOLD_BUSINESS_DAYS;
+}
+
+/* Ringkasan antrean stale untuk admin overview. Murni baca data yang
+ * sudah dimuat overview; tidak menulis sheet, tidak mengirim email,
+ * dan tidak butuh trigger/cron. Item tertua diurutkan di depan. */
+function computeStaleQueue_(leads, submissions, invoices, nowOpt) {
+  const now = nowOpt || new Date();
+  const items = [];
+  const counts = { leads: 0, proposals: 0, data_reviews: 0, other_reviews: 0, invoices: 0 };
+  (leads || []).forEach(function (l) {
+    if (!l || String(l.status || '').toUpperCase() !== 'NEW') return;
+    const age = businessDaysSinceWib_(l.created_at, now);
+    if (age === null || age <= STALE_THRESHOLD_BUSINESS_DAYS) return;
+    counts.leads++;
+    items.push({ kind: 'lead', id: l.request_id || '', label: sanitizeSingleLine_(l.client_name || l.request_id || '', 80), since: asString_(l.created_at), age_business_days: age, next_action: 'Tinjau lead & kirim proposal/estimasi' });
+  });
+  (submissions || []).forEach(function (s) {
+    if (!s || String(s.mode || '').toUpperCase() !== 'SUBMIT') return;
+    if (String(s.review_status || '').toUpperCase() !== 'PENDING_REVIEW') return;
+    const age = businessDaysSinceWib_(s.submitted_at, now);
+    if (age === null || age <= STALE_THRESHOLD_BUSINESS_DAYS) return;
+    const pageKey = String(s.page_key || '').toLowerCase();
+    const kind = pageKey === 'proposal' ? 'proposal' : (pageKey === 'data' ? 'data_review' : 'review');
+    if (kind === 'proposal') counts.proposals++;
+    else if (kind === 'data_review') counts.data_reviews++;
+    else counts.other_reviews++;
+    items.push({ kind: kind, id: s.submission_id || '', project_id: s.project_id || '', page_key: pageKey, label: sanitizeSingleLine_(s.client_name || s.project_id || '', 80), since: asString_(s.submitted_at), age_business_days: age, next_action: kind === 'data_review' ? 'Review data klien (setujui / minta revisi)' : 'Review kiriman klien (setujui / minta revisi)' });
+  });
+  const todayStr = Utilities.formatDate(now, 'Asia/Jakarta', 'yyyy-MM-dd');
+  (invoices || []).forEach(function (inv) {
+    if (!inv) return;
+    const status = String(inv.status || '').toUpperCase();
+    if (status === 'VERIFYING') {
+      const since = inv.updated_at || inv.created_at || inv.issue_date;
+      const age = businessDaysSinceWib_(since, now);
+      if (age === null || age <= STALE_THRESHOLD_BUSINESS_DAYS) return;
+      counts.invoices++;
+      items.push({ kind: 'invoice_verify', id: inv.invoice_no || '', project_id: inv.project_id || '', label: sanitizeSingleLine_(inv.title || inv.invoice_no || '', 80), since: asString_(since), age_business_days: age, next_action: 'Verifikasi bukti pembayaran' });
+    } else if ((status === 'UNPAID' || status === 'OVERDUE') && inv.due_date && String(inv.due_date).slice(0, 10) < todayStr) {
+      const age = businessDaysSinceWib_(inv.due_date, now);
+      counts.invoices++;
+      items.push({ kind: 'invoice_overdue', id: inv.invoice_no || '', project_id: inv.project_id || '', label: sanitizeSingleLine_(inv.title || inv.invoice_no || '', 80), since: asString_(inv.due_date), age_business_days: age === null ? 0 : age, next_action: 'Ingatkan klien soal invoice lewat jatuh tempo' });
+    }
+  });
+  items.sort(function (a, b) {
+    if (b.age_business_days !== a.age_business_days) return b.age_business_days - a.age_business_days;
+    return String(a.since || '') < String(b.since || '') ? -1 : 1;
+  });
+  return {
+    generated_at: Utilities.formatDate(now, 'Asia/Jakarta', 'yyyy-MM-dd HH:mm:ss'),
+    threshold_business_days: STALE_THRESHOLD_BUSINESS_DAYS,
+    total: items.length,
+    counts: counts,
+    oldest: items.slice(0, 10)
+  };
 }
 
 function jsonOut_(obj) {
@@ -4552,7 +4645,8 @@ function sendTelegramText_(settings, text) {
 function sendLeadEmails_(settings, lead) {
   if (!asBool_(settings.EMAIL_ENABLED, true)) return 'DISABLED';
   const recipient = resolveAdminEmail_(settings);
-  if (!recipient) return 'NO_ADMIN_EMAIL';
+  // Salinan ke calon klien tetap dikirim walau email admin belum diatur,
+  // selama EMAIL_ENABLED + EMAIL_CLIENT_COPY aktif (lihat di bawah).
 
   const agency = sanitizeAgencyName_(settings.AGENCY_NAME);
   const ssUrl = getPortalSpreadsheetUrl_(getPortalSpreadsheet_());
@@ -4587,27 +4681,46 @@ function sendLeadEmails_(settings, lead) {
       '</div>' +
     '</div>';
 
+  let adminSent = false;
+  let clientCopySent = false;
   try {
-    const adminMailOpts = {
-      to: recipient,
-      subject: adminSubject,
-      body: 'Permintaan proyek baru ' + lead.request_id + ' dari ' + sanitizeSingleLine_(lead.client_name, 80) + ' (' + sanitizeSingleLine_(lead.project_type, 60) + ')\n\n' + lead.brief_summary + '\n\nSpreadsheet: ' + ssUrl,
-      htmlBody: adminHtml
-    };
-    if (isValidEmail_(lead.client_email)) {
-      adminMailOpts.replyTo = lead.client_email.trim();
+    if (recipient) {
+      const adminMailOpts = {
+        to: recipient,
+        subject: adminSubject,
+        body: 'Permintaan proyek baru ' + lead.request_id + ' dari ' + sanitizeSingleLine_(lead.client_name, 80) + ' (' + sanitizeSingleLine_(lead.project_type, 60) + ')\n\n' + lead.brief_summary + '\n\nSpreadsheet: ' + ssUrl,
+        htmlBody: adminHtml
+      };
+      if (isValidEmail_(lead.client_email)) {
+        adminMailOpts.replyTo = lead.client_email.trim();
+      }
+      MailApp.sendEmail(adminMailOpts);
+      adminSent = true;
     }
-    MailApp.sendEmail(adminMailOpts);
 
     const sendCopy = asBool_(settings.EMAIL_CLIENT_COPY, true);
     if (sendCopy && isValidEmail_(lead.client_email)) {
       MailApp.sendEmail({
         to: lead.client_email.trim(),
         subject: '[' + agency + '] Tiket Permintaan Proyek Diterima (' + sanitizeSingleLine_(lead.request_id, 32) + ')',
-        body: 'Halo ' + sanitizeSingleLine_(lead.client_name, 80) + ',\n\nTerima kasih telah mengirimkan permintaan proyek awal.\nNomor Tiket: ' + lead.request_id + '\nJenis Layanan: ' + sanitizeSingleLine_(lead.project_type, 60) + '\n\nTim ' + agency + ' akan meninjau brief Anda dan menghubungi Anda untuk langkah proposal serta estimasi resmi.\n\nSalam,\n' + agency
+        body: 'Halo ' + sanitizeSingleLine_(lead.client_name, 80) + ',\n\n' +
+          'Terima kasih telah mengirimkan permintaan proyek awal. Salinan tiket ini untuk arsip Anda.\n' +
+          'Nomor Tiket: ' + lead.request_id + '\n' +
+          'Jenis Layanan: ' + sanitizeSingleLine_(lead.project_type, 60) + '\n' +
+          (lead.budget_range ? 'Estimasi Budget: ' + sanitizeSingleLine_(lead.budget_range, 80) + '\n' : '') +
+          (lead.target_deadline ? 'Target Selesai: ' + sanitizeSingleLine_(lead.target_deadline, 80) + '\n' : '') +
+          '\nLangkah berikutnya & perkiraan waktu:\n' +
+          '1. Peninjauan brief: maksimal 1 hari kerja sejak tiket ini diterima.\n' +
+          '2. Proposal & estimasi resmi: dikirim setelah peninjauan, atau kami hubungi dulu bila ada yang perlu diklarifikasi.\n' +
+          '3. Konfirmasi & pembayaran awal (DP/booking sesuai proposal): proyek dijadwalkan setelah tahap ini.\n\n' +
+          'Bila ada tambahan info, balas email ini dengan menyebut nomor tiket di atas.\n\nSalam,\n' + agency
       });
+      clientCopySent = true;
     }
-    return 'SENT';
+    if (adminSent && clientCopySent) return 'SENT';
+    if (adminSent) return 'SENT_ADMIN_ONLY';
+    if (clientCopySent) return 'SENT_CLIENT_COPY_ONLY';
+    return recipient ? 'NO_CLIENT_EMAIL' : 'NO_ADMIN_EMAIL';
   } catch (err) {
     return 'ERROR: ' + err.message;
   }
@@ -4617,7 +4730,8 @@ function sendSubmissionEmails_(settings, info) {
   if (!asBool_(settings.EMAIL_ENABLED, true)) return 'DISABLED';
   if (info.mode === 'DRAFT' && !asBool_(settings.EMAIL_ON_DRAFT, false)) return 'SKIPPED_DRAFT';
   const recipient = resolveAdminEmail_(settings);
-  if (!recipient) return 'NO_ADMIN_EMAIL';
+  // Salinan konfirmasi ke klien tetap dikirim walau email admin belum
+  // diatur, selama EMAIL_ENABLED + EMAIL_CLIENT_COPY aktif.
 
   const agency = sanitizeAgencyName_(settings.AGENCY_NAME);
   const ssUrl = getPortalSpreadsheetUrl_(getPortalSpreadsheet_());
@@ -4625,22 +4739,31 @@ function sendSubmissionEmails_(settings, info) {
   const badgeText = info.mode === 'SUBMIT' ? 'SUBMIT FINAL' : 'SIMPAN DRAF';
   const subject = '[' + agency + '] ' + badgeText + ': ' + pageTitle + ' (' + sanitizeSingleLine_(info.projectId, 32) + ')';
 
+  let adminSent = false;
+  let clientCopySent = false;
   try {
-    MailApp.sendEmail({
-      to: recipient,
-      subject: subject,
-      body: 'Kiriman Portal ' + info.submissionId + '\nProyek: ' + info.projectId + '\nHalaman: ' + pageTitle + '\nKlien: ' + sanitizeSingleLine_(info.clientName || '-', 80) + '\n\n' + info.summaryText + '\n\nSpreadsheet: ' + ssUrl
-    });
+    if (recipient) {
+      MailApp.sendEmail({
+        to: recipient,
+        subject: subject,
+        body: 'Kiriman Portal ' + info.submissionId + '\nProyek: ' + info.projectId + '\nHalaman: ' + pageTitle + '\nKlien: ' + sanitizeSingleLine_(info.clientName || '-', 80) + '\n\n' + info.summaryText + '\n\nSpreadsheet: ' + ssUrl
+      });
+      adminSent = true;
+    }
 
     const sendCopy = asBool_(settings.EMAIL_CLIENT_COPY, true);
     if (sendCopy && info.mode === 'SUBMIT' && isValidEmail_(info.clientEmail)) {
       MailApp.sendEmail({
         to: info.clientEmail.trim(),
         subject: '[' + agency + '] Konfirmasi Pengiriman ' + pageTitle + ' (' + sanitizeSingleLine_(info.projectId, 32) + ')',
-        body: 'Halo ' + sanitizeSingleLine_(info.clientName || 'Klien', 80) + ',\n\nDokumen "' + pageTitle + '" untuk proyek ' + info.projectId + ' telah diterima.\nID Referensi: ' + info.submissionId + '\nWaktu: ' + info.timestamp + ' WIB\n\nTerima kasih,\n' + agency
+        body: 'Halo ' + sanitizeSingleLine_(info.clientName || 'Klien', 80) + ',\n\nDokumen "' + pageTitle + '" untuk proyek ' + info.projectId + ' telah diterima.\nID Referensi: ' + info.submissionId + '\nWaktu: ' + info.timestamp + ' WIB\n\nLangkah berikutnya: kiriman Anda kami tinjau maksimal 1 hari kerja. Hasilnya (disetujui atau perlu penyesuaian) dapat Anda pantau di portal proyek, dan kami kabari bila ada yang perlu dilengkapi.\n\nTerima kasih,\n' + agency
       });
+      clientCopySent = true;
     }
-    return 'SENT';
+    if (adminSent && clientCopySent) return 'SENT';
+    if (adminSent) return 'SENT_ADMIN_ONLY';
+    if (clientCopySent) return 'SENT_CLIENT_COPY_ONLY';
+    return recipient ? 'NO_CLIENT_EMAIL' : 'NO_ADMIN_EMAIL';
   } catch (err) {
     return 'ERROR: ' + err.message;
   }
@@ -5363,9 +5486,9 @@ function handleSubmitProjectRequest_(body) {
   if (!clientName || !clientWa) {
     return errOut_('VALIDATION', 'Nama PIC dan nomor WhatsApp aktif wajib diisi.');
   }
-  if (clientEmail && !isValidEmail_(clientEmail)) {
-    return errOut_('VALIDATION', 'Format alamat email tidak valid.');
-  }
+  // Email wajib divalidasi di dalam lock setelah gerbang undangan/
+  // passcode, agar error auth (undangan terpakai, sesi berakhir) tetap
+  // dilaporkan apa adanya dan tidak tertutup error validasi.
   if (body.payload !== undefined && body.payload !== null && (typeof body.payload !== 'object' || Array.isArray(body.payload))) {
     return errOut_('VALIDATION', 'Format payload permintaan tidak valid.');
   }
@@ -5409,6 +5532,16 @@ function handleSubmitProjectRequest_(body) {
       if (passcodeRequired && !verifyIntakeToken_(intakeToken)) {
         return errOut_('AUTH_EXPIRED', 'Sesi kode akses tidak valid atau berakhir.', { authExpired: true, requiresPasscode: true });
       }
+    }
+
+    // Email wajib: salinan tiket + timeline langkah berikutnya dikirim
+    // ke alamat ini, dan jadi jalur resmi proposal/invoice. Berlaku
+    // untuk form publik maupun tautan undangan (handler yang sama).
+    if (!clientEmail) {
+      return errOut_('VALIDATION', 'Alamat email aktif wajib diisi agar salinan tiket dan proposal dapat dikirim.');
+    }
+    if (!isValidEmail_(clientEmail)) {
+      return errOut_('VALIDATION', 'Format alamat email tidak valid.');
     }
 
     const expectedOwnerKey = invite ? ('INV:' + invite.invite_code) : ('PUB:' + sha256Hex_(intakeToken || 'OPEN').slice(0, 16));
@@ -7259,6 +7392,28 @@ function handleAdminOverview_(body) {
     }
   }
 
+  // Pengingat stale tanpa cron: dihitung dari data overview ini saja.
+  const staleQueue = computeStaleQueue_(leads, submissions, allInvoices);
+  // Flag per item untuk badge di workspace pengembang. stale_queue.oldest
+  // dibatasi 10, jadi flag dihitung ulang per item agar tidak ada yang lolos.
+  leads.forEach(function (l) {
+    l.age_business_days = businessDaysSinceWib_(l.created_at);
+    l.is_stale = String(l.status || '').toUpperCase() === 'NEW' && l.age_business_days !== null && l.age_business_days > STALE_THRESHOLD_BUSINESS_DAYS;
+  });
+  submissions.forEach(function (s) {
+    s.age_business_days = businessDaysSinceWib_(s.submitted_at);
+    s.is_stale = String(s.mode || '').toUpperCase() === 'SUBMIT' &&
+      String(s.review_status || '').toUpperCase() === 'PENDING_REVIEW' &&
+      s.age_business_days !== null && s.age_business_days > STALE_THRESHOLD_BUSINESS_DAYS;
+  });
+  allInvoices.forEach(function (inv) {
+    const status = String(inv.status || '').toUpperCase();
+    const since = status === 'VERIFYING' ? (inv.updated_at || inv.created_at || inv.issue_date) : inv.due_date;
+    inv.age_business_days = businessDaysSinceWib_(since);
+    inv.is_stale = (status === 'VERIFYING' && inv.age_business_days !== null && inv.age_business_days > STALE_THRESHOLD_BUSINESS_DAYS) ||
+      ((status === 'UNPAID' || status === 'OVERDUE') && Boolean(inv.due_date) && String(inv.due_date).slice(0, 10) < staleQueue.generated_at.slice(0, 10));
+  });
+
   const rootDriveId = String(settings.ROOT_DRIVE_FOLDER_ID || DEFAULT_ROOT_DRIVE_FOLDER_ID).trim() || DEFAULT_ROOT_DRIVE_FOLDER_ID;
   const developerBankJson = settings.DEVELOPER_BANK_JSON || JSON.stringify(defaultDeveloperBank_());
   const ssUrl = getPortalSpreadsheetUrl_(ss);
@@ -7313,6 +7468,7 @@ function handleAdminOverview_(body) {
     projects: projects,
     submissions: submissions,
     invoices: allInvoices,
+    stale_queue: staleQueue,
     assets: getAssetsForProject_('*', false)
   };
 }

@@ -605,7 +605,7 @@ test('24. Repeat conversion is idempotent & converted lead cannot revert status'
 });
 
 test('25. adminConvertLeadToProject rejects duplicate custom project_id with CONFLICT', () => {
-  const extraLead = callPost({ action: 'submitProjectRequest', clientName: 'Other', clientWa: '6281999' });
+  const extraLead = callPost({ action: 'submitProjectRequest', clientName: 'Other', clientEmail: 'other@example.id', clientWa: '6281999' });
   const dupConv = callPost({
     action: 'adminConvertLeadToProject',
     adminToken,
@@ -3258,7 +3258,7 @@ test('83. adminUpdateInvite & adminDeleteInvite modify and remove invitations', 
 test('84. adminUpdateLead & adminDeleteLead edit prospect details and delete request', () => {
   const req = callPost({
     action: 'submitProjectRequest',
-    clientName: 'Prospek Awal',
+    clientName: 'Prospek Awal', clientEmail: 'prospek.awal@example.id',
     companyName: 'CV Awal',
     clientWa: '6281234',
     blueprintId: 'COMPANY_PROFILE',
@@ -3766,7 +3766,7 @@ test('92. GAS Backend auto-renames portal-created folder on client_name change w
   assert(backendGs.includes('projectConfig.brief_answers = forwardedBrief'), 'lead conversion forwards brief answers');
   assert(backendGs.includes('brief_answers: briefAnswers'), 'normalize preserves brief answers');
   assert(backendGs.includes('invoice_label: sanitizeSingleLine_(parsed.invoice_label'), 'normalize preserves invoice label');
-  assert(indexHtml.includes('20261215r100'), 'assets bumped to r100');
+  assert(indexHtml.includes('20261215r101'), 'assets bumped to r101');
   passed += 1;
 
 
@@ -3774,7 +3774,7 @@ test('92. GAS Backend auto-renames portal-created folder on client_name change w
   // invite session + PINV2 storage. Brief forwarding asserted above stays.
   const sha = (x) => crypto.createHash('sha256').update(String(x), 'utf8').digest('hex');
   assert(backendGs.includes('const CLIENT_SESSION_MAX_MS = 12 * 60 * 60 * 1000'));
-  assert(backendGs.includes("const BACKEND_REVISION = '2026-12-15-r95'"));
+  assert(backendGs.includes("const BACKEND_REVISION = '2026-12-15-r96'"));
   assert(!backendGs.includes('"category": "Narasumber & Pelatihan"'), 'seed materi category uses new family label');
   assert((backendGs.match(/validateClientPinVersion_\(/g) || []).length >= 10, 'definition + client call sites');
   // Legacy client session (no pin_ver/max_expires_ms) is rejected.

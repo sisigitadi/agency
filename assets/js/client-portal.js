@@ -792,7 +792,7 @@
       retainer: { uat: 'Laporan periode ini diperiksa bersama', golive: 'Kebutuhan periode berikutnya dikonfirmasi', bast: 'Laporan bulanan diterima klien' },
       konten: { uat: 'Preview konten diperiksa bersama (revisi maks 2x)', golive: 'File final siap diterbitkan dikonfirmasi', bast: 'File final konten diterima klien' }
     };
-    const famKey = String(cfg.family || ((C.getBlueprintCustomization && data && C.getBlueprintCustomization(data.blueprint_id)) || {}).family || '').trim();
+    const famKey = String(cfg.family || '').trim();
     const famTitles = FAMILY_DATA_TITLES[famKey] || null;
     const famChk = FAMILY_CHECKLISTS[famKey] || null;
     const GENERIC_CHK = 'Hasil layanan diperiksa bersama dan sesuai ruang lingkup';
@@ -1005,19 +1005,64 @@
     ).join('');
   }
 
+  // Kelengkapan data: persen keseluruhan + checklist per bagian formulir,
+  // supaya klien tahu persis bagian mana yang belum terisi (bukan cuma angka).
+  function computeDataCompleteness() {
+    const form = document.getElementById('client-intake-form');
+    if (!form) return { filled: 0, total: 0, pct: 0, sections: [] };
+    const inputs = Array.from(form.querySelectorAll('input[name], textarea[name]')).filter(el => !el.closest('[data-modular-block].hidden'));
+    const filled = inputs.filter(el => String(el.value || '').trim().length > 0).length;
+    const byBlock = new Map();
+    inputs.forEach(el => {
+      const block = el.closest('[data-modular-block]');
+      const key = block ? (block.getAttribute('data-modular-block') || 'lainnya') : 'lainnya';
+      if (!byBlock.has(key)) {
+        let title = '';
+        if (block) {
+          const head = block.querySelector(':scope > h2, :scope > summary, h2, summary');
+          title = head ? String(head.textContent || '').trim().replace(/\s+/g, ' ') : '';
+        }
+        byBlock.set(key, { key, title: title || (isEn() ? 'Other details' : 'Data lainnya'), filled: 0, total: 0 });
+      }
+      const sec = byBlock.get(key);
+      sec.total += 1;
+      if (String(el.value || '').trim().length > 0) sec.filled += 1;
+    });
+    return {
+      filled,
+      total: inputs.length,
+      pct: inputs.length ? Math.round((filled / inputs.length) * 100) : 0,
+      sections: Array.from(byBlock.values()).filter(sec => sec.total > 0)
+    };
+  }
+
   function updateDataProgress() {
     const form = document.getElementById('client-intake-form');
     if (!form) return;
-    const inputs = Array.from(form.querySelectorAll('input[name], textarea[name]')).filter(el => !el.closest('[data-modular-block].hidden'));
-    const filled = inputs.filter(el => String(el.value || '').trim().length > 0).length;
-    const pct = inputs.length ? Math.round((filled / inputs.length) * 100) : 0;
+    const comp = computeDataCompleteness();
     const bar = document.getElementById('data-progress-fill');
     const lbl = document.getElementById('data-progress-label');
-    if (bar) bar.style.width = pct + '%';
+    if (bar) bar.style.width = comp.pct + '%';
     if (lbl) {
       lbl.textContent = isEn()
-        ? (filled + ' of ' + inputs.length + ' active fields completed (' + pct + '%)')
-        : (filled + ' dari ' + inputs.length + ' kolom aktif terisi (' + pct + '%)');
+        ? ('Data completeness: ' + comp.pct + '% (' + comp.filled + ' of ' + comp.total + ' active fields filled)')
+        : ('Kelengkapan data: ' + comp.pct + '% (' + comp.filled + ' dari ' + comp.total + ' kolom aktif terisi)');
+    }
+    const chk = document.getElementById('data-progress-checklist');
+    if (chk) {
+      if (!comp.total) { chk.innerHTML = ''; return; }
+      const items = comp.sections.map(sec => {
+        const done = sec.filled >= sec.total;
+        const mark = done ? '\u2713' : '\u25CB';
+        return '<span style="display:inline-block; margin:0 12px 4px 0;">' + mark + ' ' +
+          U.escapeHtml(sec.title) + ' <strong>' + sec.filled + '/' + sec.total + '</strong></span>';
+      }).join('');
+      const note = comp.pct >= 100
+        ? (isEn() ? 'All active fields are filled. You can submit, or save a draft first to double-check.'
+                  : 'Semua kolom aktif sudah terisi. Silakan kirim, atau simpan draf dulu untuk memeriksa ulang.')
+        : (isEn() ? 'Empty fields can be completed gradually — save a draft so nothing is lost. Sections marked \u25CB still have empty fields.'
+                  : 'Kolom kosong boleh dilengkapi bertahap — simpan draf agar tidak hilang. Bagian bertanda \u25CB masih ada kolom kosongnya.');
+      chk.innerHTML = items + '<div style="margin-top:2px;">' + U.escapeHtml(note) + '</div>';
     }
   }
 
@@ -1080,6 +1125,43 @@
     }).join('');
   }
 
+  // Penjelasan proposal dengan bahasa sederhana: masa berlaku, DP, perubahan
+  // ruang lingkup. Wording DP kondisional ("bila tercantum") agar tidak
+  // bertabrakan dengan model bayar keluarga lain (booking acara, retainer).
+  function renderProposalPlainTerms(com) {
+    const el = document.getElementById('proposal-plain-terms');
+    if (!el) return;
+    const en = isEn();
+    const validUntil = com && (com.proposal_valid_until || com.valid_until);
+    const validity = validUntil
+      ? (en ? ('this proposal and its price are valid until <strong>' + U.escapeHtml(U.formatDateDisplay(validUntil, String(validUntil))) + '</strong> (14 days from issue). After that, price and schedule need re-confirmation before work starts.')
+            : ('proposal &amp; harga ini berlaku sampai <strong>' + U.escapeHtml(U.formatDateDisplay(validUntil, String(validUntil))) + '</strong> (14 hari sejak diterbitkan). Lewat dari itu, harga dan jadwal perlu dikonfirmasi ulang sebelum proyek dimulai.'))
+      : (en ? 'this proposal and its price are valid for <strong>14 days from the date it was issued</strong>. After that, price and schedule need re-confirmation before work starts.'
+            : 'proposal &amp; harga ini berlaku <strong>14 hari sejak diterbitkan</strong>. Lewat dari itu, harga dan jadwal perlu dikonfirmasi ulang sebelum proyek dimulai.');
+    const bullets = en ? [
+      '<strong>Validity:</strong> ' + validity,
+      '<strong>DP (down payment)</strong>, where shown in the payment stages above, is a booking commitment, not an extra fee — it reduces the total package price. The work schedule starts counting once the DP is received; the rest is paid in the following stage(s).',
+      '<strong>Scope changes:</strong> work outside the \u201cIncluded\u201d list is discussed first. If it adds time or cost, Sigit shares the estimate and it only proceeds after your written approval — no surprise charges.',
+      '<strong>SOW</strong> means the written work agreement, i.e. this proposal document.'
+    ] : [
+      '<strong>Masa berlaku:</strong> ' + validity,
+      '<strong>DP (uang muka)</strong>, bila tercantum pada tahap pembayaran di atas, adalah tanda jadi, bukan biaya tambahan — nilainya mengurangi total harga paket. Jadwal pengerjaan mulai dihitung setelah DP diterima; sisanya dibayar pada termin berikutnya.',
+      '<strong>Perubahan ruang lingkup:</strong> pekerjaan di luar daftar \u201cPekerjaan yang Termasuk\u201d dibahas dulu. Bila menambah waktu/biaya, estimasinya disampaikan dan hanya dikerjakan setelah Anda setujui secara tertulis — tidak ada biaya siluman.',
+      '<strong>SOW</strong> artinya kesepakatan kerja tertulis, yaitu dokumen proposal ini.'
+    ];
+    el.innerHTML = '<strong style="font-size:13.5px;">' + (en ? 'In plain terms' : 'Bahasa sederhananya') + '</strong>' +
+      '<ul class="scope-list" style="margin-top:6px;">' + bullets.map(b => '<li>' + b + '</li>').join('') + '</ul>';
+  }
+
+  // Hint gerbang PIN: asal PIN, sesi maks. 12 jam, jangan menebak/membagikan.
+  function renderPinGateHint() {
+    const el = document.getElementById('gate-pin-hint');
+    if (!el) return;
+    el.textContent = isEn()
+      ? 'Your PIN was sent together with this portal link (by email/WhatsApp from the studio) — please do not share it. Once the PIN is accepted, your portal session lasts up to 12 hours on this device; after that you will be asked for the PIN again. Forgot your PIN? Ask Sigit for a new one instead of guessing.'
+      : 'PIN dikirim bersama tautan portal ini (lewat email/WhatsApp dari studio) — jangan bagikan ke orang lain. Setelah PIN benar, sesi portal berlaku maks. 12 jam di perangkat ini; sesudah itu Anda diminta memasukkan PIN lagi. Lupa PIN? Minta PIN baru ke Sigit, jangan coba-coba menebak.';
+  }
+
   function renderClientProposalTerms(com) {
     const termsText = (com && com.payment_terms) || U.getDefaultPaymentTerms(isEn() ? 'en' : 'id');
     const html = U.renderPaymentTermsHtml(termsText, isEn() ? 'en' : 'id');
@@ -1087,6 +1169,7 @@
     if (propTermsEl) propTermsEl.innerHTML = html;
     const agreeTermsEl = document.getElementById('client-agree-terms');
     if (agreeTermsEl) agreeTermsEl.innerHTML = html;
+    renderProposalPlainTerms(com || {});
   }
 
   function renderClientInvoices(data) {
@@ -1119,7 +1202,7 @@
 
     // Family + billing model badges: event/recurring/batch clients see their
     // own payment model on the billing page, not generic DP/pelunasan.
-    const pcfg = Object.assign({}, (C.getBlueprintCustomization && data && C.getBlueprintCustomization(data.blueprint_id)) || {}, (data && data.project_config) || {});
+    const pcfg = (data && data.project_config) || {};
     let famBadgeEl = document.getElementById('client-family-invoice-badges');
     if (!famBadgeEl && agreeCard && agreeCard.parentNode) {
       famBadgeEl = document.createElement('div');
@@ -1949,8 +2032,20 @@
 
     const company = propPayload.company || data.client_name || '';
     const picName = propPayload.picName || data.client_name || '';
-    const email = propPayload.email || data.client_email || '';
-    const wa = propPayload.wa || data.client_wa || (data.commercial && data.commercial.client_wa) || '';
+    // Email/WA dari data permintaan awal (lead/proyek) atau jawaban intake,
+    // supaya klien tidak mengetik ulang kontak yang sudah pernah diberikan.
+    const briefAnswers = (data.project_config && data.project_config.brief_answers && typeof data.project_config.brief_answers === 'object')
+      ? data.project_config.brief_answers : {};
+    let briefEmail = '';
+    let briefWa = '';
+    Object.keys(briefAnswers).forEach(k => {
+      const v = String(briefAnswers[k] || '').trim();
+      if (!v) return;
+      if (!briefEmail && /e-?mail/i.test(k) && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)) briefEmail = v;
+      if (!briefWa && /(wa|whatsapp|phone|telp|hp)/i.test(k) && v.replace(/[^\d]/g, '').length >= 9) briefWa = v;
+    });
+    const email = propPayload.email || data.client_email || (data.commercial && data.commercial.client_email) || briefEmail || '';
+    const wa = propPayload.wa || data.client_wa || (data.commercial && data.commercial.client_wa) || briefWa || '';
     const address = propPayload.address || '';
     const liveUrl = U.sanitizeHttpUrl(urls.live || '') || '';
 
@@ -1961,8 +2056,17 @@
     };
 
     setIfEmpty('prop-company', company);
+    setIfEmpty('prop-pic-name', picName);
     setIfEmpty('prop-email', email);
     setIfEmpty('prop-wa', wa);
+    const prefillHint = document.getElementById('prop-contact-prefill-hint');
+    if (prefillHint) {
+      prefillHint.textContent = (email || wa)
+        ? (isEn() ? 'Email & WhatsApp were filled in automatically from your request details — please check them and correct if needed before submitting.'
+                  : 'Email & WhatsApp terisi otomatis dari data permintaan Anda — periksa dulu, betulkan bila perlu sebelum kirim.')
+        : (isEn() ? 'Fill in an active email & WhatsApp number so the proposal copy and project updates reach you.'
+                  : 'Isi email & nomor WhatsApp aktif agar salinan proposal dan kabar proyek sampai ke Anda.');
+    }
     setIfEmpty('rev-client-name', picName);
     setIfEmpty('rev-client-email', email);
     setIfEmpty('uat-tester-name', picName);
@@ -2051,6 +2155,10 @@
     updateClientFirstStageChromeVisibility(data);
   }
 
+  // Pola status yang sama di semua tahap: "Menunggu Anda / Menunggu Sigit"
+  // + aksi berikutnya yang konkret + batas waktu/SLA-nya. Tanggal diambil
+  // dari data nyata (jatuh tempo invoice, target tahap, masa berlaku
+  // proposal); bila tidak ada tanggal, ditampilkan panduan jujurnya.
   function renderClientNextActionBar(data) {
     const bar = document.getElementById('client-next-action-bar');
     const txtEl = document.getElementById('client-next-action-text');
@@ -2061,6 +2169,7 @@
       return;
     }
 
+    const en = isEn();
     const visiblePages = getVisibleClientPages(data);
     const states = data.latest_states || {};
     const rev = data.review_status || {};
@@ -2068,14 +2177,57 @@
     const com = (data.commercial && typeof data.commercial === 'object') ? data.commercial : {};
     const isAgreed = U.isProjectPriceAgreed ? U.isProjectPriceAgreed(data, invoices) : Boolean(com.price_agreed);
     const numericPrice = U.parseIdrNumber ? U.parseIdrNumber(com.package_price) : 0;
+    const phases = (data.milestones && Array.isArray(data.milestones.phases)) ? data.milestones.phases : [];
+
+    const slaSigit = en
+      ? 'Response target: within 1 business day (Mon\u2013Fri, WIB business hours). Nothing needed from you for now.'
+      : 'Target tanggapan: maks. 1 hari kerja (Senin\u2013Jumat jam kerja WIB). Anda tidak perlu melakukan apa-apa dulu.';
+    const phaseTarget = (pageKey) => {
+      const ph = phases.find(x => x && String(x.page_key || '').trim().toLowerCase() === pageKey && x.target_date);
+      return ph ? U.formatDateDisplay(ph.target_date, String(ph.target_date)) : '';
+    };
+    const targetOr = (pageKey, fallback) => {
+      const td = phaseTarget(pageKey);
+      return td ? ((en ? 'Stage target: ' : 'Target tahap ini: ') + td + '.') : fallback;
+    };
+    const invoiceDeadline = (pool) => {
+      const open = pool.filter(inv => inv.status === 'UNPAID' || inv.status === 'OVERDUE');
+      const dated = open.filter(inv => inv.due_date).sort((a, b) => String(a.due_date).localeCompare(String(b.due_date)));
+      if (dated.length) {
+        const inv = dated[0];
+        const due = U.formatDateDisplay(inv.due_date, String(inv.due_date));
+        return inv.status === 'OVERDUE'
+          ? (en ? ('Due date ' + due + ' has passed \u2014 please settle it so the schedule does not slip further.')
+                : ('Jatuh tempo ' + due + ' sudah lewat \u2014 mohon segera diselesaikan agar jadwal tidak makin bergeser.'))
+          : (en ? ('Due date: ' + due + '. Work continues once payment is received.')
+                : ('Jatuh tempo: ' + due + '. Pengerjaan berlanjut setelah pembayaran diterima.'));
+      }
+      return en ? 'No due date set yet \u2014 settling it sooner keeps the schedule on track.'
+                : 'Belum ada tanggal jatuh tempo \u2014 makin cepat diselesaikan, jadwal makin aman.';
+    };
+    const proposalDeadline = () => {
+      const validUntil = com.proposal_valid_until || com.valid_until || data.proposal_valid_until;
+      if (validUntil) {
+        const d = U.formatDateDisplay(validUntil, String(validUntil));
+        return en ? ('Proposal valid until ' + d + ' (14 days from issue) \u2014 approve before then to keep this price and schedule.')
+                  : ('Proposal berlaku sampai ' + d + ' (14 hari sejak diterbitkan) \u2014 setujui sebelum tanggal itu agar harga & jadwal ini tetap berlaku.');
+      }
+      return en ? 'Proposal is valid for 14 days from issue \u2014 approve within that window to keep this price and schedule.'
+                : 'Proposal berlaku 14 hari sejak diterbitkan \u2014 setujui dalam masa itu agar harga & jadwal ini tetap berlaku.';
+    };
 
     let targetPage = '';
     let message = '';
+    let owner = 'you'; // 'you' = Menunggu Anda, 'sigit' = Menunggu Sigit
+    let deadline = '';
 
     const revNeed = visiblePages.find(p => rev[p.key] && rev[p.key].status === 'REVISION_NEEDED');
     if (revNeed) {
       targetPage = revNeed.key;
+      owner = 'you';
       message = t('next.revision', 'Ada catatan penyesuaian dari pengembang pada salah satu dokumen.') + ' (' + getPageLabel(targetPage) + ')';
+      deadline = targetOr(targetPage, en ? 'Please fix it soon \u2014 the next stage is waiting on this revision.'
+                                         : 'Mohon segera diperbaiki \u2014 tahap berikutnya menunggu revisi ini.');
     } else {
       for (let i = 0; i < visiblePages.length; i++) {
         const p = visiblePages[i];
@@ -2084,33 +2236,43 @@
           if (isCustomInvoiceStage(p)) {
             if (!isAgreed && numericPrice > 0) {
               targetPage = p.key;
-              message = isEn() ? 'Next step: Confirm the agreed package price/fee in ' + getPageLabel(p.key) + '.' : 'Langkah berikut: Konfirmasikan kesepakatan harga/biaya proyek di ' + getPageLabel(p.key) + '.';
+              owner = 'you';
+              message = en ? 'Confirm the agreed package price/fee in ' + getPageLabel(p.key) + '.' : 'Konfirmasikan kesepakatan harga/biaya proyek di ' + getPageLabel(p.key) + '.';
+              deadline = proposalDeadline();
               break;
             }
             if (invoices.some(inv => inv.status !== 'PAID' && inv.status !== 'VERIFYING')) {
               targetPage = p.key;
-              message = t('next.invoice', 'Langkah berikut: Selesaikan pembayaran tagihan yang aktif agar pengerjaan berlanjut.');
+              owner = 'you';
+              message = t('next.invoice', 'Selesaikan pembayaran tagihan yang aktif agar pengerjaan berlanjut.');
+              deadline = invoiceDeadline(invoices);
               break;
             }
             if (invoices.some(inv => inv.status === 'VERIFYING') && !isClientPageStageDone(p.key, data)) {
               targetPage = p.key;
-              message = isEn() ? 'Payment proof received and is being verified by the studio.' : 'Bukti pembayaran telah dikirim dan sedang diverifikasi oleh tim studio.';
+              owner = 'sigit';
+              message = en ? 'Payment proof received and is being verified by Sigit.' : 'Bukti pembayaran sudah diterima dan sedang diverifikasi Sigit.';
+              deadline = slaSigit;
               break;
             }
             continue;
           }
           if (!isClientPageStageDone(p.key, data)) {
             targetPage = p.key;
-            message = isEn()
-              ? ('Current active stage: ' + getPageLabel(p.key) + ' (in progress by the studio).')
-              : ('Tahap aktif saat ini: ' + getPageLabel(p.key) + ' (sedang dikerjakan oleh tim studio).');
+            owner = 'sigit';
+            message = en
+              ? ('Current active stage: ' + getPageLabel(p.key) + ' \u2014 being worked on by Sigit.')
+              : ('Tahap aktif saat ini: ' + getPageLabel(p.key) + ' \u2014 sedang dikerjakan Sigit.');
+            deadline = targetOr(p.key, slaSigit);
             break;
           }
           continue;
         }
         if (p.key === 'proposal' && (!states.proposal || states.proposal.mode !== 'SUBMIT') && !isClientPageStageDone('proposal', data)) {
           targetPage = 'proposal';
-          message = t('next.proposal', 'Langkah berikut: Tinjau dan setujui proposal kerja sama proyek.');
+          owner = 'you';
+          message = t('next.proposal', 'Tinjau dan setujui proposal kerja sama proyek.');
+          deadline = proposalDeadline();
           break;
         }
         if (p.key === 'invoice') {
@@ -2118,49 +2280,85 @@
           const stageInvs = invMatch.matched.length ? invMatch.matched : invMatch.all;
           if (!isAgreed && numericPrice > 0) {
             targetPage = 'invoice';
-            message = isEn() ? 'Next step: Confirm the agreed package price/fee in Invoice.' : 'Langkah berikut: Konfirmasikan kesepakatan harga/biaya proyek di menu Tagihan.';
+            owner = 'you';
+            message = en ? 'Confirm the agreed package price/fee in Invoice.' : 'Konfirmasikan kesepakatan harga/biaya proyek di menu Tagihan.';
+            deadline = proposalDeadline();
             break;
           }
           if (stageInvs.some(inv => inv.status !== 'PAID' && inv.status !== 'VERIFYING')) {
             targetPage = 'invoice';
-            message = t('next.invoice', 'Langkah berikut: Selesaikan pembayaran tagihan yang aktif agar pengerjaan berlanjut.');
+            owner = 'you';
+            message = t('next.invoice', 'Selesaikan pembayaran tagihan yang aktif agar pengerjaan berlanjut.');
+            deadline = invoiceDeadline(stageInvs);
             break;
           }
           if (stageInvs.some(inv => inv.status === 'VERIFYING') && !isClientPageStageDone('invoice', data)) {
             targetPage = 'invoice';
-            message = isEn() ? 'Payment proof received and is being verified by the studio.' : 'Bukti pembayaran telah dikirim dan sedang diverifikasi oleh tim studio.';
+            owner = 'sigit';
+            message = en ? 'Payment proof received and is being verified by Sigit.' : 'Bukti pembayaran sudah diterima dan sedang diverifikasi Sigit.';
+            deadline = slaSigit;
             break;
           }
           continue;
         }
         if (p.key === 'data' && (!states.data || states.data.mode !== 'SUBMIT') && !isClientPageStageDone('data', data)) {
           targetPage = 'data';
-          message = t('next.data', 'Langkah berikut: Lengkapi materi dan informasi bisnis yang diperlukan tim studio.');
+          owner = 'you';
+          const comp = computeDataCompleteness();
+          message = t('next.data', 'Lengkapi materi dan informasi bisnis yang diperlukan tim studio.') +
+            (comp.total ? (en ? (' Data completeness so far: ' + comp.pct + '%.') : (' Kelengkapan data saat ini: ' + comp.pct + '%.')) : '');
+          deadline = targetOr('data', en ? 'Complete it before the next work stage starts \u2014 you can fill it gradually and save a draft.'
+                                        : 'Lengkapi sebelum pengerjaan tahap berikutnya dimulai \u2014 boleh bertahap, simpan sebagai draf.');
           break;
         }
         if (p.key === 'uat' && (!states.uat || states.uat.mode !== 'SUBMIT') && !isClientPageStageDone('uat', data)) {
           targetPage = 'uat';
-          message = t('next.uat', 'Langkah berikut: Uji hasil pengerjaan dan beri persetujuan sebelum rilis.');
+          owner = 'you';
+          message = t('next.uat', 'Uji hasil pengerjaan dan beri persetujuan sebelum rilis.');
+          deadline = targetOr('uat', en ? 'No hard deadline, but the release is waiting on your approval.'
+                                       : 'Tidak ada tenggat kaku, tapi rilis menunggu persetujuan Anda.');
           break;
         }
         if (p.key === 'golive' && (!states.golive || states.golive.mode !== 'SUBMIT') && !isClientPageStageDone('golive', data)) {
           targetPage = 'golive';
-          message = t('next.golive', 'Langkah berikut: Periksa daftar kesiapan peluncuran website.');
+          owner = 'you';
+          message = t('next.golive', 'Periksa daftar kesiapan peluncuran website.');
+          deadline = targetOr('golive', en ? 'No hard deadline, but launch is waiting on this checklist.'
+                                          : 'Tidak ada tenggat kaku, tapi peluncuran menunggu daftar periksa ini.');
           break;
         }
         if (p.key === 'bast' && (!states.bast || states.bast.mode !== 'SUBMIT') && !isClientPageStageDone('bast', data)) {
           targetPage = 'bast';
-          message = t('next.bast', 'Langkah berikut: Konfirmasi serah terima akhir proyek (BAST).');
+          owner = 'you';
+          message = t('next.bast', 'Konfirmasi serah terima akhir proyek (BAST).');
+          deadline = targetOr('bast', en ? 'No hard deadline, but project closing and warranty start from this sign-off.'
+                                        : 'Tidak ada tenggat kaku, tapi penutupan proyek & masa garansi dihitung dari persetujuan ini.');
           break;
         }
       }
       if (!targetPage && !message) {
-        message = t('next.all_good', 'Semua dokumen tahap aktif sudah terkirim. Pantau progres terbaru di Ringkasan.');
+        const pendingReview = visiblePages.find(p => rev[p.key] && rev[p.key].status === 'PENDING_REVIEW');
+        owner = 'sigit';
+        if (pendingReview) {
+          targetPage = pendingReview.key;
+          message = en ? ('Your document in ' + getPageLabel(pendingReview.key) + ' has been submitted and is being reviewed by Sigit.')
+                       : ('Dokumen Anda di ' + getPageLabel(pendingReview.key) + ' sudah terkirim dan sedang ditinjau Sigit.');
+          deadline = slaSigit;
+        } else {
+          message = t('next.all_good', 'Semua dokumen tahap aktif sudah terkirim. Pantau progres terbaru di Ringkasan.');
+          deadline = en ? 'Nothing needed from you right now.' : 'Tidak ada aksi yang ditunggu dari Anda saat ini.';
+        }
       }
     }
 
+    const ownerLabel = owner === 'sigit'
+      ? (en ? 'Waiting on Sigit' : 'Menunggu Sigit')
+      : (en ? 'Waiting on you' : 'Menunggu Anda');
+    const cleanMessage = String(message || '').replace(/^(Langkah berikut|Next step)\s*:\s*/i, '');
+    bar.dataset.owner = owner;
     bar.classList.remove('hidden');
-    txtEl.textContent = message;
+    txtEl.innerHTML = '<strong>' + U.escapeHtml(ownerLabel) + ':</strong> ' + U.escapeHtml(cleanMessage) +
+      (deadline ? ' <span class="hint">' + U.escapeHtml((en ? 'Deadline/SLA: ' : 'Batas/SLA: ') + deadline) + '</span>' : '');
     if (targetPage && Api.HubState.currentPage !== targetPage) {
       btn.dataset.targetPage = targetPage;
       btn.classList.remove('hidden');
@@ -3297,6 +3495,8 @@
   }
 
   function bindClientPortalEvents() {
+    renderPinGateHint();
+    global.addEventListener('agencyhub:lang-changed', renderPinGateHint);
     const portalTabs = document.getElementById('portal-nav-tabs');
     portalTabs.addEventListener('click', (e) => {
       const btn = e.target.closest('[data-nav-page]');
