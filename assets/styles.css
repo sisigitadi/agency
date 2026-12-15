@@ -823,7 +823,8 @@ code, .mono {
   border: 1.8px solid currentColor;
   max-width: 100%;
   white-space: normal;
-  word-break: break-word;
+  overflow-wrap: break-word;
+  word-break: normal;
   line-height: 1.3;
 }
 .badge-neutral { background: var(--subtle); color: var(--ink); border-color: var(--subtle-border); }
@@ -854,6 +855,12 @@ code, .mono {
   border: 1px solid var(--ok-border); border-radius: 999px; padding: 4px 10px 4px 5px;
   background: var(--surface, #fff); color: var(--ok-ink);
   font-size: 12.5px; display: inline-flex; align-items: center; gap: 7px;
+  max-width: 100%; flex-wrap: wrap; overflow-wrap: break-word; word-break: normal;
+}
+/* Badge termin (mis. PELUNASAN) tidak boleh menyusut sampai kata patah:
+   kalau chip sempit, badge utuh turun ke baris berikutnya. */
+.family-stage-chips li .badge {
+  flex: none; white-space: nowrap; overflow-wrap: normal; word-break: normal;
 }
 .family-stage-chips li::before {
   content: counter(fam-stage); display: inline-flex; align-items: center; justify-content: center;
@@ -3717,9 +3724,11 @@ img, video { height: auto; }
   height: 28px;
 }
 
-/* Kata/URL panjang tidak mendorong layout keluar layar */
-.badge, .project-pill, .sync-badge, .queue-tile, .details-card,
+/* Kata/URL panjang tidak mendorong layout keluar layar; badge cukup
+   break-word agar kata normal (PELUNASAN) tidak patah per huruf. */
+.project-pill, .sync-badge, .queue-tile, .details-card,
 .greeting-bar, .brand-mismatch-banner { overflow-wrap: anywhere; }
+.badge { overflow-wrap: break-word; word-break: normal; }
 .table-wrap, .summary-table-wrap { max-width: 100%; -webkit-overflow-scrolling: touch; }
 
 /* Tablet: dua kolom tetap lega, header tidak sesak */

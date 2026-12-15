@@ -3768,7 +3768,7 @@ test('92. GAS Backend auto-renames portal-created folder on client_name change w
   assert(backendGs.includes('invoice_label: sanitizeSingleLine_(parsed.invoice_label'), 'normalize preserves invoice label');
   const stylesCss = fs.readFileSync(path.join(ROOT, 'assets/styles.css'), 'utf8');
   assert(stylesCss.includes('background: #14532D;\n  color: #FFFFFF;'), 'workflow step numbers use high-contrast white on dark green');
-  assert(indexHtml.includes('20261215r115'), 'assets bumped to r115');
+  assert(indexHtml.includes('20261215r116'), 'assets bumped to r116');
   assert(stylesCss.includes('.sync-icon-badge,\n.btn-icon-only { width: 44px;'), 'icon controls are 44px tap targets');
   assert(stylesCss.includes('.ah-date-cell { height: 44px; }'), 'date cells are 44px tap targets');
   assert(stylesCss.includes('img, svg, video, canvas { max-width: 100%; }'), 'media never overflows its container');
@@ -4012,6 +4012,10 @@ test('92. GAS Backend auto-renames portal-created folder on client_name change w
     assert(intake3.includes('Website Kompetitor / Pembanding') && intake3.includes('Competitor / Comparison Websites'), 'visibility reference labels ID+EN');
     assert(intake3.includes('routingAnswersByBlueprint'), 'routing answer preserved per blueprint');
     assert(intake3.includes("w.classList.contains('hidden')) ? ''"), 'hidden website fields not submitted for other families');
+    const css3 = fs.readFileSync(path.join(ROOT, 'assets/styles.css'), 'utf8');
+    assert(css3.includes('.family-stage-chips li .badge {\n  flex: none; white-space: nowrap; overflow-wrap: normal; word-break: normal;'), 'termin badge PELUNASAN never breaks per letter');
+    assert(css3.includes('max-width: 100%; flex-wrap: wrap; overflow-wrap: break-word; word-break: normal;'), 'stage chip wraps whole badge on narrow screens');
+    assert(!css3.includes('.badge, .project-pill'), 'badge not forced overflow-wrap anywhere');
     passed += 1;
   }
 
