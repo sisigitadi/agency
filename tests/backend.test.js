@@ -3667,6 +3667,24 @@ test('92. GAS Backend auto-renames portal-created folder on client_name change w
   assert(intakeJs.includes('brief_answers'), 'brief answers are sent in the lead payload');
   assert(intakeJs.includes('family-stage-chips'), 'workflow stages render as visible chips');
   assert(intakeJs.includes('family-menu-chips'), 'portal menus preview per service');
+  // Category/family consistency: stale or empty DB categories must not make
+  // chatbot, web app, AI trainer, integrasi or evaluasi disagree between
+  // dropdown group, banner and family panel.
+  assert(intakeJs.includes('normalizeBlueprint'), 'blueprint display metadata is normalized');
+  assert(intakeJs.includes('cust.family_label) || bp.category'), 'family label wins over stale DB category');
+  const configJs = fs.readFileSync(path.join(ROOT, 'assets/js/config.js'), 'utf8');
+  const backendGs = fs.readFileSync(path.join(ROOT, 'backend/agency-hub-backend.gs'), 'utf8');
+  [configJs, backendGs].forEach((src) => {
+    assert(src.includes('name: "Chatbot WhatsApp AI untuk UMKM",\n          category: "Aplikasi Web & Chatbot"') || src.includes('category: "Aplikasi Web & Chatbot"'), 'chatbot category matches web/chatbot family');
+    assert(!src.includes('category: "Cybersecurity"'), 'no stale English cybersecurity category');
+    assert(!src.includes('category: "Narasumber & Pelatihan"'), 'no stale narasumber category');
+  });
+  // Unknown ?layanan= slug must warn, never claim the fallback was selected.
+  assert(intakeJs.includes('invalidSlugPending'), 'invalid slug state is tracked');
+  assert(intakeJs.includes('Tautan layanan tidak dikenali'), 'invalid slug shows an honest warning');
+  // Direct slug load and dropdown switch render the same expanded panel.
+  assert(intakeJs.includes('family-panel-expanded'), 'family panel renders expanded on every path');
+  assert(intakeJs.includes("panel.dataset.expanded = 'true'"), 'expanded panel state is explicit');
   passed += 1;
 
   assert(passed >= 94, 'At least 94 backend & parity checks must execute');

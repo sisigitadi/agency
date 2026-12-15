@@ -2440,7 +2440,7 @@ function getDefaultBlueprintsSeed_() {
     {
           blueprint_id: "NARASUMBER_AI_CYBER",
           name: "Narasumber AI & Cybersecurity",
-          category: "Narasumber & Pelatihan",
+          category: "Acara & Pelatihan",
           default_price: "Ditentukan Setelah Discovery Brief",
           default_dp_percent: "DP booking tanggal / pelunasan acara",
           default_timeline: "Menyesuaikan Hasil Discovery Brief",
@@ -2499,7 +2499,7 @@ function getDefaultBlueprintsSeed_() {
     {
           blueprint_id: "AUDIT_KEAMANAN_WEBSITE",
           name: "Audit Keamanan Website & Hardening Server",
-          category: "Cybersecurity",
+          category: "Keamanan Siber",
           default_price: "Ditentukan Setelah Discovery Brief",
           default_dp_percent: "DP 50% / Pelunasan 50%",
           default_timeline: "Menyesuaikan Hasil Discovery Brief",
@@ -2676,7 +2676,7 @@ function getDefaultBlueprintsSeed_() {
     {
           blueprint_id: "WEB_APP_MVP",
           name: "Pembuatan Web App & MVP",
-          category: "Aplikasi Web",
+          category: "Aplikasi Web & Chatbot",
           default_price: "Ditentukan Setelah Discovery Brief",
           default_dp_percent: "DP 50% / Pelunasan 50%",
           default_timeline: "Menyesuaikan Hasil Discovery Brief",
@@ -2735,7 +2735,7 @@ function getDefaultBlueprintsSeed_() {
     {
           blueprint_id: "KONSULTAN_WAZUH_SIEM",
           name: "Konsultan Wazuh SIEM & Monitoring SOC",
-          category: "Cybersecurity",
+          category: "Keamanan Siber",
           default_price: "Ditentukan Setelah Discovery Brief",
           default_dp_percent: "DP 50% / Pelunasan 50%",
           default_timeline: "Menyesuaikan Hasil Discovery Brief",
@@ -2794,7 +2794,7 @@ function getDefaultBlueprintsSeed_() {
     {
           blueprint_id: "PELATIHAN_PROMPT_ENGINEERING",
           name: "Pelatihan Prompt Engineering",
-          category: "Narasumber & Pelatihan",
+          category: "Acara & Pelatihan",
           default_price: "Ditentukan Setelah Discovery Brief",
           default_dp_percent: "DP 50% / Pelunasan 50%",
           default_timeline: "Menyesuaikan Hasil Discovery Brief",
@@ -2853,7 +2853,7 @@ function getDefaultBlueprintsSeed_() {
     {
           blueprint_id: "CHATBOT_WHATSAPP_AI",
           name: "Chatbot WhatsApp AI untuk UMKM",
-          category: "AI & Data",
+          category: "Aplikasi Web & Chatbot",
           default_price: "Ditentukan Setelah Discovery Brief",
           default_dp_percent: "DP 50% / Pelunasan 50%",
           default_timeline: "Menyesuaikan Hasil Discovery Brief",
@@ -2912,7 +2912,7 @@ function getDefaultBlueprintsSeed_() {
     {
           blueprint_id: "KEAMANAN_SIBER_UMKM",
           name: "Keamanan Siber untuk UMKM",
-          category: "Cybersecurity",
+          category: "Keamanan Siber",
           default_price: "Ditentukan Setelah Discovery Brief",
           default_dp_percent: "DP 50% / Pelunasan 50%",
           default_timeline: "Menyesuaikan Hasil Discovery Brief",

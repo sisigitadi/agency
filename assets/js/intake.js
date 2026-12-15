@@ -83,7 +83,7 @@
     }).join('');
   }
 
-  function renderBlueprintsSelect(blueprints, selectedId, preselected) {
+  function renderBlueprintsSelect(blueprints, selectedId, preselected, invalidSlug) {
     const sel = document.getElementById('req-blueprint-id');
     const hintEl = document.getElementById('req-blueprint-hint');
     const customWrap = document.getElementById('req-custom-service-wrap');
@@ -95,7 +95,21 @@
     const backendList = Array.isArray(blueprints) ? blueprints.filter(b => b && b.blueprint_id) : [];
     const seenIds = new Set(backendList.map(b => b.blueprint_id));
     const merged = backendList.concat((C.DEFAULT_BLUEPRINTS || []).filter(b => !seenIds.has(b.blueprint_id)));
-    const allList = merged.length ? merged : C.DEFAULT_BLUEPRINTS;
+    // Normalize display metadata: older DB rows can carry an empty or stale
+    // category (e.g. chatbot filed under AI & Data, AI trainer with none).
+    // The customization family label is the single source of truth so the
+    // dropdown group, selected-service banner and family panel always agree.
+    const defaultsById = {};
+    (C.DEFAULT_BLUEPRINTS || []).forEach(b => { defaultsById[b.blueprint_id] = b; });
+    const normalizeBlueprint = (bp) => {
+      const def = defaultsById[bp.blueprint_id] || {};
+      const cust = C.getBlueprintCustomization ? C.getBlueprintCustomization(bp.blueprint_id) : null;
+      return Object.assign({}, def, bp, {
+        name: bp.name || def.name || bp.blueprint_id,
+        category: (cust && cust.family_label) || bp.category || def.category || 'Lainnya'
+      });
+    };
+    const allList = (merged.length ? merged : C.DEFAULT_BLUEPRINTS).map(normalizeBlueprint);
     const internalIds = C.INTERNAL_BLUEPRINT_IDS || [];
     const list = allList.filter(bp => internalIds.indexOf(bp.blueprint_id) === -1 || bp.blueprint_id === selectedId);
     const groups = {};
@@ -111,10 +125,23 @@
     }
 
     const summaryEl = document.getElementById('intake-selected-service');
+    let invalidSlugPending = Boolean(invalidSlug);
     const updateHint = (fromUser) => {
+      if (fromUser) invalidSlugPending = false;
       if (summaryEl) {
         const bp = list.find(b => b.blueprint_id === sel.value);
-        if (bp) {
+        if (invalidSlugPending) {
+          // Never claim a fallback service was "selected" by an unknown
+          // ?layanan= slug: warn plainly until the visitor picks a service.
+          summaryEl.classList.remove('hidden', 'alert-ok');
+          summaryEl.classList.add('alert-warn');
+          summaryEl.innerHTML = '<strong>' + U.escapeHtml(isEn() ? 'Service link not recognized:' : 'Tautan layanan tidak dikenali:') + '</strong> '
+            + U.escapeHtml(isEn()
+              ? 'the service in the link was not found, so nothing was preselected. Please choose a service below.'
+              : 'layanan pada tautan tidak ditemukan, jadi tidak ada layanan yang dipilih otomatis. Silakan pilih jenis layanan di bawah.');
+        } else if (bp) {
+          summaryEl.classList.remove('alert-warn');
+          summaryEl.classList.add('alert-ok');
           summaryEl.classList.remove('hidden');
           summaryEl.innerHTML = '<strong>' + U.escapeHtml(isEn() ? 'Selected service:' : 'Layanan terpilih:') + '</strong> '
             + U.escapeHtml(bp.name)
@@ -142,6 +169,8 @@
           const portalMenus = (C.PAGES || []).filter(pg => cust.active_pages && cust.active_pages[pg.key])
             .map(pg => (cust.page_labels && cust.page_labels[pg.key]) || pg.label.replace(/^\d+\.\s*/, ''));
           panel.classList.remove('hidden');
+          panel.classList.add('family-panel-expanded');
+          panel.dataset.expanded = 'true';
           panel.innerHTML =
             '<div class="family-panel-head"><strong>' + U.escapeHtml(bp ? bp.name : cust.family_label) + '</strong>'
             + ' <span class="badge badge-accent">' + U.escapeHtml(cust.family_label) + '</span>'
@@ -160,7 +189,7 @@
             + '<div class="field"><label for="req-routing-answer">' + U.escapeHtml(cust.routing_question) + '</label>'
             + '<select id="req-routing-answer">' + cust.routing_options.map(o => '<option>' + U.escapeHtml(o) + '</option>').join('') + '</select></div>'
             + '</div>';
-        } else { panel.classList.add('hidden'); panel.innerHTML = ''; }
+        } else { panel.classList.add('hidden'); panel.classList.remove('family-panel-expanded'); delete panel.dataset.expanded; panel.innerHTML = ''; }
       }
       // Generic website fields only make sense for web/security/visibility work;
       // hide them for events, AI/data, content and retainer briefs.
@@ -403,8 +432,9 @@
 
       const topicSlug = String(new URLSearchParams(location.search).get('layanan') || '').trim().toLowerCase().replace(/^\/+|\/+$/g, '');
       const topicBp = (C.SERVICE_TOPICS || {})[topicSlug];
+      const invalidSlug = Boolean(topicSlug && !topicBp);
       const selectedBp = topicBp || ((res.invite && res.invite.preset_blueprint_id) ? res.invite.preset_blueprint_id : 'WEB_APP_MVP');
-      renderBlueprintsSelect(res.blueprints, selectedBp, Boolean(topicBp));
+      renderBlueprintsSelect(res.blueprints, selectedBp, Boolean(topicBp), invalidSlug);
 
       const extraDetails = document.getElementById('intake-extra-details');
       if (extraDetails) extraDetails.open = false;

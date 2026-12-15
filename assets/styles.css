@@ -844,6 +844,7 @@ code, .mono {
 .alert-err { background: var(--err-bg); color: var(--err-ink); border-color: var(--err-border); }
 
 /* Per-service intake customization panel */
+.family-panel-expanded { display: block; }
 .family-panel-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 15px; }
 .family-stage-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; counter-reset: fam-stage; }
 .family-stage-chips li {
