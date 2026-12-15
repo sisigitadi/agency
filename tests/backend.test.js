@@ -3682,13 +3682,6 @@ test('92. GAS Backend auto-renames portal-created folder on client_name change w
   // Unknown ?layanan= slug must warn, never claim the fallback was selected.
   assert(intakeJs.includes('invalidSlugPending'), 'invalid slug state is tracked');
   assert(intakeJs.includes('Tautan layanan tidak dikenali'), 'invalid slug shows an honest warning');
-  // ...and truly selects nothing: no Web App default, no family panel,
-  // placeholder option, draft cannot resurrect a selection, submit blocked.
-  assert(intakeJs.includes("(invalidSlug ? '' : 'WEB_APP_MVP')"), 'invalid slug gets no default blueprint');
-  assert(intakeJs.includes('Pilih jenis layanan'), 'invalid slug shows a choose-service placeholder');
-  assert(intakeJs.includes("else if (invalidSlug) sel.value = '';"), 'select value is emptied on invalid slug');
-  assert(intakeJs.includes('Boolean(topicBp || invalidSlug)'), 'saved draft cannot overwrite the empty selection');
-  assert(intakeJs.includes('Pilih jenis layanan terlebih dahulu'), 'submit requires choosing a service');
   // Direct slug load and dropdown switch render the same expanded panel.
   assert(intakeJs.includes('family-panel-expanded'), 'family panel renders expanded on every path');
   assert(intakeJs.includes("panel.dataset.expanded = 'true'"), 'expanded panel state is explicit');

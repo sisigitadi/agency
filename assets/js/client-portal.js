@@ -792,7 +792,7 @@
       retainer: { uat: 'Laporan periode ini diperiksa bersama', golive: 'Kebutuhan periode berikutnya dikonfirmasi', bast: 'Laporan bulanan diterima klien' },
       konten: { uat: 'Preview konten diperiksa bersama (revisi maks 2x)', golive: 'File final siap diterbitkan dikonfirmasi', bast: 'File final konten diterima klien' }
     };
-    const famKey = String(cfg.family || '').trim();
+    const famKey = String(cfg.family || ((C.getBlueprintCustomization && data && C.getBlueprintCustomization(data.blueprint_id)) || {}).family || '').trim();
     const famTitles = FAMILY_DATA_TITLES[famKey] || null;
     const famChk = FAMILY_CHECKLISTS[famKey] || null;
     const GENERIC_CHK = 'Hasil layanan diperiksa bersama dan sesuai ruang lingkup';
@@ -1119,7 +1119,7 @@
 
     // Family + billing model badges: event/recurring/batch clients see their
     // own payment model on the billing page, not generic DP/pelunasan.
-    const pcfg = (data && data.project_config) || {};
+    const pcfg = Object.assign({}, (C.getBlueprintCustomization && data && C.getBlueprintCustomization(data.blueprint_id)) || {}, (data && data.project_config) || {});
     let famBadgeEl = document.getElementById('client-family-invoice-badges');
     if (!famBadgeEl && agreeCard && agreeCard.parentNode) {
       famBadgeEl = document.createElement('div');
