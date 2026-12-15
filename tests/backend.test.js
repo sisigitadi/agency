@@ -3658,7 +3658,18 @@ test('92. GAS Backend auto-renames portal-created folder on client_name change w
   assert.strictEqual(mDriveOk.drive_folder_id, '1MockCustomDriveFolder91');
   passed += 1;
 
-  assert(passed >= 93, 'At least 93 backend & parity checks must execute');
+  // Intake customization must be visibly per-service, not one generic template:
+  // full-width family panel, real brief inputs, answers in the lead payload.
+  const intakeJs = fs.readFileSync(path.join(ROOT, 'assets/js/intake.js'), 'utf8');
+  const indexHtml = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+  assert(indexHtml.includes('<section id="intake-family-panel"'), 'family panel is a full-width section');
+  assert(intakeJs.includes('data-brief-field'), 'per-service brief fields render as real inputs');
+  assert(intakeJs.includes('brief_answers'), 'brief answers are sent in the lead payload');
+  assert(intakeJs.includes('family-stage-chips'), 'workflow stages render as visible chips');
+  assert(intakeJs.includes('family-menu-chips'), 'portal menus preview per service');
+  passed += 1;
+
+  assert(passed >= 94, 'At least 94 backend & parity checks must execute');
   console.log('ALL_' + passed + '_BACKEND_TESTS: PASSED');
 })().catch((err) => {
   console.error('ASYNC_TEST_FAILED:', err);

@@ -18,6 +18,19 @@
 
   const DRAFT_PREFIX = 'agency_hub_intake_draft_';
   let editingIntakeAttIdx = -1;
+  // Answers to per-service brief fields, kept per blueprint so switching
+  // services back and forth never loses what the client already typed.
+  const briefAnswersByBlueprint = {};
+
+  let lastRenderedBlueprintId = '';
+  function captureBriefAnswers() {
+    if (!lastRenderedBlueprintId) return;
+    const inputs = document.querySelectorAll('[data-brief-field]');
+    if (!inputs.length) return;
+    const answers = {};
+    inputs.forEach(inp => { answers[inp.getAttribute('data-brief-field')] = inp.value.trim(); });
+    briefAnswersByBlueprint[lastRenderedBlueprintId] = answers;
+  }
 
   function getIntakeDraftKey() {
     return DRAFT_PREFIX + (Api.HubState.inviteToken || Api.HubState.inviteCode || 'PUBLIC');
@@ -121,19 +134,46 @@
           + (slug ? (isEn() ? ' Details: sigitadi.id/' : ' Detail layanan: sigitadi.id/') + slug : '');
       }
       const panel = document.getElementById('intake-family-panel');
+      const cust = C.getBlueprintCustomization ? C.getBlueprintCustomization(sel.value) : null;
       if (panel) {
-        const cust = C.getBlueprintCustomization ? C.getBlueprintCustomization(sel.value) : null;
         if (cust) {
+          const bp = list.find(b => b.blueprint_id === sel.value);
+          const savedAnswers = briefAnswersByBlueprint[sel.value] || {};
+          const portalMenus = (C.PAGES || []).filter(pg => cust.active_pages && cust.active_pages[pg.key])
+            .map(pg => (cust.page_labels && cust.page_labels[pg.key]) || pg.label.replace(/^\d+\.\s*/, ''));
           panel.classList.remove('hidden');
-          panel.innerHTML = '<strong>' + U.escapeHtml(cust.family_label) + '</strong> \u00b7 '
-            + U.escapeHtml(isEn() ? 'Billing: ' : 'Pembayaran: ') + U.escapeHtml(cust.invoice_label)
-            + '<br><span class="hint">' + U.escapeHtml(isEn() ? 'Workflow: ' : 'Alur kerja: ')
-            + U.escapeHtml(cust.stages.map(st => st.title).join(' \u2192 ')) + '</span>'
-            + '<br><span class="hint">' + U.escapeHtml(isEn() ? 'Please include in your brief: ' : 'Cantumkan di ringkasan kebutuhan: ')
-            + U.escapeHtml(cust.intake_fields.join('; ')) + '</span>'
-            + '<br><label for="req-routing-answer">' + U.escapeHtml(cust.routing_question) + '</label>'
-            + '<select id="req-routing-answer">' + cust.routing_options.map(o => '<option>' + U.escapeHtml(o) + '</option>').join('') + '</select>';
+          panel.innerHTML =
+            '<div class="family-panel-head"><strong>' + U.escapeHtml(bp ? bp.name : cust.family_label) + '</strong>'
+            + ' <span class="badge badge-accent">' + U.escapeHtml(cust.family_label) + '</span>'
+            + ' <span class="badge">' + U.escapeHtml(isEn() ? 'Billing: ' : 'Pembayaran: ') + U.escapeHtml(cust.invoice_label) + '</span></div>'
+            + '<div class="hint" style="margin:8px 0 4px;">' + U.escapeHtml(isEn() ? 'Workflow for this service:' : 'Alur kerja layanan ini:') + '</div>'
+            + '<ol class="family-stage-chips">' + cust.stages.map(st =>
+              '<li>' + U.escapeHtml(st.title) + (st.termin_badge ? ' <span class="badge">' + U.escapeHtml(st.termin_badge) + '</span>' : '') + '</li>').join('') + '</ol>'
+            + '<div class="hint" style="margin:8px 0 4px;">' + U.escapeHtml(isEn() ? 'Your client portal will include:' : 'Portal klien Anda nanti berisi:') + '</div>'
+            + '<div class="family-menu-chips">' + portalMenus.map(m => '<span class="badge">' + U.escapeHtml(m) + '</span>').join('') + '</div>'
+            + '<div class="grid-2" style="margin-top:12px;">'
+            + cust.intake_fields.map((field, idx) =>
+              '<div class="field"><label for="req-brief-field-' + idx + '">' + U.escapeHtml(field)
+              + ' <span class="hint">(' + U.escapeHtml(isEn() ? 'optional' : 'opsional') + ')</span></label>'
+              + '<input type="text" id="req-brief-field-' + idx + '" data-brief-field="' + U.escapeHtml(field)
+              + '" value="' + U.escapeHtml(savedAnswers[field] || '') + '"></div>').join('')
+            + '<div class="field"><label for="req-routing-answer">' + U.escapeHtml(cust.routing_question) + '</label>'
+            + '<select id="req-routing-answer">' + cust.routing_options.map(o => '<option>' + U.escapeHtml(o) + '</option>').join('') + '</select></div>'
+            + '</div>';
         } else { panel.classList.add('hidden'); panel.innerHTML = ''; }
+      }
+      // Generic website fields only make sense for web/security/visibility work;
+      // hide them for events, AI/data, content and retainer briefs.
+      const showWebFields = !cust || ['web', 'keamanan', 'visibilitas'].indexOf(cust.family) !== -1;
+      ['req-existing-domain-wrap', 'req-reference-urls-wrap'].forEach(id => {
+        const wrap = document.getElementById(id);
+        if (wrap) wrap.classList.toggle('hidden', !showWebFields);
+      });
+      const briefEl = document.getElementById('req-brief-summary');
+      if (briefEl && cust) {
+        briefEl.placeholder = isEn()
+          ? 'Tell us about your ' + cust.family_label.toLowerCase() + ' needs: ' + cust.intake_fields.join('; ').toLowerCase() + '...'
+          : 'Ceritakan kebutuhan ' + cust.family_label.toLowerCase() + ' Anda: ' + cust.intake_fields.join('; ').toLowerCase() + '...';
       }
       const isCustom = sel.value === 'CUSTOM_BLANK';
       if (customWrap) customWrap.classList.toggle('hidden', !isCustom);
@@ -144,8 +184,9 @@
         }
       }
     };
-    sel.onchange = () => updateHint(true);
+    sel.onchange = () => { captureBriefAnswers(); updateHint(true); lastRenderedBlueprintId = sel.value; };
     updateHint(false);
+    lastRenderedBlueprintId = sel.value;
   }
 
   function collectIntakeFields() {
@@ -174,7 +215,14 @@
       targetDeadline: U.toDateInputIso(document.getElementById('req-target-deadline').value),
       referenceUrls: document.getElementById('req-reference-urls').value.trim(),
       existingDomain: document.getElementById('req-existing-domain').value.trim(),
-      routingAnswer: (document.getElementById('req-routing-answer') || {}).value || ''
+      routingAnswer: (document.getElementById('req-routing-answer') || {}).value || '',
+      briefAnswers: (() => {
+        captureBriefAnswers();
+        const answers = briefAnswersByBlueprint[bpId] || {};
+        const filled = {};
+        Object.keys(answers).forEach(k => { if (answers[k]) filled[k] = answers[k]; });
+        return filled;
+      })()
     };
   }
 
@@ -209,6 +257,16 @@
       if (bpEl && Array.from(bpEl.options).some(o => o.value === d.blueprintId)) {
         bpEl.value = d.blueprintId;
         bpEl.dispatchEvent(new Event('change'));
+      }
+    }
+    if (d.briefAnswers && typeof d.briefAnswers === 'object' && d.blueprintId) {
+      briefAnswersByBlueprint[d.blueprintId] = d.briefAnswers;
+      const bpEl = document.getElementById('req-blueprint-id');
+      if (bpEl && bpEl.value === d.blueprintId) {
+        document.querySelectorAll('[data-brief-field]').forEach(inp => {
+          const val = d.briefAnswers[inp.getAttribute('data-brief-field')];
+          if (val) inp.value = val;
+        });
       }
     }
     if (Array.isArray(d.attachments)) {
@@ -644,6 +702,7 @@
                 family: (C.getBlueprintCustomization(f.blueprintId) || {}).family || '',
                 routing_question: (C.getBlueprintCustomization(f.blueprintId) || {}).routing_question || '',
                 routing_answer: f.routingAnswer || '',
+                brief_answers: f.briefAnswers || {},
                 intake_fields: (C.getBlueprintCustomization(f.blueprintId) || {}).intake_fields || []
               }
             }, 'POST');
