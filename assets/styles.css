@@ -855,21 +855,25 @@ code, .mono {
 .family-stage-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; counter-reset: fam-stage; }
 .family-stage-chips li {
   counter-increment: fam-stage;
-  border: 1px solid var(--ok-border); border-radius: 999px; padding: 4px 10px 4px 5px;
+  border: 1px solid var(--ok-border); border-radius: 999px; padding: 4px 8px 4px 5px;
   background: var(--surface, #fff); color: var(--ok-ink);
-  font-size: 12.5px; display: flex; align-items: center; gap: 7px;
+  font-size: 12.5px; line-height: 1.25; min-height: 34px;
+  display: flex; align-items: center; gap: 6px;
   box-sizing: border-box; width: fit-content; max-width: 100%;
-  flex-wrap: wrap; overflow-wrap: break-word; word-break: normal;
+  flex-wrap: nowrap; overflow-wrap: break-word; word-break: normal;
 }
-/* Judul tahap boleh menyusut/membungkus; badge termin tidak.
-   Basis judul membuat badge turun utuh ke baris berikut di chip sempit,
-   bukan memeras badge sampai huruf terakhir (N pada PELUNASAN) turun. */
+/* Judul tahap boleh menyusut/membungkus rapi; badge termin tetap utuh
+   satu baris di samping judul (tidak turun, tidak membesar sendiri),
+   jadi chip panjang seperti Pelunasan, Handover & Panduan tingginya
+   seragam dengan chip lain. */
 .family-stage-title {
-  flex: 1 1 110px; min-width: 0; overflow-wrap: break-word; word-break: normal;
+  flex: 1 1 auto; min-width: 0; overflow-wrap: break-word; word-break: normal;
 }
 .family-stage-chips li .badge {
   flex: 0 0 auto; width: max-content; min-width: max-content; max-width: none;
   margin-left: auto; white-space: nowrap; overflow-wrap: normal; word-break: normal;
+  padding: 2px 7px; font-size: 10px; letter-spacing: 0.04em; line-height: 1.2;
+  border-width: 1.5px;
 }
 .family-stage-chips li::before {
   content: counter(fam-stage); display: inline-flex; align-items: center; justify-content: center;
@@ -3794,7 +3798,7 @@ img, video { height: auto; }
 @media (max-width: 639px) {
   html { scroll-padding-top: 168px; }
   .family-stage-chips li { width: 100%; border-radius: 14px; }
-  .family-stage-title { flex-basis: 120px; }
+  .family-stage-title { flex-basis: auto; }
 }
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto !important; }

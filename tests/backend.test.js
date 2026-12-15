@@ -3768,7 +3768,7 @@ test('92. GAS Backend auto-renames portal-created folder on client_name change w
   assert(backendGs.includes('invoice_label: sanitizeSingleLine_(parsed.invoice_label'), 'normalize preserves invoice label');
   const stylesCss = fs.readFileSync(path.join(ROOT, 'assets/styles.css'), 'utf8');
   assert(stylesCss.includes('background: #14532D;\n  color: #FFFFFF;'), 'workflow step numbers use high-contrast white on dark green');
-  assert(indexHtml.includes('20261215r119'), 'assets bumped to r119');
+  assert(indexHtml.includes('20261215r120'), 'assets bumped to r120');
   assert(stylesCss.includes('.sync-icon-badge,\n.btn-icon-only { width: 44px;'), 'icon controls are 44px tap targets');
   assert(stylesCss.includes('.ah-date-cell { height: 44px; }'), 'date cells are 44px tap targets');
   assert(stylesCss.includes('img, svg, video, canvas { max-width: 100%; }'), 'media never overflows its container');
@@ -4014,9 +4014,10 @@ test('92. GAS Backend auto-renames portal-created folder on client_name change w
     assert(intake3.includes("w.classList.contains('hidden')) ? ''"), 'hidden website fields not submitted for other families');
     const css3 = fs.readFileSync(path.join(ROOT, 'assets/styles.css'), 'utf8');
     assert(css3.includes('.family-stage-chips li .badge {\n  flex: 0 0 auto; width: max-content; min-width: max-content; max-width: none;'), 'termin badge PELUNASAN keeps intrinsic width, never breaks per letter');
-    assert(css3.includes('.family-stage-title {\n  flex: 1 1 110px; min-width: 0;'), 'stage title shrinks/wraps before badge at 390px');
+    assert(css3.includes('.family-stage-title {\n  flex: 1 1 auto; min-width: 0;'), 'stage title shrinks/wraps beside badge at 390px');
     assert(intake3.includes('class=\"family-stage-title\"'), 'stage title wrapped in flexible span');
-    assert(css3.includes('width: fit-content; max-width: 100%;\n  flex-wrap: wrap;'), 'stage chip wraps whole badge on narrow screens');
+    assert(css3.includes('flex-wrap: nowrap; overflow-wrap: break-word;'), 'stage chip keeps badge inline, uniform with other chips');
+    assert(css3.includes('min-height: 34px;') && css3.includes('padding: 2px 7px; font-size: 10px;'), 'stage chip and termin badge uniform compact size');
     // Semua label workflow: badge terpanjang harus muat utuh di panel 390px
     // (panel ~330px setelah padding); estimasi kasar 11px Jost + letter-spacing.
     const cfg3 = fs.readFileSync(path.join(ROOT, 'assets/js/config.js'), 'utf8');
