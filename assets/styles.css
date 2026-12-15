@@ -3842,3 +3842,228 @@ img, video { height: auto; }
 @media (max-width: 639px) {
   .wa-template-row .wa-tpl-btn { flex: 1 1 160px; }
 }
+
+/* Affordance kontrol r121: dropdown kelihatan bisa dipilih (chevron tegas
+   di kotak kraft kanan + kursor pointer), isian teks kelihatan bisa diisi
+   (cekungan kertas/inset + kursor teks). Tetap field-note terang anti-slop:
+   sudut kotak, bayangan keras tipis, tanpa pill/bayangan lembut generik. */
+
+/* --- Isian teks: cekungan di kertas --- */
+input[type="text"],
+input[type="email"],
+input[type="tel"],
+input[type="url"],
+input[type="number"],
+input[type="password"],
+input[type="search"],
+textarea {
+  background-color: #FFFDF4;
+  box-shadow: inset 2px 2px 0 rgba(166, 124, 82, 0.32),
+              inset -1px -1px 0 rgba(255, 255, 255, 0.75);
+  cursor: text;
+  transition: border-color 160ms var(--ease), background-color 160ms var(--ease),
+              box-shadow 160ms var(--ease);
+}
+input[type="search"] {
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 12px;
+  font-family: inherit;
+  font-size: 16px;
+  color: var(--ink);
+  border: 1.5px solid var(--subtle-border);
+  border-radius: var(--radius-md);
+}
+@media (min-width: 768px) {
+  input[type="search"] { font-size: 14px; }
+}
+/* Textarea seperti baris buku catatan bergaris */
+textarea {
+  background-image: repeating-linear-gradient(
+    transparent 0 27px,
+    rgba(110, 151, 184, 0.30) 27px 28px
+  );
+  background-attachment: local;
+  line-height: 1.6;
+}
+input::placeholder, textarea::placeholder { font-style: italic; }
+
+/* --- Dropdown: chevron tegas, bukan panah bawaan yang samar --- */
+select {
+  appearance: none;
+  -webkit-appearance: none;
+  font-family: Jost, system-ui, -apple-system, sans-serif;
+  font-weight: 600;
+  padding-right: 48px;
+  cursor: pointer;
+  background-color: #FFFDF4;
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='9' viewBox='0 0 14 9'%3E%3Cpath d='M1 1.5 7 7.5 13 1.5' fill='none' stroke='%231B1712' stroke-width='2.6' stroke-linecap='square'/%3E%3C/svg%3E"),
+    linear-gradient(90deg, transparent calc(100% - 40px), rgba(196, 154, 108, 0.30) calc(100% - 40px));
+  background-repeat: no-repeat, no-repeat;
+  background-position: right 13px center, 0 0;
+  background-size: 14px 9px, 100% 100%;
+  box-shadow: 2px 2px 0 rgba(27, 23, 18, 0.16);
+  transition: border-color 160ms var(--ease), background-color 160ms var(--ease),
+              box-shadow 160ms var(--ease);
+}
+/* Belum dipilih (opsi placeholder kosong) tampil lebih lembut dari pilihan nyata */
+select:has(> option[value=""]:checked) { color: var(--ink-muted); }
+
+/* Varian kecil: status milestone & bulan/tahun kalender tetap berchevron */
+.ms-status-select {
+  min-width: 132px;
+  padding-right: 38px !important;
+  background-position: right 11px center, 0 0;
+  background-size: 12px 8px, 100% 100%;
+}
+.ah-date-ym select {
+  padding-right: 30px;
+  background-position: right 8px center, 0 0;
+  background-size: 11px 7px, 100% 100%;
+  box-shadow: none;
+}
+/* Mata uang di header: chevron kecil di dalam kotak pembungkusnya */
+.currency-select {
+  appearance: none;
+  -webkit-appearance: none;
+  padding-right: 22px !important;
+  background-color: transparent !important;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='11' height='7' viewBox='0 0 11 7'%3E%3Cpath d='M1 1.2 5.5 5.8 10 1.2' fill='none' stroke='%231B1712' stroke-width='2.2' stroke-linecap='square'/%3E%3C/svg%3E") !important;
+  background-repeat: no-repeat !important;
+  background-position: right 4px center !important;
+  background-size: 11px 7px !important;
+  box-shadow: none;
+}
+.currency-switch-wrap {
+  transition: box-shadow 160ms var(--ease), background-color 160ms var(--ease);
+}
+.currency-switch-wrap:focus-within {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+  box-shadow: 2px 2px 0 rgba(27, 23, 18, 0.20);
+}
+
+/* Tanggal & berkas juga kontrol yang bisa diklik/diisi */
+input[type="date"], input[type="file"] {
+  background-color: #FFFDF4;
+  box-shadow: inset 2px 2px 0 rgba(166, 124, 82, 0.32);
+  cursor: pointer;
+  transition: border-color 160ms var(--ease), background-color 160ms var(--ease),
+              box-shadow 160ms var(--ease);
+}
+input[type="file"]::file-selector-button {
+  font-family: Jost, system-ui, -apple-system, sans-serif;
+  font-weight: 700;
+  font-size: 12.5px;
+  letter-spacing: 0.03em;
+  color: var(--ink);
+  background: rgba(196, 154, 108, 0.30);
+  border: 1.5px solid var(--ink);
+  border-radius: 0;
+  padding: 6px 10px;
+  margin-right: 10px;
+  cursor: pointer;
+}
+
+/* Hover hanya di perangkat yang memang punya hover (bukan sentuh) */
+@media (hover: hover) and (pointer: fine) {
+  input[type="text"]:hover:not(:disabled):not([readonly]),
+  input[type="email"]:hover:not(:disabled):not([readonly]),
+  input[type="tel"]:hover:not(:disabled):not([readonly]),
+  input[type="url"]:hover:not(:disabled):not([readonly]),
+  input[type="number"]:hover:not(:disabled):not([readonly]),
+  input[type="password"]:hover:not(:disabled):not([readonly]),
+  input[type="search"]:hover:not(:disabled):not([readonly]),
+  input[type="date"]:hover:not(:disabled),
+  input[type="file"]:hover:not(:disabled),
+  textarea:hover:not(:disabled):not([readonly]) {
+    border-color: var(--accent);
+    background-color: #FFFFFF;
+    box-shadow: inset 2px 2px 0 rgba(154, 52, 18, 0.28),
+                2px 2px 0 rgba(27, 23, 18, 0.16);
+  }
+  select:hover:not(:disabled) {
+    border-color: var(--accent);
+    background-color: #FFFFFF;
+    box-shadow: 3px 3px 0 rgba(27, 23, 18, 0.22);
+  }
+  .currency-switch-wrap:hover {
+    background-color: #FFFFFF;
+    box-shadow: 2px 2px 0 rgba(27, 23, 18, 0.20);
+  }
+  .check-label:hover { border-color: var(--accent); }
+}
+
+/* Fokus: jelas terlihat untuk keyboard maupun sentuh */
+input[type="text"]:focus,
+input[type="email"]:focus,
+input[type="tel"]:focus,
+input[type="url"]:focus,
+input[type="number"]:focus,
+input[type="password"]:focus,
+input[type="search"]:focus,
+input[type="date"]:focus,
+input[type="file"]:focus,
+textarea:focus {
+  border-color: var(--ink);
+  background-color: #FFFFFF;
+  box-shadow: inset 2px 2px 0 rgba(166, 124, 82, 0.40),
+              3px 3px 0 rgba(154, 52, 18, 0.35);
+  outline: 3px solid var(--accent);
+  outline-offset: 1px;
+}
+select:focus {
+  border-color: var(--ink);
+  background-color: #FFFFFF;
+  box-shadow: 3px 3px 0 rgba(154, 52, 18, 0.35);
+  outline: 3px solid var(--accent);
+  outline-offset: 1px;
+}
+.field.has-error input:focus,
+.field.has-error select:focus,
+.field.has-error textarea:focus {
+  border-color: var(--err-ink);
+  outline-color: var(--err-ink);
+}
+
+/* Readonly/disabled tidak menyamar jadi isian aktif */
+input[readonly], textarea[readonly] {
+  background-color: var(--subtle);
+  background-image: none;
+  border-style: dashed;
+  box-shadow: none;
+  cursor: default;
+}
+input:disabled, select:disabled, textarea:disabled {
+  background-color: var(--subtle);
+  color: var(--ink-muted);
+  border-style: dashed;
+  box-shadow: none;
+  cursor: not-allowed;
+  opacity: 0.7;
+}
+
+/* Mode kontras paksa Windows: serahkan panah & warna ke sistem */
+@media (forced-colors: active) {
+  select, .currency-select {
+    appearance: auto;
+    -webkit-appearance: auto;
+    background-image: none !important;
+    box-shadow: none;
+  }
+  input, textarea { box-shadow: none; background-image: none; }
+  input:focus, select:focus, textarea:focus { outline: 3px solid Highlight; }
+}
+
+/* Cetak: tanpa chevron/cekungan, cukup kotak isian bersih */
+@media print {
+  select, .currency-select {
+    appearance: auto !important;
+    -webkit-appearance: auto !important;
+    background-image: none !important;
+    box-shadow: none !important;
+    padding-right: 8px !important;
+  }
+  input, textarea { box-shadow: none !important; background-image: none !important; }
+}

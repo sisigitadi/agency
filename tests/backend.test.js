@@ -3768,7 +3768,20 @@ test('92. GAS Backend auto-renames portal-created folder on client_name change w
   assert(backendGs.includes('invoice_label: sanitizeSingleLine_(parsed.invoice_label'), 'normalize preserves invoice label');
   const stylesCss = fs.readFileSync(path.join(ROOT, 'assets/styles.css'), 'utf8');
   assert(stylesCss.includes('background: #14532D;\n  color: #FFFFFF;'), 'workflow step numbers use high-contrast white on dark green');
-  assert(indexHtml.includes('20261215r120'), 'assets bumped to r120');
+  assert(indexHtml.includes('20261215r121'), 'assets bumped to r121');
+  // Affordance r121: dropdown berchevron tegas, isian teks bercekungan.
+  assert(stylesCss.includes('Affordance kontrol r121'), 'affordance block present');
+  assert(stylesCss.includes('select {\n  appearance: none;'), 'select uses custom chevron, not faint native arrow');
+  assert(stylesCss.includes("stroke='%231B1712'"), 'chevron drawn in ink');
+  assert(stylesCss.includes('padding-right: 48px;'), 'select text never runs under chevron');
+  assert(stylesCss.includes('select:has(> option[value=""]:checked)'), 'unselected placeholder option is muted');
+  assert(stylesCss.includes('box-shadow: inset 2px 2px 0 rgba(166, 124, 82, 0.32)'), 'text inputs look fillable (paper inset)');
+  assert(stylesCss.includes('@media (hover: hover) and (pointer: fine)'), 'hover effect only on hover-capable devices');
+  assert(stylesCss.includes('select:focus {'), 'select focus effect present');
+  assert(stylesCss.includes('outline: 3px solid var(--accent);'), 'focus outline stays visible');
+  assert(stylesCss.includes('.currency-select {\n  appearance: none;'), 'currency dropdown also gets a chevron');
+  assert(stylesCss.includes('@media (forced-colors: active)'), 'forced-colors mode hands control back to system');
+  assert(stylesCss.includes('input:disabled, select:disabled, textarea:disabled'), 'disabled controls do not look fillable');
   assert(stylesCss.includes('.sync-icon-badge,\n.btn-icon-only { width: 44px;'), 'icon controls are 44px tap targets');
   assert(stylesCss.includes('.ah-date-cell { height: 44px; }'), 'date cells are 44px tap targets');
   assert(stylesCss.includes('img, svg, video, canvas { max-width: 100%; }'), 'media never overflows its container');
