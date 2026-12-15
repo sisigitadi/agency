@@ -3768,7 +3768,7 @@ test('92. GAS Backend auto-renames portal-created folder on client_name change w
   assert(backendGs.includes('invoice_label: sanitizeSingleLine_(parsed.invoice_label'), 'normalize preserves invoice label');
   const stylesCss = fs.readFileSync(path.join(ROOT, 'assets/styles.css'), 'utf8');
   assert(stylesCss.includes('background: #14532D;\n  color: #FFFFFF;'), 'workflow step numbers use high-contrast white on dark green');
-  assert(indexHtml.includes('20261215r113'), 'assets bumped to r113');
+  assert(indexHtml.includes('20261215r114'), 'assets bumped to r114');
   assert(stylesCss.includes('.sync-icon-badge,\n.btn-icon-only { width: 44px;'), 'icon controls are 44px tap targets');
   assert(stylesCss.includes('.ah-date-cell { height: 44px; }'), 'date cells are 44px tap targets');
   assert(stylesCss.includes('img, svg, video, canvas { max-width: 100%; }'), 'media never overflows its container');
@@ -3967,25 +3967,25 @@ test('92. GAS Backend auto-renames portal-created folder on client_name change w
     passed += 1;
   }
 
-  // Display mode: light default, dark + system toggle persisted, dark palette present.
+  // Light only: no dark/system toggle, stored preference reset, visibility kept.
   {
     const idx2 = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
-    assert((idx2.match(/data-toggle-theme/g) || []).length >= 3, 'theme toggle in all three headers');
-    assert(idx2.includes("localStorage.getItem('agency-display-mode') || 'light'"), 'light is the default display mode');
-    assert(idx2.includes('prefers-color-scheme: dark'), 'system mode resolves from OS preference');
+    assert(!idx2.includes('data-toggle-theme') && !idx2.includes('theme-toggle'), 'no display-mode toggle in any header');
+    assert(idx2.includes('<meta name="color-scheme" content="light">'), 'color-scheme light only');
+    assert(idx2.includes("localStorage.removeItem('agency-display-mode')"), 'stored dark/system preference reset on load');
+    assert(idx2.includes("setAttribute('data-theme', 'light')"), 'light forced before paint');
+    assert(!idx2.includes('prefers-color-scheme'), 'OS dark preference ignored');
     const i18n2 = fs.readFileSync(path.join(ROOT, 'assets/js/i18n.js'), 'utf8');
-    assert(i18n2.includes("'hdr.theme_dark': 'Gelap'") && i18n2.includes("'hdr.theme_dark': 'Dark'"), 'theme labels ID+EN');
-    assert(i18n2.includes('agency-display-mode') && i18n2.includes('applyTheme'), 'theme preference persisted');
+    assert(!i18n2.includes('hdr.theme_') && !i18n2.includes('applyTheme') && !i18n2.includes('getThemePref'), 'theme toggle logic and labels removed');
+    assert(i18n2.includes('function forceLightTheme') && i18n2.includes("removeItem('agency-display-mode')"), 'light reset in i18n boot');
     const css2 = fs.readFileSync(path.join(ROOT, 'assets/styles.css'), 'utf8');
-    assert(css2.includes('html[data-theme="dark"]') && css2.includes('color-scheme: dark'), 'dark palette defined');
-    assert(css2.includes('.theme-toggle-btn { min-height: 44px; }'), 'theme toggle tap target 44px');
-    assert(css2.includes('html[data-theme="dark"] .client-mode-pill { background: rgba(42, 33, 24, 0.92); color: #F5EBD7;'), 'dark CLIENT MODE pill not washed out');
-    assert(css2.includes('html[data-theme="dark"] .dev-theme .dev-mode-pill { background: rgba(42, 33, 24, 0.92); color: #FFB37A;'), 'dark dev mode pill contrast');
-    assert(css2.includes('.theme-toggle-btn {\n  display: inline-flex;'), 'theme toggle fully styled like lang button');
+    assert(css2.includes('color-scheme: light') && !css2.includes('color-scheme: dark'), 'CSS light scheme only');
+    assert(!css2.includes('html[data-theme="dark"]') && !css2.includes('.theme-toggle-btn'), 'dark palette and toggle styles removed');
+    assert(css2.includes('input::placeholder, textarea::placeholder { color: #665B4D; opacity: 1; }'), 'placeholder contrast explicit');
     assert(css2.includes('#intake-request-view .portal-header { position: sticky;'), 'mobile intake header sticky compact');
     assert(css2.includes('#developer-workspace-view .nav-strip { position: sticky;'), 'mobile dev nav sticky, header not eating viewport');
-    assert(css2.includes('html[data-theme="dark"] .commercial-banner { background: #120D08;'), 'dark commercial banner contrast');
-    assert(css2.includes('html[data-theme="dark"] .footer-credit,'), 'dark footer credit contrast');
+    assert(css2.includes('.header-tools { flex: 1 1 100%; justify-content: flex-start;'), 'mobile header tools wrap full width');
+    assert(css2.includes('.lang-toggle-btn,\n.currency-switch-wrap { min-height: 44px; }'), 'remaining header controls 44px tap target');
     passed += 1;
   }
 

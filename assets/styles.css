@@ -3648,6 +3648,9 @@ input:focus, select:focus, textarea:focus {
 }
 
 
+/* Placeholder tetap terbaca di mode terang (kontras ~6.1:1 di kertas) */
+input::placeholder, textarea::placeholder { color: #665B4D; opacity: 1; }
+
 /* Brief intake: jarak label ke deskripsi/placeholder agar tidak menempel ke atas */
 .brief-field {
   gap: 10px;
@@ -3739,121 +3742,11 @@ img, video { height: auto; }
   .ah-date-popover { width: min(320px, calc(100vw - 16px)); }
 }
 
-/* Mode tampilan (r109): Terang default, Gelap, Sistem. Gelap = kertas kraft malam,
-   tetap field-note hangat (bukan hitam generik), kontras teks dijaga >= 4.5:1. */
-.theme-toggle-btn { min-height: 44px; }
-html[data-theme="dark"] {
-  color-scheme: dark;
-  --kraft: #5C4226;
-  --kraft-deep: #C49A6C;
-  --paper: #2A2118;
-  --orange: #F07B4F;
-  --orange-text: #FFB37A;
-  --sky: #8FC3E4;
-  --sky-text: #A8D4F0;
-  --rule: #4A3C2A;
-  --rule-line: rgba(143, 195, 228, 0.16);
-  --bg: #1D1710;
-  --card: #2A2118;
-  --surface: #2A2118;
-  --subtle: #372B1E;
-  --ink: #F5EBD7;
-  --ink-soft: #D8C8AC;
-  --muted: #D8C8AC;
-  --accent: #E4572E;
-  --accent-hover: #F07B4F;
-  --accent-ink: #FFB37A;
-  --accent-tint: #3D2A1C;
-  --dark: #120D08;
-  --dark-hover: #241A10;
-  --subtle-border: #A68B66;
-  --line: #4A3C2A;
-  --ok-bg: #1E3320;
-  --ok-ink: #B7E4C7;
-  --ok-border: #4C9A5F;
-  --warn-bg: #3A2C14;
-  --warn-ink: #F5CE8F;
-  --warn-border: #C49A6C;
-  --err-bg: #3D1D1D;
-  --err-ink: #F5B5B5;
-  --err-border: #E06C6C;
-  --info-bg: #1C3038;
-  --info-ink: #A8D4F0;
-  --info-border: #6FA8C9;
-  --shadow-float: 4px 4px 0 rgba(0, 0, 0, 0.45);
-}
-html[data-theme="dark"] .dev-theme {
-  --bg: #1D1710;
-  --card: #2A2118;
-  --surface: #2A2118;
-  --subtle: #372B1E;
-  --ink: #F5EBD7;
-  --ink-soft: #D8C8AC;
-  --muted: #D8C8AC;
-  --accent: #E4572E;
-  --accent-hover: #F07B4F;
-  --accent-ink: #FFB37A;
-  --accent-tint: #3D2A1C;
-  --dark: #120D08;
-  --dark-hover: #241A10;
-  --subtle-border: #A68B66;
-  --line: #4A3C2A;
-  background-color: var(--bg);
-  background-image: radial-gradient(rgba(196, 154, 108, 0.22) 1px, transparent 1.2px);
-}
-html[data-theme="dark"] .portal-header,
-html[data-theme="dark"] .dev-theme .portal-header,
-html[data-theme="dark"] .portal-footer,
-html[data-theme="dark"] .dev-theme .portal-footer { color: #F5EBD7; }
-html[data-theme="dark"] .portal-header .hint,
-html[data-theme="dark"] .dev-theme .portal-header .hint { color: #EBD9B8; }
-html[data-theme="dark"] .brand-mark,
-html[data-theme="dark"] .dev-theme .brand-mark { color: #F5EBD7; }
-html[data-theme="dark"] .nav-strip::after {
-  background: repeating-linear-gradient(90deg, #372B1E 0 3px, #2A2118 3px 4px);
-}
-html[data-theme="dark"] .tape-note,
-html[data-theme="dark"] .brand-mismatch-banner { background: #372B1E; }
-html[data-theme="dark"] .details-card-featured {
-  background: linear-gradient(135deg, #33281B 0%, #2A2118 100%);
-}
-html[data-theme="dark"] .clip-pull-wire { color: #D8C8AC; }
-html[data-theme="dark"] .client-mode-pill { background: rgba(42, 33, 24, 0.92); color: #F5EBD7; border-color: #C49A6C; }
-html[data-theme="dark"] .dev-theme .dev-mode-pill { background: rgba(42, 33, 24, 0.92); color: #FFB37A; border-color: #FFB37A; }
-html[data-theme="dark"] .nav-inner.nav-inner-scroll .nav-tab { background: rgba(42, 33, 24, 0.55); }
-html[data-theme="dark"] .details-pill-tag { color: #241A10; }
-html[data-theme="dark"] .details-card-featured[open] .details-toggle-chip { color: #241A10; }
-html[data-theme="dark"] .details-card-featured[open] > .details-card-body { background: rgba(42, 33, 24, 0.82); }
-html[data-theme="dark"] .invoice-paid-stamp { background: rgba(30, 51, 32, 0.92); }
-html[data-theme="dark"] .margin-note-item,
-html[data-theme="dark"] .next-action-banner { background: #372B1E; }
-html[data-theme="dark"] .summary-print-head { background: linear-gradient(180deg, rgba(196, 154, 108, 0.14), rgba(42, 33, 24, 0.92)); }
-html[data-theme="dark"] .btn-primary { color: #241A10; }
-html[data-theme="dark"] .dev-theme .card-subtle { background: rgba(196, 154, 108, 0.08); }
-html[data-theme="dark"] ::placeholder { color: #B8A888; opacity: 1; }
-@media print {
-  html[data-theme="dark"] { color-scheme: light; }
-}
-
-/* Audit display mode all-device (r113): toggle setara tombol bahasa, header
-   mobile ringkas, sticky tidak makan layar, sisa latar terang di mode gelap. */
-.theme-toggle-btn {
-  display: inline-flex; align-items: center; justify-content: center; gap: 5px;
-  min-width: 44px; padding: 0 11px; border: 1.5px solid var(--ink); border-radius: 0;
-  background: var(--paper); color: var(--ink); font-family: Jost, sans-serif;
-  font-size: 12px; font-weight: 700; letter-spacing: 0.05em; cursor: pointer;
-  white-space: nowrap; flex: none;
-}
-.theme-toggle-btn:hover { background: var(--ink); color: var(--paper); }
+/* Audit visibilitas all-device (r113, dipertahankan r114 light-only): header
+   mobile ringkas, sticky tidak makan layar, kontrol tidak sesak. */
 .header-inner { min-width: 0; }
 .brand-block { flex: 1 1 240px; }
 .header-tools { flex: 0 1 auto; max-width: 100%; justify-content: flex-end; }
-html[data-theme="dark"] .commercial-banner { background: #120D08; color: #F5EBD7; border-color: #A68B66; }
-html[data-theme="dark"] .footer-credit,
-html[data-theme="dark"] .footer-credit a { color: #F5EBD7; }
-html[data-theme="dark"] .ms-status-select.is-done { background: #1E3320; color: #B7E4C7; border-color: #4C9A5F; }
-html[data-theme="dark"] .ms-status-select.is-progress { background: #3A2C14; color: #F5CE8F; border-color: #C49A6C; }
-html[data-theme="dark"] .tape-note { color: var(--ink); }
 @media (min-width: 640px) and (max-width: 959px) {
   .header-inner { padding: 10px 14px; gap: 8px; }
   .brand-logo { width: 36px; height: 36px; }
@@ -3866,7 +3759,6 @@ html[data-theme="dark"] .tape-note { color: var(--ink); }
   .brand-mark { font-size: 1rem; }
   .portal-header .hint { font-size: 11px; letter-spacing: 0.05em; overflow-wrap: anywhere; }
   .header-tools { flex: 1 1 100%; justify-content: flex-start; gap: 6px; }
-  .theme-toggle-btn { order: -1; }
   .currency-select { max-width: 92px; }
   #intake-request-view .portal-header { position: sticky; top: 0; z-index: 40; }
   .dev-theme .portal-header { position: static; }
