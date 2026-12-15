@@ -617,6 +617,67 @@
     });
   }
 
+
+  // --- Fast first paint -------------------------------------------------
+  // The Apps Script getRequestConfig round-trip is the slowest part of
+  // opening the form. For the public form (no invite) render immediately
+  // from the last cached config (or built-in defaults) and revalidate in
+  // the background; submit/upload wait for the real config, and a closed /
+  // passcode gate from the server still replaces the provisional form.
+  const CONFIG_CACHE_KEY = 'agency_request_config_cache_v1';
+  let configReadyPromise = null;
+  let configReadyOk = false;
+  function readCachedConfig() {
+    try {
+      const raw = localStorage.getItem(CONFIG_CACHE_KEY);
+      if (!raw) return null;
+      const cached = JSON.parse(raw);
+      if (!cached || !cached.config || Date.now() - cached.ts > 24 * 60 * 60 * 1000) return null;
+      return cached.config;
+    } catch (e) { return null; }
+  }
+  function cachePublicConfig(res) {
+    try {
+      const slim = {
+        ok: true,
+        public_request_enabled: res.public_request_enabled,
+        agency_name: res.agency_name,
+        agency_tagline: res.agency_tagline,
+        agency_email: res.agency_email,
+        max_upload_mb: res.max_upload_mb,
+        client_numbers: res.client_numbers,
+        blueprints: (res.blueprints || []).map(b => ({
+          blueprint_id: b.blueprint_id, name: b.name, category: b.category,
+          default_price: b.default_price, default_dp_percent: b.default_dp_percent,
+          default_timeline: b.default_timeline
+        }))
+      };
+      localStorage.setItem(CONFIG_CACHE_KEY, JSON.stringify({ ts: Date.now(), config: slim }));
+    } catch (e) { }
+  }
+  function provisionalConfig() {
+    return readCachedConfig() || {
+      ok: true,
+      public_request_enabled: true,
+      agency_name: C.DEFAULT_AGENCY_NAME,
+      agency_tagline: C.DEFAULT_AGENCY_TAGLINE,
+      client_numbers: C.DEFAULT_CLIENT_NUMBERS,
+      blueprints: C.DEFAULT_BLUEPRINTS
+    };
+  }
+  function selectedBlueprintFromUrl(invitePresetBp) {
+    const topicSlug = String(new URLSearchParams(location.search).get('layanan') || '').trim().toLowerCase().replace(/^\/+|\/+$/g, '');
+    const topicBp = (C.SERVICE_TOPICS || {})[topicSlug];
+    const invalidSlug = Boolean(topicSlug && !topicBp);
+    const selectedBp = topicBp || invitePresetBp || (invalidSlug ? '' : 'WEB_APP_MVP');
+    return { topicBp, invalidSlug, selectedBp };
+  }
+  async function awaitConfigReady() {
+    if (!configReadyPromise) return configReadyOk;
+    try { await configReadyPromise; } catch (e) { }
+    return configReadyOk;
+  }
+
   async function loadIntakeView(inviteToken, invitePin) {
     Api.HubState.inviteToken = String(inviteToken || '').trim();
     if (invitePin !== undefined) Api.HubState.invitePin = String(invitePin || '').trim();
@@ -627,8 +688,29 @@
     document.getElementById('dev-preview-return-bar').classList.add('hidden');
     if (U && typeof U.updateModeOgMeta === 'function') U.updateModeOgMeta('client', { clientBrand: '' });
 
-    document.getElementById('intake-loading').classList.remove('hidden');
-    document.getElementById('intake-form-card').classList.add('hidden');
+    const isPublicForm = !Api.HubState.inviteToken;
+    let provisionalShown = false;
+    let provisionalSelectedBp = '';
+    if (isPublicForm) {
+      const prov = provisionalConfig();
+      Api.HubState.requestConfig = prov;
+      renderIntakeClientNumbers(prov);
+      U.applyStudioBranding(prov.agency_name, prov.agency_tagline);
+      const sel = selectedBlueprintFromUrl('');
+      provisionalSelectedBp = sel.selectedBp;
+      renderBlueprintsSelect(prov.blueprints, sel.selectedBp, Boolean(sel.topicBp), sel.invalidSlug);
+      try {
+        const savedDraft = sessionStorage.getItem(getIntakeDraftKey());
+        if (savedDraft) applyIntakeDraft(JSON.parse(savedDraft), Boolean(sel.topicBp || sel.invalidSlug));
+      } catch (e) { }
+      renderAttachmentsList();
+      document.getElementById('intake-loading').classList.add('hidden');
+      document.getElementById('intake-form-card').classList.remove('hidden');
+      provisionalShown = true;
+    } else {
+      document.getElementById('intake-loading').classList.remove('hidden');
+      document.getElementById('intake-form-card').classList.add('hidden');
+    }
     document.getElementById('intake-gate-box').classList.add('hidden');
     document.getElementById('intake-passcode-box').classList.add('hidden');
     document.getElementById('intake-invite-banner').classList.add('hidden');
@@ -637,14 +719,16 @@
     showIntakeFormError('');
     U.setSyncBadge('sync.loading', 'sync-saving');
 
-    try {
-      const res = await Api.apiCall('getRequestConfig', {
+    configReadyOk = false;
+    configReadyPromise = Api.apiCall('getRequestConfig', {
         inviteToken: Api.HubState.inviteToken,
         invitePin: Api.HubState.invitePin || '',
         inviteSessionToken: Api.HubState.inviteSessionToken || '',
         checkInvitePin: Boolean(Api.HubState.inviteToken),
         intakeToken: Api.getIntakeToken()
       }, 'POST');
+    try {
+      const res = await configReadyPromise;
       document.getElementById('intake-loading').classList.add('hidden');
 
       if (!res || !res.ok) {
@@ -654,18 +738,21 @@
           ? t('intake.gate_used_title', 'Undangan Sudah Digunakan')
           : ((res && res.inviteInvalid) ? t('intake.gate_invalid_title', 'Undangan Tidak Berlaku') : t('intake.gate_closed_title', 'Formulir Tidak Tersedia'));
         const desc = (res && res.error) ? res.error : t('intake.gate_closed_desc', 'Halaman permintaan proyek sedang ditutup.');
+        document.getElementById('intake-form-card').classList.add('hidden');
         showIntakeGate('error', title, desc, false);
         U.setSyncBadge('sync.closed', 'sync-warn');
         return;
       }
 
       Api.HubState.requestConfig = res;
+      if (isPublicForm) cachePublicConfig(res);
       renderIntakeClientNumbers(res);
       if (res.inviteSessionToken) Api.HubState.inviteSessionToken = res.inviteSessionToken;
       U.applyStudioBranding(res.agency_name, res.agency_tagline);
       U.setSyncBadge(Api.HubState.isLiveApi ? 'sync.connected' : 'sync.local', Api.HubState.isLiveApi ? 'sync-live' : 'sync-local');
 
       if (!res.public_request_enabled && !res.invite) {
+        document.getElementById('intake-form-card').classList.add('hidden');
         showIntakeGate(
           'empty',
           t('intake.gate_temp_closed_title', 'Formulir Permintaan Ditutup Sementara'),
@@ -717,27 +804,40 @@
         invBanner.classList.add('hidden');
       }
 
-      const topicSlug = String(new URLSearchParams(location.search).get('layanan') || '').trim().toLowerCase().replace(/^\/+|\/+$/g, '');
-      const topicBp = (C.SERVICE_TOPICS || {})[topicSlug];
-      const invalidSlug = Boolean(topicSlug && !topicBp);
       const invitePresetBp = (res.invite && res.invite.preset_blueprint_id) ? res.invite.preset_blueprint_id : '';
-      // Unknown ?layanan= slug: select nothing until the visitor chooses.
-      // An invite preset is a real selection and still wins over the slug.
-      const selectedBp = topicBp || invitePresetBp || (invalidSlug ? '' : 'WEB_APP_MVP');
-      renderBlueprintsSelect(res.blueprints, selectedBp, Boolean(topicBp), invalidSlug && !invitePresetBp);
+      const selInfo = selectedBlueprintFromUrl(invitePresetBp);
+      const topicBp = selInfo.topicBp;
+      const invalidSlug = selInfo.invalidSlug;
+      let selectedBp = selInfo.selectedBp;
+      let preselected = Boolean(topicBp);
+      let showInvalid = invalidSlug && !invitePresetBp;
+      if (provisionalShown) {
+        // Keep whatever the visitor already picked while config loaded.
+        const currentBp = (document.getElementById('req-blueprint-id') || {}).value || '';
+        if (currentBp && currentBp !== provisionalSelectedBp) {
+          selectedBp = currentBp;
+          preselected = false;
+          showInvalid = false;
+        }
+      }
+      renderBlueprintsSelect(res.blueprints, selectedBp, preselected, showInvalid);
+      configReadyOk = true;
 
       const extraDetails = document.getElementById('intake-extra-details');
       if (extraDetails) extraDetails.open = false;
 
-      try {
-        const savedDraft = sessionStorage.getItem(getIntakeDraftKey());
-        if (savedDraft) applyIntakeDraft(JSON.parse(savedDraft), Boolean(topicBp || invalidSlug));
-      } catch (e) { }
+      if (!provisionalShown) {
+        try {
+          const savedDraft = sessionStorage.getItem(getIntakeDraftKey());
+          if (savedDraft) applyIntakeDraft(JSON.parse(savedDraft), Boolean(topicBp || invalidSlug));
+        } catch (e) { }
+      }
 
       renderAttachmentsList();
     } catch (err) {
       document.getElementById('intake-loading').classList.add('hidden');
       U.applyStudioBranding();
+      document.getElementById('intake-form-card').classList.add('hidden');
       showIntakeGate(
         'error',
         t('intake.gate_conn_err', 'Koneksi Gagal'),
@@ -812,6 +912,7 @@
     }
 
     document.getElementById('btn-upload-req-attachment').addEventListener('click', async function () {
+      if (!(await awaitConfigReady())) { U.showToast(isEn() ? 'Form is still connecting, please retry in a moment.' : 'Formulir masih menghubungkan, coba lagi sebentar.'); return; }
       const input = document.getElementById('req-attachment-file');
       const file = input.files && input.files[0];
       const maxMb = (Api.HubState.requestConfig && Api.HubState.requestConfig.max_upload_mb) || 100;
@@ -975,6 +1076,7 @@
     });
 
     document.getElementById('btn-intake-submit').addEventListener('click', async function () {
+      if (!(await awaitConfigReady())) { showIntakeFormError(isEn() ? 'Form is still connecting, please retry in a moment.' : 'Formulir masih menghubungkan, coba lagi sebentar.'); return; }
       U.clearFieldErrors(form);
       showIntakeFormError('');
       const f = collectIntakeFields();

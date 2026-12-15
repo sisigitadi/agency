@@ -9,6 +9,54 @@
   const VALID_DEV_TABS = new Set(['dev-leads', 'dev-projects', 'dev-milestones', 'dev-invoices', 'dev-submissions', 'dev-blueprints', 'dev-settings']);
   let deferredPwaPrompt = null;
 
+
+  // Lazy modules: the public intake form must not download/parse the client
+  // portal (~235 KB) or developer workspace (~345 KB). Load on first use.
+  const lazyScripts = {};
+  let clientBound = false;
+  let devBound = false;
+  let sigPadsReady = false;
+  function loadScriptOnce(src) {
+    if (!lazyScripts[src]) {
+      lazyScripts[src] = new Promise((resolve, reject) => {
+        const el = document.createElement('script');
+        el.src = src;
+        el.onload = resolve;
+        el.onerror = () => { delete lazyScripts[src]; reject(new Error('Gagal memuat modul: ' + src)); };
+        document.head.appendChild(el);
+      });
+    }
+    return lazyScripts[src];
+  }
+  function assetUrl(path) {
+    return path + '?v=' + (global.__AGENCY_ASSET_VERSION__ || '');
+  }
+  function ensureSigPads() {
+    if (sigPadsReady) return;
+    sigPadsReady = true;
+    ['proposal', 'revisi', 'uat', 'bast'].forEach(k => {
+      Api.HubState.sigPads[k] = new U.SignaturePad('sig-' + k);
+    });
+  }
+  async function ensureClient() {
+    if (!global.AgencyHubClient) await loadScriptOnce(assetUrl('assets/js/client-portal.js'));
+    ensureSigPads();
+    if (!clientBound) { clientBound = true; global.AgencyHubClient.bindClientPortalEvents(); }
+    return global.AgencyHubClient;
+  }
+  async function ensureDev() {
+    // Developer preview renders the client portal, so both modules are needed.
+    await ensureClient();
+    if (!global.AgencyHubDev) await loadScriptOnce(assetUrl('assets/js/dev-workspace.js'));
+    if (!devBound) { devBound = true; global.AgencyHubDev.bindDevEvents(); }
+    return global.AgencyHubDev;
+  }
+  function loadPortalLazy(opts) {
+    ensureClient().then(c => c.loadPortal(opts)).catch(err => {
+      if (U && U.showToast) U.showToast(err.message);
+    });
+  }
+
   function isStandalonePwa() {
     try {
       return Boolean(
@@ -119,7 +167,7 @@
     if (useReturnRoute && Api.HubState.returnRoute) {
       const r = Api.HubState.returnRoute;
       if (r.type === 'portal') {
-        global.AgencyHubClient.loadPortal({
+        loadPortalLazy({
           accessToken: r.accessToken || '',
           legacyProjectId: r.legacyProjectId || '',
           pageKey: r.pageKey || ''
@@ -151,17 +199,19 @@
         U.updateModeOgMeta('client', { clientBrand: slugBrand });
       }
       Api.HubState.returnRoute = { type: 'portal', accessToken: portalLookupKey, pageKey: pageParam };
-      global.AgencyHubClient.loadPortal({ accessToken: portalLookupKey, pageKey: pageParam });
+      loadPortalLazy({ accessToken: portalLookupKey, pageKey: pageParam });
     } else if (legacyProjectParam) {
       Api.HubState.returnRoute = { type: 'portal', legacyProjectId: legacyProjectParam.toUpperCase(), pageKey: pageParam };
-      global.AgencyHubClient.loadPortal({ legacyProjectId: legacyProjectParam.toUpperCase(), pageKey: pageParam });
+      loadPortalLazy({ legacyProjectId: legacyProjectParam.toUpperCase(), pageKey: pageParam });
     } else {
       Api.HubState.returnRoute = { type: 'intake', inviteToken: inviteParam, pin: pinParam };
       global.AgencyHubIntake.loadIntakeView(inviteParam, pinParam);
     }
 
-    if (isDevMode && global.AgencyHubDev) {
-      global.AgencyHubDev.openDevLoginModal();
+    if (isDevMode) {
+      ensureDev().then(d => d.openDevLoginModal()).catch(err => {
+        if (U && U.showToast) U.showToast(err.message);
+      });
     }
   }
 
@@ -186,13 +236,7 @@
       if (U && typeof U.updateLiveGreetings === 'function') U.updateLiveGreetings();
     });
 
-    ['proposal', 'revisi', 'uat', 'bast'].forEach(k => {
-      Api.HubState.sigPads[k] = new U.SignaturePad('sig-' + k);
-    });
-
     global.AgencyHubIntake.bindIntakeEvents();
-    global.AgencyHubClient.bindClientPortalEvents();
-    global.AgencyHubDev.bindDevEvents();
 
     // Delegated trigger for Client Lookup
     document.addEventListener('click', (e) => {
@@ -235,7 +279,7 @@
         U.closeModalAccessible('client-lookup-modal');
         Api.HubState.isPreviewingClient = false;
         Api.HubState.returnRoute = { type: 'portal', accessToken: parsed.token, pageKey: '' };
-        global.AgencyHubClient.loadPortal({ accessToken: parsed.token, pageKey: '' });
+        loadPortalLazy({ accessToken: parsed.token, pageKey: '' });
       });
     }
 
@@ -294,6 +338,8 @@
     extractAccessTokenFromInput,
     promptDevPwaInstall,
     refreshDevPwaInstallUi,
-    isStandalonePwa
+    isStandalonePwa,
+    ensureClient,
+    ensureDev
   };
 })(window);

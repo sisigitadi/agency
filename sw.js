@@ -1,29 +1,26 @@
 /**
  * Service Worker for Agency Hub Portal & Developer Mode PWA.
- * Network-first for same-origin static shell so deployments stay fresh,
- * with offline fallback to cached shell. External API POST requests bypass SW.
+ * Versioned assets (?v=...) are cache-first (immutable per version);
+ * navigations are stale-while-revalidate so repeat opens are instant
+ * while deployments still refresh in the background. API POST bypasses SW.
  */
 
-const SW_CACHE_NAME = 'agency-hub-shell-v20261215r109';
+const SW_CACHE_NAME = 'agency-hub-shell-v20261215r110';
 const SHELL_PRECACHE = [
   './',
-  './?developer=1',
   'index.html',
   'manifest.webmanifest',
   'manifest-dev.webmanifest',
-  'assets/styles.css?v=20261215r109',
-  'assets/js/config.js?v=20261215r109',
-  'assets/js/currency.js?v=20261215r109',
-  'assets/js/i18n.js?v=20261215r109',
-  'assets/js/ui-utils.js?v=20261215r109',
-  'assets/js/api.js?v=20261215r109',
-  'assets/js/intake.js?v=20261215r109',
-  'assets/js/client-portal.js?v=20261215r109',
-  'assets/js/dev-workspace.js?v=20261215r109',
-  'assets/js/app.js?v=20261215r109',
+  'assets/styles.css?v=20261215r110',
+  'assets/js/config.js?v=20261215r110',
+  'assets/js/currency.js?v=20261215r110',
+  'assets/js/i18n.js?v=20261215r110',
+  'assets/js/ui-utils.js?v=20261215r110',
+  'assets/js/api.js?v=20261215r110',
+  'assets/js/intake.js?v=20261215r110',
+  'assets/js/app.js?v=20261215r110',
   'assets/img/logo-192.png',
-  'assets/img/dev-icon-192.png',
-  'assets/img/dev-icon-512.png'
+  'assets/img/dev-icon-192.png'
 ];
 
 self.addEventListener('install', (event) => {
@@ -54,28 +51,41 @@ self.addEventListener('fetch', (event) => {
   }
   if (url.origin !== self.location.origin) return;
 
-  event.respondWith(
-    fetch(req)
-      .then((networkRes) => {
+  const isVersionedAsset = url.searchParams.has('v') || /\.(?:png|jpg|jpeg|svg|webp|ico|woff2?)$/i.test(url.pathname);
+  if (isVersionedAsset) {
+    // Immutable per ?v= version: cache-first, no network wait on repeats.
+    event.respondWith(
+      caches.match(req).then((cached) => cached || fetch(req).then((networkRes) => {
         if (networkRes && networkRes.ok && networkRes.type === 'basic') {
           const copy = networkRes.clone();
           caches.open(SW_CACHE_NAME).then((cache) => cache.put(req, copy)).catch(() => {});
         }
         return networkRes;
-      })
-      .catch(async () => {
-        const cached = await caches.match(req);
-        if (cached) return cached;
-        if (req.mode === 'navigate') {
-          const isDev = url.searchParams.has('developer') || url.searchParams.get('admin') === '1' || /\/dev(?:\/|$)/i.test(url.pathname);
-          if (isDev) {
-            const devShell = await caches.match('./?developer=1');
-            if (devShell) return devShell;
+      }))
+    );
+    return;
+  }
+
+  // Navigations & shell: stale-while-revalidate.
+  event.respondWith(
+    caches.match(req).then((cached) => {
+      const network = fetch(req)
+        .then((networkRes) => {
+          if (networkRes && networkRes.ok && networkRes.type === 'basic') {
+            const copy = networkRes.clone();
+            caches.open(SW_CACHE_NAME).then((cache) => cache.put(req, copy)).catch(() => {});
           }
-          const rootShell = await caches.match('index.html');
-          if (rootShell) return rootShell;
-        }
-        return new Response('Offline', { status: 503, statusText: 'Offline' });
-      })
+          return networkRes;
+        })
+        .catch(async () => {
+          if (cached) return cached;
+          if (req.mode === 'navigate') {
+            const rootShell = await caches.match('index.html');
+            if (rootShell) return rootShell;
+          }
+          return new Response('Offline', { status: 503, statusText: 'Offline' });
+        });
+      return cached || network;
+    })
   );
 });
