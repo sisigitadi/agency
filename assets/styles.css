@@ -3834,3 +3834,44 @@ html[data-theme="dark"] ::placeholder { color: #B8A888; opacity: 1; }
 @media print {
   html[data-theme="dark"] { color-scheme: light; }
 }
+
+/* Audit display mode all-device (r113): toggle setara tombol bahasa, header
+   mobile ringkas, sticky tidak makan layar, sisa latar terang di mode gelap. */
+.theme-toggle-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+  min-width: 44px; padding: 0 11px; border: 1.5px solid var(--ink); border-radius: 0;
+  background: var(--paper); color: var(--ink); font-family: Jost, sans-serif;
+  font-size: 12px; font-weight: 700; letter-spacing: 0.05em; cursor: pointer;
+  white-space: nowrap; flex: none;
+}
+.theme-toggle-btn:hover { background: var(--ink); color: var(--paper); }
+.header-inner { min-width: 0; }
+.brand-block { flex: 1 1 240px; }
+.header-tools { flex: 0 1 auto; max-width: 100%; justify-content: flex-end; }
+html[data-theme="dark"] .commercial-banner { background: #120D08; color: #F5EBD7; border-color: #A68B66; }
+html[data-theme="dark"] .footer-credit,
+html[data-theme="dark"] .footer-credit a { color: #F5EBD7; }
+html[data-theme="dark"] .ms-status-select.is-done { background: #1E3320; color: #B7E4C7; border-color: #4C9A5F; }
+html[data-theme="dark"] .ms-status-select.is-progress { background: #3A2C14; color: #F5CE8F; border-color: #C49A6C; }
+html[data-theme="dark"] .tape-note { color: var(--ink); }
+@media (min-width: 640px) and (max-width: 959px) {
+  .header-inner { padding: 10px 14px; gap: 8px; }
+  .brand-logo { width: 36px; height: 36px; }
+  .header-tools { gap: 6px; }
+}
+@media (max-width: 639px) {
+  .header-inner { padding: 10px 12px; gap: 8px; }
+  .brand-block { flex: 1 1 100%; gap: 8px; }
+  .brand-logo { width: 32px; height: 32px; }
+  .brand-mark { font-size: 1rem; }
+  .portal-header .hint { font-size: 11px; letter-spacing: 0.05em; overflow-wrap: anywhere; }
+  .header-tools { flex: 1 1 100%; justify-content: flex-start; gap: 6px; }
+  .theme-toggle-btn { order: -1; }
+  .currency-select { max-width: 92px; }
+  #intake-request-view .portal-header { position: sticky; top: 0; z-index: 40; }
+  .dev-theme .portal-header { position: static; }
+  #client-workspace-view .nav-strip,
+  #developer-workspace-view .nav-strip { position: sticky; top: 0; z-index: 50; }
+  .dev-theme .mobile-nav-select { min-height: 44px; }
+  html { scroll-padding-top: 76px; }
+}

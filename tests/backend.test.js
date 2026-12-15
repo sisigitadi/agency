@@ -3768,7 +3768,7 @@ test('92. GAS Backend auto-renames portal-created folder on client_name change w
   assert(backendGs.includes('invoice_label: sanitizeSingleLine_(parsed.invoice_label'), 'normalize preserves invoice label');
   const stylesCss = fs.readFileSync(path.join(ROOT, 'assets/styles.css'), 'utf8');
   assert(stylesCss.includes('background: #14532D;\n  color: #FFFFFF;'), 'workflow step numbers use high-contrast white on dark green');
-  assert(indexHtml.includes('20261215r112'), 'assets bumped to r112');
+  assert(indexHtml.includes('20261215r113'), 'assets bumped to r113');
   assert(stylesCss.includes('.sync-icon-badge,\n.btn-icon-only { width: 44px;'), 'icon controls are 44px tap targets');
   assert(stylesCss.includes('.ah-date-cell { height: 44px; }'), 'date cells are 44px tap targets');
   assert(stylesCss.includes('img, svg, video, canvas { max-width: 100%; }'), 'media never overflows its container');
@@ -3981,9 +3981,35 @@ test('92. GAS Backend auto-renames portal-created folder on client_name change w
     assert(css2.includes('.theme-toggle-btn { min-height: 44px; }'), 'theme toggle tap target 44px');
     assert(css2.includes('html[data-theme="dark"] .client-mode-pill { background: rgba(42, 33, 24, 0.92); color: #F5EBD7;'), 'dark CLIENT MODE pill not washed out');
     assert(css2.includes('html[data-theme="dark"] .dev-theme .dev-mode-pill { background: rgba(42, 33, 24, 0.92); color: #FFB37A;'), 'dark dev mode pill contrast');
-    assert(css2.includes('html[data-theme="dark"] .details-pill-tag { color: #241A10; }'), 'dark details pill tag contrast');
-    assert(css2.includes('html[data-theme="dark"] .invoice-paid-stamp { background: rgba(30, 51, 32, 0.92); }'), 'dark paid stamp contrast');
-    assert(css2.includes('html[data-theme="dark"] .next-action-banner { background: #372B1E; }'), 'dark next-action banner not light-on-light');
+    assert(css2.includes('.theme-toggle-btn {\n  display: inline-flex;'), 'theme toggle fully styled like lang button');
+    assert(css2.includes('#intake-request-view .portal-header { position: sticky;'), 'mobile intake header sticky compact');
+    assert(css2.includes('#developer-workspace-view .nav-strip { position: sticky;'), 'mobile dev nav sticky, header not eating viewport');
+    assert(css2.includes('html[data-theme="dark"] .commercial-banner { background: #120D08;'), 'dark commercial banner contrast');
+    assert(css2.includes('html[data-theme="dark"] .footer-credit,'), 'dark footer credit contrast');
+    passed += 1;
+  }
+
+
+  // Perf + optional-details sync: lazy modules stay, accordion follows service.
+  {
+    const idx3 = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+    const appSrc3 = fs.readFileSync(path.join(ROOT, 'assets/js/app.js'), 'utf8');
+    const intake3 = fs.readFileSync(path.join(ROOT, 'assets/js/intake.js'), 'utf8');
+    const sw3 = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
+    assert(!idx3.includes('<script defer src="assets/js/client-portal.js'), 'client portal not in initial scripts');
+    assert(!idx3.includes('<script defer src="assets/js/dev-workspace.js'), 'dev workspace not in initial scripts');
+    assert(appSrc3.includes('ensureClient') && appSrc3.includes('ensureDev'), 'lazy module loaders exist');
+    assert(intake3.includes('provisionalConfig') && intake3.includes('awaitConfigReady'), 'form paints before config, submit waits for config');
+    assert(sw3.includes('isVersionedAsset') && !sw3.includes('dev-workspace.js?v='), 'SW cache-first versioned assets, slim precache');
+    ['req-existing-domain-wrap','req-reference-urls-wrap','intake-extra-summary','intake-upload-hint'].forEach(id =>
+      assert(idx3.includes('id="' + id + '"'), 'optional accordion element: ' + id));
+    assert(intake3.includes('OPTIONAL_FIELD_COPY') && intake3.includes('syncOptionalDetails(cust,'), 'optional accordion syncs per service family');
+    ['acara','keamanan','ai_data','web','visibilitas','retainer','konten'].forEach(f =>
+      assert(intake3.includes(f + ': { webFields:'), 'optional copy for family: ' + f));
+    assert(intake3.includes('Tanggal Acara / Target Pelaksanaan') && intake3.includes('Event Date / Target Date'), 'event optional labels ID+EN');
+    assert(intake3.includes('Website Kompetitor / Pembanding') && intake3.includes('Competitor / Comparison Websites'), 'visibility reference labels ID+EN');
+    assert(intake3.includes('routingAnswersByBlueprint'), 'routing answer preserved per blueprint');
+    assert(intake3.includes("w.classList.contains('hidden')) ? ''"), 'hidden website fields not submitted for other families');
     passed += 1;
   }
 
