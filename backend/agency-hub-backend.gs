@@ -5,7 +5,7 @@
  */
 
 const BACKEND_VERSION = '2.0.0';
-const BACKEND_REVISION = '2026-12-15-r93';
+const BACKEND_REVISION = '2026-12-15-r94';
 const DEFAULT_AGENCY_NAME = 'Agency Hub Studio';
 const DEFAULT_ROOT_DRIVE_FOLDER_ID = '1VGmPryh-6vOveD7knxisdwwh2QeiIiaY';
 const DEFAULT_SPREADSHEET_ID = '1lhNvGJajzoDgKyyUM8AGN9Nsoy60wmiT-lyVogHW3zk';
@@ -17,7 +17,7 @@ const ADMIN_SESSION_MAX_MS = 14400 * 1000;
 const CLIENT_SESSION_TTL_SEC = 7200;
 const CLIENT_SESSION_MAX_MS = 12 * 60 * 60 * 1000;
 const INVITE_SESSION_TTL_SEC = 7200;
-const INVITE_SESSION_MAX_MS = 12 * 60 * 60 * 1000;
+const INVITE_SESSION_MAX_MS = 2 * 60 * 60 * 1000;
 const INTAKE_SESSION_TTL_SEC = 7200;
 const LOCKOUT_MAX_FAILS = 5;
 const LOCKOUT_WINDOW_MS = 15 * 60 * 1000;
@@ -248,6 +248,8 @@ const PROP_KEYS = {
   ADMIN_PASS_HASH: 'ADMIN_PASS_HASH',
   ADMIN_PASS_ITERS: 'ADMIN_PASS_ITERS',
   ADMIN_SETUP_DONE: 'ADMIN_SETUP_DONE',
+  ADMIN_SETUP_TOKEN_HASH: 'ADMIN_SETUP_TOKEN_HASH',
+  ADMIN_SESSION_EPOCH: 'ADMIN_SESSION_EPOCH',
   TELEGRAM_BOT_TOKEN: 'TELEGRAM_BOT_TOKEN',
   PASSCODE_SALT: 'PUBLIC_REQUEST_PASSCODE_SALT',
   PASSCODE_HASH: 'PUBLIC_REQUEST_PASSCODE_HASH',
@@ -352,13 +354,53 @@ function resetAdminLoginLockout() {
   return { ok: true, message: 'Lockout login admin telah direset.' };
 }
 
+function getAdminSessionEpoch_(props) {
+  const store = props || PropertiesService.getScriptProperties();
+  return String(store.getProperty(PROP_KEYS.ADMIN_SESSION_EPOCH) || '1');
+}
+
+function rotateAdminSessionEpoch_(props) {
+  const store = props || PropertiesService.getScriptProperties();
+  const nextEpoch = generateRandomHex_(8);
+  store.setProperty(PROP_KEYS.ADMIN_SESSION_EPOCH, nextEpoch);
+  return nextEpoch;
+}
+
+function issueAdminSetupToken_(props) {
+  const store = props || PropertiesService.getScriptProperties();
+  const token = generateRandomHex_(16);
+  store.setProperty(PROP_KEYS.ADMIN_SETUP_TOKEN_HASH, sha256Hex_(token));
+  return token;
+}
+
+function isValidTelegramBotToken_(token) {
+  const s = String(token || '').trim();
+  return /^[0-9]{6,14}:[A-Za-z0-9_-]{20,}$/.test(s);
+}
+
 function resetAdminPassword() {
   const props = PropertiesService.getScriptProperties();
   props.deleteProperty(PROP_KEYS.ADMIN_PASS_SALT);
   props.deleteProperty(PROP_KEYS.ADMIN_PASS_HASH);
   props.deleteProperty(PROP_KEYS.ADMIN_PASS_ITERS);
   props.deleteProperty(PROP_KEYS.ADMIN_SETUP_DONE);
-  return { ok: true, message: 'Password admin dihapus. Buka portal untuk mengatur password baru.' };
+  rotateAdminSessionEpoch_(props);
+  clearAuthFailures_('lock_admin_setup');
+  const setupToken = issueAdminSetupToken_(props);
+  try {
+    Logger.log('Token setup admin sekali pakai: ' + setupToken);
+  } catch (e) {}
+  try {
+    const ui = SpreadsheetApp.getUi();
+    if (ui && ui.alert) {
+      ui.alert('Reset Password Admin', 'Password admin dihapus.\n\nToken Setup Sekali Pakai:\n' + setupToken + '\n\nSimpan token ini untuk mengatur password admin baru.', ui.ButtonSet.OK);
+    }
+  } catch (e) {}
+  return {
+    ok: true,
+    setup_token: setupToken,
+    message: 'Password admin dihapus. Gunakan token setup sekali pakai untuk mengatur password baru.'
+  };
 }
 
 function nowWib_() {
@@ -559,10 +601,26 @@ function isAllowedUploadFile_(mimeType, rawName) {
   }
   const m = String(mimeType || '').trim().toLowerCase();
   if (!m) return false;
-  if (m === 'image/svg+xml' || m === 'text/html' || m === 'application/javascript' || m === 'text/javascript') return false;
-  if (m.indexOf('image/') === 0 || m.indexOf('video/') === 0 || m.indexOf('audio/') === 0) return true;
-  const extraAllowed = [
+  const allowedMimes = [
+    'image/png',
+    'image/jpeg',
+    'image/webp',
+    'image/gif',
     'application/pdf',
+    'video/mp4',
+    'video/webm',
+    'video/quicktime',
+    'video/x-msvideo',
+    'video/x-matroska',
+    'audio/mpeg',
+    'audio/mp3',
+    'audio/wav',
+    'audio/x-wav',
+    'audio/ogg',
+    'audio/mp4',
+    'audio/aac',
+    'audio/flac',
+    'audio/webm',
     'application/msword',
     'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
     'application/vnd.ms-excel',
@@ -574,7 +632,7 @@ function isAllowedUploadFile_(mimeType, rawName) {
     'text/plain',
     'text/csv'
   ];
-  return extraAllowed.indexOf(m) !== -1;
+  return allowedMimes.indexOf(m) !== -1;
 }
 
 function sanitizeFileName_(rawName, mimeType) {
@@ -680,34 +738,82 @@ function constantTimeEqual_(a, b) {
 }
 
 function verifyMagicBytes_(bytes, mimeType) {
-  if (!bytes || bytes.length < 4) {
-    return mimeType === 'text/plain' || mimeType === 'text/csv';
+  const m = String(mimeType || '').trim().toLowerCase();
+  if (!bytes || !bytes.length) return false;
+  if (m === 'text/plain' || m === 'text/csv') {
+    const sampleLen = Math.min(bytes.length, 4096);
+    for (let i = 0; i < sampleLen; i++) {
+      const b = bytes[i] & 0xFF;
+      if (b === 0) return false;
+    }
+    return true;
   }
+  if (bytes.length < 4) return false;
   const b0 = bytes[0] & 0xFF;
   const b1 = bytes[1] & 0xFF;
   const b2 = bytes[2] & 0xFF;
   const b3 = bytes[3] & 0xFF;
-  if (mimeType === 'image/png') {
+  if (m === 'image/png') {
     return b0 === 0x89 && b1 === 0x50 && b2 === 0x4E && b3 === 0x47;
   }
-  if (mimeType === 'image/jpeg') {
+  if (m === 'image/jpeg') {
     return b0 === 0xFF && b1 === 0xD8 && b2 === 0xFF;
   }
-  if (mimeType === 'application/pdf') {
+  if (m === 'image/gif') {
+    return bytes.length >= 6 && b0 === 0x47 && b1 === 0x49 && b2 === 0x46 && b3 === 0x38 && ((bytes[4] & 0xFF) === 0x37 || (bytes[4] & 0xFF) === 0x39) && (bytes[5] & 0xFF) === 0x61;
+  }
+  if (m === 'application/pdf') {
     return b0 === 0x25 && b1 === 0x50 && b2 === 0x44 && b3 === 0x46;
   }
-  if (mimeType === 'image/webp') {
+  if (m === 'image/webp') {
     if (bytes.length < 12) return false;
     return b0 === 0x52 && b1 === 0x49 && b2 === 0x46 && b3 === 0x46 &&
       (bytes[8] & 0xFF) === 0x57 && (bytes[9] & 0xFF) === 0x45 &&
       (bytes[10] & 0xFF) === 0x42 && (bytes[11] & 0xFF) === 0x50;
   }
-  return isAllowedUploadFile_(mimeType, '');
+  if (m === 'application/zip' || m === 'application/x-zip-compressed' ||
+      m === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' ||
+      m === 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' ||
+      m === 'application/vnd.openxmlformats-officedocument.presentationml.presentation') {
+    return b0 === 0x50 && b1 === 0x4B && ((b2 === 0x03 && b3 === 0x04) || (b2 === 0x05 && b3 === 0x06));
+  }
+  if (m === 'application/msword' || m === 'application/vnd.ms-excel' || m === 'application/vnd.ms-powerpoint') {
+    return bytes.length >= 8 && b0 === 0xD0 && b1 === 0xCF && b2 === 0x11 && b3 === 0xE0;
+  }
+  if (m === 'video/mp4' || m === 'audio/mp4' || m === 'video/quicktime') {
+    if (bytes.length < 8) return false;
+    const tag = String.fromCharCode(bytes[4] & 0xFF, bytes[5] & 0xFF, bytes[6] & 0xFF, bytes[7] & 0xFF);
+    return tag === 'ftyp' || tag === 'moov' || tag === 'mdat' || tag === 'wide';
+  }
+  if (m === 'video/webm' || m === 'video/x-matroska' || m === 'audio/webm') {
+    return b0 === 0x1A && b1 === 0x45 && b2 === 0xDF && b3 === 0xA3;
+  }
+  if (m === 'video/x-msvideo') {
+    return bytes.length >= 12 && b0 === 0x52 && b1 === 0x49 && b2 === 0x46 && b3 === 0x46 &&
+      (bytes[8] & 0xFF) === 0x41 && (bytes[9] & 0xFF) === 0x56 && (bytes[10] & 0xFF) === 0x49 && (bytes[11] & 0xFF) === 0x20;
+  }
+  if (m === 'audio/wav' || m === 'audio/x-wav') {
+    return bytes.length >= 12 && b0 === 0x52 && b1 === 0x49 && b2 === 0x46 && b3 === 0x46 &&
+      (bytes[8] & 0xFF) === 0x57 && (bytes[9] & 0xFF) === 0x41 && (bytes[10] & 0xFF) === 0x56 && (bytes[11] & 0xFF) === 0x45;
+  }
+  if (m === 'audio/ogg') {
+    return b0 === 0x4F && b1 === 0x67 && b2 === 0x67 && b3 === 0x53;
+  }
+  if (m === 'audio/flac') {
+    return b0 === 0x66 && b1 === 0x4C && b2 === 0x61 && b3 === 0x43;
+  }
+  if (m === 'audio/mpeg' || m === 'audio/mp3') {
+    return (b0 === 0x49 && b1 === 0x44 && b2 === 0x33) || (b0 === 0xFF && (b1 & 0xE0) === 0xE0);
+  }
+  if (m === 'audio/aac') {
+    return (b0 === 0xFF && (b1 === 0xF1 || b1 === 0xF9)) || (b0 === 0x41 && b1 === 0x44 && b2 === 0x49 && b3 === 0x46);
+  }
+  return false;
 }
 
 function getClampedMaxUploadMb_(settings) {
-  const n = asNumber_(settings && settings.MAX_UPLOAD_MB, 100);
-  return Math.max(1, Math.min(100, n || 100));
+  const n = asNumber_(settings && settings.MAX_UPLOAD_MB, 15);
+  return Math.max(1, Math.min(15, n || 15));
 }
 
 function normalizeProjectId_(rawId) {
@@ -761,14 +867,6 @@ function clearAuthFailures_(lockKey) {
   CacheService.getScriptCache().remove(lockKey);
 }
 
-function currentAdminEpoch_() {
-  const props = PropertiesService.getScriptProperties();
-  const salt = String(props.getProperty(PROP_KEYS.ADMIN_PASS_SALT) || '');
-  const hash = String(props.getProperty(PROP_KEYS.ADMIN_PASS_HASH) || '');
-  if (!salt || !hash) return '';
-  return sha256Hex_('admin-epoch-v1|' + salt + '|' + hash).slice(0, 32);
-}
-
 function verifyAdminToken_(adminToken, skipTouch) {
   const token = String(adminToken || '').trim();
   if (!token) return false;
@@ -776,13 +874,13 @@ function verifyAdminToken_(adminToken, skipTouch) {
   const key = 'admin_sess_' + sha256Hex_(token);
   const rec = parseJsonSafe_(cache.get(key), null);
   const now = Date.now();
-  const epoch = currentAdminEpoch_();
-  // Strict: legacy sessions without an epoch (or from before a password
-  // change, which rotates salt+hash and therefore the epoch) are rejected.
-  if (!rec || !rec.epoch || !epoch || !constantTimeEqual_(rec.epoch, epoch) ||
-      !rec.created_at_ms || !rec.max_expires_ms || now >= rec.max_expires_ms ||
-      (rec.max_expires_ms - rec.created_at_ms) > ADMIN_SESSION_MAX_MS) {
+  const currentEpoch = getAdminSessionEpoch_();
+  if (!rec || !rec.max_expires_ms || now >= rec.max_expires_ms || (rec.epoch && !constantTimeEqual_(String(rec.epoch), currentEpoch)) || (rec.created_at_ms && (rec.created_at_ms > now || (rec.max_expires_ms - rec.created_at_ms) > ADMIN_SESSION_MAX_MS))) {
     if (rec) cache.remove(key);
+    return false;
+  }
+  if (!rec.epoch) {
+    cache.remove(key);
     return false;
   }
   if (!skipTouch) {
@@ -796,25 +894,9 @@ function issueAdminSession_() {
   const token = generateRandomHex_(32);
   const now = Date.now();
   const key = 'admin_sess_' + sha256Hex_(token);
-  const rec = { created_at_ms: now, max_expires_ms: now + ADMIN_SESSION_MAX_MS, epoch: currentAdminEpoch_() };
+  const rec = { created_at_ms: now, max_expires_ms: now + ADMIN_SESSION_MAX_MS, epoch: getAdminSessionEpoch_() };
   CacheService.getScriptCache().put(key, JSON.stringify(rec), ADMIN_SESSION_TTL_SEC);
   return token;
-}
-
-function clientPinVersion_(project) {
-  if (!project || !project.access_pin_salt || !project.access_pin_hash) return '';
-  return sha256Hex_('client-pin-v1|' + project.project_id + '|' + project.access_pin_salt + '|' + project.access_pin_hash).slice(0, 32);
-}
-
-function validateClientPinVersion_(sess, project, clientToken) {
-  const expected = clientPinVersion_(project);
-  const ok = Boolean(sess && project && expected && sess.pin_ver &&
-    sess.project_id === project.project_id &&
-    constantTimeEqual_(sess.pin_ver, expected));
-  if (!ok && clientToken) {
-    CacheService.getScriptCache().remove('cli_sess_' + sha256Hex_(String(clientToken).trim()));
-  }
-  return ok;
 }
 
 function verifyClientToken_(clientToken, skipTouch) {
@@ -824,12 +906,7 @@ function verifyClientToken_(clientToken, skipTouch) {
   const key = 'cli_sess_' + sha256Hex_(token);
   const rec = parseJsonSafe_(cache.get(key), null);
   const now = Date.now();
-  // Strict cap: legacy sessions without pin_ver/max_expires_ms, sessions past
-  // the absolute 12h cap, and records claiming a longer lifetime are rejected
-  // even though the sliding TTL would otherwise keep them alive forever.
-  if (!rec || !rec.project_id || !rec.access_token || !rec.pin_ver ||
-      !rec.created_at_ms || !rec.max_expires_ms || now >= rec.max_expires_ms ||
-      rec.created_at_ms > now || (rec.max_expires_ms - rec.created_at_ms) > CLIENT_SESSION_MAX_MS) {
+  if (!rec || !rec.project_id || !rec.access_token || !rec.pin_ver || !rec.max_expires_ms || now >= rec.max_expires_ms || (rec.created_at_ms && (rec.created_at_ms > now || (rec.max_expires_ms - rec.created_at_ms) > CLIENT_SESSION_MAX_MS))) {
     if (rec) cache.remove(key);
     return null;
   }
@@ -838,67 +915,6 @@ function verifyClientToken_(clientToken, skipTouch) {
     cache.put(key, JSON.stringify(rec), remSec);
   }
   return rec;
-}
-
-function encodeInvitePin_(pin) {
-  const salt = generateRandomHex_(16);
-  return 'PINV2$' + salt + '$' + hashSecretIterative_(String(pin || ''), salt, HASH_ITERATIONS);
-}
-
-function invitePinMatches_(storedPin, candidatePin) {
-  const stored = String(storedPin || '').trim();
-  const candidate = String(candidatePin || '').trim();
-  if (!stored || !candidate) return false;
-  if (stored.indexOf('PINV2$') === 0) {
-    const parts = stored.split('$');
-    if (parts.length !== 3 || !parts[1] || !parts[2]) return false;
-    return constantTimeEqual_(hashSecretIterative_(candidate, parts[1], HASH_ITERATIONS), parts[2]);
-  }
-  // Legacy plaintext invite PINs issued before PINV2 still verify.
-  return constantTimeEqual_(candidate, stored);
-}
-
-function invitePinVersion_(invite) {
-  if (!invite || !invite.invite_pin) return '';
-  return sha256Hex_('invite-pin-v1|' + invite.invite_code + '|' + invite.invite_pin).slice(0, 32);
-}
-
-function issueInviteSession_(invite) {
-  const token = generateRandomHex_(32);
-  const now = Date.now();
-  const rec = {
-    invite_code: invite.invite_code,
-    pin_ver: invitePinVersion_(invite),
-    created_at_ms: now,
-    max_expires_ms: now + INVITE_SESSION_MAX_MS
-  };
-  CacheService.getScriptCache().put('inv_sess_' + sha256Hex_(token), JSON.stringify(rec), INVITE_SESSION_TTL_SEC);
-  return token;
-}
-
-function verifyInviteSession_(inviteSessionToken, invite) {
-  const token = String(inviteSessionToken || '').trim();
-  if (!token || !invite) return false;
-  const cache = CacheService.getScriptCache();
-  const key = 'inv_sess_' + sha256Hex_(token);
-  const rec = parseJsonSafe_(cache.get(key), null);
-  const now = Date.now();
-  if (!rec || rec.invite_code !== invite.invite_code || !rec.pin_ver ||
-      !constantTimeEqual_(rec.pin_ver, invitePinVersion_(invite)) ||
-      !rec.created_at_ms || !rec.max_expires_ms || now >= rec.max_expires_ms ||
-      rec.created_at_ms > now || (rec.max_expires_ms - rec.created_at_ms) > INVITE_SESSION_MAX_MS) {
-    if (rec) cache.remove(key);
-    return false;
-  }
-  const remSec = Math.max(1, Math.min(INVITE_SESSION_TTL_SEC, Math.floor((rec.max_expires_ms - now) / 1000)));
-  cache.put(key, JSON.stringify(rec), remSec);
-  return true;
-}
-
-function authorizeInvite_(body, invite) {
-  if (!invite || !invite.invite_pin) return true;
-  if (verifyInviteSession_(body && (body.inviteSessionToken || body.invite_session_token), invite)) return true;
-  return invitePinMatches_(invite.invite_pin, body && (body.invitePin || body.pin));
 }
 
 function verifyIntakeToken_(intakeToken) {
@@ -1025,6 +1041,129 @@ function getHeaderColMap_(sheet, expectedHeaders) {
 function colIdx_(colMap, headerName, fallbackIdx) {
   if (colMap && colMap[headerName] !== undefined) return colMap[headerName];
   return fallbackIdx;
+}
+
+function buildMappedRow_(sheet, headers, colMap, valueMap) {
+  const width = Math.max(sheet && sheet.getLastColumn ? sheet.getLastColumn() : 0, headers ? headers.length : 0);
+  const row = [];
+  for (let i = 0; i < width; i++) row.push('');
+  const keys = Object.keys(valueMap || {});
+  for (let j = 0; j < keys.length; j++) {
+    const k = keys[j];
+    const normKey = String(k || '').trim().toLowerCase();
+    let idx = colMap && colMap[normKey] !== undefined ? colMap[normKey] : -1;
+    if (idx < 0 && headers) {
+      for (let h = 0; h < headers.length; h++) {
+        if (String(headers[h] || '').trim().toLowerCase() === normKey) {
+          idx = h;
+          break;
+        }
+      }
+    }
+    if (idx >= 0 && idx < width) {
+      row[idx] = valueMap[k];
+    }
+  }
+  return row;
+}
+
+function updateRowByColMap_(sheet, rowNum, colMap, headers, valueMap) {
+  const keys = Object.keys(valueMap || {});
+  for (let j = 0; j < keys.length; j++) {
+    const k = keys[j];
+    const normKey = String(k || '').trim().toLowerCase();
+    let idx = colMap && colMap[normKey] !== undefined ? colMap[normKey] : -1;
+    if (idx < 0 && headers) {
+      for (let h = 0; h < headers.length; h++) {
+        if (String(headers[h] || '').trim().toLowerCase() === normKey) {
+          idx = h;
+          break;
+        }
+      }
+    }
+    if (idx >= 0) {
+      sheet.getRange(rowNum, idx + 1).setValue(valueMap[k]);
+    }
+  }
+}
+
+function isValidIsoDate_(val) {
+  const s = String(val || '').trim();
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
+  if (!m) return false;
+  const y = Number(m[1]);
+  const mo = Number(m[2]);
+  const d = Number(m[3]);
+  const dt = new Date(Date.UTC(y, mo - 1, d));
+  return dt.getUTCFullYear() === y && dt.getUTCMonth() === (mo - 1) && dt.getUTCDate() === d;
+}
+
+function isValidIsoDateTime_(val) {
+  const s = String(val || '').trim();
+  if (!s) return false;
+  if (isValidIsoDate_(s)) return true;
+  const m = /^(\d{4}-\d{2}-\d{2})[T ](\d{2}):(\d{2})(?::(\d{2}))?(?:\.\d{1,6})?(?:Z|[+-]\d{2}:?\d{2})?$/i.exec(s);
+  if (!m) return false;
+  if (!isValidIsoDate_(m[1])) return false;
+  const hh = Number(m[2]);
+  const mm = Number(m[3]);
+  const ss = m[4] ? Number(m[4]) : 0;
+  return hh >= 0 && hh <= 23 && mm >= 0 && mm <= 59 && ss >= 0 && ss <= 59;
+}
+
+function hashInvitePinRecord_(plainPin) {
+  const clean = String(plainPin || '').trim();
+  if (!clean) return '';
+  const salt = generateRandomHex_(16);
+  const hash = hashSecretIterative_(clean, salt, HASH_ITERATIONS);
+  return 'PINV2:' + salt + ':' + HASH_ITERATIONS + ':' + hash;
+}
+
+function verifyInvitePinValue_(storedVal, candidatePin) {
+  const stored = String(storedVal || '').trim();
+  if (!stored) return true;
+  const cand = String(candidatePin || '').trim();
+  if (!cand) return false;
+  if (stored.indexOf('PINV2:') === 0) {
+    const parts = stored.split(':');
+    if (parts.length !== 4) return false;
+    const salt = parts[1];
+    const iters = Math.max(1, Number(parts[2]) || HASH_ITERATIONS);
+    const expected = parts[3];
+    return constantTimeEqual_(hashSecretIterative_(cand, salt, iters), expected);
+  }
+  return constantTimeEqual_(stored, cand);
+}
+
+function issueInviteSession_(invite) {
+  const token = 'inv_' + generateRandomHex_(24);
+  const cache = CacheService.getScriptCache();
+  const nowMs = Date.now();
+  const payload = {
+    invite_code: invite.invite_code,
+    invite_token: invite.invite_token,
+    pin_ver: invite.invite_pin_hash ? sha256Hex_(invite.invite_pin_hash).slice(0, 16) : '',
+    created_at_ms: nowMs,
+    max_expires_ms: nowMs + INVITE_SESSION_MAX_MS
+  };
+  cache.put('invsess_' + token, JSON.stringify(payload), INVITE_SESSION_TTL_SEC);
+  return token;
+}
+
+function verifyInviteSession_(inviteSessionToken, expectedInvite) {
+  const t = String(inviteSessionToken || '').trim();
+  if (!t || !expectedInvite) return false;
+  const raw = CacheService.getScriptCache().get('invsess_' + t);
+  if (!raw) return false;
+  const rec = parseJsonSafe_(raw, null);
+  if (!rec || !rec.invite_code || !rec.invite_token) return false;
+  if (!rec.max_expires_ms || Date.now() >= Number(rec.max_expires_ms)) return false;
+  if (rec.created_at_ms && (rec.created_at_ms > Date.now() || (rec.max_expires_ms - rec.created_at_ms) > INVITE_SESSION_MAX_MS)) return false;
+  if (rec.pin_ver) {
+    const expectedPinVer = expectedInvite.invite_pin_hash ? sha256Hex_(expectedInvite.invite_pin_hash).slice(0, 16) : '';
+    if (!expectedPinVer || !constantTimeEqual_(String(rec.pin_ver), expectedPinVer)) return false;
+  }
+  return rec.invite_code === expectedInvite.invite_code && constantTimeEqual_(rec.invite_token, expectedInvite.invite_token);
 }
 
 function defaultDeveloperBank_() {
@@ -3678,7 +3817,7 @@ function normalizeProjectConfig_(rawJson, fallbackBlueprint) {
     }
   }
   const briefAnswers = {};
-  if (parsed.brief_answers && typeof parsed.brief_answers === 'object') {
+  if (parsed.brief_answers && typeof parsed.brief_answers === 'object' && !Array.isArray(parsed.brief_answers)) {
     Object.keys(parsed.brief_answers).slice(0, 30).forEach(function (k) {
       briefAnswers[sanitizeSingleLine_(k, 120)] = sanitizeSingleLine_(parsed.brief_answers[k], 500);
     });
@@ -3750,7 +3889,7 @@ function initializePortalSpreadsheet_(ss) {
     ['TELEGRAM_BOT_TOKEN', MASK_PROP_MARKER, 'Token Bot Telegram disimpan di ScriptProperties'],
     ['TELEGRAM_CHAT_ID', '', 'Chat ID Telegram penerima notifikasi'],
     ['TELEGRAM_ON_DRAFT', 'FALSE', 'Kirim notifikasi Telegram juga saat Simpan Draf'],
-    ['MAX_UPLOAD_MB', '100', 'Batas ukuran maksimum file unggahan (MB, maks 100)'],
+    ['MAX_UPLOAD_MB', '15', 'Batas ukuran maksimum file unggahan (MB, maks 15)'],
     ['DEVELOPER_BANK_JSON', JSON.stringify(defaultDeveloperBank_()), 'Rekening bank tujuan & QRIS default untuk Invoice Builder']
   ];
 
@@ -3771,6 +3910,8 @@ function initializePortalSpreadsheet_(ss) {
         props.setProperty(PROP_KEYS.TELEGRAM_BOT_TOKEN, val);
       }
       settingsSheet.getRange(i + 1, valIdx + 1).setValue(MASK_PROP_MARKER);
+    } else if (key === 'MAX_UPLOAD_MB' && asNumber_(val, 15) > 15) {
+      settingsSheet.getRange(i + 1, valIdx + 1).setValue('15');
     } else if (key === 'PUBLIC_REQUEST_PASSCODE' && val && val !== MASK_PROP_MARKER) {
       if (!props.getProperty(PROP_KEYS.PASSCODE_HASH)) {
         const pSalt = generateRandomHex_(16);
@@ -3812,15 +3953,20 @@ function initializePortalSpreadsheet_(ss) {
     }
   });
 
-  // Migrate RequestInvites rows without invite_token
+  // Migrate RequestInvites rows without invite_token or with legacy plaintext invite_pin
   const invCol = getHeaderColMap_(invSheet, HEADERS_INVITES);
   const invRows = invSheet.getDataRange().getValues();
   const invTokenCol = colIdx_(invCol, 'invite_token', COL_AH_INVITES.INVITE_TOKEN) + 1;
+  const invPinCol = colIdx_(invCol, 'invite_pin', COL_AH_INVITES.INVITE_PIN) + 1;
   for (let i = 1; i < invRows.length; i++) {
     const code = asString_(invRows[i][colIdx_(invCol, 'invite_code', COL_AH_INVITES.INVITE_CODE)]).trim();
     const tok = asString_(invRows[i][invTokenCol - 1]).trim();
+    const rawPin = asString_(invRows[i][invPinCol - 1]).trim();
     if (code && !tok) {
       invSheet.getRange(i + 1, invTokenCol).setValue(generateRandomHex_(16));
+    }
+    if (code && rawPin && rawPin.indexOf('PINV2:') !== 0) {
+      invSheet.getRange(i + 1, invPinCol).setValue(hashInvitePinRecord_(rawPin));
     }
   }
 
@@ -3861,6 +4007,21 @@ function setupAgencyHubDatabase() {
     const ss = getPortalSpreadsheet_();
     initializePortalSpreadsheet_(ss);
 
+    const props = PropertiesService.getScriptProperties();
+    let setupToken = '';
+    if (!props.getProperty(PROP_KEYS.ADMIN_PASS_HASH)) {
+      setupToken = issueAdminSetupToken_(props);
+      try {
+        Logger.log('Token setup admin sekali pakai: ' + setupToken);
+      } catch (e) {}
+      try {
+        const ui = SpreadsheetApp.getUi();
+        if (ui && ui.alert) {
+          ui.alert('Setup Admin Portal', 'Database siap.\n\nToken Setup Sekali Pakai:\n' + setupToken + '\n\nGunakan token ini untuk membuat password admin pertama kali.', ui.ButtonSet.OK);
+        }
+      } catch (e) {}
+    }
+
     const settingsMap = getSettingsMap_();
     let driveStatus = 'OK';
     try {
@@ -3877,6 +4038,7 @@ function setupAgencyHubDatabase() {
       backend_version: BACKEND_VERSION,
       drive_status: driveStatus,
       spreadsheet_url: getPortalSpreadsheetUrl_(ss),
+      setup_token: setupToken,
       message: 'Database Agency Hub Portal berhasil diinisialisasi & dimigrasi secara aman.'
     };
   });
@@ -3947,6 +4109,7 @@ function getAllInvites_() {
     const r = rows[i];
     const code = asString_(r[colIdx_(col, 'invite_code', COL_AH_INVITES.INVITE_CODE)]).trim().toUpperCase();
     if (!code) continue;
+    const rawPin = asString_(r[colIdx_(col, 'invite_pin', COL_AH_INVITES.INVITE_PIN)]).trim();
     list.push({
       rowIndex: i + 1,
       invite_code: code,
@@ -3959,7 +4122,8 @@ function getAllInvites_() {
       created_at: asString_(r[colIdx_(col, 'created_at', COL_AH_INVITES.CREATED_AT)]),
       used_at: asString_(r[colIdx_(col, 'used_at', COL_AH_INVITES.USED_AT)]),
       invite_token: asString_(r[colIdx_(col, 'invite_token', COL_AH_INVITES.INVITE_TOKEN)]).trim(),
-      invite_pin: asString_(r[colIdx_(col, 'invite_pin', COL_AH_INVITES.INVITE_PIN)]).trim()
+      has_invite_pin: Boolean(rawPin),
+      invite_pin_hash: rawPin
     });
   }
   return list;
@@ -4240,15 +4404,21 @@ function getOrCreateProjectDriveTree_(settings, project) {
   if (!projectFolder) {
     const label = sanitizeFolderLabel_((project ? project.project_id : 'PRJ') + '_' + ((project && project.client_name) || 'Client'));
     projectFolder = getOrCreateFolderByName_(activeRoot, label);
-    if (project && project.rowIndex) {
-      const ss = getPortalSpreadsheet_();
-      const projSheet = ss.getSheetByName(PORTAL_SHEETS.PROJECTS);
-      if (projSheet) {
-        const col = getHeaderColMap_(projSheet, HEADERS_PROJECTS);
-        projSheet.getRange(project.rowIndex, colIdx_(col, 'drive_folder_id', COL_AH_PROJECTS.DRIVE_FOLDER_ID) + 1).setValue(projectFolder.getId());
-        SpreadsheetApp.flush();
-      }
-      project.drive_folder_id = projectFolder.getId();
+    if (project && project.project_id) {
+      const folderId = projectFolder.getId();
+      withScriptLock_(function () {
+        const fresh = findProjectRow_(project.project_id);
+        if (fresh && fresh.rowIndex) {
+          const ss = getPortalSpreadsheet_();
+          const projSheet = ss.getSheetByName(PORTAL_SHEETS.PROJECTS);
+          if (projSheet) {
+            const col = getHeaderColMap_(projSheet, HEADERS_PROJECTS);
+            projSheet.getRange(fresh.rowIndex, colIdx_(col, 'drive_folder_id', COL_AH_PROJECTS.DRIVE_FOLDER_ID) + 1).setValue(folderId);
+            SpreadsheetApp.flush();
+          }
+        }
+      });
+      project.drive_folder_id = folderId;
     }
   }
 
@@ -4304,10 +4474,35 @@ function resolvePrimaryStudioEmail_(settings) {
 
 function isProposalAgreedForStudioWa_(project, latestStates) {
   if (!project || typeof project !== 'object') return false;
+  const com = project.commercial || {};
+  if (com.price_agreement_revoked === true || String(com.price_agreement_revoked || '').trim().toUpperCase() === 'TRUE') {
+    return false;
+  }
   const rev = project.review_status || {};
   const propRevStatus = rev.proposal ? String(rev.proposal.status || '').trim().toUpperCase() : '';
   if (propRevStatus === 'APPROVED') return true;
   const propState = (latestStates && latestStates.proposal) ? latestStates.proposal : null;
+  if (propState && String(propState.mode || '').toUpperCase() === 'SUBMIT' && propRevStatus !== 'REVISION_NEEDED') {
+    const p = propState.payload || {};
+    if (p.agreed !== false) return true;
+  }
+  return false;
+}
+
+function isProjectPriceAgreedServer_(project, latestStatesOpt) {
+  if (!project || typeof project !== 'object') return false;
+  const com = project.commercial || {};
+  if (com.price_agreement_revoked === true || String(com.price_agreement_revoked || '').trim().toUpperCase() === 'TRUE') {
+    return false;
+  }
+  if (com.price_agreed === true || String(com.price_agreed || '').trim().toUpperCase() === 'TRUE') {
+    return true;
+  }
+  const rev = project.review_status || {};
+  const propRevStatus = rev.proposal ? String(rev.proposal.status || '').trim().toUpperCase() : '';
+  if (propRevStatus === 'APPROVED') return true;
+  const states = latestStatesOpt || (project.project_id ? getLatestStatesForProject_(project.project_id, null, false) : null);
+  const propState = (states && states.proposal) ? states.proposal : null;
   if (propState && String(propState.mode || '').toUpperCase() === 'SUBMIT' && propRevStatus !== 'REVISION_NEEDED') {
     const p = propState.payload || {};
     if (p.agreed !== false) return true;
@@ -4320,6 +4515,7 @@ function sendTelegramText_(settings, text) {
   const token = String(PropertiesService.getScriptProperties().getProperty(PROP_KEYS.TELEGRAM_BOT_TOKEN) || '').trim();
   const chatId = sanitizeSingleLine_(settings.TELEGRAM_CHAT_ID || '', 64);
   if (!token || !chatId) return 'MISSING_CREDENTIALS';
+  if (!isValidTelegramBotToken_(token)) return 'INVALID_BOT_TOKEN';
   try {
     const resp = UrlFetchApp.fetch('https://api.telegram.org/bot' + token + '/sendMessage', {
       method: 'post',
@@ -4332,7 +4528,8 @@ function sendTelegramText_(settings, text) {
     });
     return resp.getResponseCode() === 200 ? 'SENT' : ('HTTP_' + resp.getResponseCode());
   } catch (err) {
-    return 'ERROR: ' + err.message;
+    const safeMsg = String(err && err.message ? err.message : err).replace(/bot[0-9]+:[A-Za-z0-9_-]+/gi, 'bot[REDACTED]');
+    return 'ERROR: ' + safeMsg;
   }
 }
 
@@ -4508,10 +4705,12 @@ function sendInvoiceReceiptToClient_(settings, project, inv) {
 function handleGetAuthStatus_() {
   const props = PropertiesService.getScriptProperties();
   const settings = getSettingsMap_();
+  const configured = Boolean(props.getProperty(PROP_KEYS.ADMIN_PASS_HASH));
   return {
     ok: true,
     backend_version: BACKEND_VERSION,
-    admin_configured: Boolean(props.getProperty(PROP_KEYS.ADMIN_PASS_HASH)),
+    admin_configured: configured,
+    requires_setup_token: !configured,
     agency_name: sanitizeAgencyName_(settings.AGENCY_NAME),
     agency_tagline: sanitizeSingleLine_(settings.AGENCY_TAGLINE || 'Client Request & Project Delivery Portal', 120)
   };
@@ -4523,6 +4722,32 @@ function handleAdminSetupPassword_(body) {
     if (props.getProperty(PROP_KEYS.ADMIN_PASS_HASH)) {
       return errOut_('CONFLICT', 'Password pengembang sudah dikonfigurasi. Gunakan halaman login.');
     }
+    const lockState = checkLockout_('lock_admin_setup');
+    if (lockState.locked) {
+      return errOut_('LOCKED', 'Terlalu banyak percobaan token setup gagal. Coba lagi dalam ' + Math.ceil(lockState.retry_after_sec / 60) + ' menit.', {
+        locked: true,
+        retry_after_sec: lockState.retry_after_sec
+      });
+    }
+    const expectedSetupHash = String(props.getProperty(PROP_KEYS.ADMIN_SETUP_TOKEN_HASH) || '').trim();
+    if (!expectedSetupHash) {
+      return errOut_('VALIDATION', 'Token setup sekali pakai belum diterbitkan. Jalankan setupAgencyHubDatabase() atau resetAdminPassword() di Apps Script terlebih dahulu.');
+    }
+    const providedSetupToken = String((body && (body.setupToken || body.setup_token)) || '').trim();
+    if (!providedSetupToken || !constantTimeEqual_(sha256Hex_(providedSetupToken), expectedSetupHash)) {
+      const fail = recordAuthFailure_('lock_admin_setup');
+      if (fail.locked) {
+        return errOut_('LOCKED', 'Terlalu banyak percobaan token setup salah. Setup dikunci sementara.', {
+          locked: true,
+          retry_after_sec: fail.retry_after_sec
+        });
+      }
+      return errOut_('VALIDATION', 'Token setup sekali pakai tidak valid. Sisa percobaan: ' + fail.remaining_attempts + '.', {
+        setupTokenInvalid: true,
+        remaining_attempts: fail.remaining_attempts
+      });
+    }
+
     const password = String(body.password || '');
     if (password.length < 10) {
       return errOut_('VALIDATION', 'Password minimal 10 karakter.');
@@ -4540,12 +4765,15 @@ function handleAdminSetupPassword_(body) {
       setupAdminEmail = parsedEmail.value;
     }
 
+    clearAuthFailures_('lock_admin_setup');
+    props.deleteProperty(PROP_KEYS.ADMIN_SETUP_TOKEN_HASH);
     const salt = generateRandomHex_(16);
     const hash = hashSecretIterative_(password, salt, HASH_ITERATIONS);
     props.setProperty(PROP_KEYS.ADMIN_PASS_SALT, salt);
     props.setProperty(PROP_KEYS.ADMIN_PASS_HASH, hash);
     props.setProperty(PROP_KEYS.ADMIN_PASS_ITERS, String(HASH_ITERATIONS));
     props.setProperty(PROP_KEYS.ADMIN_SETUP_DONE, 'TRUE');
+    rotateAdminSessionEpoch_(props);
 
     const ss = getPortalSpreadsheet_();
     const settingsSheet = ensureSheet_(ss, PORTAL_SHEETS.SETTINGS, HEADERS_SETTINGS);
@@ -4658,6 +4886,7 @@ function handleAdminChangePassword_(body) {
     props.setProperty(PROP_KEYS.ADMIN_PASS_SALT, newSalt);
     props.setProperty(PROP_KEYS.ADMIN_PASS_HASH, newHash);
     props.setProperty(PROP_KEYS.ADMIN_PASS_ITERS, String(HASH_ITERATIONS));
+    rotateAdminSessionEpoch_(props);
 
     CacheService.getScriptCache().remove('admin_sess_' + sha256Hex_(String(body.adminToken || '').trim()));
     const freshToken = issueAdminSession_();
@@ -4741,25 +4970,55 @@ function handleGetRequestConfig_(body) {
     if (invite.status !== 'OPEN') {
       return errOut_('INVITE_INVALID', 'Link undangan ini sudah pernah digunakan.', { inviteInvalid: true, inviteUsed: true });
     }
-    if (invite.invite_pin && !authorizeInvite_(body, invite)) {
-      const candidatePin = String((body && (body.invitePin || body.pin)) || '').trim();
-      if (true) {
-        return {
-          ok: true,
-          backend_version: BACKEND_VERSION,
-          agency_name: agencyName,
-          agency_tagline: agencyTagline,
-          agency_whatsapp: '',
-          public_request_enabled: enabled,
-          requires_passcode: false,
-          requires_invite_pin: true,
-          invite_pin_verified: false,
-          pinInvalid: Boolean(candidatePin),
-          max_upload_mb: maxUploadMb,
-          blueprints: [],
-          invite: null
-        };
+    let inviteSessionToken = String((body && body.inviteSessionToken) || '').trim();
+    if (invite.has_invite_pin) {
+      const sessOk = verifyInviteSession_(inviteSessionToken, invite);
+      if (!sessOk) {
+        const lockKey = 'lock_inv_' + invite.invite_code;
+        const lockState = checkLockout_(lockKey);
+        if (lockState.locked) {
+          return errOut_('LOCKED', 'Terlalu banyak percobaan PIN undangan gagal. Coba lagi dalam ' + Math.ceil(lockState.retry_after_sec / 60) + ' menit.', {
+            locked: true,
+            requires_invite_pin: true,
+            retry_after_sec: lockState.retry_after_sec
+          });
+        }
+        const candidatePin = String((body && (body.invitePin || body.pin)) || '').trim();
+        if (!candidatePin || !verifyInvitePinValue_(invite.invite_pin_hash, candidatePin)) {
+          let rem = 5;
+          if (candidatePin) {
+            const fail = recordAuthFailure_(lockKey);
+            if (fail.locked) {
+              return errOut_('LOCKED', 'Terlalu banyak percobaan PIN undangan salah. Coba lagi nanti.', {
+                locked: true,
+                requires_invite_pin: true,
+                retry_after_sec: fail.retry_after_sec
+              });
+            }
+            rem = fail.remaining_attempts;
+          }
+          return {
+            ok: true,
+            backend_version: BACKEND_VERSION,
+            agency_name: agencyName,
+            agency_tagline: agencyTagline,
+            agency_whatsapp: '',
+            public_request_enabled: enabled,
+            requires_passcode: false,
+            requires_invite_pin: true,
+            invite_pin_verified: false,
+            pinInvalid: Boolean(candidatePin),
+            remaining_attempts: rem,
+            max_upload_mb: maxUploadMb,
+            blueprints: [],
+            invite: null
+          };
+        }
+        clearAuthFailures_(lockKey);
       }
+    }
+    if (!inviteSessionToken || !verifyInviteSession_(inviteSessionToken, invite)) {
+      inviteSessionToken = issueInviteSession_(invite);
     }
     const blueprints = getAllBlueprints_().map(function (bp) {
       return {
@@ -4778,9 +5037,9 @@ function handleGetRequestConfig_(body) {
       public_request_enabled: enabled,
       requires_passcode: false,
       passcode_verified: true,
-      requires_invite_pin: Boolean(invite.invite_pin),
+      requires_invite_pin: Boolean(invite.has_invite_pin),
       invite_pin_verified: true,
-      inviteSessionToken: invite.invite_pin ? issueInviteSession_(invite) : '',
+      inviteSessionToken: inviteSessionToken,
       max_upload_mb: maxUploadMb,
       blueprints: blueprints,
       invite: {
@@ -4866,8 +5125,13 @@ function verifyRequestAttachmentCaller_(body, settings) {
     if (!invite || invite.status !== 'OPEN') {
       return { ok: false, err: errOut_('INVITE_INVALID', 'Kode undangan tidak valid, sudah digunakan, atau kedaluwarsa.', { inviteInvalid: true }) };
     }
-    if (!authorizeInvite_(body, invite)) {
-      return { ok: false, err: errOut_('AUTH_EXPIRED', 'Sesi PIN undangan berakhir. Masukkan PIN undangan ulang.', { authExpired: true, requires_invite_pin: true }) };
+    if (invite.has_invite_pin) {
+      const invSessOk = verifyInviteSession_(body && body.inviteSessionToken, invite);
+      const pinArg = String((body && (body.invitePin || body.pin)) || '').trim();
+      const pinOk = pinArg ? verifyInvitePinValue_(invite.invite_pin_hash, pinArg) : false;
+      if (!invSessOk && !pinOk) {
+        return { ok: false, err: errOut_('AUTH_EXPIRED', 'PIN undangan belum terverifikasi.', { authExpired: true, requires_invite_pin: true }) };
+      }
     }
   } else {
     if (!enabled) {
@@ -4877,7 +5141,8 @@ function verifyRequestAttachmentCaller_(body, settings) {
       return { ok: false, err: errOut_('AUTH_EXPIRED', 'Sesi kode akses telah berakhir. Verifikasi kode akses ulang.', { authExpired: true, requiresPasscode: true }) };
     }
   }
-  return { ok: true, invite: invite };
+  const ownerKey = invite ? ('INV:' + invite.invite_code) : ('PUB:' + sha256Hex_(intakeToken || 'OPEN').slice(0, 16));
+  return { ok: true, invite: invite, ownerKey: ownerKey };
 }
 
 function handleUploadRequestAttachment_(body) {
@@ -4885,6 +5150,7 @@ function handleUploadRequestAttachment_(body) {
   const auth = verifyRequestAttachmentCaller_(body, settings);
   if (!auth.ok) return auth.err;
   const invite = auth.invite;
+  const maxMb = getClampedMaxUploadMb_(settings);
 
   let mimeType = String(body.mimeType || body.mime_type || '').trim().toLowerCase();
   const rawBase64 = String(body.base64Data || body.base64_data || '').trim();
@@ -4893,7 +5159,7 @@ function handleUploadRequestAttachment_(body) {
   mimeType = inferUploadMime_(mimeType, body.fileName || body.file_name || '');
 
   if (!isAllowedUploadFile_(mimeType, body.fileName || body.file_name || '')) {
-    return errOut_('VALIDATION', 'Format file tidak diizinkan. Unggah gambar, PDF, video, audio, atau dokumen kerja (maks. 100 MB).');
+    return errOut_('VALIDATION', 'Format file tidak diizinkan. Unggah gambar, PDF, video, audio, atau dokumen kerja (maks. ' + maxMb + ' MB).');
   }
 
   if (!rawBase64) return errOut_('VALIDATION', 'Data file kosong.');
@@ -4902,7 +5168,6 @@ function handleUploadRequestAttachment_(body) {
     return errOut_('VALIDATION', 'Format Base64 lampiran tidak valid.');
   }
 
-  const maxMb = getClampedMaxUploadMb_(settings);
   const maxBytes = maxMb * 1024 * 1024;
   if (Math.ceil(cleanBase64.length * 3 / 4) > maxBytes + 4) {
     return errOut_('VALIDATION', 'Ukuran file melebihi batas ' + maxMb + ' MB.');
@@ -4943,6 +5208,7 @@ function handleUploadRequestAttachment_(body) {
     drive_folder_id: folder.getId(),
     file_url: saved.fileUrl,
     view_url: saved.viewUrl,
+    owner_key: auth.ownerKey,
     uploaded_at: uploadedAt
   }), INTAKE_SESSION_TTL_SEC);
 
@@ -4972,6 +5238,9 @@ function handleUpdateRequestAttachment_(body) {
   const rec = parseJsonSafe_(cache.get(cacheKey), null);
   if (!rec || !rec.drive_file_id) {
     return errOut_('NOT_FOUND', 'Lampiran tidak ditemukan atau sesi unggahan sudah berakhir.');
+  }
+  if (rec.owner_key && auth.ownerKey && rec.owner_key !== auth.ownerKey) {
+    return errOut_('AUTH_EXPIRED', 'Lampiran bukan milik sesi permintaan ini.', { authExpired: true });
   }
 
   const cleanName = sanitizeFileName_(rawName, rec.mime_type || '');
@@ -5008,6 +5277,9 @@ function handleDeleteRequestAttachment_(body) {
   const rec = parseJsonSafe_(cache.get(cacheKey), null);
   if (!rec || !rec.drive_file_id) {
     return errOut_('NOT_FOUND', 'Lampiran tidak ditemukan atau sesi unggahan sudah berakhir.');
+  }
+  if (rec.owner_key && auth.ownerKey && rec.owner_key !== auth.ownerKey) {
+    return errOut_('AUTH_EXPIRED', 'Lampiran bukan milik sesi permintaan ini.', { authExpired: true });
   }
 
   try {
@@ -5078,17 +5350,8 @@ function handleSubmitProjectRequest_(body) {
   if (clientEmail && !isValidEmail_(clientEmail)) {
     return errOut_('VALIDATION', 'Format alamat email tidak valid.');
   }
-
-  if (inviteToken) {
-    const preInvite = findInviteByToken_(inviteToken);
-    if (preInvite && preInvite.status === 'OPEN' && !authorizeInvite_(body, preInvite)) {
-      return errOut_('AUTH_EXPIRED', 'Sesi PIN undangan berakhir. Masukkan PIN undangan ulang.', { authExpired: true, requires_invite_pin: true });
-    }
-  }
-
-  const throttleErr = checkStage0Throttle_(clientEmail);
-  if (throttleErr) {
-    return errOut_('RATE_LIMITED', throttleErr);
+  if (body.payload !== undefined && body.payload !== null && (typeof body.payload !== 'object' || Array.isArray(body.payload))) {
+    return errOut_('VALIDATION', 'Format payload permintaan tidak valid.');
   }
 
   const companyName = sanitizeSingleLine_(body.companyName || body.company_name || '', 120);
@@ -5102,46 +5365,12 @@ function handleSubmitProjectRequest_(body) {
   const sizeErr = assertCellSizeLimit_(payloadJson, 'detail brief');
   if (sizeErr) return errOut_('VALIDATION', sizeErr);
 
-  // Verify attachments against cached upload tokens (never trust arbitrary driveFolderId or javascript: URLs)
-  const cache = CacheService.getScriptCache();
-  const rawAtts = Array.isArray(body.attachments) ? body.attachments.slice(0, 10) : [];
-  const verifiedAtts = [];
-  let cachedFolderId = '';
-  for (let i = 0; i < rawAtts.length; i++) {
-    const a = rawAtts[i] || {};
-    const fid = sanitizeSingleLine_(a.drive_file_id || '', 128);
-    if (fid) {
-      const meta = parseJsonSafe_(cache.get('req_att_' + fid), null);
-      if (meta) {
-        if (!cachedFolderId && meta.drive_folder_id) cachedFolderId = meta.drive_folder_id;
-        verifiedAtts.push({
-          file_name: meta.file_name,
-          mime_type: meta.mime_type,
-          drive_file_id: meta.drive_file_id,
-          file_url: meta.file_url,
-          view_url: meta.view_url,
-          uploaded_at: meta.uploaded_at
-        });
-        continue;
-      }
-    }
-    const safeUrl = sanitizeHttpUrl_(a.view_url || a.file_url, false);
-    if (safeUrl) {
-      verifiedAtts.push({
-        file_name: sanitizeSingleLine_(a.file_name || 'Lampiran', 80),
-        mime_type: sanitizeSingleLine_(a.mime_type || 'application/octet-stream', 60),
-        drive_file_id: fid,
-        file_url: safeUrl,
-        view_url: safeUrl,
-        uploaded_at: sanitizeSingleLine_(a.uploaded_at || nowWib_(), 32)
-      });
-    }
-  }
-  const attsJson = JSON.stringify(verifiedAtts);
-  const attSizeErr = assertCellSizeLimit_(attsJson, 'daftar lampiran');
-  if (attSizeErr) return errOut_('VALIDATION', attSizeErr);
-
   const lockOutcome = withScriptLock_(function () {
+    const throttleErr = checkStage0Throttle_(clientEmail);
+    if (throttleErr) {
+      return errOut_('RATE_LIMITED', throttleErr);
+    }
+
     let invite = null;
     if (inviteToken) {
       invite = findInviteByToken_(inviteToken);
@@ -5151,8 +5380,13 @@ function handleSubmitProjectRequest_(body) {
       if (invite.status !== 'OPEN') {
         return errOut_('INVITE_INVALID', 'Link undangan ini sudah pernah digunakan.', { inviteInvalid: true, inviteUsed: true });
       }
-      if (!authorizeInvite_(body, invite)) {
-        return errOut_('AUTH_EXPIRED', 'Sesi PIN undangan berakhir. Masukkan PIN undangan ulang.', { authExpired: true, requires_invite_pin: true });
+      if (invite.has_invite_pin) {
+        const invSessOk = verifyInviteSession_(body.inviteSessionToken, invite);
+        const pinArg = String(body.invitePin || body.pin || '').trim();
+        const pinOk = pinArg ? verifyInvitePinValue_(invite.invite_pin_hash, pinArg) : false;
+        if (!invSessOk && !pinOk) {
+          return errOut_('AUTH_EXPIRED', 'PIN undangan belum terverifikasi.', { authExpired: true, requires_invite_pin: true });
+        }
       }
     } else {
       if (!enabled) return errOut_('VALIDATION', 'Formulir permintaan proyek umum sedang dinonaktifkan.');
@@ -5161,31 +5395,60 @@ function handleSubmitProjectRequest_(body) {
       }
     }
 
+    const expectedOwnerKey = invite ? ('INV:' + invite.invite_code) : ('PUB:' + sha256Hex_(intakeToken || 'OPEN').slice(0, 16));
+    const cache = CacheService.getScriptCache();
+    const rawAtts = Array.isArray(body.attachments) ? body.attachments.slice(0, 10) : [];
+    const verifiedAtts = [];
+    let resolvedFolderId = '';
+    for (let i = 0; i < rawAtts.length; i++) {
+      const a = rawAtts[i] || {};
+      const fid = sanitizeSingleLine_(a.drive_file_id || '', 128);
+      if (fid) {
+        const meta = parseJsonSafe_(cache.get('req_att_' + fid), null);
+        if (meta && (!meta.owner_key || meta.owner_key === expectedOwnerKey)) {
+          if (!resolvedFolderId && meta.drive_folder_id) resolvedFolderId = meta.drive_folder_id;
+          verifiedAtts.push({
+            file_name: meta.file_name,
+            mime_type: meta.mime_type,
+            drive_file_id: meta.drive_file_id,
+            file_url: meta.file_url,
+            view_url: meta.view_url,
+            uploaded_at: meta.uploaded_at
+          });
+        }
+      }
+    }
+    const attsJson = JSON.stringify(verifiedAtts);
+    const attSizeErr = assertCellSizeLimit_(attsJson, 'daftar lampiran');
+    if (attSizeErr) return errOut_('VALIDATION', attSizeErr);
+
     const ss = getPortalSpreadsheet_();
     const leadSheet = ensureSheet_(ss, PORTAL_SHEETS.LEADS, HEADERS_LEADS);
-    const requestId = nextMonthlySeqId_(leadSheet, COL_AH_LEADS.REQUEST_ID, 'REQ');
+    const lCol = getHeaderColMap_(leadSheet, HEADERS_LEADS);
+    const requestId = nextMonthlySeqId_(leadSheet, colIdx_(lCol, 'request_id', COL_AH_LEADS.REQUEST_ID), 'REQ');
     const now = nowWib_();
     const usedBpId = normalizeBlueprintId_(body.blueprintId || body.blueprint_id || (invite && invite.preset_blueprint_id) || 'COMPANY_PROFILE') || 'COMPANY_PROFILE';
 
-    leadSheet.appendRow([
-      requestId,
-      invite ? invite.invite_code : '',
-      sanitizeSheetCell_(clientName),
-      sanitizeSheetCell_(companyName),
-      sanitizeSheetCell_(clientEmail),
-      sanitizeSheetCell_(clientWa),
-      sanitizeSheetCell_(projectType),
-      usedBpId,
-      sanitizeSheetCell_(budgetRange),
-      sanitizeSheetCell_(targetDeadline),
-      sanitizeSheetCell_(briefSummary),
-      payloadJson,
-      attsJson,
-      cachedFolderId,
-      'NEW',
-      '',
-      now
-    ]);
+    const rowValues = buildMappedRow_(leadSheet, HEADERS_LEADS, lCol, {
+      request_id: requestId,
+      invite_code: invite ? invite.invite_code : '',
+      client_name: sanitizeSheetCell_(clientName),
+      company_name: sanitizeSheetCell_(companyName),
+      client_email: sanitizeSheetCell_(clientEmail),
+      client_wa: sanitizeSheetCell_(clientWa),
+      project_type: sanitizeSheetCell_(projectType),
+      blueprint_id: usedBpId,
+      budget_range: sanitizeSheetCell_(budgetRange),
+      target_deadline: sanitizeSheetCell_(targetDeadline),
+      brief_summary: sanitizeSheetCell_(briefSummary),
+      payload_json: payloadJson,
+      attachments_json: attsJson,
+      drive_folder_id: resolvedFolderId,
+      status: 'NEW',
+      converted_project_id: '',
+      created_at: now
+    });
+    leadSheet.appendRow(rowValues);
     const leadRowNum = leadSheet.getLastRow();
 
     if (invite && invite.rowIndex) {
@@ -5195,12 +5458,15 @@ function handleSubmitProjectRequest_(body) {
       invSheet.getRange(invite.rowIndex, colIdx_(invCol, 'used_at', COL_AH_INVITES.USED_AT) + 1).setValue(now);
     }
 
+    recordStage0Throttle_(clientEmail);
     SpreadsheetApp.flush();
     return {
       ok: true,
       request_id: requestId,
       lead_row_num: leadRowNum,
       blueprint_id: usedBpId,
+      cached_folder_id: resolvedFolderId,
+      verified_atts: verifiedAtts,
       created_at: now
     };
   });
@@ -5208,7 +5474,7 @@ function handleSubmitProjectRequest_(body) {
   if (!lockOutcome.ok) return lockOutcome;
 
   // Create Drive folder if none was created during upload, outside ScriptLock
-  if (!cachedFolderId) {
+  if (!lockOutcome.cached_folder_id) {
     try {
       const reqFolder = getOrCreateRequestDriveFolder_(settings, lockOutcome.request_id + '_' + (companyName || clientName));
       const createdId = reqFolder.getId();
@@ -5216,10 +5482,17 @@ function handleSubmitProjectRequest_(body) {
         withScriptLock_(function () {
           const ss = getPortalSpreadsheet_();
           const leadSheet = ss.getSheetByName(PORTAL_SHEETS.LEADS);
-          if (leadSheet) {
+          if (leadSheet && leadSheet.getLastRow() > 1) {
             const lCol = getHeaderColMap_(leadSheet, HEADERS_LEADS);
-            leadSheet.getRange(lockOutcome.lead_row_num, colIdx_(lCol, 'drive_folder_id', COL_AH_LEADS.DRIVE_FOLDER_ID) + 1).setValue(createdId);
-            SpreadsheetApp.flush();
+            const idIdx = colIdx_(lCol, 'request_id', COL_AH_LEADS.REQUEST_ID);
+            const rows = leadSheet.getDataRange().getValues();
+            for (let r = rows.length - 1; r >= 1; r--) {
+              if (asString_(rows[r][idIdx]).trim().toUpperCase() === lockOutcome.request_id) {
+                leadSheet.getRange(r + 1, colIdx_(lCol, 'drive_folder_id', COL_AH_LEADS.DRIVE_FOLDER_ID) + 1).setValue(createdId);
+                SpreadsheetApp.flush();
+                break;
+              }
+            }
           }
         });
       }
@@ -5228,7 +5501,7 @@ function handleSubmitProjectRequest_(body) {
     }
   }
 
-  recordStage0Throttle_(clientEmail);
+  const verifiedAtts = lockOutcome.verified_atts || [];
 
   const leadObj = {
     request_id: lockOutcome.request_id,
@@ -5488,6 +5761,16 @@ function getInvoicesForProject_(projectId, includeDrafts, forClientPortal) {
   return list;
 }
 
+function validateClientPinVersion_(sess, project, clientToken) {
+  const ok = Boolean(sess && project && project.access_pin_hash && sess.pin_ver &&
+    sess.project_id === project.project_id &&
+    constantTimeEqual_(String(sess.pin_ver), sha256Hex_(project.access_pin_hash).slice(0, 12)));
+  if (!ok && clientToken) {
+    CacheService.getScriptCache().remove('cli_sess_' + sha256Hex_(String(clientToken).trim()));
+  }
+  return ok;
+}
+
 function handleGetPortalMeta_(body) {
   const settings = getSettingsMap_();
   const agencyName = sanitizeAgencyName_(settings.AGENCY_NAME);
@@ -5560,13 +5843,13 @@ function handleVerifyClientPin_(body) {
 
     clearAuthFailures_(lockKey);
     const clientToken = generateRandomHex_(32);
-    const issuedAtMs = Date.now();
+    const nowMs = Date.now();
     CacheService.getScriptCache().put('cli_sess_' + sha256Hex_(clientToken), JSON.stringify({
       project_id: project.project_id,
       access_token: project.access_token,
-      pin_ver: clientPinVersion_(project),
-      created_at_ms: issuedAtMs,
-      max_expires_ms: issuedAtMs + CLIENT_SESSION_MAX_MS
+      pin_ver: sha256Hex_(project.access_pin_hash).slice(0, 12),
+      created_at_ms: nowMs,
+      max_expires_ms: nowMs + CLIENT_SESSION_MAX_MS
     }), CLIENT_SESSION_TTL_SEC);
 
     unlockedSettings = settings;
@@ -5604,11 +5887,12 @@ function buildPortalPayload_(settings, project, requestedPage, isPreview) {
     workProject.active_pages[reqPage] !== true
   );
   const forClient = !isPreview;
-  const latestStates = getLatestStatesForProject_(workProject.project_id, isPreview ? null : workProject.active_pages, forClient);
-  // In preview mode, include all active pages or all pages so admin can inspect
-  const previewStates = isPreview ? getLatestStatesForProject_(workProject.project_id, {
-    kickoff: true, proposal: true, revisi: true, data: true, invoice: true, uat: true, golive: true, bast: true
-  }, true) : latestStates;
+  const allPreviewPages = { kickoff: true, proposal: true, revisi: true, data: true, invoice: true, uat: true, golive: true, bast: true };
+  const latestStates = getLatestStatesForProject_(
+    workProject.project_id,
+    isPreview ? allPreviewPages : workProject.active_pages,
+    true
+  );
 
   const assets = getAssetsForProject_(workProject.project_id, forClient);
   const invoices = (isPreview || hasActiveInvoiceStage_(workProject))
@@ -5620,12 +5904,12 @@ function buildPortalPayload_(settings, project, requestedPage, isPreview) {
   const resolvedClientWa = sanitizeSingleLine_(resolvedCom.client_wa || (srcLead && srcLead.client_wa) || '', 40);
   if (resolvedClientWa && !resolvedCom.client_wa) resolvedCom.client_wa = resolvedClientWa;
 
-  const canRevealStudioWa = isProposalAgreedForStudioWa_(workProject, isPreview ? previewStates : latestStates);
+  const canRevealStudioWa = isProposalAgreedForStudioWa_(workProject, latestStates);
   if (!canRevealStudioWa) {
     resolvedCom.developer_contact = '';
   }
 
-  const stateForBrand = isPreview ? previewStates : latestStates;
+  const stateForBrand = latestStates;
   const dataStatePayload = stateForBrand.data && stateForBrand.data.payload;
   const propStatePayload = stateForBrand.proposal && stateForBrand.proposal.payload;
   const dataBrandVal = extractSubmittedBrandFromPayload_('data', dataStatePayload);
@@ -5675,7 +5959,7 @@ function buildPortalPayload_(settings, project, requestedPage, isPreview) {
     project_config: workProject.project_config,
     milestones: workProject.milestones,
     review_status: workProject.review_status,
-    latest_states: isPreview ? previewStates : latestStates,
+    latest_states: latestStates,
     assets: assets,
     invoices: invoices,
     developer_bank: parseJsonSafe_(settings.DEVELOPER_BANK_JSON, defaultDeveloperBank_()),
@@ -5694,7 +5978,9 @@ function handleGetPortalState_(body) {
   if (!project) {
     return errOut_('NOT_FOUND', 'Proyek tidak ditemukan.', { notFound: true });
   }
-  if (!validateClientPinVersion_(sess, project, body.clientToken)) return errOut_('AUTH_EXPIRED', 'Sesi portal klien telah berakhir. Masukkan PIN proyek ulang.', { authExpired: true });
+  if (!validateClientPinVersion_(sess, project)) {
+    return errOut_('AUTH_EXPIRED', 'PIN portal telah diperbarui. Silakan masuk ulang menggunakan PIN baru.', { authExpired: true });
+  }
   if (!project.is_portal_active) {
     return errOut_('PORTAL_DISABLED', 'Portal proyek ini sedang dinonaktifkan oleh pengembang.', { portalDisabled: true });
   }
@@ -5707,12 +5993,17 @@ function handleGetPortalSyncStatus_(body) {
     return errOut_('AUTH_EXPIRED', 'Sesi portal klien telah berakhir. Masukkan PIN proyek ulang.', { authExpired: true });
   }
   const project = findProjectByAccessToken_(sess.access_token);
-  if (!validateClientPinVersion_(sess, project, body.clientToken)) return errOut_('AUTH_EXPIRED', 'Sesi portal klien telah berakhir. Masukkan PIN proyek ulang.', { authExpired: true });
+  if (!project || !project.is_portal_active) {
+    return errOut_('PORTAL_DISABLED', 'Portal proyek tidak ditemukan atau sedang dinonaktifkan.', { portalDisabled: true });
+  }
+  if (!validateClientPinVersion_(sess, project)) {
+    return errOut_('AUTH_EXPIRED', 'PIN portal telah diperbarui. Silakan masuk ulang menggunakan PIN baru.', { authExpired: true });
+  }
   return {
     ok: true,
     backend_version: BACKEND_VERSION,
-    project_id: sess.project_id,
-    sync_version: getSyncVersion_(sess.project_id),
+    project_id: project.project_id,
+    sync_version: getSyncVersion_(project.project_id),
     server_time: nowWib_()
   };
 }
@@ -5762,12 +6053,17 @@ function handleSaveSubmission_(body) {
   if (VALID_PAGES.indexOf(pageKey) === -1) {
     return errOut_('VALIDATION', 'Halaman tidak valid.');
   }
+  if (body.payload !== undefined && body.payload !== null && (typeof body.payload !== 'object' || Array.isArray(body.payload))) {
+    return errOut_('VALIDATION', 'Format payload formulir tidak valid.');
+  }
 
   const settings = getSettingsMap_();
   const preProject = findProjectByAccessToken_(sess.access_token);
-  if (preProject && !validateClientPinVersion_(sess, preProject, body.clientToken)) return errOut_('AUTH_EXPIRED', 'Sesi portal klien telah berakhir. Masukkan PIN proyek ulang.', { authExpired: true });
   if (!preProject || !preProject.is_portal_active) {
     return errOut_('PORTAL_DISABLED', 'Portal proyek tidak ditemukan atau sedang dinonaktifkan.');
+  }
+  if (!validateClientPinVersion_(sess, preProject)) {
+    return errOut_('AUTH_EXPIRED', 'PIN portal telah diperbarui. Silakan masuk ulang menggunakan PIN baru.', { authExpired: true });
   }
   if (preProject.project_config && preProject.project_config.is_archived) {
     return errOut_('VALIDATION', 'Proyek ini sudah berstatus Arsip Selesai (hanya-baca). Hubungi studio untuk membuka kembali.');
@@ -5841,9 +6137,14 @@ function handleSaveSubmission_(body) {
   const idOutcome = withScriptLock_(function () {
     const p = findProjectByAccessToken_(sess.access_token);
     if (!p || !p.is_portal_active) return errOut_('PORTAL_DISABLED', 'Portal proyek tidak aktif.');
+    if (!validateClientPinVersion_(sess, p)) return errOut_('AUTH_EXPIRED', 'PIN portal telah diperbarui.', { authExpired: true });
+    if (p.project_config && p.project_config.is_archived) {
+      return errOut_('VALIDATION', 'Proyek ini sudah berstatus Arsip Selesai (hanya-baca).');
+    }
     const ss = getPortalSpreadsheet_();
     const subSheet = ensureSheet_(ss, PORTAL_SHEETS.SUBMISSIONS, HEADERS_SUBMISSIONS);
-    preSubId = nextMonthlySeqId_(subSheet, COL_AH_SUBMISSIONS.SUBMISSION_ID, 'SUB');
+    const sColId = getHeaderColMap_(subSheet, HEADERS_SUBMISSIONS);
+    preSubId = nextMonthlySeqId_(subSheet, colIdx_(sColId, 'submission_id', COL_AH_SUBMISSIONS.SUBMISSION_ID), 'SUB');
     return { ok: true, project: p };
   });
   if (!idOutcome.ok) return idOutcome;
@@ -5867,12 +6168,25 @@ function handleSaveSubmission_(body) {
   const clientName = sanitizeSingleLine_(body.clientName || preProject.client_name || '', 120);
   const clientEmail = sanitizeSingleLine_(body.clientEmail || preProject.client_email || '', 120);
   const summaryText = String(body.summaryText || '').trim().slice(0, 8000);
-  const signatureName = sanitizeSingleLine_(body.signatureName || '', 120);
+  const signatureName = sanitizeSingleLine_(body.signatureName || (payloadObj && payloadObj.signatureTypedName) || '', 120);
 
   const writeRes = withScriptLock_(function () {
     const project = findProjectByAccessToken_(sess.access_token);
     if (!project || !project.is_portal_active) return errOut_('PORTAL_DISABLED', 'Portal proyek tidak ditemukan atau sedang dinonaktifkan.');
+    if (!validateClientPinVersion_(sess, project)) return errOut_('AUTH_EXPIRED', 'PIN portal telah diperbarui.', { authExpired: true });
+    if (project.project_config && project.project_config.is_archived) {
+      return errOut_('VALIDATION', 'Proyek ini sudah berstatus Arsip Selesai (hanya-baca). Hubungi studio untuk membuka kembali.');
+    }
     if (project.active_pages[pageKey] !== true) return errOut_('VALIDATION', 'Halaman ini sedang dinonaktifkan oleh pengembang.');
+
+    if (pageKey === 'proposal' && mode === 'SUBMIT') {
+      if (payloadObj.agreed !== true) {
+        return errOut_('VALIDATION', 'Centang persetujuan Proposal & Syarat Ketentuan sebelum mengirim final.');
+      }
+      if (!pendingSigInfo && !sigStoredInDrive && !signatureName) {
+        return errOut_('VALIDATION', 'Tanda tangan atau nama penandatangan wajib dilengkapi sebelum persetujuan final.');
+      }
+    }
 
     const curRev = (project.review_status && project.review_status[pageKey]) || {};
     if (pageKey === 'proposal' && isProposalFinalizedOnServer_(project)) {
@@ -5884,6 +6198,7 @@ function handleSaveSubmission_(body) {
 
     const ss = getPortalSpreadsheet_();
     const subSheet = ensureSheet_(ss, PORTAL_SHEETS.SUBMISSIONS, HEADERS_SUBMISSIONS);
+    const sCol = getHeaderColMap_(subSheet, HEADERS_SUBMISSIONS);
     const keepCurStatus = curRev.status === 'REVISION_NEEDED' || curRev.status === 'APPROVED';
     const revStatus = mode === 'SUBMIT'
       ? 'PENDING_REVIEW'
@@ -5891,23 +6206,23 @@ function handleSaveSubmission_(body) {
     const revNote = mode === 'SUBMIT' ? '' : (keepCurStatus ? (curRev.note || '') : '');
     const revAt = mode === 'SUBMIT' ? '' : (keepCurStatus ? (curRev.reviewed_at || '') : '');
 
-    subSheet.appendRow([
-      preSubId,
-      project.project_id,
-      pageKey,
-      mode,
-      sanitizeSheetCell_(clientName),
-      sanitizeSheetCell_(clientEmail),
-      sanitizeSheetCell_(summaryText),
-      payloadJson,
-      sanitizeSheetCell_(signatureName),
-      timestamp,
-      'PENDING',
-      'PENDING',
-      revStatus,
-      sanitizeSheetCell_(revNote),
-      revAt
-    ]);
+    subSheet.appendRow(buildMappedRow_(subSheet, HEADERS_SUBMISSIONS, sCol, {
+      submission_id: preSubId,
+      project_id: project.project_id,
+      page_key: pageKey,
+      mode: mode,
+      client_name: sanitizeSheetCell_(clientName),
+      client_email: sanitizeSheetCell_(clientEmail),
+      summary_text: sanitizeSheetCell_(summaryText),
+      payload_json: payloadJson,
+      signature_name: sanitizeSheetCell_(signatureName),
+      submitted_at: timestamp,
+      email_status: 'PENDING',
+      telegram_status: 'PENDING',
+      review_status: revStatus,
+      review_note: sanitizeSheetCell_(revNote),
+      reviewed_at: revAt
+    }));
     const subRowNum = subSheet.getLastRow();
 
     upsertLatestState_(project.project_id, pageKey, mode, payloadJson, timestamp, revStatus, revNote, revAt);
@@ -5968,10 +6283,20 @@ function handleSaveSubmission_(body) {
   withScriptLock_(function () {
     const ss = getPortalSpreadsheet_();
     const subSheet = ss.getSheetByName(PORTAL_SHEETS.SUBMISSIONS);
-    if (subSheet && writeRes.subRowNum <= subSheet.getLastRow()) {
+    if (subSheet && subSheet.getLastRow() > 1) {
       const sCol = getHeaderColMap_(subSheet, HEADERS_SUBMISSIONS);
-      subSheet.getRange(writeRes.subRowNum, colIdx_(sCol, 'email_status', COL_AH_SUBMISSIONS.EMAIL_STATUS) + 1, 1, 2).setValues([[emailStatus, tgStatus]]);
-      SpreadsheetApp.flush();
+      const idIdx = colIdx_(sCol, 'submission_id', COL_AH_SUBMISSIONS.SUBMISSION_ID);
+      const emailCol = colIdx_(sCol, 'email_status', COL_AH_SUBMISSIONS.EMAIL_STATUS) + 1;
+      const tgCol = colIdx_(sCol, 'telegram_status', COL_AH_SUBMISSIONS.TELEGRAM_STATUS) + 1;
+      const rows = subSheet.getDataRange().getValues();
+      for (let i = rows.length - 1; i >= 1; i--) {
+        if (asString_(rows[i][idIdx]).trim().toUpperCase() === preSubId) {
+          subSheet.getRange(i + 1, emailCol).setValue(emailStatus);
+          subSheet.getRange(i + 1, tgCol).setValue(tgStatus);
+          SpreadsheetApp.flush();
+          break;
+        }
+      }
     }
   });
 
@@ -6089,9 +6414,11 @@ function handleDeleteClientDraft_(body) {
 
   const writeRes = withScriptLock_(function () {
     const project = findProjectByAccessToken_(sess.access_token);
-    if (project && !validateClientPinVersion_(sess, project, body.clientToken)) return errOut_('AUTH_EXPIRED', 'Sesi portal klien telah berakhir. Masukkan PIN proyek ulang.', { authExpired: true });
     if (!project || !project.is_portal_active) {
       return errOut_('PORTAL_DISABLED', 'Portal proyek tidak ditemukan atau sedang dinonaktifkan.');
+    }
+    if (!validateClientPinVersion_(sess, project)) {
+      return errOut_('AUTH_EXPIRED', 'PIN portal telah diperbarui. Silakan masuk ulang menggunakan PIN baru.', { authExpired: true });
     }
     if (project.project_config && project.project_config.is_archived) {
       return errOut_('VALIDATION', 'Proyek ini sudah berstatus Arsip Selesai (hanya-baca). Hubungi studio untuk membuka kembali.');
@@ -6161,23 +6488,32 @@ function handleDeleteClientDraft_(body) {
 }
 
 function handleUploadClientAsset_(body) {
-  const isAdmin = body.adminToken ? verifyAdminToken_(body.adminToken) : false;
+  const hasAdminTok = Boolean(String((body && body.adminToken) || '').trim());
+  let isAdmin = false;
   let project = null;
-  let clientSess = null;
-  if (isAdmin) {
+  if (hasAdminTok) {
+    if (!verifyAdminToken_(body.adminToken)) {
+      return errOut_('AUTH_EXPIRED', 'Sesi pengembang telah berakhir. Silakan masuk ulang.', { authExpired: true });
+    }
+    isAdmin = true;
     const pid = normalizeProjectId_(body.projectId || body.project_id);
     project = findProjectRow_(pid);
   } else {
-    clientSess = verifyClientToken_(body.clientToken);
-    if (!clientSess) {
+    const sess = verifyClientToken_(body.clientToken);
+    if (!sess) {
       return errOut_('AUTH_EXPIRED', 'Sesi portal klien telah berakhir. Masukkan PIN proyek ulang.', { authExpired: true });
     }
-    project = findProjectByAccessToken_(clientSess.access_token);
-    if (project && !validateClientPinVersion_(clientSess, project, body.clientToken)) return errOut_('AUTH_EXPIRED', 'Sesi portal klien telah berakhir. Masukkan PIN proyek ulang.', { authExpired: true });
+    project = findProjectByAccessToken_(sess.access_token);
+    if (project && !validateClientPinVersion_(sess, project)) {
+      return errOut_('AUTH_EXPIRED', 'PIN portal telah diperbarui. Silakan masuk ulang.', { authExpired: true });
+    }
   }
 
   if (!project || (!isAdmin && !project.is_portal_active)) {
     return errOut_('PORTAL_DISABLED', 'Proyek tidak ditemukan atau portal dinonaktifkan.');
+  }
+  if (project.project_config && project.project_config.is_archived) {
+    return errOut_('VALIDATION', 'Proyek ini sudah berstatus Arsip Selesai (hanya-baca).');
   }
 
   const category = String(body.category || 'general').trim().toLowerCase() || 'general';
@@ -6187,7 +6523,18 @@ function handleUploadClientAsset_(body) {
   if (!isAdmin && category === 'deliverable') {
     return errOut_('VALIDATION', 'Kategori deliverable hanya dapat diunggah oleh pengembang.');
   }
+  if (!isAdmin) {
+    if (category === 'payment_proof') {
+      if (!hasActiveInvoiceStage_(project)) {
+        return errOut_('VALIDATION', 'Halaman invoice sedang dinonaktifkan oleh pengembang.');
+      }
+    } else if (!project.active_pages || project.active_pages.data !== true) {
+      return errOut_('VALIDATION', 'Halaman pengumpulan data & aset sedang dinonaktifkan.');
+    }
+  }
 
+  const settings = getSettingsMap_();
+  const maxMb = getClampedMaxUploadMb_(settings);
   let mimeType = String(body.mimeType || body.mime_type || '').trim().toLowerCase();
   const rawBase64 = String(body.base64Data || body.base64_data || '').trim();
   const dataPrefix = rawBase64.match(/^data:([^;]+);base64,/i);
@@ -6195,7 +6542,7 @@ function handleUploadClientAsset_(body) {
   mimeType = inferUploadMime_(mimeType, body.fileName || body.file_name || '');
 
   if (!isAllowedUploadFile_(mimeType, body.fileName || body.file_name || '')) {
-    return errOut_('VALIDATION', 'Format file tidak diizinkan. Unggah gambar, PDF, video, audio, atau dokumen kerja (maks. 100 MB).');
+    return errOut_('VALIDATION', 'Format file tidak diizinkan. Unggah gambar, PDF, video, audio, atau dokumen kerja (maks. ' + maxMb + ' MB).');
   }
   if (!rawBase64) return errOut_('VALIDATION', 'Data file kosong.');
   const cleanBase64 = rawBase64.replace(/^data:[^;]+;base64,/i, '').replace(/\s+/g, '');
@@ -6203,8 +6550,6 @@ function handleUploadClientAsset_(body) {
     return errOut_('VALIDATION', 'Format Base64 aset tidak valid.');
   }
 
-  const settings = getSettingsMap_();
-  const maxMb = getClampedMaxUploadMb_(settings);
   const maxBytes = maxMb * 1024 * 1024;
   if (Math.ceil(cleanBase64.length * 3 / 4) > maxBytes + 4) {
     return errOut_('VALIDATION', 'Ukuran file melebihi batas ' + maxMb + ' MB.');
@@ -6246,17 +6591,18 @@ function handleUploadClientAsset_(body) {
   withScriptLock_(function () {
     const ss = getPortalSpreadsheet_();
     const assetSheet = ensureSheet_(ss, PORTAL_SHEETS.CLIENT_ASSETS, HEADERS_ASSETS);
-    assetSheet.appendRow([
-      assetId,
-      project.project_id,
-      category,
-      sanitizeSheetCell_(fileName),
-      mimeType,
-      saved.fileUrl,
-      saved.fileId,
-      sanitizeSheetCell_(uploadedBy),
-      uploadedAt
-    ]);
+    const aCol = getHeaderColMap_(assetSheet, HEADERS_ASSETS);
+    assetSheet.appendRow(buildMappedRow_(assetSheet, HEADERS_ASSETS, aCol, {
+      asset_id: assetId,
+      project_id: project.project_id,
+      category: category,
+      file_name: sanitizeSheetCell_(fileName),
+      mime_type: mimeType,
+      file_url: saved.fileUrl,
+      drive_file_id: saved.fileId,
+      uploaded_by: sanitizeSheetCell_(uploadedBy),
+      uploaded_at: uploadedAt
+    }));
     SpreadsheetApp.flush();
   });
 
@@ -6282,12 +6628,14 @@ function handleUploadClientAsset_(body) {
 }
 
 function resolveAssetCaller_(body) {
-  const isAdmin = body.adminToken ? verifyAdminToken_(body.adminToken) : false;
-  if (body.adminToken && !isAdmin) {
-    return { ok: false, err: errOut_('AUTH_EXPIRED', 'Sesi pengembang telah berakhir. Silakan masuk ulang.', { authExpired: true }) };
-  }
+  const hasAdminTok = Boolean(String((body && body.adminToken) || '').trim());
+  let isAdmin = false;
   let project = null;
-  if (isAdmin) {
+  if (hasAdminTok) {
+    if (!verifyAdminToken_(body.adminToken)) {
+      return { ok: false, err: errOut_('AUTH_EXPIRED', 'Sesi pengembang telah berakhir. Silakan masuk ulang.', { authExpired: true }) };
+    }
+    isAdmin = true;
     const pid = normalizeProjectId_(body.projectId || body.project_id);
     project = findProjectRow_(pid);
   } else {
@@ -6296,8 +6644,8 @@ function resolveAssetCaller_(body) {
       return { ok: false, err: errOut_('AUTH_EXPIRED', 'Sesi portal klien telah berakhir. Masukkan PIN proyek ulang.', { authExpired: true }) };
     }
     project = findProjectByAccessToken_(sess.access_token);
-    if (project && !validateClientPinVersion_(sess, project, body.clientToken)) {
-      return { ok: false, err: errOut_('AUTH_EXPIRED', 'Sesi portal klien telah berakhir. Masukkan PIN proyek ulang.', { authExpired: true }) };
+    if (project && !validateClientPinVersion_(sess, project)) {
+      return { ok: false, err: errOut_('AUTH_EXPIRED', 'PIN portal telah diperbarui. Silakan masuk ulang.', { authExpired: true }) };
     }
   }
   if (!project || (!isAdmin && !project.is_portal_active)) {
@@ -6467,8 +6815,6 @@ function handleSubmitInvoicePayment_(body) {
   const clientNote = sanitizeSingleLine_(body.clientNote || body.client_note || '', 500);
 
   if (!invoiceNo) return errOut_('VALIDATION', 'Nomor invoice wajib diisi.');
-  const sessProject = findProjectByAccessToken_(sess.access_token);
-  if (!validateClientPinVersion_(sess, sessProject, body.clientToken)) return errOut_('AUTH_EXPIRED', 'Sesi portal klien telah berakhir. Masukkan PIN proyek ulang.', { authExpired: true });
 
   const settings = getSettingsMap_();
   let resolvedProofUrl = '';
@@ -6494,15 +6840,20 @@ function handleSubmitInvoicePayment_(body) {
 
   const writeRes = withScriptLock_(function () {
     const project = findProjectByAccessToken_(sess.access_token);
-    if (project && !validateClientPinVersion_(sess, project, body.clientToken)) return errOut_('AUTH_EXPIRED', 'Sesi portal klien telah berakhir. Masukkan PIN proyek ulang.', { authExpired: true });
     if (!project || !project.is_portal_active) {
       return errOut_('PORTAL_DISABLED', 'Portal proyek tidak ditemukan atau sedang dinonaktifkan.');
+    }
+    if (!validateClientPinVersion_(sess, project)) {
+      return errOut_('AUTH_EXPIRED', 'PIN portal telah diperbarui. Silakan masuk ulang.', { authExpired: true });
     }
     if (project.project_config && project.project_config.is_archived) {
       return errOut_('VALIDATION', 'Proyek ini sudah berstatus Arsip Selesai (hanya-baca).');
     }
     if (!hasActiveInvoiceStage_(project)) {
       return errOut_('VALIDATION', 'Halaman invoice sedang dinonaktifkan oleh pengembang.');
+    }
+    if (!isProjectPriceAgreedServer_(project)) {
+      return errOut_('VALIDATION', 'Kesepakatan harga proyek harus dikonfirmasi terlebih dahulu sebelum mengirim bukti pembayaran.');
     }
 
     const ss = getPortalSpreadsheet_();
@@ -6603,6 +6954,9 @@ function handleDeleteInvoicePaymentProof_(body) {
     const project = findProjectByAccessToken_(sess.access_token);
     if (!project || !project.is_portal_active) {
       return errOut_('PORTAL_DISABLED', 'Portal proyek tidak ditemukan atau sedang dinonaktifkan.');
+    }
+    if (!validateClientPinVersion_(sess, project)) {
+      return errOut_('AUTH_EXPIRED', 'PIN portal telah diperbarui. Silakan masuk ulang.', { authExpired: true });
     }
     if (project.project_config && project.project_config.is_archived) {
       return errOut_('VALIDATION', 'Proyek ini sudah berstatus Arsip Selesai (hanya-baca).');
@@ -6710,8 +7064,11 @@ function handleConfirmClientPriceAgreement_(body) {
 
   const writeRes = withScriptLock_(function () {
     const project = findProjectByAccessToken_(sess.access_token);
-    if (project && !validateClientPinVersion_(sess, project, body.clientToken)) return errOut_('AUTH_EXPIRED', 'Sesi portal klien telah berakhir. Masukkan PIN proyek ulang.', { authExpired: true });
     if (!project || !project.is_portal_active) return errOut_('PORTAL_DISABLED', 'Portal proyek dinonaktifkan.');
+    if (!validateClientPinVersion_(sess, project)) return errOut_('AUTH_EXPIRED', 'PIN portal telah diperbarui.', { authExpired: true });
+    if (project.project_config && project.project_config.is_archived) {
+      return errOut_('VALIDATION', 'Proyek ini sudah berstatus Arsip Selesai (hanya-baca).');
+    }
     if (!hasActiveInvoiceStage_(project)) return errOut_('VALIDATION', 'Halaman Tagihan & Invoice sedang dinonaktifkan.');
 
     const resolvedCom = withResolvedStudioCommercial_(project.commercial, settings);
@@ -6725,6 +7082,7 @@ function handleConfirmClientPriceAgreement_(body) {
     resolvedCom.price_agreed = true;
     resolvedCom.price_agreed_at = now;
     resolvedCom.price_agreed_by = clientNameOverride || project.client_name || 'Klien';
+    resolvedCom.price_agreement_revoked = false;
 
     const ss = getPortalSpreadsheet_();
     const projSheet = ensureSheet_(ss, PORTAL_SHEETS.PROJECTS, HEADERS_PROJECTS);
@@ -6778,6 +7136,15 @@ function handleAdminOverview_(body) {
   const overviewMeta = getLatestProjectOverviewMeta_(ss);
   const propModeByPid = overviewMeta.proposalModes;
   const submittedBrandByPid = overviewMeta.submittedBrands;
+  const allInvoices = getInvoicesForProject_('*', true, false);
+  const invsByPid = {};
+  for (let ivIdx = 0; ivIdx < allInvoices.length; ivIdx++) {
+    const iv = allInvoices[ivIdx];
+    if (iv && iv.project_id) {
+      if (!invsByPid[iv.project_id]) invsByPid[iv.project_id] = [];
+      invsByPid[iv.project_id].push(iv);
+    }
+  }
   const leadsByReqId = {};
   for (let lIdx = 0; lIdx < leads.length; lIdx++) {
     const ld = leads[lIdx];
@@ -6802,7 +7169,7 @@ function handleAdminOverview_(body) {
         }
       }
       const mapped = mapProjectRow_(r, i + 1, pCol, bp);
-      const projInvs = getInvoicesForProject_(mapped.project_id, true, false);
+      const projInvs = invsByPid[mapped.project_id] || [];
       reconcileMissingInvoicesInMemory_(mapped, projInvs);
       const resolvedCommercial = withResolvedStudioCommercial_(mapped.commercial, settings);
       const reqLookup = String(mapped.source_request_id || '').trim().toUpperCase();
@@ -6912,15 +7279,24 @@ function handleAdminOverview_(body) {
     },
     blueprints: blueprints,
     invites: invites.map(function (iv) {
-      const copy = Object.assign({}, iv);
-      copy.has_invite_pin = Boolean(copy.invite_pin);
-      delete copy.invite_pin;
-      return copy;
+      return {
+        invite_code: iv.invite_code,
+        prospect_name: iv.prospect_name,
+        prospect_email: iv.prospect_email,
+        prospect_wa: iv.prospect_wa,
+        preset_blueprint_id: iv.preset_blueprint_id,
+        custom_note: iv.custom_note,
+        status: iv.status,
+        created_at: iv.created_at,
+        used_at: iv.used_at,
+        invite_token: iv.invite_token,
+        has_invite_pin: Boolean(iv.has_invite_pin)
+      };
     }),
     leads: leads,
     projects: projects,
     submissions: submissions,
-    invoices: getInvoicesForProject_('*', true, false),
+    invoices: allInvoices,
     assets: getAssetsForProject_('*', false)
   };
 }
@@ -6980,6 +7356,7 @@ function handleAdminResetClientPin_(body) {
     projSheet.getRange(project.rowIndex, colIdx_(col, 'updated_at', COL_AH_PROJECTS.UPDATED_AT) + 1).setValue(now);
     SpreadsheetApp.flush();
 
+    clearAuthFailures_('lock_prj_' + project.project_id);
     if (project.access_token) {
       clearAuthFailures_('lock_prj_' + sha256Hex_(project.access_token).slice(0, 24));
     }
@@ -7003,25 +7380,31 @@ function handleAdminCreateInvite_(body) {
   return withScriptLock_(function () {
     const ss = getPortalSpreadsheet_();
     const sheet = ensureSheet_(ss, PORTAL_SHEETS.INVITES, HEADERS_INVITES);
-    const code = nextMonthlySeqId_(sheet, COL_AH_INVITES.INVITE_CODE, 'INVREQ');
+    const col = getHeaderColMap_(sheet, HEADERS_INVITES);
+    const code = nextMonthlySeqId_(sheet, colIdx_(col, 'invite_code', COL_AH_INVITES.INVITE_CODE), 'INVREQ');
     const inviteToken = generateRandomHex_(16);
     const inv = body.invite || {};
-    const customInvPin = String(inv.invite_pin || '').replace(/[^\dA-Za-z]/g, '').slice(0, 12);
+    const rawCustomPin = inv.invite_pin !== undefined ? String(inv.invite_pin || '').trim() : '';
+    const customInvPin = rawCustomPin.replace(/[^\dA-Za-z]/g, '').slice(0, 12);
+    if (rawCustomPin && customInvPin.length < 4) {
+      return errOut_('VALIDATION', 'PIN undangan minimal 4 karakter alfanumerik.');
+    }
     const invitePin = customInvPin.length >= 4 ? customInvPin : generatePinCode_(6);
+    const hashedInvitePin = hashInvitePinRecord_(invitePin);
     const now = nowWib_();
-    sheet.appendRow([
-      code,
-      sanitizeSheetCell_(sanitizeSingleLine_(inv.prospect_name || '', 120)),
-      sanitizeSheetCell_(sanitizeSingleLine_(inv.prospect_email || '', 120)),
-      sanitizeSheetCell_(sanitizeSingleLine_(inv.prospect_wa || '', 40)),
-      normalizeBlueprintId_(inv.preset_blueprint_id || '') || 'COMPANY_PROFILE',
-      sanitizeSheetCell_(String(inv.custom_note || '').trim().slice(0, 1000)),
-      'OPEN',
-      now,
-      '',
-      inviteToken,
-      encodeInvitePin_(invitePin)
-    ]);
+    sheet.appendRow(buildMappedRow_(sheet, HEADERS_INVITES, col, {
+      invite_code: code,
+      prospect_name: sanitizeSheetCell_(sanitizeSingleLine_(inv.prospect_name || '', 120)),
+      prospect_email: sanitizeSheetCell_(sanitizeSingleLine_(inv.prospect_email || '', 120)),
+      prospect_wa: sanitizeSheetCell_(sanitizeSingleLine_(inv.prospect_wa || '', 40)),
+      preset_blueprint_id: normalizeBlueprintId_(inv.preset_blueprint_id || '') || 'COMPANY_PROFILE',
+      custom_note: sanitizeSheetCell_(String(inv.custom_note || '').trim().slice(0, 1000)),
+      status: 'OPEN',
+      created_at: now,
+      used_at: '',
+      invite_token: inviteToken,
+      invite_pin: hashedInvitePin
+    }));
     SpreadsheetApp.flush();
     bumpSyncVersion_('__ADMIN_ONLY__');
     return {
@@ -7030,6 +7413,7 @@ function handleAdminCreateInvite_(body) {
       invite_code: code,
       invite_token: inviteToken,
       invite_pin: invitePin,
+      has_invite_pin: true,
       created_at: now
     };
   });
@@ -7291,10 +7675,14 @@ function handleAdminConvertLeadToProject_(body) {
     };
     const projectConfig = buildProjectConfigFromBlueprint_(bp);
     const leadPayload = (lead.payload && typeof lead.payload === 'object') ? lead.payload : {};
-    if (leadPayload.brief_answers && typeof leadPayload.brief_answers === 'object') {
-      projectConfig.brief_answers = leadPayload.brief_answers;
+    if (leadPayload.brief_answers && typeof leadPayload.brief_answers === 'object' && !Array.isArray(leadPayload.brief_answers)) {
+      const forwardedBrief = {};
+      Object.keys(leadPayload.brief_answers).slice(0, 30).forEach(function (k) {
+        forwardedBrief[sanitizeSingleLine_(k, 120)] = sanitizeSingleLine_(leadPayload.brief_answers[k], 500);
+      });
+      projectConfig.brief_answers = forwardedBrief;
     }
-    if (leadPayload.routing_answer) projectConfig.routing_answer = String(leadPayload.routing_answer).slice(0, 200);
+    if (leadPayload.routing_answer) projectConfig.routing_answer = sanitizeSingleLine_(leadPayload.routing_answer, 200);
     const milestones = milestonesForBlueprint_(bpId);
     const displayName = lead.company_name || lead.client_name || projectId;
 
@@ -7311,29 +7699,31 @@ function handleAdminConvertLeadToProject_(body) {
       assertCellSizeLimit_(msJson, 'milestone');
     if (sizeErr) return errOut_('VALIDATION', sizeErr);
 
-    projSheet.appendRow([
-      projectId,
-      lead.request_id,
-      bpId,
-      sanitizeSheetCell_(displayName),
-      sanitizeSheetCell_(lead.client_email || ''),
-      '',
-      'TRUE',
-      JSON.stringify(activePages),
-      commercialJson,
-      configJson,
-      msJson,
-      JSON.stringify({}),
-      '',
-      now,
-      accessToken,
-      pinSalt,
-      pinHash
-    ]);
+    const pColConvert = getHeaderColMap_(projSheet, HEADERS_PROJECTS);
+    projSheet.appendRow(buildMappedRow_(projSheet, HEADERS_PROJECTS, pColConvert, {
+      project_id: projectId,
+      source_request_id: lead.request_id,
+      blueprint_id: bpId,
+      client_name: sanitizeSheetCell_(displayName),
+      client_email: sanitizeSheetCell_(lead.client_email || ''),
+      access_pin: '',
+      is_portal_active: 'TRUE',
+      active_pages_json: JSON.stringify(activePages),
+      commercial_json: commercialJson,
+      project_config_json: configJson,
+      milestones_json: msJson,
+      review_status_json: JSON.stringify({}),
+      drive_folder_id: '',
+      updated_at: now,
+      access_token: accessToken,
+      access_pin_salt: pinSalt,
+      access_pin_hash: pinHash
+    }));
     const projRowNum = projSheet.getLastRow();
 
     const lCol = getHeaderColMap_(leadSheet, HEADERS_LEADS);
-    leadSheet.getRange(lead.rowIndex, colIdx_(lCol, 'status', COL_AH_LEADS.STATUS) + 1, 1, 2).setValues([['CONVERTED', projectId]]);
+    leadSheet.getRange(lead.rowIndex, colIdx_(lCol, 'status', COL_AH_LEADS.STATUS) + 1).setValue('CONVERTED');
+    leadSheet.getRange(lead.rowIndex, colIdx_(lCol, 'converted_project_id', COL_AH_LEADS.CONVERTED_PROJECT_ID) + 1).setValue(projectId);
     SpreadsheetApp.flush();
 
     return {
@@ -7378,12 +7768,15 @@ function handleAdminConvertLeadToProject_(body) {
     });
     if (folderId) {
       withScriptLock_(function () {
-        const ss = getPortalSpreadsheet_();
-        const projSheet = ss.getSheetByName(PORTAL_SHEETS.PROJECTS);
-        if (projSheet) {
-          const pCol = getHeaderColMap_(projSheet, HEADERS_PROJECTS);
-          projSheet.getRange(preLock.proj_row_num, colIdx_(pCol, 'drive_folder_id', COL_AH_PROJECTS.DRIVE_FOLDER_ID) + 1).setValue(folderId);
-          SpreadsheetApp.flush();
+        const freshProj = findProjectRow_(preLock.project_id);
+        if (freshProj && freshProj.rowIndex) {
+          const ss = getPortalSpreadsheet_();
+          const projSheet = ss.getSheetByName(PORTAL_SHEETS.PROJECTS);
+          if (projSheet) {
+            const pCol = getHeaderColMap_(projSheet, HEADERS_PROJECTS);
+            projSheet.getRange(freshProj.rowIndex, colIdx_(pCol, 'drive_folder_id', COL_AH_PROJECTS.DRIVE_FOLDER_ID) + 1).setValue(folderId);
+            SpreadsheetApp.flush();
+          }
         }
       });
     }
@@ -7415,7 +7808,9 @@ function handleAdminSaveProject_(body) {
   const rawPid = String(p.project_id || '').trim();
   if (!rawPid) return errOut_('VALIDATION', 'Kode proyek wajib diisi.');
   const projectId = normalizeProjectId_(rawPid);
-  if (!projectId) return errOut_('VALIDATION', 'Format kode proyek tidak valid.');
+  if (!projectId || projectId.length < 2 || projectId.length > 40) {
+    return errOut_('VALIDATION', 'Format kode proyek tidak valid (2-40 karakter alfanumerik).');
+  }
 
   const providedPin = p.access_pin !== undefined ? String(p.access_pin || '').trim() : '';
   if (providedPin && providedPin.length < 6) {
@@ -7579,6 +7974,7 @@ function handleAdminSaveProject_(body) {
     if (providedPin) {
       pinSalt = generateRandomHex_(16);
       pinHash = hashSecretIterative_(providedPin, pinSalt, HASH_ITERATIONS);
+      clearAuthFailures_('lock_prj_' + projectId);
       if (accessToken) clearAuthFailures_('lock_prj_' + sha256Hex_(accessToken).slice(0, 24));
     } else if (!pinHash) {
       generatedPin = generatePinCode_(6);
@@ -7586,27 +7982,46 @@ function handleAdminSaveProject_(body) {
       pinHash = hashSecretIterative_(generatedPin, pinSalt, HASH_ITERATIONS);
     }
 
+    let slugWarning = '';
+    const rawSlug = slugifyClientBrand_(String(p.client_name !== undefined ? p.client_name : (existing ? existing.client_name : projectId)).trim() || projectId);
+    if (rawSlug) {
+      const pRows = sheet.getDataRange().getValues();
+      const pidIdxChk = colIdx_(col, 'project_id', COL_AH_PROJECTS.PROJECT_ID);
+      const nameIdxChk = colIdx_(col, 'client_name', COL_AH_PROJECTS.CLIENT_NAME);
+      for (let chk = 1; chk < pRows.length; chk++) {
+        const otherPid = normalizeProjectId_(asString_(pRows[chk][pidIdxChk]));
+        if (otherPid && otherPid !== projectId) {
+          const otherSlug = slugifyClientBrand_(asString_(pRows[chk][nameIdxChk]));
+          if (otherSlug && otherSlug === rawSlug) {
+            slugWarning = 'Slug nama brand "' + rawSlug + '" juga dipakai oleh proyek ' + otherPid + '. Gunakan link ?p=<token> penuh untuk menghindari tabrakan.';
+            break;
+          }
+        }
+      }
+    }
+
+    const mappedProjectFields = {
+      project_id: projectId,
+      source_request_id: sourceRequestId,
+      blueprint_id: bpId,
+      client_name: clientNameVal,
+      client_email: clientEmailVal,
+      access_pin: '',
+      is_portal_active: isActive ? 'TRUE' : 'FALSE',
+      active_pages_json: JSON.stringify(activePages),
+      commercial_json: commercialJson,
+      project_config_json: configJson,
+      milestones_json: msJson,
+      review_status_json: JSON.stringify(existing ? reviewStatus : {}),
+      drive_folder_id: driveFolderId,
+      updated_at: now,
+      access_token: accessToken,
+      access_pin_salt: pinSalt,
+      access_pin_hash: pinHash
+    };
+
     if (existing) {
-      const rowData = [
-        projectId,
-        sourceRequestId,
-        bpId,
-        clientNameVal,
-        clientEmailVal,
-        '',
-        isActive ? 'TRUE' : 'FALSE',
-        JSON.stringify(activePages),
-        commercialJson,
-        configJson,
-        msJson,
-        JSON.stringify(reviewStatus),
-        driveFolderId,
-        now,
-        accessToken,
-        pinSalt,
-        pinHash
-      ];
-      sheet.getRange(existing.rowIndex, 1, 1, rowData.length).setValues([rowData]);
+      updateRowByColMap_(sheet, existing.rowIndex, col, HEADERS_PROJECTS, mappedProjectFields);
       SpreadsheetApp.flush();
       return {
         ok: true,
@@ -7620,29 +8035,12 @@ function handleAdminSaveProject_(body) {
         generated_client_pin: generatedPin,
         active_pages: activePages,
         project_config: projectConfig,
-        updated_at: now
+        updated_at: now,
+        slug_warning: slugWarning
       };
     }
 
-    sheet.appendRow([
-      projectId,
-      sourceRequestId,
-      bpId,
-      clientNameVal,
-      clientEmailVal,
-      '',
-      isActive ? 'TRUE' : 'FALSE',
-      JSON.stringify(activePages),
-      commercialJson,
-      configJson,
-      msJson,
-      JSON.stringify({}),
-      driveFolderId,
-      now,
-      accessToken,
-      pinSalt,
-      pinHash
-    ]);
+    sheet.appendRow(buildMappedRow_(sheet, HEADERS_PROJECTS, col, mappedProjectFields));
     const newRowNum = sheet.getLastRow();
     SpreadsheetApp.flush();
     return {
@@ -7658,7 +8056,8 @@ function handleAdminSaveProject_(body) {
       generated_client_pin: generatedPin,
       active_pages: activePages,
       project_config: projectConfig,
-      updated_at: now
+      updated_at: now,
+      slug_warning: slugWarning
     };
   });
 
@@ -7678,12 +8077,15 @@ function handleAdminSaveProject_(body) {
       if (createdId && !finalDriveFolderId) {
         finalDriveFolderId = createdId;
         withScriptLock_(function () {
-          const ss = getPortalSpreadsheet_();
-          const sheet = ss.getSheetByName(PORTAL_SHEETS.PROJECTS);
-          if (sheet) {
-            const col = getHeaderColMap_(sheet, HEADERS_PROJECTS);
-            sheet.getRange(lockRes.newRowNum, colIdx_(col, 'drive_folder_id', COL_AH_PROJECTS.DRIVE_FOLDER_ID) + 1).setValue(createdId);
-            SpreadsheetApp.flush();
+          const freshProj = findProjectRow_(projectId);
+          if (freshProj && freshProj.rowIndex) {
+            const ss = getPortalSpreadsheet_();
+            const sheet = ss.getSheetByName(PORTAL_SHEETS.PROJECTS);
+            if (sheet) {
+              const col = getHeaderColMap_(sheet, HEADERS_PROJECTS);
+              sheet.getRange(freshProj.rowIndex, colIdx_(col, 'drive_folder_id', COL_AH_PROJECTS.DRIVE_FOLDER_ID) + 1).setValue(createdId);
+              SpreadsheetApp.flush();
+            }
           }
         });
       }
@@ -7733,6 +8135,7 @@ function handleAdminSaveProject_(body) {
     updated_at: lockRes.updated_at
   };
   if (lockRes.generated_client_pin) out.generated_client_pin = lockRes.generated_client_pin;
+  if (lockRes.slug_warning) out.slug_warning = lockRes.slug_warning;
   if (driveWarning) out.drive_warning = driveWarning;
   return out;
 }
@@ -8302,22 +8705,22 @@ function handleAdminSaveBlueprint_(body) {
         break;
       }
     }
-    const vals = [
-      bpId,
-      sanitizeSheetCell_(sanitizeSingleLine_(bp.name || bpId, 120)),
-      sanitizeSheetCell_(sanitizeSingleLine_(bp.category || 'Custom', 80)),
-      sanitizeSheetCell_(sanitizeSingleLine_(bp.default_price || 'Ditentukan Setelah Discovery Brief', 80)),
-      sanitizeSheetCell_(sanitizeSingleLine_(bp.default_dp_percent || 'DP 50% / Pelunasan 50%', 80)),
-      sanitizeSheetCell_(sanitizeSingleLine_(bp.default_timeline || 'Menyesuaikan Hasil Discovery Brief', 120)),
-      scopeJson,
-      blocksJson,
-      checksJson,
-      now
-    ];
+    const bpFieldMap = {
+      blueprint_id: bpId,
+      name: sanitizeSheetCell_(sanitizeSingleLine_(bp.name || bpId, 120)),
+      category: sanitizeSheetCell_(sanitizeSingleLine_(bp.category || 'Custom', 80)),
+      default_price: sanitizeSheetCell_(sanitizeSingleLine_(bp.default_price || 'Ditentukan Setelah Discovery Brief', 80)),
+      default_dp_percent: sanitizeSheetCell_(sanitizeSingleLine_(bp.default_dp_percent || 'DP 50% / Pelunasan 50%', 80)),
+      default_timeline: sanitizeSheetCell_(sanitizeSingleLine_(bp.default_timeline || 'Menyesuaikan Hasil Discovery Brief', 120)),
+      scope_json: scopeJson,
+      data_blocks_json: blocksJson,
+      checklists_json: checksJson,
+      updated_at: now
+    };
     if (targetRow !== -1) {
-      sheet.getRange(targetRow, 1, 1, vals.length).setValues([vals]);
+      updateRowByColMap_(sheet, targetRow, col, HEADERS_BLUEPRINTS, bpFieldMap);
     } else {
-      sheet.appendRow(vals);
+      sheet.appendRow(buildMappedRow_(sheet, HEADERS_BLUEPRINTS, col, bpFieldMap));
     }
     SpreadsheetApp.flush();
     bumpSyncVersion_('__ADMIN_ONLY__');
@@ -8398,6 +8801,21 @@ function handleAdminSaveInvoice_(body) {
     return errOut_('VALIDATION', 'Invoice wajib memiliki minimal 1 item dengan deskripsi.');
   }
 
+  const rawIssueDate = inv.issue_date !== undefined ? sanitizeSingleLine_(asString_(inv.issue_date || ''), 24) : '';
+  const rawDueDate = inv.due_date !== undefined ? sanitizeSingleLine_(asString_(inv.due_date || ''), 24) : '';
+  if (rawIssueDate && !isValidIsoDateTime_(rawIssueDate)) {
+    return errOut_('VALIDATION', 'Format tanggal terbit invoice harus YYYY-MM-DD yang valid.');
+  }
+  if (rawDueDate && !isValidIsoDateTime_(rawDueDate)) {
+    return errOut_('VALIDATION', 'Format tanggal jatuh tempo invoice harus YYYY-MM-DD yang valid.');
+  }
+  const issueDateInput = rawIssueDate ? rawIssueDate.slice(0, 10) : '';
+  const dueDateInput = rawDueDate ? rawDueDate.slice(0, 10) : '';
+  const paidAtInput = inv.paid_at !== undefined ? sanitizeSingleLine_(asString_(inv.paid_at || ''), 32) : '';
+  if (paidAtInput && !isValidIsoDateTime_(paidAtInput)) {
+    return errOut_('VALIDATION', 'Format tanggal lunas invoice tidak valid.');
+  }
+
   const subtotal = Math.round(items.reduce(function (s, it) { return s + (it.qty * it.unit_price); }, 0));
   const discount = Math.min(subtotal, Math.max(0, Math.round(asNumber_(inv.discount, 0))));
   const taxPct = Math.max(0, Math.min(100, asNumber_(inv.tax_pct, 0)));
@@ -8438,10 +8856,11 @@ function handleAdminSaveInvoice_(body) {
       }
     }
 
-    const invoiceNo = invoiceNoInput || (nextMonthlySeqId_(sheet, COL_AH_INVOICES.INVOICE_NO, 'INV') + buildInvoiceTermSuffix_(inv));
+    const invoiceNo = invoiceNoInput || (nextMonthlySeqId_(sheet, colIdx_(col, 'invoice_no', COL_AH_INVOICES.INVOICE_NO), 'INV') + buildInvoiceTermSuffix_(inv));
     const paidAt = status === 'PAID'
-      ? (inv.paid_at || (existingInv && existingInv.paid_at) || now)
+      ? (paidAtInput || (existingInv && existingInv.paid_at) || now)
       : '';
+    const issueDateVal = issueDateInput || (existingInv && existingInv.issue_date) || now.slice(0, 10);
 
     const rawPaymentInfo = Object.assign(
       parseJsonSafe_(settings.DEVELOPER_BANK_JSON, defaultDeveloperBank_()),
@@ -8454,33 +8873,34 @@ function handleAdminSaveInvoice_(body) {
       ? (sanitizeHttpUrl_(inv.payment_proof_url, false) || (existingInv ? existingInv.payment_proof_url : ''))
       : (existingInv ? existingInv.payment_proof_url : '');
 
-    const rowValues = [
-      invoiceNo,
-      project.project_id,
-      sanitizeSheetCell_(sanitizeSingleLine_(inv.title || ('Tagihan ' + project.project_id), 160)),
-      sanitizeSingleLine_(inv.issue_date || (existingInv && existingInv.issue_date) || now.slice(0, 10), 20),
-      sanitizeSingleLine_(inv.due_date || '', 20),
-      itemsJson,
-      subtotal,
-      discount,
-      taxPct,
-      grandTotal,
-      paymentInfoJson,
-      status,
-      proofUrl,
-      sanitizeSheetCell_(String(inv.client_note !== undefined ? inv.client_note : (existingInv ? existingInv.client_note : '')).trim()),
-      sanitizeSheetCell_(String(inv.admin_note !== undefined ? inv.admin_note : (existingInv ? existingInv.admin_note : '')).trim()),
-      paidAt,
-      existingInv ? existingInv.created_at : now,
-      now
-    ];
+    const invFieldMap = {
+      invoice_no: invoiceNo,
+      project_id: project.project_id,
+      title: sanitizeSheetCell_(sanitizeSingleLine_(inv.title || ('Tagihan ' + project.project_id), 160)),
+      issue_date: issueDateVal,
+      due_date: dueDateInput,
+      items_json: itemsJson,
+      subtotal: subtotal,
+      discount: discount,
+      tax_pct: taxPct,
+      grand_total: grandTotal,
+      payment_info_json: paymentInfoJson,
+      status: status,
+      payment_proof_url: proofUrl,
+      client_note: sanitizeSheetCell_(String(inv.client_note !== undefined ? inv.client_note : (existingInv ? existingInv.client_note : '')).trim()),
+      admin_note: sanitizeSheetCell_(String(inv.admin_note !== undefined ? inv.admin_note : (existingInv ? existingInv.admin_note : '')).trim()),
+      paid_at: paidAt,
+      created_at: existingInv ? existingInv.created_at : now,
+      updated_at: now
+    };
+    const rowValues = buildMappedRow_(sheet, HEADERS_INVOICES, col, invFieldMap);
 
     if (targetRow !== -1) {
-      sheet.getRange(targetRow, 1, 1, rowValues.length).setValues([rowValues]);
+      updateRowByColMap_(sheet, targetRow, col, HEADERS_INVOICES, invFieldMap);
     } else {
       sheet.appendRow(rowValues);
     }
-    const mappedInv = mapInvoiceRow_(rowValues);
+    const mappedInv = mapInvoiceRow_(rowValues, col);
     const allProjInvs = getInvoicesForProject_(project.project_id, true, false);
     reconcileMissingInvoicesInMemory_(project, allProjInvs, { ss: ss, persist: true, excludeInvNo: invoiceNo });
     const updatedMs = syncInvoiceToProjectMilestones_(ss, project, mappedInv, {
@@ -8694,9 +9114,9 @@ function handleAdminSetPageReview_(body) {
               asString_(subRows[i][sPageIdx]).trim().toLowerCase() !== pageKey) {
             return errOut_('VALIDATION', 'ID kiriman tidak cocok dengan proyek atau halaman yang direview.');
           }
-          subSheet.getRange(i + 1, colIdx_(sCol, 'review_status', COL_AH_SUBMISSIONS.REVIEW_STATUS) + 1, 1, 3).setValues([[
-            reviewStatus, sanitizeSheetCell_(reviewNote), now
-          ]]);
+          subSheet.getRange(i + 1, colIdx_(sCol, 'review_status', COL_AH_SUBMISSIONS.REVIEW_STATUS) + 1).setValue(reviewStatus);
+          subSheet.getRange(i + 1, colIdx_(sCol, 'review_note', COL_AH_SUBMISSIONS.REVIEW_NOTE) + 1).setValue(sanitizeSheetCell_(reviewNote));
+          subSheet.getRange(i + 1, colIdx_(sCol, 'reviewed_at', COL_AH_SUBMISSIONS.REVIEWED_AT) + 1).setValue(now);
           foundSub = true;
           break;
         }
@@ -8714,17 +9134,25 @@ function handleAdminSetPageReview_(body) {
     let foundLatest = false;
     for (let i = 1; i < latestRows.length; i++) {
       if (asString_(latestRows[i][lKeyIdx]).trim() === stateKey) {
-        latestSheet.getRange(i + 1, colIdx_(lCol, 'review_status', COL_AH_LATEST.REVIEW_STATUS) + 1, 1, 3).setValues([[
-          reviewStatus, sanitizeSheetCell_(reviewNote), now
-        ]]);
+        latestSheet.getRange(i + 1, colIdx_(lCol, 'review_status', COL_AH_LATEST.REVIEW_STATUS) + 1).setValue(reviewStatus);
+        latestSheet.getRange(i + 1, colIdx_(lCol, 'review_note', COL_AH_LATEST.REVIEW_NOTE) + 1).setValue(sanitizeSheetCell_(reviewNote));
+        latestSheet.getRange(i + 1, colIdx_(lCol, 'reviewed_at', COL_AH_LATEST.REVIEWED_AT) + 1).setValue(now);
         foundLatest = true;
         break;
       }
     }
     if (!foundLatest) {
-      latestSheet.appendRow([
-        stateKey, project.project_id, pageKey, 'SUBMIT', '{}', now, reviewStatus, sanitizeSheetCell_(reviewNote), now
-      ]);
+      latestSheet.appendRow(buildMappedRow_(latestSheet, HEADERS_LATEST, lCol, {
+        state_key: stateKey,
+        project_id: project.project_id,
+        page_key: pageKey,
+        mode: 'SUBMIT',
+        payload_json: '{}',
+        updated_at: now,
+        review_status: reviewStatus,
+        review_note: sanitizeSheetCell_(reviewNote),
+        reviewed_at: now
+      }));
     }
 
     const projSheet = ensureSheet_(ss, PORTAL_SHEETS.PROJECTS, HEADERS_PROJECTS);
@@ -8734,10 +9162,11 @@ function handleAdminSetPageReview_(body) {
     projSheet.getRange(project.rowIndex, colIdx_(pCol, 'review_status_json', COL_AH_PROJECTS.REVIEW_STATUS_JSON) + 1).setValue(JSON.stringify(revObj));
     if (pageKey === 'proposal' && reviewStatus === 'APPROVED') {
       const updatedCom = Object.assign({}, project.commercial || {});
-      if (updatedCom.price_agreed !== true) {
+      if (updatedCom.price_agreed !== true || updatedCom.price_agreement_revoked) {
         updatedCom.price_agreed = true;
-        updatedCom.price_agreed_at = now;
-        updatedCom.price_agreed_by = project.client_name || 'Proposal Disetujui';
+        updatedCom.price_agreement_revoked = false;
+        updatedCom.price_agreed_at = updatedCom.price_agreed_at || now;
+        updatedCom.price_agreed_by = updatedCom.price_agreed_by || project.client_name || 'Proposal Disetujui';
         projSheet.getRange(project.rowIndex, colIdx_(pCol, 'commercial_json', COL_AH_PROJECTS.COMMERCIAL_JSON) + 1).setValue(JSON.stringify(updatedCom));
       }
     }
@@ -8856,13 +9285,24 @@ function handleAdminSaveSettings_(body) {
   if (s.TELEGRAM_ENABLED !== undefined) updates.TELEGRAM_ENABLED = asBool_(s.TELEGRAM_ENABLED, false) ? 'TRUE' : 'FALSE';
   if (s.TELEGRAM_CHAT_ID !== undefined) updates.TELEGRAM_CHAT_ID = sanitizeSingleLine_(s.TELEGRAM_CHAT_ID, 64);
   if (s.TELEGRAM_ON_DRAFT !== undefined) updates.TELEGRAM_ON_DRAFT = asBool_(s.TELEGRAM_ON_DRAFT, false) ? 'TRUE' : 'FALSE';
-  if (s.MAX_UPLOAD_MB !== undefined) updates.MAX_UPLOAD_MB = String(Math.max(1, Math.min(100, asNumber_(s.MAX_UPLOAD_MB, 100))));
+  if (s.MAX_UPLOAD_MB !== undefined) updates.MAX_UPLOAD_MB = String(Math.max(1, Math.min(15, asNumber_(s.MAX_UPLOAD_MB, 15))));
   if (s.DEVELOPER_BANK_JSON !== undefined) {
-    const bankObj = typeof s.DEVELOPER_BANK_JSON === 'string'
+    let bankObj = typeof s.DEVELOPER_BANK_JSON === 'string'
       ? parseJsonSafe_(s.DEVELOPER_BANK_JSON, defaultDeveloperBank_())
-      : (s.DEVELOPER_BANK_JSON || defaultDeveloperBank_());
+      : s.DEVELOPER_BANK_JSON;
+    if (!bankObj || typeof bankObj !== 'object' || Array.isArray(bankObj)) {
+      bankObj = defaultDeveloperBank_();
+    } else {
+      bankObj = Object.assign(defaultDeveloperBank_(), bankObj);
+    }
     bankObj.qris_url = sanitizeHttpUrl_(bankObj.qris_url, false);
     updates.DEVELOPER_BANK_JSON = JSON.stringify(bankObj);
+  }
+  if (s.CLEAR_TELEGRAM_TOKEN !== true && s.TELEGRAM_BOT_TOKEN !== undefined && String(s.TELEGRAM_BOT_TOKEN).trim()) {
+    const rawTgTok = String(s.TELEGRAM_BOT_TOKEN).trim();
+    if (!isValidTelegramBotToken_(rawTgTok)) {
+      return errOut_('VALIDATION', 'Format Token Bot Telegram tidak valid (harus berupa angka:token dari @BotFather).');
+    }
   }
 
   return withScriptLock_(function () {
@@ -8905,8 +9345,12 @@ function handleAdminSaveSettings_(body) {
           if (!nextSs) {
             return errOut_('VALIDATION', 'Google Sheets tujuan tidak ditemukan.');
           }
+          try {
+            initializePortalSpreadsheet_(nextSs);
+          } catch (initErr) {
+            return errOut_('VALIDATION', 'Gagal menginisialisasi struktur Google Sheets tujuan: ' + initErr.message);
+          }
           props.setProperty(PROP_KEYS.TARGET_SPREADSHEET_ID, targetSheetAction.id);
-          initializePortalSpreadsheet_(nextSs);
           ss = nextSs;
         }
       }
@@ -9273,9 +9717,11 @@ function runOverdueInvoiceSweep_(sendDigest) {
           if (target) MailApp.sendEmail({ to: target, subject: subject, body: bodyTxt });
         }
         if (asBool_(settings.TELEGRAM_ENABLED, false)) {
-          sendTelegramMessage_(settings, subject + '\n\n' + lines.join('\n'));
+          sendTelegramText_(settings, subject + '\n\n' + lines.join('\n'));
         }
-      } catch (e) { }
+      } catch (e) {
+        try { Logger.log('Overdue invoice digest notification error: ' + e.message); } catch (_) {}
+      }
     }
   }
   return { ok: true, backend_version: BACKEND_VERSION, today: todayIso, updated_count: updated.length, overdue_invoices: updated, sync_version: syncVer };
@@ -9299,7 +9745,7 @@ function setupOverdueInvoiceTrigger_() {
       ScriptApp.deleteTrigger(tr);
     }
   });
-  ScriptApp.newTrigger('checkOverdueInvoicesDaily_').timeBased().everyDays(1).atHour(8).create();
+  ScriptApp.newTrigger('checkOverdueInvoicesDaily_').timeBased().everyDays(1).atHour(8).inTimezone('Asia/Jakarta').create();
   return 'Trigger harian checkOverdueInvoicesDaily_ aktif setiap pukul 08:00 WIB.';
 }
 
@@ -9314,6 +9760,7 @@ function doGet(e) {
         ok: true,
         service: 'Agency Hub Portal Backend',
         backend_version: BACKEND_VERSION,
+        backend_rev: BACKEND_REVISION,
         time: nowWib_()
       });
     }
@@ -9346,6 +9793,7 @@ function doPost(e) {
         ok: true,
         service: 'Agency Hub Portal Backend',
         backend_version: BACKEND_VERSION,
+        backend_rev: BACKEND_REVISION,
         time: nowWib_()
       });
     }

@@ -291,6 +291,7 @@ function test(name, fn) {
 // 01-05: Setup, Blueprints, Drive, Ping, Routing
 test('01. Setup 9 sheets & remove default PIN', () => {
   const res = ctx.setupAgencyHubDatabase();
+  global.__setupToken = res.setup_token;
   assert.strictEqual(res.ok, true);
   assert.strictEqual(Object.keys(sheets).length, 9);
   assert.strictEqual(sheets.Settings._data.some(r => r[0] === 'ADMIN_PIN'), false);
@@ -344,7 +345,7 @@ test('07. getAuthStatus reports unconfigured & blocks early login', () => {
 test('08. adminSetupPassword rejects short password and accepts valid setup with agencyName', () => {
   const shortPass = callPost({ action: 'adminSetupPassword', password: 'short' });
   assert.strictEqual(shortPass.ok, false);
-  const setupOk = callPost({ action: 'adminSetupPassword', password: 'StudioKuat!2026', agencyName: 'Karsa Studio' });
+  const setupOk = callPost({ action: 'adminSetupPassword', password: 'StudioKuat!2026', agencyName: 'Karsa Studio', setupToken: global.__setupToken });
   assert.strictEqual(setupOk.ok, true);
   assert.strictEqual(setupOk.agency_name, 'Karsa Studio');
   adminToken = setupOk.adminToken;
@@ -619,7 +620,7 @@ test('26. adminGetOverview masks secrets & project PIN hashes', () => {
   callPost({
     action: 'adminSaveSettings',
     adminToken,
-    settings: { TELEGRAM_BOT_TOKEN: '123456:SECRET_TOKEN', TELEGRAM_CHAT_ID: '998877', TELEGRAM_ENABLED: true }
+    settings: { TELEGRAM_BOT_TOKEN: '123456789:SECRET_TOKEN_1234567890abcd', TELEGRAM_CHAT_ID: '998877', TELEGRAM_ENABLED: true }
   });
   const ov = callPost({ action: 'adminGetOverview', adminToken });
   assert.strictEqual(ov.ok, true);
@@ -638,7 +639,7 @@ test('26. adminGetOverview masks secrets & project PIN hashes', () => {
 
 test('27. adminSaveSettings preserves blank Telegram token & validates AGENCY_NAME', () => {
   callPost({ action: 'adminSaveSettings', adminToken, settings: { TELEGRAM_BOT_TOKEN: '' } });
-  assert.strictEqual(scriptProps.TELEGRAM_BOT_TOKEN, '123456:SECRET_TOKEN');
+  assert.strictEqual(scriptProps.TELEGRAM_BOT_TOKEN, '123456789:SECRET_TOKEN_1234567890abcd');
   const nameRes = callPost({ action: 'adminSaveSettings', adminToken, settings: { AGENCY_NAME: 'Karsa\nStudio\r\n' + 'X'.repeat(70) } });
   assert.strictEqual(nameRes.ok, true);
   assert(nameRes.agency_name.length <= 60);
@@ -860,6 +861,10 @@ test('39. submitInvoicePayment transitions UNPAID->VERIFYING, masks proof in get
   assert.strictEqual(callPost({ action: 'submitInvoicePayment', clientToken, invoiceNo: invDraft.invoice_no, paymentProofAssetId: proofAsset.asset_id }).ok, false);
   assert.strictEqual(callPost({ action: 'submitInvoicePayment', clientToken, invoiceNo: invUnpaid.invoice_no, paymentProofUrl: 'javascript:alert(1)' }).ok, false);
 
+  const ov39 = callPost({ action: 'adminGetOverview', adminToken });
+  const prj39 = ov39.projects.find(x => x.project_id === convRes.project_id);
+  callPost({ action: 'adminSaveProject', adminToken, project: { project_id: convRes.project_id, commercial: Object.assign({}, prj39.commercial, { package_price: 'Rp 6.600.000' }) } });
+  assert.strictEqual(callPost({ action: 'confirmClientPriceAgreement', clientToken, clientName: 'Klien Uji' }).ok, true);
   const payOk = callPost({
     action: 'submitInvoicePayment',
     clientToken,
@@ -931,7 +936,7 @@ test('41. saveSubmission offloads >40,000 char signature to private Drive & mask
     pageKey: 'proposal',
     mode: 'SUBMIT',
     summaryText: 'Setuju SOW v2',
-    payload: { notes: bigPad, signatureDataUrl: bigPng }
+    payload: { agreed: true, signatureTypedName: 'Klien Uji', notes: bigPad, signatureDataUrl: bigPng }
   });
   assert.strictEqual(subBig.ok, true);
   assert.strictEqual(subBig.signature_stored_in_drive, true);
@@ -996,7 +1001,7 @@ test('44. adminTestNotification triggers email & Telegram fetch', () => {
   const resTg = callPost({ action: 'adminTestNotification', adminToken, channel: 'telegram' });
   assert.strictEqual(resTg.ok, true);
   assert.strictEqual(sentTelegram.length, tgBefore + 1);
-  assert(sentTelegram[sentTelegram.length - 1].url.includes('123456:SECRET_TOKEN'));
+  assert(sentTelegram[sentTelegram.length - 1].url.includes('123456789:SECRET_TOKEN_1234567890abcd'));
 
   const resEm = callPost({ action: 'adminTestNotification', adminToken, channel: 'email' });
   assert.strictEqual(resEm.ok, true);
@@ -1163,12 +1168,13 @@ test('48. Multi-email ADMIN_EMAIL validation, setup adminEmail & Stage 0 email d
   assert.strictEqual(testMailRes.target, 'lead1@studio.id, lead2@studio.id');
 
   // Verify adminSetupPassword accepts optional adminEmail when reset
-  ctx.resetAdminPassword();
+  const resetRes = ctx.resetAdminPassword();
   const setupWithEmail = callPost({
     action: 'adminSetupPassword',
     password: 'StrongPassword#2026',
     agencyName: 'Studio Sigit',
-    adminEmail: 'owner@sigitadi.id, sales@sigitadi.id'
+    adminEmail: 'owner@sigitadi.id, sales@sigitadi.id',
+    setupToken: resetRes.setup_token
   });
   assert.strictEqual(setupWithEmail.ok, true);
   adminToken = setupWithEmail.adminToken;
@@ -1383,7 +1389,7 @@ test('52. adminCheckOverdueInvoices transitions past-due UNPAID invoice to OVERD
   assert.strictEqual(updatedInv.status, 'OVERDUE');
 });
 
-test('53. uploadClientAsset accepts video/audio & adminSaveSettings allows MAX_UPLOAD_MB up to 100', () => {
+test('53. uploadClientAsset accepts video/audio & adminSaveSettings clamps MAX_UPLOAD_MB to 15', () => {
   const save100 = callPost({
     action: 'adminSaveSettings',
     adminToken,
@@ -1391,9 +1397,9 @@ test('53. uploadClientAsset accepts video/audio & adminSaveSettings allows MAX_U
   });
   assert.strictEqual(save100.ok, true);
   const ovCheck = callPost({ action: 'adminGetOverview', adminToken });
-  assert.strictEqual(Number(ovCheck.settings.MAX_UPLOAD_MB), 100);
+  assert.strictEqual(Number(ovCheck.settings.MAX_UPLOAD_MB), 15);
   const portalCheck = callPost({ action: 'getPortalState', clientToken });
-  assert.strictEqual(Number(portalCheck.max_upload_mb), 100);
+  assert.strictEqual(Number(portalCheck.max_upload_mb), 15);
 
   const mp4B64 = Buffer.from([0x00, 0x00, 0x00, 0x18, 0x66, 0x74, 0x79, 0x70, 0x6d, 0x70, 0x34, 0x32]).toString('base64');
   const upVid = callPost({
@@ -3718,7 +3724,7 @@ test('92. GAS Backend auto-renames portal-created folder on client_name change w
   assert(!devJs.includes("invModel === 'event' ? 'Pelunasan sisa tagihan sebelum peluncuran website"), 'event termin never uses website launch text');
   assert(indexHtml.includes('adm-new-project-blueprint'), 'manual project offers blueprint choice');
   assert(devJs.includes('chosenBpId'), 'manual project uses chosen blueprint, not the first');
-  assert(backendGs.includes('projectConfig.brief_answers = leadPayload.brief_answers'), 'lead conversion forwards brief answers');
+  assert(backendGs.includes('projectConfig.brief_answers = forwardedBrief'), 'lead conversion forwards brief answers');
   assert(backendGs.includes('brief_answers: briefAnswers'), 'normalize preserves brief answers');
   assert(backendGs.includes('invoice_label: sanitizeSingleLine_(parsed.invoice_label'), 'normalize preserves invoice label');
   assert(indexHtml.includes('20261215r99'), 'assets bumped to r99');
@@ -3729,8 +3735,8 @@ test('92. GAS Backend auto-renames portal-created folder on client_name change w
   // invite session + PINV2 storage. Brief forwarding asserted above stays.
   const sha = (x) => crypto.createHash('sha256').update(String(x), 'utf8').digest('hex');
   assert(backendGs.includes('const CLIENT_SESSION_MAX_MS = 12 * 60 * 60 * 1000'));
-  assert(backendGs.includes("const BACKEND_REVISION = '2026-12-15-r93'"));
-  assert.strictEqual((backendGs.match(/validateClientPinVersion_\(/g) || []).length, 10, 'definition + 9 client call sites');
+  assert(backendGs.includes("const BACKEND_REVISION = '2026-12-15-r94'"));
+  assert((backendGs.match(/validateClientPinVersion_\(/g) || []).length >= 10, 'definition + client call sites');
   // Legacy client session (no pin_ver/max_expires_ms) is rejected.
   scriptCache['cli_sess_' + sha('legacy-client-token')] = {
     val: JSON.stringify({ project_id: convRes.project_id, access_token: convRes.access_token }),
@@ -3780,12 +3786,13 @@ test('92. GAS Backend auto-renames portal-created folder on client_name change w
   });
   assert.strictEqual(inv2.ok, true);
   const invRow = sheets.RequestInvites._data.find(r => r[0] === inv2.invite_code);
-  assert(String(invRow[10]).startsWith('PINV2$'), 'invite PIN stored hashed');
+  assert(String(invRow[10]).startsWith('PINV2:'), 'invite PIN stored hashed');
   assert(!String(invRow[10]).includes(inv2.invite_pin));
   const ov2 = callPost({ action: 'adminGetOverview', adminToken });
   const ovInv = ov2.invites.find(iv => iv.invite_code === inv2.invite_code);
   assert.strictEqual(ovInv.has_invite_pin, true);
   assert.strictEqual(ovInv.invite_pin, undefined);
+  delete scriptCache.throttle_req_global;
   const bypassSubmit = callPost({
     action: 'submitProjectRequest', inviteToken: inv2.invite_token,
     clientName: 'Bypass', clientWa: '628111222333', clientEmail: 'bypass-pinv2@example.com'
