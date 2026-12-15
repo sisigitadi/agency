@@ -748,8 +748,10 @@ code, .mono {
 }
 
 .card-sub {
-  margin-top: 4px;
+  margin-top: 8px;
+  max-width: 72ch;
   font-size: 13.5px;
+  line-height: 1.6;
   color: var(--muted);
 }
 
@@ -3643,4 +3645,28 @@ input:focus, select:focus, textarea:focus {
   font-size: 12.5px;
   line-height: 1.4;
   border-radius: 0;
+}
+
+
+/* Brief intake: jarak label ke deskripsi/placeholder agar tidak menempel ke atas */
+.brief-field {
+  gap: 10px;
+}
+.brief-field label {
+  line-height: 1.35;
+}
+.brief-field textarea {
+  padding: 14px 16px;
+  line-height: 1.6;
+}
+.brief-field textarea::placeholder {
+  line-height: 1.6;
+}
+@media (max-width: 640px) {
+  .brief-field {
+    gap: 8px;
+  }
+  .brief-field textarea {
+    padding: 13px 14px;
+  }
 }
