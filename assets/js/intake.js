@@ -114,11 +114,15 @@
     const list = allList.filter(bp => internalIds.indexOf(bp.blueprint_id) === -1 || bp.blueprint_id === selectedId);
     const groups = {};
     list.forEach(bp => { const g = bp.category || 'Lainnya'; (groups[g] = groups[g] || []).push(bp); });
-    sel.innerHTML = Object.keys(groups).map(g =>
+    const placeholder = invalidSlug
+      ? '<option value="" disabled selected>' + U.escapeHtml(isEn() ? '\u2014 Choose a service \u2014' : '\u2014 Pilih jenis layanan \u2014') + '</option>'
+      : '';
+    sel.innerHTML = placeholder + Object.keys(groups).map(g =>
       '<optgroup label="' + U.escapeHtml(g) + '">' + groups[g].map(bp =>
         '<option value="' + U.escapeHtml(bp.blueprint_id) + '">' + U.escapeHtml(bp.name) + '</option>').join('') + '</optgroup>'
     ).join('');
     if (selectedId && list.some(b => b.blueprint_id === selectedId)) sel.value = selectedId;
+    else if (invalidSlug) sel.value = '';
     if (preselected) {
       sel.style.borderColor = 'var(--ok-border)';
       sel.style.boxShadow = '0 0 0 2px var(--ok-bg)';
@@ -127,7 +131,7 @@
     const summaryEl = document.getElementById('intake-selected-service');
     let invalidSlugPending = Boolean(invalidSlug);
     const updateHint = (fromUser) => {
-      if (fromUser) invalidSlugPending = false;
+      if (fromUser && sel.value) invalidSlugPending = false;
       if (summaryEl) {
         const bp = list.find(b => b.blueprint_id === sel.value);
         if (invalidSlugPending) {
@@ -193,12 +197,17 @@
       }
       // Generic website fields only make sense for web/security/visibility work;
       // hide them for events, AI/data, content and retainer briefs.
-      const showWebFields = !cust || ['web', 'keamanan', 'visibilitas'].indexOf(cust.family) !== -1;
+      const showWebFields = Boolean(cust) && ['web', 'keamanan', 'visibilitas'].indexOf(cust.family) !== -1;
       ['req-existing-domain-wrap', 'req-reference-urls-wrap'].forEach(id => {
         const wrap = document.getElementById(id);
         if (wrap) wrap.classList.toggle('hidden', !showWebFields);
       });
       const briefEl = document.getElementById('req-brief-summary');
+      if (briefEl && !cust) {
+        briefEl.placeholder = isEn()
+          ? 'Choose a service above first, then tell us about your needs...'
+          : 'Pilih jenis layanan di atas terlebih dahulu, lalu ceritakan kebutuhan Anda...';
+      }
       if (briefEl && cust) {
         briefEl.placeholder = isEn()
           ? 'Tell us about your ' + cust.family_label.toLowerCase() + ' needs: ' + cust.intake_fields.join('; ').toLowerCase() + '...'
@@ -433,15 +442,18 @@
       const topicSlug = String(new URLSearchParams(location.search).get('layanan') || '').trim().toLowerCase().replace(/^\/+|\/+$/g, '');
       const topicBp = (C.SERVICE_TOPICS || {})[topicSlug];
       const invalidSlug = Boolean(topicSlug && !topicBp);
-      const selectedBp = topicBp || ((res.invite && res.invite.preset_blueprint_id) ? res.invite.preset_blueprint_id : 'WEB_APP_MVP');
-      renderBlueprintsSelect(res.blueprints, selectedBp, Boolean(topicBp), invalidSlug);
+      const invitePresetBp = (res.invite && res.invite.preset_blueprint_id) ? res.invite.preset_blueprint_id : '';
+      // Unknown ?layanan= slug: select nothing until the visitor chooses.
+      // An invite preset is a real selection and still wins over the slug.
+      const selectedBp = topicBp || invitePresetBp || (invalidSlug ? '' : 'WEB_APP_MVP');
+      renderBlueprintsSelect(res.blueprints, selectedBp, Boolean(topicBp), invalidSlug && !invitePresetBp);
 
       const extraDetails = document.getElementById('intake-extra-details');
       if (extraDetails) extraDetails.open = false;
 
       try {
         const savedDraft = sessionStorage.getItem(getIntakeDraftKey());
-        if (savedDraft) applyIntakeDraft(JSON.parse(savedDraft), Boolean(topicBp));
+        if (savedDraft) applyIntakeDraft(JSON.parse(savedDraft), Boolean(topicBp || invalidSlug));
       } catch (e) { }
 
       renderAttachmentsList();
@@ -687,6 +699,10 @@
       }
       if (!f.clientWa) {
         const el = U.setFieldError('req-client-wa', t('intake.err_wa', 'Nomor WhatsApp aktif wajib diisi.'));
+        if (!firstBad) firstBad = el;
+      }
+      if (!f.blueprintId) {
+        const el = U.setFieldError('req-blueprint-id', isEn() ? 'Please choose a service first.' : 'Pilih jenis layanan terlebih dahulu.');
         if (!firstBad) firstBad = el;
       }
       if (f.blueprintId === 'CUSTOM_BLANK' && !f.customServiceName) {

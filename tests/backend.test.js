@@ -3682,6 +3682,13 @@ test('92. GAS Backend auto-renames portal-created folder on client_name change w
   // Unknown ?layanan= slug must warn, never claim the fallback was selected.
   assert(intakeJs.includes('invalidSlugPending'), 'invalid slug state is tracked');
   assert(intakeJs.includes('Tautan layanan tidak dikenali'), 'invalid slug shows an honest warning');
+  // ...and truly selects nothing: no Web App default, no family panel,
+  // placeholder option, draft cannot resurrect a selection, submit blocked.
+  assert(intakeJs.includes("(invalidSlug ? '' : 'WEB_APP_MVP')"), 'invalid slug gets no default blueprint');
+  assert(intakeJs.includes('Pilih jenis layanan'), 'invalid slug shows a choose-service placeholder');
+  assert(intakeJs.includes("else if (invalidSlug) sel.value = '';"), 'select value is emptied on invalid slug');
+  assert(intakeJs.includes('Boolean(topicBp || invalidSlug)'), 'saved draft cannot overwrite the empty selection');
+  assert(intakeJs.includes('Pilih jenis layanan terlebih dahulu'), 'submit requires choosing a service');
   // Direct slug load and dropdown switch render the same expanded panel.
   assert(intakeJs.includes('family-panel-expanded'), 'family panel renders expanded on every path');
   assert(intakeJs.includes("panel.dataset.expanded = 'true'"), 'expanded panel state is explicit');
@@ -3703,7 +3710,7 @@ test('92. GAS Backend auto-renames portal-created folder on client_name change w
   assert(backendGs.includes('projectConfig.brief_answers = leadPayload.brief_answers'), 'lead conversion forwards brief answers');
   assert(backendGs.includes('brief_answers: briefAnswers'), 'normalize preserves brief answers');
   assert(backendGs.includes('invoice_label: sanitizeSingleLine_(parsed.invoice_label'), 'normalize preserves invoice label');
-  assert(indexHtml.includes('20261215r97'), 'assets bumped to r97');
+  assert(indexHtml.includes('20261215r98'), 'assets bumped to r98');
   passed += 1;
 
   assert(passed >= 95, 'At least 95 backend & parity checks must execute');
