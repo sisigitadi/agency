@@ -3768,7 +3768,13 @@ test('92. GAS Backend auto-renames portal-created folder on client_name change w
   assert(backendGs.includes('invoice_label: sanitizeSingleLine_(parsed.invoice_label'), 'normalize preserves invoice label');
   const stylesCss = fs.readFileSync(path.join(ROOT, 'assets/styles.css'), 'utf8');
   assert(stylesCss.includes('background: #14532D;\n  color: #FFFFFF;'), 'workflow step numbers use high-contrast white on dark green');
-  assert(indexHtml.includes('20261215r104'), 'assets bumped to r104');
+  assert(indexHtml.includes('20261215r105'), 'assets bumped to r105');
+  // All-device + anti-slop r105: 44px small controls, media overflow guard,
+  // square paper-stamp badges instead of generic pills.
+  assert(stylesCss.includes('.sync-icon-badge,\n.btn-icon-only { width: 44px;'), 'icon controls are 44px tap targets');
+  assert(stylesCss.includes('.ah-date-cell { height: 44px; }'), 'date cells are 44px tap targets');
+  assert(stylesCss.includes('img, svg, video, canvas { max-width: 100%; }'), 'media never overflows its container');
+  assert(stylesCss.includes('@media (max-width: 639px)'), 'mobile rules present');
   passed += 1;
 
 

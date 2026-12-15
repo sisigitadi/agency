@@ -3670,3 +3670,71 @@ input:focus, select:focus, textarea:focus {
     padding: 13px 14px;
   }
 }
+
+/* Audit all-device + anti-slop (r105): target sentuh, overflow, stempel kertas.
+   Gaya tetap field-note terang; tidak ada pill generik/bayangan lembut baru. */
+
+/* Media tidak pernah melebar melewati wadahnya di perangkat mana pun */
+img, svg, video, canvas { max-width: 100%; }
+img, video { height: auto; }
+
+/* Target sentuh minimal 44px untuk semua kontrol kecil */
+.sync-icon-badge,
+.btn-icon-only { width: 44px; min-width: 44px; height: 44px; min-height: 44px; }
+.lang-toggle-btn,
+.currency-switch-wrap { min-height: 44px; }
+.currency-select { min-height: 44px !important; font-size: 13px !important; }
+.dev-theme .mobile-nav-select { min-height: 44px; }
+.stage-drag-handle { width: 44px; height: 44px; }
+.stage-move-btn { min-width: 44px; min-height: 44px; }
+.ms-vis-toggle { min-height: 44px; padding: 8px 10px; }
+.ms-vis-toggle input { width: 20px; height: 20px; }
+.ms-status-select { min-height: 44px !important; height: 44px !important; }
+.details-inline summary { min-height: 44px; }
+.inv-catalog-chip { min-height: 44px; padding: 8px 12px; }
+.ah-date-btn { width: 44px; height: 44px; right: 0; }
+.ah-date-wrap input[data-date-picker="1"] { padding-right: 48px; }
+.ah-date-nav { width: 44px; height: 44px; }
+.ah-date-ym select { min-height: 44px; height: 44px; }
+.ah-date-cell { height: 44px; }
+
+/* Anti-slop: badge sinkron & nomor urut jadi stempel kotak kertas, bukan pill */
+.sync-badge {
+  border-radius: 0;
+  border-width: 1.5px;
+  font-family: Jost, sans-serif;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.stage-order-num {
+  border-radius: 0;
+  border: 1.5px solid var(--ink);
+  background: var(--paper);
+  min-width: 30px;
+  height: 28px;
+}
+
+/* Kata/URL panjang tidak mendorong layout keluar layar */
+.badge, .project-pill, .sync-badge, .queue-tile, .details-card,
+.greeting-bar, .brand-mismatch-banner { overflow-wrap: anywhere; }
+.table-wrap, .summary-table-wrap { max-width: 100%; -webkit-overflow-scrolling: touch; }
+
+/* Tablet: dua kolom tetap lega, header tidak sesak */
+@media (min-width: 640px) and (max-width: 959px) {
+  .container { padding: 18px 20px 44px; }
+  .header-tools { gap: 6px; }
+}
+
+/* Mobile ~390px: padding ringkas, teks bantuan terbaca, sticky ramping */
+@media (max-width: 639px) {
+  html { scroll-padding-top: 96px; }
+  .container { padding: 14px 12px 40px; }
+  .card { padding: 14px 12px; margin-bottom: 14px; }
+  .hint { font-size: 13px; line-height: 1.5; }
+  .field label, .field-label { font-size: 13.5px; line-height: 1.35; }
+  .btn { padding: 10px 12px; }
+  .header-tools { gap: 6px; }
+  .dev-theme .portal-header { box-shadow: 0 2px 0 rgba(27, 23, 18, 0.12); }
+  .client-pager-bar { padding: 12px; gap: 8px; }
+  .ah-date-popover { width: min(320px, calc(100vw - 16px)); }
+}
