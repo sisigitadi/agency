@@ -1203,7 +1203,7 @@
       timeline: 'Estimated Timeline', validity: 'Proposal Validity', days: 'days from issue',
       terms: 'Payment & Change Terms', pic: 'Client Representative', company: 'Company / Brand',
       agreed: 'Agreement', signed: 'Signed', notSigned: 'Not signed yet', signature: 'Signature',
-      items: 'Items', qty: 'Qty', unit: 'Unit Price', subtotal: 'Subtotal', discount: 'Discount',
+      items: 'Description', receiptProof: 'Proof of Payment', receiverParty: 'Receiving Party', testerData: 'Tester Details', checklistItem: 'Item', qty: 'Qty', unit: 'Unit Price', subtotal: 'Subtotal', discount: 'Discount',
       tax: 'Tax', total: 'Total', due: 'Due Date', issued: 'Issued', billTo: 'Billed To',
       bank: 'Payment Transfer', account: 'Account', holder: 'Account Holder', notes: 'Notes',
       paidAt: 'Paid On', receivedFrom: 'Received From', amount: 'Amount', inWords: 'In Words',
@@ -1212,7 +1212,7 @@
       magic: 'WhatsApp Portal Link Validity', slaIntro: 'This SLA summarises the service commitments recorded for this project in the client portal.',
       receiver: 'Official Receiver', role: 'Role', email: 'Email', handoverItems: 'Handover Checklist',
       checked: 'Checked', unchecked: 'Not checked', warranty: 'Warranty / Support',
-      progress: 'Progress', invoices: 'Invoices', paid: 'Paid', remaining: 'Remaining',
+      progress: 'Progress', invoices: 'Invoices', paid: 'Paid', remaining: 'Outstanding Invoices',
       reviewStatus: 'Document Review Status', fieldNotes: 'Field Notes', assets: 'Files & Assets',
       tester: 'Tester', design: 'Design Review', cases: 'Test Cases', result: 'Result',
       page: 'Page', updated: 'Updated', target: 'Target', stage: 'Stage', title: 'Title',
@@ -1229,7 +1229,11 @@
       warnBastSig: 'BAST signature is not recorded', warnTester: 'tester name is empty',
       warnCases: 'UAT test cases are empty or not all PASS', warnUatSig: 'UAT signature is not recorded',
       warnStudioContact: 'studio contact is empty', warnMilestones: 'milestones are empty',
-      storedDrive: 'digital signature stored in Drive', typedSig: 'typed digital signature'
+      storedDrive: 'digital signature stored in Drive', typedSig: 'typed digital signature',
+      party1: 'First Party (Provider)', party2: 'Second Party (Client)',
+      picStudio: 'Person in Charge', signDate: 'Date', generalTerms: 'General Terms',
+      acceptance: 'Acceptance Statement', preparedBy: 'Prepared by', receivedBy: 'Received by',
+      nextStep: 'Next Step', payRef: 'Please quote the invoice number in the transfer reference.'
     } : {
       proposal: 'Proposal & Kesepakatan Kerja (SOW)', invoice: 'Tagihan / Invoice', kwitansi: 'Kwitansi Pembayaran',
       sla: 'Perjanjian Tingkat Layanan (SLA)', bast: 'Berita Acara Serah Terima (BAST)',
@@ -1242,7 +1246,7 @@
       timeline: 'Estimasi Pengerjaan', validity: 'Masa Berlaku Proposal', days: 'hari sejak diterbitkan',
       terms: 'Ketentuan Pembayaran & Perubahan', pic: 'Penanggung Jawab Klien', company: 'Perusahaan / Brand',
       agreed: 'Persetujuan', signed: 'Sudah ditandatangani', notSigned: 'Belum ditandatangani', signature: 'Tanda Tangan',
-      items: 'Rincian', qty: 'Jml', unit: 'Harga Satuan', subtotal: 'Subtotal', discount: 'Diskon',
+      items: 'Deskripsi', receiptProof: 'Bukti Pembayaran', receiverParty: 'Pihak Penerima', testerData: 'Data Penguji', checklistItem: 'Item', qty: 'Jml', unit: 'Harga Satuan', subtotal: 'Subtotal', discount: 'Diskon',
       tax: 'Pajak', total: 'Total', due: 'Jatuh Tempo', issued: 'Terbit', billTo: 'Ditagihkan Kepada',
       bank: 'Transfer Pembayaran', account: 'No. Rekening', holder: 'Atas Nama', notes: 'Catatan',
       paidAt: 'Tanggal Lunas', receivedFrom: 'Telah Diterima Dari', amount: 'Jumlah', inWords: 'Terbilang',
@@ -1251,7 +1255,7 @@
       magic: 'Masa Berlaku Link Portal WhatsApp', slaIntro: 'SLA ini merangkum komitmen layanan yang tercatat untuk proyek ini di portal klien.',
       receiver: 'Penerima Resmi', role: 'Jabatan', email: 'Email', handoverItems: 'Daftar Periksa Serah Terima',
       checked: 'Sudah dicek', unchecked: 'Belum dicek', warranty: 'Garansi / Dukungan',
-      progress: 'Progres', invoices: 'Tagihan', paid: 'Sudah Dibayar', remaining: 'Sisa',
+      progress: 'Progres', invoices: 'Tagihan', paid: 'Sudah Dibayar', remaining: 'Sisa Tagihan Terbit',
       reviewStatus: 'Status Peninjauan Dokumen', fieldNotes: 'Catatan Lapangan', assets: 'Berkas & Aset',
       tester: 'Penguji', design: 'Peninjauan Desain', cases: 'Kasus Uji', result: 'Hasil',
       page: 'Halaman', updated: 'Pembaruan', target: 'Target', stage: 'Tahap', title: 'Judul',
@@ -1268,7 +1272,11 @@
       warnBastSig: 'tanda tangan BAST belum tercatat', warnTester: 'nama penguji kosong',
       warnCases: 'kasus uji UAT kosong atau belum semua PASS', warnUatSig: 'tanda tangan UAT belum tercatat',
       warnStudioContact: 'kontak studio kosong', warnMilestones: 'tahapan proyek kosong',
-      storedDrive: 'tanda tangan digital tersimpan di Drive', typedSig: 'tanda tangan digital ketik nama'
+      storedDrive: 'tanda tangan digital tersimpan di Drive', typedSig: 'tanda tangan digital ketik nama',
+      party1: 'Pihak Pertama (Penyedia Jasa)', party2: 'Pihak Kedua (Klien)',
+      picStudio: 'Penanggung Jawab', signDate: 'Tanggal', generalTerms: 'Ketentuan Umum',
+      acceptance: 'Pernyataan Penerimaan', preparedBy: 'Disiapkan oleh', receivedBy: 'Penerima',
+      nextStep: 'Langkah Berikutnya', payRef: 'Mohon cantumkan nomor invoice pada berita/keterangan transfer.'
     };
     const k = PRINT_DOC_KINDS.indexOf(kind) >= 0 ? kind : 'summary';
     const cfg = m.project_config || m.config || {};
@@ -1277,6 +1285,10 @@
     // Identitas penerbit dokumen resmi selalu Agency Hub Portal, tanpa
     // nama pribadi dan bukan agency_name portal (bisa berisi nama domain).
     const agency = 'Agency Hub Portal';
+    // Pengecualian identitas: urusan tanda tangan & penanggung jawab selalu
+    // nama lengkap + gelar; branding dokumen tetap Agency Hub Portal.
+    const signerName = 'Sigit Adi Irianto, S.Kom.';
+    const signerRole = en ? 'Person in Charge, Agency Hub Portal' : 'Penanggung Jawab, Agency Hub Portal';
     const client = docText(m.client_name || m.clientName);
     const brand = docText(m.brand_name || m.brandName || cfg.brand_name) || client;
     const projectId = docText(m.project_id || m.projectId);
@@ -1359,6 +1371,19 @@
       body += section(L.scopeOut, ul(list(cfg.out_scope)));
       body += section(L.milestones, table([L.stage, L.title, L.target, L.status], milestoneRows));
       body += section(L.terms, renderPaymentTermsHtml(com.payment_terms || '', en ? 'en' : 'id'));
+      body += section(L.generalTerms, '<ol class="terms-list">' + (en ? [
+        'By approving this proposal in the client portal, the Second Party agrees to the scope, deliverables, schedule, and commercial terms stated in this document.',
+        'Work outside the scope above is carried out only after a written agreement through a change request, including any effect on price and schedule.',
+        'Rights to the final deliverables transfer to the Second Party after full payment is received and handover (BAST) is completed. Third-party assets, licences, and open-source components remain subject to their respective licence terms.',
+        'Each party keeps the other party\'s non-public information confidential and uses it only to carry out this project.',
+        'This proposal is valid for ' + nums.proposal_validity_days + ' days from issue; after that, price and schedule may be reconfirmed in writing.'
+      ] : [
+        'Dengan menyetujui proposal ini melalui portal klien, Pihak Kedua menyetujui ruang lingkup, hasil pekerjaan, jadwal, dan ketentuan komersial yang tercantum dalam dokumen ini.',
+        'Pekerjaan di luar ruang lingkup di atas hanya dilaksanakan setelah disepakati tertulis melalui permintaan perubahan, termasuk pengaruhnya terhadap nilai dan jadwal.',
+        'Hak atas hasil pekerjaan akhir beralih kepada Pihak Kedua setelah pembayaran lunas diterima dan serah terima (BAST) selesai. Aset pihak ketiga, lisensi, dan komponen open-source tetap tunduk pada ketentuan lisensinya masing-masing.',
+        'Masing-masing pihak menjaga kerahasiaan informasi non-publik pihak lainnya dan hanya menggunakannya untuk melaksanakan proyek ini.',
+        'Proposal ini berlaku ' + nums.proposal_validity_days + ' hari sejak diterbitkan; setelah masa itu, nilai dan jadwal dapat dikonfirmasi ulang secara tertulis.'
+      ]).map(x => '<li>' + esc(x) + '</li>').join('') + '</ol>');
       if (docText(p.notes)) body += section(L.notes, '<p>' + esc(p.notes) + '</p>');
     } else if (k === 'invoice' || k === 'kwitansi') {
       warn(!inv, L.warnInvoice);
@@ -1375,11 +1400,11 @@
         stamp = '<div class="print-doc-stamp is-unpaid">' + esc(translateStatusLabel(inv.status || 'UNPAID')) + '</div>';
       }
       if (k === 'kwitansi') {
-        body += section(L.forPayment, kv([
+        body += section(L.receiptProof, kv([
           [L.receivedFrom, val(client)], [L.brand, val(brand)],
           [L.amount, '<strong>' + esc(formatIdr(t.total)) + '</strong>'],
           [L.inWords, esc(en ? formatIdr(t.total) : terbilangId(t.total))],
-          [L.forPayment, val(inv && inv.title)], [L.paidAt, esc(docDate(inv && inv.paid_at, en))],
+          [L.forPayment, val([inv && inv.title, inv && inv.invoice_no ? (en ? 'Invoice No. ' : 'Invoice No. ') + inv.invoice_no : ''].filter(Boolean).join(' · '))], [L.paidAt, esc(docDate(inv && inv.paid_at, en))],
           [L.status, esc(translateStatusLabel((inv && inv.status) || '-'))]
         ]));
       } else {
@@ -1399,19 +1424,27 @@
         ])));
       body += section(L.total, kv([
         [L.subtotal, esc(formatIdr(t.subtotal))],
-        [L.discount, esc(formatIdr(-t.discount))],
-        [L.tax + ' (' + t.taxPct + '%)', esc(formatIdr(t.tax))],
+        t.discount > 0 ? [L.discount, esc('-' + formatIdr(t.discount))] : null,
+        t.taxPct > 0 ? [L.tax + ' (' + t.taxPct + '%)', esc(formatIdr(t.tax))] : null,
         [L.total, '<strong>' + esc(formatIdr(t.total)) + '</strong>'],
         [L.inWords, esc(en ? formatIdr(t.total) : terbilangId(t.total))]
       ]));
+      if (k === 'kwitansi') {
+        body += '<p class="print-doc-statement">' + esc(en
+          ? 'This receipt is valid proof of payment for the invoice stated above, received in full on the date shown.'
+          : 'Kwitansi ini merupakan bukti pembayaran yang sah atas invoice tersebut di atas, yang telah diterima lunas pada tanggal yang tercantum.') + '</p>';
+      } else {
+        body += '<p class="print-doc-note">' + esc(L.payRef) + '</p>';
+      }
       if (k === 'invoice') {
         body += section(L.bank, kv([
           [en ? 'Bank' : 'Bank', val(bank.bank)], [L.account, val(bank.account_no)],
-          [L.holder, val(bank.holder_name)], [L.notes, val(bank.notes)]
+          [L.holder, val(bank.holder_name)], docText(bank.notes) ? [L.notes, val(bank.notes)] : null
         ]));
       }
       if (inv && docText(inv.admin_note)) body += section(L.notes, '<p>' + esc(inv.admin_note) + '</p>');
       const safetyHolder = docText(bank.holder_name);
+      if (k === 'invoice') {
       const safetyTpl = docText(en ? (m.payment_safety_en || m.paymentSafetyEn) : (m.payment_safety_id || m.paymentSafetyId)) ||
         (en ? 'Payments must go only to the account in the name of {holder}. If anyone asks you to change the destination account, confirm first at x@sigitadi.id before transferring.'
             : 'Pembayaran hanya ke rekening atas nama {holder}. Bila ada permintaan ganti rekening, konfirmasi dulu ke x@sigitadi.id sebelum transfer.');
@@ -1421,6 +1454,7 @@
       body += '<aside class="print-doc-safety"><div class="print-doc-safety-title">' + esc(L.safetyTitle) + '</div><p>' +
         esc(safetyText)
           .replace('x@sigitadi.id', '<a href="mailto:x@sigitadi.id">x@sigitadi.id</a>') + '</p></aside>';
+      }
     } else if (k === 'sla') {
       warn(!docText(com.developer_contact || m.agency_whatsapp), L.warnStudioContact);
       warn(!deliverables.length && !shared.length, L.warnDeliverables);
@@ -1428,15 +1462,24 @@
       body += section('SLA', kv([
         [L.response, esc(nums.sla_response_business_days + ' ' + L.businessDays)],
         [L.review, esc(nums.sla_review_business_days + ' ' + L.businessDays)],
-        [L.validity, esc(nums.proposal_validity_days + ' ' + L.days)],
-        [L.session, esc(nums.client_session_max_hours + ' ' + L.hours)],
-        [L.magic, esc(nums.magic_link_validity_days + ' ' + (en ? 'days' : 'hari'))],
-        [L.price, esc(formatPriceDisplay(com.package_price))],
-        [L.schedule, val(com.dp_percent)], [L.timeline, val(com.timeline_note)],
+        [L.timeline, val(com.timeline_note)],
         [L.contact, val(com.developer_contact || m.agency_whatsapp)]
       ]));
       body += section(L.deliverables, table([en ? 'Code' : 'Kode', L.title], deliverableRows));
       body += section(L.milestones, table([L.stage, L.title, L.target, L.status], milestoneRows));
+      body += section(L.generalTerms, '<ol class="terms-list">' + (en ? [
+        'Response time means the first substantive reply on business days, not a guaranteed resolution time; resolution depends on the issue and is communicated through the client portal.',
+        'The clock pauses while waiting for information, materials, access, or approval from the Second Party.',
+        'This SLA does not cover outages of third-party services, force majeure, or changes made by parties other than the First Party without written agreement.',
+        'Escalation is submitted through the client portal or the studio contact stated in this document, quoting the project name and document number.',
+        'This SLA applies from proposal approval until handover (BAST) and the end of any warranty period recorded in the BAST.'
+      ] : [
+        'Waktu respons berarti balasan substantif pertama pada hari kerja, bukan jaminan waktu penyelesaian; penyelesaian bergantung pada jenis kendala dan dikomunikasikan melalui portal klien.',
+        'Perhitungan waktu berhenti sementara selama menunggu informasi, materi, akses, atau persetujuan dari Pihak Kedua.',
+        'SLA ini tidak mencakup gangguan layanan pihak ketiga, keadaan kahar (force majeure), atau perubahan yang dilakukan pihak selain Pihak Pertama tanpa persetujuan tertulis.',
+        'Eskalasi disampaikan melalui portal klien atau kontak studio yang tercantum dalam dokumen ini, dengan menyebut nama proyek dan nomor dokumen.',
+        'SLA ini berlaku sejak proposal disetujui sampai serah terima (BAST) dan berakhirnya masa garansi yang tercatat pada BAST.'
+      ]).map(x => '<li>' + esc(x) + '</li>').join('') + '</ol>');
       body += section(L.terms, renderPaymentTermsHtml(com.payment_terms || '', en ? 'en' : 'id'));
     } else if (k === 'bast') {
       const p = statePayload('bast');
@@ -1447,16 +1490,19 @@
       warn(sigLine('bast') === L.notSigned, L.warnBastSig);
       warn(!deliverables.length && !shared.length, L.warnDeliverables);
       const warranty = items.filter(x => /garansi|warranty|dukungan|support/i.test(x));
-      body += section(L.receiver, kv([
+      body += section(L.receiverParty, kv([
         [L.receiver, val(p.receiverName)], [L.role, val(p.receiverRole)],
         [L.email, val(p.receiverEmail || m.client_email)],
         [en ? 'Received Address / Access' : 'Alamat / Akses yang Diterima', val(p.storeUrl)],
         [L.signature, esc(sigLine('bast'))]
       ]));
-      body += section(L.handoverItems, table([L.handoverItems, L.status],
+      body += section(L.handoverItems, table([L.checklistItem, L.status],
         items.map((item, i) => [esc(item), esc(checks[i] ? L.checked : L.unchecked)])));
       body += section(L.deliverables, table([en ? 'Code' : 'Kode', L.title], deliverableRows));
       if (warranty.length) body += section(L.warranty, ul(warranty));
+      body += section(L.acceptance, '<p class="print-doc-statement">' + esc(en
+        ? 'By signing this report, the Second Party states that the deliverables listed above have been received and checked, and accepts the handover as recorded in this document. Any warranty applies as stated in the handover checklist. This document may be stamped with duty (materai) if required by the parties.'
+        : 'Dengan menandatangani berita acara ini, Pihak Kedua menyatakan hasil pekerjaan yang tercantum di atas telah diterima dan diperiksa, serta menerima serah terima sebagaimana tercatat dalam dokumen ini. Garansi berlaku sebagaimana tercantum pada daftar periksa serah terima. Dokumen ini dapat dibubuhi materai apabila diperlukan para pihak.') + '</p>');
     } else if (k === 'uat') {
       const p = statePayload('uat');
       const chk = cfg.checklists || {};
@@ -1472,23 +1518,40 @@
         return [esc(docText(d.id) || '-'), esc(docText(d.label) || '-'),
           esc(translateStatusLabel(v.status || '-')), esc(docText(v.note) || '-')];
       });
-      body += section(L.tester, kv([
+      body += section(L.testerData, kv([
         [L.tester, val(p.testerName)], [L.email, val(p.testerEmail || m.client_email)],
         [L.signature, esc(sigLine('uat'))]
       ]));
       body += section(L.design, table([en ? 'Code' : 'Kode', L.title, L.result, L.notes], mergeRows(designCfg, design)));
       body += section(L.cases, table([en ? 'Code' : 'Kode', L.title, L.result, L.notes], mergeRows(casesCfg, cases)));
+      const uatAllPass = casesCfg.length > 0 && cases.length >= casesCfg.length &&
+        cases.every(x => String(x.status || '').toUpperCase() === 'PASS');
+      body += section(L.acceptance, '<p class="print-doc-statement">' + esc(uatAllPass
+        ? (en ? 'Based on the test results above, the work is accepted as meeting the agreed test cases. Items outside the test cases above follow the proposal scope and change-request process.'
+              : 'Berdasarkan hasil pengujian di atas, hasil pekerjaan dinyatakan diterima dan memenuhi kasus uji yang disepakati. Hal di luar kasus uji di atas mengikuti ruang lingkup proposal dan proses permintaan perubahan.')
+        : (en ? 'The work is not yet declared accepted because not all test cases have passed. Fixes follow the notes above and will be retested.'
+              : 'Hasil pekerjaan belum dinyatakan diterima karena belum semua kasus uji dinyatakan lulus. Perbaikan mengikuti catatan di atas dan akan diuji ulang.')) + '</p>');
     } else {
       warn(!phases.length, L.warnMilestones);
       const paidTotal = invoices.filter(x => String(x.status || '').toUpperCase() === 'PAID')
         .reduce((s, x) => s + invoiceTotals(x).total, 0);
       const openTotal = invoices.filter(x => ['PAID', 'VOID'].indexOf(String(x.status || '').toUpperCase()) < 0)
         .reduce((s, x) => s + invoiceTotals(x).total, 0);
+      const nextPhase = phases.find(ph => ph && ph.enabled !== false &&
+        String(ph.status || '').toUpperCase() !== 'DONE');
       body += section(L.commercial, kv([
         [L.price, esc(formatPriceDisplay(com.package_price))], [L.schedule, val(com.dp_percent)],
         [L.timeline, val(com.timeline_note)], [L.paid, esc(formatIdr(paidTotal))],
-        [L.remaining, esc(formatIdr(openTotal))], [L.updated, esc(docDate(m.updated_at, en))]
+        [L.remaining, esc(formatIdr(openTotal))], [L.updated, esc(docDate(m.updated_at, en))],
+        [L.nextStep, nextPhase
+          ? esc([docText(nextPhase.phase), docText(nextPhase.title),
+              docText(nextPhase.target_date) ? (en ? 'target ' : 'target ') + docDate(nextPhase.target_date, en) : '']
+              .filter(Boolean).join(' · '))
+          : esc(en ? 'All recorded stages are complete.' : 'Seluruh tahapan yang tercatat telah selesai.')]
       ]));
+      body += '<p class="print-doc-note">' + esc(en
+        ? 'This summary reflects the project data recorded in the client portal as of the issue date of this document.'
+        : 'Ringkasan ini mencerminkan data proyek yang tercatat di portal klien per tanggal dokumen ini diterbitkan.') + '</p>';
       body += section(L.milestones, table([L.stage, L.title, L.target, L.status], milestoneRows));
       body += section(L.deliverables, table([en ? 'Code' : 'Kode', L.title], deliverableRows));
       body += section(L.invoices, table([L.docNo, L.title, L.due, L.total, L.status],
@@ -1505,16 +1568,41 @@
       body += section(L.assets, ul(assets.map(a => docText(a.file_name || a.name))));
     }
     const studioName = agency;
-    const clientSigName = docText((statePayload(k === 'bast' ? 'bast' : k === 'uat' ? 'uat' : 'proposal').picName) ||
-      statePayload('bast').receiverName || statePayload('uat').testerName || client);
-    const signatures = (k === 'invoice' || k === 'kwitansi' || k === 'summary') ? '' :
-      '<div class="print-doc-signatures">' +
-        '<div><div class="print-doc-note">' + esc(L.studio) + '</div><div class="print-doc-sig-space"></div>' +
-          '<strong>' + esc(studioName) + '</strong></div>' +
-        '<div><div class="print-doc-note">' + esc(L.client) + '</div><div class="print-doc-sig-space"></div>' +
-          '<strong>' + esc(clientSigName || '-') + '</strong>' +
-          '<div class="print-doc-note">' + esc(sigLine(k === 'sla' ? 'proposal' : k)) + '</div></div>' +
+    const propP = statePayload('proposal');
+    const bastP = statePayload('bast');
+    const uatP = statePayload('uat');
+    const clientSigner = k === 'bast'
+      ? { name: docText(bastP.receiverName) || client, role: docText(bastP.receiverRole), org: brand }
+      : k === 'uat'
+        ? { name: docText(uatP.testerName) || client, role: en ? 'Tester' : 'Penguji', org: brand }
+        : { name: docText(propP.picName) || client, role: docText(propP.picRole), org: docText(propP.company) || brand };
+    const sigStatus = sigLine(k === 'sla' ? 'proposal' : k);
+    const sigBlock = (partyLabel, name, roleLine, statusLine) =>
+      '<div class="print-doc-sig">' +
+        '<div class="print-doc-sig-party">' + esc(partyLabel) + '</div>' +
+        (roleLine ? '<div class="print-doc-note">' + esc(roleLine) + '</div>' : '') +
+        '<div class="print-doc-sig-space"></div>' +
+        '<div class="print-doc-sig-name">' + esc(name || '-') + '</div>' +
+        (statusLine ? '<div class="print-doc-note">' + esc(statusLine) + '</div>' : '') +
       '</div>';
+    let signatures = '';
+    if (k === 'invoice') {
+      signatures = '<div class="print-doc-signatures is-single">' +
+        sigBlock(L.issuedBy + ':', signerName, signerRole, '') + '</div>';
+    } else if (k === 'kwitansi') {
+      signatures = '<div class="print-doc-signatures is-single">' +
+        sigBlock(L.receivedBy + ',', signerName, signerRole, '') + '</div>';
+    } else if (k === 'summary') {
+      signatures = '<div class="print-doc-signatures is-single">' +
+        sigBlock(L.preparedBy + ':', signerName, signerRole, '') + '</div>';
+    } else {
+      signatures = '<div class="print-doc-sign-date">' + esc(L.signDate) + ': ' + esc(today) + '</div>' +
+        '<div class="print-doc-signatures">' +
+          sigBlock(L.party1, signerName, signerRole, '') +
+          sigBlock(L.party2, clientSigner.name,
+            [clientSigner.role, clientSigner.org].filter(Boolean).join(', '), sigStatus) +
+        '</div>';
+    }
     const aboutDefaults = {
       id: 'Agency Hub Portal membantu UMKM, profesional, dan organisasi membangun website, aplikasi, otomasi AI, dan sistem digital yang rapi dan terukur.',
       en: 'Agency Hub Portal helps small businesses, professionals, and organizations build websites, applications, AI automation, and digital systems that are tidy and measurable.'
@@ -1606,15 +1694,22 @@
           [L.client, val(client)], [L.brand, val(brand)],
           [L.email, val(m.client_email || m.clientEmail)],
           [L.studio, val(studioName)],
+          [L.picStudio, val(signerName)],
           [L.contact, val(com.developer_contact || m.agency_whatsapp)],
           sowReference && sowReference !== docNo
             ? [en ? 'SOW Reference' : 'Referensi SOW', val(sowReference)] : null
         ]) + '</section>' + body + signatures + verifyBlock + aboutBlock +
-        '<footer class="print-doc-footer"><span>' + esc(docNo) + ' · ' + esc(projectId || '-') + ' · ' +
-            esc(L.issuedBy) + ' ' + esc(agency) + '</span>' +
-          '<span>' + esc(L.footer) + ' · ' + esc(L.printDate) + ' ' + esc(today) + ' · ' +
-            esc(L.portfolio) + ': <a href="https://sigitadi.id">sigitadi.id</a> · ' +
-            '<a href="https://agency.sigitadi.id">agency.sigitadi.id</a></span></footer>' +
+        '<footer class="print-doc-footer">' +
+          '<div class="print-doc-footer-line print-doc-footer-main"><span>' + esc(docNo) + '</span>' +
+            '<span>' + esc(projectName) + (projectId ? ' (' + esc(projectId) + ')' : '') + '</span>' +
+            '<span>' + esc(L.status) + ': ' + esc(watermark) + '</span></div>' +
+          '<div class="print-doc-footer-line"><span>' + esc(L.issuedBy) + ' ' + esc(agency) + '</span>' +
+            '<span>' + esc(L.portfolio) + ': <a href="https://sigitadi.id">sigitadi.id</a></span>' +
+            '<span><a href="https://agency.sigitadi.id">agency.sigitadi.id</a></span></div>' +
+          '<div class="print-doc-footer-line print-doc-footer-note"><span>' + esc(L.footer) + '</span>' +
+            '<span>' + esc(L.printDate) + ' ' + esc(today) + '</span>' +
+            '<span>' + esc(L.verifyTitle) + ': ' + esc(docNo) + '</span></div>' +
+        '</footer>' +
       '</article>';
     return {
       kind: k, title: title, docNo: docNo, filename: filename, projectName: projectName,
@@ -1650,7 +1745,14 @@
       '.print-doc-stamp span{display:block;font-size:8pt}.print-doc-stamp.is-unpaid{border-color:#9A3412;color:#9A3412}',
       '.print-doc-signatures{display:flex;gap:48px;margin-top:28px;break-inside:avoid}.print-doc-signatures>div{flex:1}',
       '.print-doc-sig-space{height:64px;border-bottom:1px solid #1B1712;margin-bottom:6px}',
-      '.print-doc-footer{display:flex;justify-content:space-between;gap:16px;border-top:1px solid #C8BFB3;margin-top:24px;padding-top:7px;font-size:8.5pt;color:#5A4E42}',
+      '.print-doc-footer{border-top:2px solid #1B1712;margin-top:24px;padding-top:8px;font-size:8.5pt;color:#5A4E42;break-inside:avoid}',
+      '.print-doc-footer-line{display:flex;flex-wrap:wrap;gap:4px 14px;line-height:1.5}',
+      '.print-doc-footer-main{font-weight:700;color:#1B1712;font-size:9pt}',
+      '.print-doc-footer-note{color:#8A7B68}',
+      '.print-doc-statement{border-left:3px solid #7C4A12;background:#FAF6EC;padding:9px 12px;margin:10px 0}',
+      '.print-doc-sign-date{text-align:right;margin-top:26px;font-size:10pt}',
+      '.print-doc-sig-party{font-weight:700}.print-doc-sig-name{font-weight:800;text-decoration:underline}',
+      '.print-doc-signatures.is-single{justify-content:flex-end}.print-doc-signatures.is-single>div{flex:0 1 46%}',
       '.terms-list{margin:4px 0 10px;padding-left:20px}.terms-para{margin:4px 0}'
     ].join('\n');
     return '<!doctype html><html><head><meta charset="utf-8"><title>' + escapeHtml(title || 'Dokumen') +

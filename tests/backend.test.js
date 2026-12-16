@@ -2948,7 +2948,7 @@ test('76. Developer Mode PWA manifest, service worker, icons, and GitHub Pages w
   assert(!indexHtml.includes('btn-dev-install-pwa'), 'Developer header keeps clean toolbar without PWA icon');
   assert(!indexHtml.includes('btn-dev-logout'), 'Developer header keeps clean toolbar without logout icon');
   assert(swSrc.includes('manifest-dev.webmanifest'), 'sw.js precaches manifest-dev.webmanifest');
-  assert(swSrc.includes('assets/img/logo-192.png?v=20261216r135'), 'sw.js precaches unified favicon');
+  assert(swSrc.includes('assets/img/logo-192.png?v=20261216r136'), 'sw.js precaches unified favicon');
   // r126: one favicon (SA logo) on intake, client, and developer pages.
   const faviconFiles = ['index.html', 'dev/index.html', 'client/index.html',
     'client/nusantara-arch-studio/index.html', 'assets/js/app.js',
@@ -2956,7 +2956,7 @@ test('76. Developer Mode PWA manifest, service worker, icons, and GitHub Pages w
   faviconFiles.forEach((rel) => {
     const src = fs.readFileSync(path.join(rootDir, rel), 'utf8');
     assert(!src.includes('dev-icon'), rel + ' no longer uses the separate developer icon');
-    assert(src.includes('logo-192.png?v=20261216r135'), rel + ' uses the unified cache-busted favicon');
+    assert(src.includes('logo-192.png?v=20261216r136'), rel + ' uses the unified cache-busted favicon');
   });
 
   // r126: root favicon/logo files are generated into _site at deploy time.
@@ -3822,7 +3822,7 @@ test('92. GAS Backend auto-renames portal-created folder on client_name change w
   assert(backendGs.includes('invoice_label: sanitizeSingleLine_(parsed.invoice_label'), 'normalize preserves invoice label');
   const stylesCss = fs.readFileSync(path.join(ROOT, 'assets/styles.css'), 'utf8');
   assert(stylesCss.includes('background: #14532D;\n  color: #FFFFFF;'), 'workflow step numbers use high-contrast white on dark green');
-  assert(indexHtml.includes('20261216r135'), 'assets bumped to r131');
+  assert(indexHtml.includes('20261216r136'), 'assets bumped to r131');
   // Affordance r121: dropdown berchevron tegas, isian teks bercekungan.
   assert(stylesCss.includes('Affordance kontrol r121'), 'affordance block present');
   assert(stylesCss.includes('select {\n  appearance: none;'), 'select uses custom chevron, not faint native arrow');
@@ -4669,14 +4669,17 @@ test('92. GAS Backend auto-renames portal-created folder on client_name change w
     assert.strictEqual((invDoc.html.match(/href="https:\/\/sigitadi\.id"/g) || []).length, 1, 'portfolio link exactly once');
     assert(invDoc.html.includes('Portofolio: <a href="https://sigitadi.id">sigitadi.id</a>'), 'portfolio link in footer');
     assert(!invDoc.html.split('print-doc-footer')[0].includes('href="https://sigitadi.id"'), 'no portfolio link before footer');
-    assert(invDoc.html.split('print-doc-footer')[1].includes('<a href="https://agency.sigitadi.id">agency.sigitadi.id</a>'), 'agency link in footer');
+    assert(invDoc.html.slice(invDoc.html.indexOf('<footer')).includes('<a href="https://agency.sigitadi.id">agency.sigitadi.id</a>'), 'agency link in footer');
     assert(!invDoc.html.split('print-doc-safety')[0].includes('mailto:x@sigitadi.id'), 'no email link repetition in letterhead');
     assert(invDoc.standaloneHtml.includes('href="https://sigitadi.id"'), 'portfolio link survives into Drive PDF html');
     assert(enDoc.html.includes('Portfolio: <a href="https://sigitadi.id">sigitadi.id</a>'), 'EN portfolio label');
     ['proposal','invoice','kwitansi','sla','bast','summary','uat'].forEach(kind2 => {
       const d2 = U3.buildPrintDocument(kind2, docModel);
       assert(d2.html.includes('print-doc-about') && d2.html.includes('Tentang Agency Hub Portal'), kind2 + ' about block');
-      assert(!d2.html.includes('Sigit Adi Irianto'), kind2 + ' no personal name');
+      assert(d2.html.includes('Sigit Adi Irianto, S.Kom.'), kind2 + ' signer full name + title');
+      assert(d2.html.includes('Penanggung Jawab'), kind2 + ' penanggung jawab label');
+      assert(!d2.html.split('print-doc-about')[1].split('print-doc-footer')[0].includes('Sigit Adi'), kind2 + ' about block no personal name');
+      assert(d2.html.includes('print-doc-footer-main') && d2.html.includes('print-doc-footer-note'), kind2 + ' structured footer lines');
       assert.strictEqual((d2.html.match(/href="https:\/\/sigitadi\.id"/g) || []).length, 1, kind2 + ' portfolio once');
       assert(!d2.html.split('print-doc-about')[1].split('print-doc-footer')[0].includes('sigitadi.id'), kind2 + ' about block has no links');
       assert(d2.standaloneHtml.includes('print-doc-about'), kind2 + ' about in Drive PDF html');
@@ -4697,7 +4700,19 @@ test('92. GAS Backend auto-renames portal-created folder on client_name change w
       'AH/BAST/001/XII/2026', 'prefix setting override');
     assert(invDoc.html.includes('print-doc-safety') && invDoc.html.includes('Pembayaran hanya ke rekening atas nama Sigit'), 'safety box holder from bank');
     assert(invDoc.html.includes('konfirmasi dulu ke <a href="mailto:x@sigitadi.id">x@sigitadi.id</a>'), 'safety box email link');
-    assert(kwDoc.html.includes('print-doc-safety'), 'safety box on kwitansi');
+    assert(!kwDoc.html.includes('print-doc-safety'), 'no payment safety box on paid receipt');
+    assert(kwDoc.html.includes('bukti pembayaran yang sah') && kwDoc.html.includes('Invoice No. INV-TEST-001'), 'kwitansi proof + invoice reference');
+    assert(kwDoc.html.includes('Penerima,') && kwDoc.html.includes('Sigit Adi Irianto, S.Kom.'), 'kwitansi receiver signer');
+    assert(invDoc.html.includes('Diterbitkan oleh:') && invDoc.html.includes('cantumkan nomor invoice'), 'invoice issued-by + payment reference');
+    assert(!invDoc.html.includes('Pajak (0%)') && !invDoc.html.includes('Diskon'), 'invoice no invented tax/discount rows');
+    assert(slaDoc.html.includes('bukan jaminan waktu penyelesaian') && slaDoc.html.includes('keadaan kahar'), 'SLA response definition + exclusions');
+    assert(!slaDoc.html.includes('Sesi Portal'), 'SLA no irrelevant session row');
+    assert(bastDoc.html.includes('Pernyataan Penerimaan') && bastDoc.html.includes('dapat dibubuhi materai apabila diperlukan'), 'BAST acceptance + optional materai');
+    assert(uatDoc.html.includes('dinyatakan diterima'), 'UAT acceptance statement');
+    assert(sumDoc.html.includes('Langkah Berikutnya') && sumDoc.html.includes('Disiapkan oleh:'), 'summary next step + prepared by');
+    const enBast = U3.buildPrintDocument('bast', Object.assign({}, docModel, { en: true }));
+    assert(enBast.html.includes('First Party (Provider)') && enBast.html.includes('Person in Charge, Agency Hub Portal'), 'EN parties + signer role');
+    assert(enBast.html.includes('Acceptance Statement'), 'EN BAST acceptance');
     assert.strictEqual(invDoc.watermark, 'LUNAS', 'paid invoice watermark');
     const unpaidDoc = U3.buildPrintDocument('invoice', Object.assign({}, docModel, {
       invoice: Object.assign({}, docModel.invoice, { status: 'UNPAID', paid_at: '' }) }));
@@ -4710,7 +4725,10 @@ test('92. GAS Backend auto-renames portal-created folder on client_name change w
     assert(invDoc.html.includes('<div class="print-doc-agency">Agency Hub Portal</div>'), 'letterhead identity Agency Hub Portal only');
     const domainNamed = U3.buildPrintDocument('proposal', Object.assign({}, docModel, { agency_name: 'sigitadi.id' }));
     assert(domainNamed.html.includes('<div class="print-doc-agency">Agency Hub Portal</div>'), 'letterhead ignores domain agency_name');
-    assert(!domainNamed.html.includes('Sigit Adi Irianto') && !domainNamed.html.includes('Agency Hub Studio'), 'no personal name or old studio identity');
+    assert(!domainNamed.html.includes('Agency Hub Studio'), 'no old studio identity');
+    assert(domainNamed.html.includes('Pihak Pertama (Penyedia Jasa)') && domainNamed.html.includes('Pihak Kedua (Klien)'), 'proposal parties labelled');
+    assert(domainNamed.html.includes('Hak atas hasil pekerjaan akhir beralih'), 'proposal IP transfer clause');
+    assert(domainNamed.html.includes('menjaga kerahasiaan'), 'proposal confidentiality clause');
     assert(domainNamed.html.includes('Tentang Agency Hub Portal'), 'about heading Agency Hub Portal');
     assert(domainNamed.standaloneHtml.includes('rgba(150,108,52,0.30)'), 'visible watermark in standalone PDF CSS');
     assert(backendGs.includes('CLIENT_DOCS_ROOT_FOLDER_NAME') && backendGs.includes('getClientDocsRootFolder_'), 'standalone client docs root');

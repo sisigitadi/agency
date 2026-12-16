@@ -1,5 +1,11 @@
 # Riwayat Perubahan (Changelog)
 
+## Revisi Dokumen: Tanda Tangan, Footer, Redaksi Legal (2026-12-16, aset r136)
+
+- Urusan tanda tangan dan penanggung jawab kini memakai nama lengkap plus gelar **Sigit Adi Irianto, S.Kom.** dengan label Penanggung Jawab, Agency Hub Portal; branding dokumen tetap Agency Hub Portal dan link portofolio tetap sekali di footer. Blok tanda tangan proposal/SLA/BAST/UAT berlabel Pihak Pertama (Penyedia Jasa) dan Pihak Kedua (Klien) dengan nama, jabatan/organisasi klien dari data, status tanda tangan elektronik yang jujur, dan baris tanggal. Invoice memuat baris Diterbitkan oleh, kwitansi blok Penerima, ringkasan blok Disiapkan oleh.
+- Footer dokumen dirapikan menjadi tiga baris terstruktur: nomor dokumen + proyek + status; diterbitkan oleh + portofolio + agency.sigitadi.id; catatan sumber data + tanggal cetak + rujukan verifikasi. Sama di pratinjau, cetak, dan PDF Drive.
+- Audit redaksi semua jenis dokumen (ID/EN): proposal ditambah Ketentuan Umum (makna persetujuan, perubahan di luar ruang lingkup, peralihan hak hasil pekerjaan setelah lunas + BAST, kerahasiaan, masa berlaku); SLA diperjelas definisi respons, jeda jam saat menunggu klien, pengecualian pihak ketiga/force majeure, eskalasi, masa berlaku, dan baris tak relevan (sesi portal/link WhatsApp) dibuang; BAST ditambah Pernyataan Penerimaan dan catatan materai opsional; UAT ditambah pernyataan diterima/belum diterima mengikuti hasil uji; kwitansi menyatakan bukti pembayaran sah dengan rujukan nomor invoice dan kotak keamanan pembayaran dibuang dari kwitansi lunas; invoice meminta nomor invoice pada berita transfer dan baris diskon/pajak hanya tampil bila benar ada; ringkasan memuat Langkah Berikutnya dan catatan kejujuran status per tanggal terbit.
+
 ## Nama File Dokumen Berisi Nama Proyek + Riwayat Versi + Login Anti-Timeout (2026-12-16, aset r135, backend r110)
 
 - Nama file PDF dokumen klien kini memuat nama proyek secara jelas agar gampang dicari di Drive, pola `Proposal-SA-PROP-003-XII-2026-<Nama-Proyek>-vN.pdf` (Invoice/Kwitansi/SLA/BAST/Ringkasan-Progres/Persetujuan-UAT sama polanya, nama proyek disanitasi dan dibatasi panjangnya, cadangan ID proyek). Nama proyek juga tampil menonjol di judul dokumen. File lama mempertahankan nama lamanya.

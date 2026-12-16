@@ -4199,14 +4199,22 @@ input:disabled, select:disabled, textarea:disabled {
 }
 .print-doc-stamp span { display: block; font-size: 11px; }
 .print-doc-stamp.is-unpaid { border-color: #9A3412; color: #9A3412; }
-.print-doc-signatures { display: flex; gap: 40px; margin-top: 30px; break-inside: avoid; flex-wrap: wrap; }
+.print-doc-statement { border-left: 3px solid #7C4A12; background: #FAF6EC; padding: 10px 12px; margin: 10px 0; }
+.print-doc-sign-date { text-align: right; margin-top: 28px; font-size: 13px; }
+.print-doc-signatures { display: flex; gap: 40px; margin-top: 18px; break-inside: avoid; flex-wrap: wrap; }
 .print-doc-signatures > div { flex: 1; min-width: 180px; }
+.print-doc-signatures.is-single { justify-content: flex-end; }
+.print-doc-signatures.is-single > div { flex: 0 1 46%; }
+.print-doc-sig-party { font-weight: 700; }
+.print-doc-sig-name { font-weight: 800; text-decoration: underline; overflow-wrap: anywhere; }
 .print-doc-sig-space { height: 64px; border-bottom: 1px solid #1B1712; margin-bottom: 6px; }
 .print-doc-footer {
-  display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap;
-  border-top: 1px solid #C8BFB3; margin-top: 26px; padding-top: 8px;
-  font-size: 11px; color: #5A4E42;
+  border-top: 2px solid #1B1712; margin-top: 26px; padding-top: 9px;
+  font-size: 11.5px; color: #5A4E42; break-inside: avoid;
 }
+.print-doc-footer-line { display: flex; flex-wrap: wrap; gap: 3px 16px; line-height: 1.55; }
+.print-doc-footer-main { font-weight: 700; color: #1B1712; font-size: 12.5px; }
+.print-doc-footer-note { color: #8A7B68; }
 @media (max-width: 520px) {
   .print-doc { padding: 16px; }
   .print-doc-head-meta { text-align: left; }
