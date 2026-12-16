@@ -31,12 +31,24 @@ jobs:
         run: |
           node tests/backend.test.js
           for f in assets/js/*.js sw.js; do node --check "$f"; done
-          node -e "JSON.parse(require('fs').readFileSync('manifest.webmanifest','utf8')); JSON.parse(require('fs').readFileSync('manifest-dev.webmanifest','utf8'))"
+          node -e "JSON.parse(require('fs').readFileSync('manifest.webmanifest','utf8')); JSON.parse(require('fs').readFileSync('manifest.json','utf8')); JSON.parse(require('fs').readFileSync('manifest-dev.webmanifest','utf8'))"
 
       - name: Prepare static site artifact
         run: |
           mkdir -p _site
-          cp index.html manifest.webmanifest manifest-dev.webmanifest sw.js CNAME _site/
+          cp index.html manifest.webmanifest manifest.json manifest-dev.webmanifest sw.js CNAME _site/
+          python3 -m pip install --quiet pillow
+          python3 scripts/generate-root-icons.py _site
+          python3 - <<'PYEOF'
+          from pathlib import Path
+          site = Path('_site')
+          assert (site / 'favicon.ico').read_bytes()[:4] == b'\x00\x00\x01\x00'
+          for name in ('favicon.png', 'logo.png', 'apple-touch-icon.png'):
+              assert (site / name).read_bytes()[:8] == b'\x89PNG\r\n\x1a\n', name
+          for name in ('favicon.svg', 'logo.svg'):
+              assert 'data:image/png;base64,' in (site / name).read_text(), name
+          print('root favicon/logo files OK')
+          PYEOF
           cp -r assets _site/assets
           if [ -d dev ]; then cp -r dev _site/dev; fi
           if [ -d client ]; then cp -r client _site/client; fi
