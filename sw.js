@@ -5,22 +5,29 @@
  * while deployments still refresh in the background. API POST bypasses SW.
  */
 
-const SW_CACHE_NAME = 'agency-hub-shell-v20261216r125';
+const SW_CACHE_NAME = 'agency-hub-shell-v20261216r126';
 const SHELL_PRECACHE = [
   './',
   'index.html',
   'manifest.webmanifest',
+  'manifest.json',
+  'favicon.ico',
+  'favicon.png',
+  'favicon.svg',
+  'logo.png',
+  'logo.svg',
+  'apple-touch-icon.png',
   'manifest-dev.webmanifest',
-  'assets/styles.css?v=20261216r125',
-  'assets/js/config.js?v=20261216r125',
-  'assets/js/currency.js?v=20261216r125',
-  'assets/js/i18n.js?v=20261216r125',
-  'assets/js/ui-utils.js?v=20261216r125',
-  'assets/js/api.js?v=20261216r125',
-  'assets/js/intake.js?v=20261216r125',
-  'assets/js/app.js?v=20261216r125',
-  'assets/img/logo-192.png?v=20261216r125',
-  'assets/img/logo-512.png?v=20261216r125'
+  'assets/styles.css?v=20261216r126',
+  'assets/js/config.js?v=20261216r126',
+  'assets/js/currency.js?v=20261216r126',
+  'assets/js/i18n.js?v=20261216r126',
+  'assets/js/ui-utils.js?v=20261216r126',
+  'assets/js/api.js?v=20261216r126',
+  'assets/js/intake.js?v=20261216r126',
+  'assets/js/app.js?v=20261216r126',
+  'assets/img/logo-192.png?v=20261216r126',
+  'assets/img/logo-512.png?v=20261216r126'
 ];
 
 self.addEventListener('install', (event) => {
