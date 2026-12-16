@@ -2178,6 +2178,10 @@
       document.getElementById('adm-client-session-hours').value = clientNums.client_session_max_hours;
       document.getElementById('adm-stale-threshold').value = clientNums.stale_threshold_business_days;
       document.getElementById('adm-magic-link-days').value = clientNums.magic_link_validity_days;
+      const aboutIdEl = document.getElementById('adm-document-about-id');
+      if (aboutIdEl) aboutIdEl.value = s.DOCUMENT_ABOUT_ID || '';
+      const aboutEnEl = document.getElementById('adm-document-about-en');
+      if (aboutEnEl) aboutEnEl.value = s.DOCUMENT_ABOUT_EN || '';
       renderWaTemplateSettings(s);
 
       const bankDef = getDeveloperBankDefault();
@@ -2567,6 +2571,8 @@
       en: isEn(),
       agency_name: p.agency_name || s.AGENCY_NAME || C.DEFAULT_AGENCY_NAME,
       agency_tagline: p.agency_tagline || s.AGENCY_TAGLINE || '',
+      document_about_id: p.document_about_id || s.DOCUMENT_ABOUT_ID || '',
+      document_about_en: p.document_about_en || s.DOCUMENT_ABOUT_EN || '',
       agency_whatsapp: p.agency_whatsapp || s.AGENCY_WHATSAPP || '',
       project_id: proj.project_id,
       client_name: p.client_name || proj.client_name,
@@ -6968,6 +6974,8 @@
         CLIENT_SESSION_MAX_HOURS: document.getElementById('adm-client-session-hours').value,
         STALE_THRESHOLD_BUSINESS_DAYS: document.getElementById('adm-stale-threshold').value,
         MAGIC_LINK_VALIDITY_DAYS: document.getElementById('adm-magic-link-days').value,
+        DOCUMENT_ABOUT_ID: (document.getElementById('adm-document-about-id') || {}).value || '',
+        DOCUMENT_ABOUT_EN: (document.getElementById('adm-document-about-en') || {}).value || '',
         WA_TEMPLATES: collectWaTemplateSettings(),
         DEVELOPER_BANK_JSON: JSON.stringify({
           bank: document.getElementById('adm-bank-name').value.trim(),

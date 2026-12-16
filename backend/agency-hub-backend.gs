@@ -5,7 +5,7 @@
  */
 
 const BACKEND_VERSION = '2.0.0';
-const BACKEND_REVISION = '2026-12-16-r104';
+const BACKEND_REVISION = '2026-12-16-r105';
 // Angka yang tampil ke klien (SLA, masa berlaku proposal, sesi portal,
 // ambang stale) TIDAK paten di kode: nilainya diatur pengembang di
 // Workspace Pengembang -> Pengaturan, tersimpan di sheet Settings, dan
@@ -96,6 +96,15 @@ const CLIENT_WA_TEMPLATE_KEYS = ['client_proposal_question', 'client_payment_pro
   'client_completion_confirmation'];
 
 const DEFAULT_AGENCY_NAME = 'Agency Hub Studio';
+const DEFAULT_DOCUMENT_ABOUT_ID = 'Agency Hub Studio membantu UMKM, profesional, dan organisasi membangun website, aplikasi, otomasi AI, dan sistem digital yang rapi dan terukur. Portofolio: sigitadi.id — mulai proyek Anda di agency.sigitadi.id.';
+const DEFAULT_DOCUMENT_ABOUT_EN = 'Agency Hub Studio helps small businesses, professionals, and organizations build websites, applications, AI automation, and digital systems that are tidy and measurable. Portfolio: sigitadi.id — start your project at agency.sigitadi.id.';
+function resolveDocumentAbout_(settings) {
+  const s = settings || {};
+  return {
+    id: sanitizeSingleLine_(s.DOCUMENT_ABOUT_ID || '', 400) || DEFAULT_DOCUMENT_ABOUT_ID,
+    en: sanitizeSingleLine_(s.DOCUMENT_ABOUT_EN || '', 400) || DEFAULT_DOCUMENT_ABOUT_EN
+  };
+}
 const DEFAULT_ROOT_DRIVE_FOLDER_ID = '1VGmPryh-6vOveD7knxisdwwh2QeiIiaY';
 const DEFAULT_SPREADSHEET_ID = '1lhNvGJajzoDgKyyUM8AGN9Nsoy60wmiT-lyVogHW3zk';
 const DEFAULT_SPREADSHEET_URL = 'https://docs.google.com/spreadsheets/d/1lhNvGJajzoDgKyyUM8AGN9Nsoy60wmiT-lyVogHW3zk/edit?gid=0#gid=0';
@@ -4208,7 +4217,9 @@ function initializePortalSpreadsheet_(ss) {
     ['STALE_THRESHOLD_BUSINESS_DAYS', String(DEFAULT_STALE_THRESHOLD_BUSINESS_DAYS), 'Ambang antrean stale pengembang (hari kerja menunggu tindakan)'],
     ['MAGIC_LINK_VALIDITY_DAYS', String(DEFAULT_MAGIC_LINK_VALIDITY_DAYS), 'Masa berlaku magic link WhatsApp portal klien (hari, maks 30)'],
     ['DEVELOPER_BANK_JSON', JSON.stringify(defaultDeveloperBank_()), 'Rekening bank tujuan & QRIS default untuk Invoice Builder'],
-    ['WA_TEMPLATES_JSON', JSON.stringify(DEFAULT_WA_TEMPLATES), 'Template pesan WhatsApp ID/EN (diatur di Workspace Pengembang > Pengaturan)']
+    ['WA_TEMPLATES_JSON', JSON.stringify(DEFAULT_WA_TEMPLATES), 'Template pesan WhatsApp ID/EN (diatur di Workspace Pengembang > Pengaturan)'],
+    ['DOCUMENT_ABOUT_ID', DEFAULT_DOCUMENT_ABOUT_ID, 'Deskripsi singkat studio di kaki dokumen klien (Bahasa Indonesia)'],
+    ['DOCUMENT_ABOUT_EN', DEFAULT_DOCUMENT_ABOUT_EN, 'Deskripsi singkat studio di kaki dokumen klien (English)']
   ];
 
   const sCol = getHeaderColMap_(settingsSheet, HEADERS_SETTINGS);
@@ -5482,6 +5493,8 @@ function handleGetRequestConfig_(body) {
     backend_version: BACKEND_VERSION,
     agency_name: agencyName,
     agency_tagline: agencyTagline,
+    document_about_id: resolveDocumentAbout_(settings).id,
+    document_about_en: resolveDocumentAbout_(settings).en,
     agency_email: resolvePrimaryStudioEmail_(settings),
     agency_whatsapp: '',
     public_request_enabled: true,
@@ -7869,6 +7882,8 @@ function handleAdminOverview_(body) {
       STALE_THRESHOLD_BUSINESS_DAYS: clientNumbers.stale_threshold_business_days,
       MAGIC_LINK_VALIDITY_DAYS: clientNumbers.magic_link_validity_days,
       WA_TEMPLATES: resolveWaTemplates_(settings.WA_TEMPLATES_JSON),
+      DOCUMENT_ABOUT_ID: resolveDocumentAbout_(settings).id,
+      DOCUMENT_ABOUT_EN: resolveDocumentAbout_(settings).en,
       DEVELOPER_BANK_JSON: developerBankJson,
       developer_bank: parseJsonSafe_(developerBankJson, defaultDeveloperBank_())
     },
@@ -9993,6 +10008,8 @@ function handleAdminSaveSettings_(body) {
 
   if (s.AGENCY_NAME !== undefined) updates.AGENCY_NAME = sanitizeAgencyName_(s.AGENCY_NAME);
   if (s.AGENCY_TAGLINE !== undefined) updates.AGENCY_TAGLINE = sanitizeSingleLine_(s.AGENCY_TAGLINE, 120);
+  if (s.DOCUMENT_ABOUT_ID !== undefined) updates.DOCUMENT_ABOUT_ID = sanitizeSingleLine_(s.DOCUMENT_ABOUT_ID, 400);
+  if (s.DOCUMENT_ABOUT_EN !== undefined) updates.DOCUMENT_ABOUT_EN = sanitizeSingleLine_(s.DOCUMENT_ABOUT_EN, 400);
   if (s.AGENCY_WHATSAPP !== undefined) updates.AGENCY_WHATSAPP = sanitizeSingleLine_(s.AGENCY_WHATSAPP, 32);
   if (s.ROOT_DRIVE_FOLDER_ID !== undefined) {
     const rawDrive = String(s.ROOT_DRIVE_FOLDER_ID || '').trim();

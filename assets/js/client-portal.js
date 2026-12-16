@@ -3804,6 +3804,8 @@
       en: isEn(),
       agency_name: d.agency_name || C.DEFAULT_AGENCY_NAME,
       agency_tagline: d.agency_tagline || '',
+      document_about_id: d.document_about_id || '',
+      document_about_en: d.document_about_en || '',
       agency_whatsapp: d.agency_whatsapp || '',
       project_id: d.project_id,
       client_name: d.client_name,

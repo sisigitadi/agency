@@ -233,6 +233,8 @@
       settings: {
         AGENCY_NAME: C.DEFAULT_AGENCY_NAME || 'Agency Hub Studio',
         AGENCY_TAGLINE: C.DEFAULT_AGENCY_TAGLINE || 'Client Request & Project Delivery Portal',
+        DOCUMENT_ABOUT_ID: 'Agency Hub Studio membantu UMKM, profesional, dan organisasi membangun website, aplikasi, otomasi AI, dan sistem digital yang rapi dan terukur. Portofolio: sigitadi.id — mulai proyek Anda di agency.sigitadi.id.',
+        DOCUMENT_ABOUT_EN: 'Agency Hub Studio helps small businesses, professionals, and organizations build websites, applications, AI automation, and digital systems that are tidy and measurable. Portfolio: sigitadi.id — start your project at agency.sigitadi.id.',
         AGENCY_WHATSAPP: '6281234567890',
         ROOT_DRIVE_FOLDER_ID: C.ROOT_DRIVE_FOLDER_ID,
         SPREADSHEET_ID: '1lhNvGJajzoDgKyyUM8AGN9Nsoy60wmiT-lyVogHW3zk',
@@ -910,6 +912,8 @@
       requested_page: reqPg,
       agency_name: db.settings.AGENCY_NAME || C.DEFAULT_AGENCY_NAME,
       agency_tagline: db.settings.AGENCY_TAGLINE || C.DEFAULT_AGENCY_TAGLINE,
+      document_about_id: db.settings.DOCUMENT_ABOUT_ID || '',
+      document_about_en: db.settings.DOCUMENT_ABOUT_EN || '',
       agency_email: resolveMockPrimaryEmail(db.settings),
       agency_whatsapp: canRevealStudioWa ? (db.settings.AGENCY_WHATSAPP || '') : '',
       proposal_agreed_for_contact: canRevealStudioWa,
@@ -2566,6 +2570,8 @@
         settings: {
           AGENCY_NAME: db.settings.AGENCY_NAME || C.DEFAULT_AGENCY_NAME,
           AGENCY_TAGLINE: db.settings.AGENCY_TAGLINE || C.DEFAULT_AGENCY_TAGLINE,
+          DOCUMENT_ABOUT_ID: db.settings.DOCUMENT_ABOUT_ID || '',
+          DOCUMENT_ABOUT_EN: db.settings.DOCUMENT_ABOUT_EN || '',
           AGENCY_WHATSAPP: db.settings.AGENCY_WHATSAPP || '',
           ROOT_DRIVE_FOLDER_ID: rootDriveId,
           SPREADSHEET_ID: ssId,
@@ -3465,6 +3471,8 @@
         db.settings.AGENCY_NAME = cleanName || C.DEFAULT_AGENCY_NAME;
       }
       if (s.AGENCY_TAGLINE !== undefined) db.settings.AGENCY_TAGLINE = String(s.AGENCY_TAGLINE).trim();
+      if (s.DOCUMENT_ABOUT_ID !== undefined) db.settings.DOCUMENT_ABOUT_ID = String(s.DOCUMENT_ABOUT_ID).trim().slice(0, 400);
+      if (s.DOCUMENT_ABOUT_EN !== undefined) db.settings.DOCUMENT_ABOUT_EN = String(s.DOCUMENT_ABOUT_EN).trim().slice(0, 400);
       if (s.AGENCY_WHATSAPP !== undefined) db.settings.AGENCY_WHATSAPP = String(s.AGENCY_WHATSAPP).trim();
       if (s.AGENCY_WHATSAPP !== undefined || s.AGENCY_NAME !== undefined) {
         const nextWa = String(db.settings.AGENCY_WHATSAPP || '').trim();

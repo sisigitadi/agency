@@ -2921,7 +2921,7 @@ test('76. Developer Mode PWA manifest, service worker, icons, and GitHub Pages w
   assert(!indexHtml.includes('btn-dev-install-pwa'), 'Developer header keeps clean toolbar without PWA icon');
   assert(!indexHtml.includes('btn-dev-logout'), 'Developer header keeps clean toolbar without logout icon');
   assert(swSrc.includes('manifest-dev.webmanifest'), 'sw.js precaches manifest-dev.webmanifest');
-  assert(swSrc.includes('assets/img/logo-192.png?v=20261216r129'), 'sw.js precaches unified favicon');
+  assert(swSrc.includes('assets/img/logo-192.png?v=20261216r130'), 'sw.js precaches unified favicon');
   // r126: one favicon (SA logo) on intake, client, and developer pages.
   const faviconFiles = ['index.html', 'dev/index.html', 'client/index.html',
     'client/nusantara-arch-studio/index.html', 'assets/js/app.js',
@@ -2929,7 +2929,7 @@ test('76. Developer Mode PWA manifest, service worker, icons, and GitHub Pages w
   faviconFiles.forEach((rel) => {
     const src = fs.readFileSync(path.join(rootDir, rel), 'utf8');
     assert(!src.includes('dev-icon'), rel + ' no longer uses the separate developer icon');
-    assert(src.includes('logo-192.png?v=20261216r129'), rel + ' uses the unified cache-busted favicon');
+    assert(src.includes('logo-192.png?v=20261216r130'), rel + ' uses the unified cache-busted favicon');
   });
 
   // r126: root favicon/logo files are generated into _site at deploy time.
@@ -3795,7 +3795,7 @@ test('92. GAS Backend auto-renames portal-created folder on client_name change w
   assert(backendGs.includes('invoice_label: sanitizeSingleLine_(parsed.invoice_label'), 'normalize preserves invoice label');
   const stylesCss = fs.readFileSync(path.join(ROOT, 'assets/styles.css'), 'utf8');
   assert(stylesCss.includes('background: #14532D;\n  color: #FFFFFF;'), 'workflow step numbers use high-contrast white on dark green');
-  assert(indexHtml.includes('20261216r129'), 'assets bumped to r129');
+  assert(indexHtml.includes('20261216r130'), 'assets bumped to r130');
   // Affordance r121: dropdown berchevron tegas, isian teks bercekungan.
   assert(stylesCss.includes('Affordance kontrol r121'), 'affordance block present');
   assert(stylesCss.includes('select {\n  appearance: none;'), 'select uses custom chevron, not faint native arrow');
@@ -3826,7 +3826,7 @@ test('92. GAS Backend auto-renames portal-created folder on client_name change w
   // invite session + PINV2 storage. Brief forwarding asserted above stays.
   const sha = (x) => crypto.createHash('sha256').update(String(x), 'utf8').digest('hex');
   assert(backendGs.includes('const DEFAULT_CLIENT_SESSION_MAX_HOURS = 12'), 'session hours default 12, editable in settings');
-  assert(backendGs.includes("const BACKEND_REVISION = '2026-12-16-r104'"));
+  assert(backendGs.includes("const BACKEND_REVISION = '2026-12-16-r105'"));
   assert(backendGs.includes('function authorizeAgencyHubDriveSharing()'), 'drive sharing auth helper present');
   assert(backendGs.includes('sharingErrorMessage_(err)'), 'clear sharing-denied message');
   const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'backend/appsscript.json'), 'utf8'));
@@ -4626,6 +4626,15 @@ test('92. GAS Backend auto-renames portal-created folder on client_name change w
     assert(invDoc.html.includes('<a href="mailto:x@sigitadi.id">x@sigitadi.id</a>'), 'email link in letterhead');
     assert(invDoc.standaloneHtml.includes('href="https://sigitadi.id"'), 'portfolio link survives into Drive PDF html');
     assert(enDoc.html.includes('Portfolio: <a href="https://sigitadi.id">sigitadi.id</a>'), 'EN portfolio label');
+    ['proposal','invoice','kwitansi','sla','bast','summary','uat'].forEach(kind2 => {
+      const d2 = U3.buildPrintDocument(kind2, docModel);
+      assert(d2.html.includes('print-doc-about') && d2.html.includes('Tentang Agency Hub Studio'), kind2 + ' about block');
+      assert(d2.html.includes('mulai proyek Anda di <a href="https://agency.sigitadi.id">agency.sigitadi.id</a>'), kind2 + ' about agency link');
+      assert(d2.standaloneHtml.includes('print-doc-about'), kind2 + ' about in Drive PDF html');
+    });
+    const aboutOverride = U3.buildPrintDocument('invoice', Object.assign({}, docModel, { document_about_id: 'Studio uji untuk calon klien, lihat sigitadi.id ya.' }));
+    assert(aboutOverride.html.includes('Studio uji untuk calon klien, lihat <a href="https://sigitadi.id">sigitadi.id</a> ya.'), 'about setting override + linkify');
+    assert(enDoc.html.includes('About Agency Hub Studio') && enDoc.html.includes('start your project at <a href="https://agency.sigitadi.id">agency.sigitadi.id</a>'), 'EN about block');
     const waDocTpl = 'Halo {nama}, dokumen {dokumen}: {drive}\n{berlaku}';
     const waDocMsg = U3.fillWaTemplate(waDocTpl, { nama: 'Budi', dokumen: 'Invoice', drive: 'https://drive/x', berlaku: 'Link portal berlaku 2 hari.' });
     assert(waDocMsg.includes('https://drive/x'), 'drive placeholder filled');

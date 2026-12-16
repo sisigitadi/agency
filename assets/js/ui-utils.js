@@ -1192,7 +1192,7 @@
       reviewStatus: 'Document Review Status', fieldNotes: 'Field Notes', assets: 'Files & Assets',
       tester: 'Tester', design: 'Design Review', cases: 'Test Cases', result: 'Result',
       page: 'Page', updated: 'Updated', target: 'Target', stage: 'Stage', title: 'Title',
-      footer: 'Generated from Agency Hub project data', printDate: 'Printed', portfolio: 'Portfolio',
+      footer: 'Generated from Agency Hub project data', printDate: 'Printed', portfolio: 'Portfolio', aboutStudio: 'About',
       warnClient: 'client name is empty', warnBrand: 'brand/project name is empty',
       warnSow: 'proposal document number is empty', warnPrice: 'package value is empty',
       warnSchedule: 'payment schedule is empty', warnTimeline: 'timeline is empty',
@@ -1229,7 +1229,7 @@
       reviewStatus: 'Status Peninjauan Dokumen', fieldNotes: 'Catatan Lapangan', assets: 'Berkas & Aset',
       tester: 'Penguji', design: 'Peninjauan Desain', cases: 'Kasus Uji', result: 'Hasil',
       page: 'Halaman', updated: 'Pembaruan', target: 'Target', stage: 'Tahap', title: 'Judul',
-      footer: 'Dibuat dari data proyek Agency Hub', printDate: 'Dicetak', portfolio: 'Portofolio',
+      footer: 'Dibuat dari data proyek Agency Hub', printDate: 'Dicetak', portfolio: 'Portofolio', aboutStudio: 'Tentang',
       warnClient: 'nama klien kosong', warnBrand: 'nama brand/proyek kosong',
       warnSow: 'nomor dokumen proposal kosong', warnPrice: 'nilai paket kosong',
       warnSchedule: 'tahap pembayaran kosong', warnTimeline: 'estimasi pengerjaan kosong',
@@ -1474,6 +1474,17 @@
           '<strong>' + esc(clientSigName || '-') + '</strong>' +
           '<div class="print-doc-note">' + esc(sigLine(k === 'sla' ? 'proposal' : k)) + '</div></div>' +
       '</div>';
+    const aboutDefaults = {
+      id: 'Agency Hub Studio membantu UMKM, profesional, dan organisasi membangun website, aplikasi, otomasi AI, dan sistem digital yang rapi dan terukur. Portofolio: sigitadi.id — mulai proyek Anda di agency.sigitadi.id.',
+      en: 'Agency Hub Studio helps small businesses, professionals, and organizations build websites, applications, AI automation, and digital systems that are tidy and measurable. Portfolio: sigitadi.id — start your project at agency.sigitadi.id.'
+    };
+    const aboutText = docText(en ? (m.document_about_en || m.documentAboutEn) : (m.document_about_id || m.documentAboutId)) ||
+      (en ? aboutDefaults.en : aboutDefaults.id);
+    const linkifyAbout = (text) => esc(text).split(/(agency\.sigitadi\.id|sigitadi\.id)/g)
+      .map(part => (part === 'agency.sigitadi.id' || part === 'sigitadi.id')
+        ? '<a href="https://' + part + '">' + part + '</a>' : part).join('');
+    const aboutBlock = '<aside class="print-doc-about"><div class="print-doc-about-title">' +
+      esc(L.aboutStudio) + ' ' + esc(agency) + '</div><p>' + linkifyAbout(aboutText) + '</p></aside>';
     const title = L[k];
     const filename = docSlug(title.split('(')[0]) + '-' + docSlug(docNo) + '-' + docSlug(brand || client || projectId);
     const html =
@@ -1496,7 +1507,7 @@
           [L.email, val(m.client_email || m.clientEmail)],
           [L.studio, val(studioName)],
           [L.contact, val(com.developer_contact || m.agency_whatsapp)]
-        ]) + '</section>' + body + signatures +
+        ]) + '</section>' + body + signatures + aboutBlock +
         '<footer class="print-doc-footer"><span>' + esc(docNo) + ' · ' + esc(projectId || '-') + '</span>' +
           '<span>' + esc(L.footer) + ' · ' + esc(L.printDate) + ' ' + esc(today) + ' · ' +
             esc(L.portfolio) + ': <a href="https://sigitadi.id">sigitadi.id</a></span></footer>' +
@@ -1517,6 +1528,8 @@
       '.print-doc h1{font-size:16pt;margin:4px 0 0}.print-doc h2{font-size:12pt;margin:16px 0 7px;break-after:avoid}',
       '.print-doc-head-meta{text-align:right;font-size:9.5pt}.print-doc-note{color:#5A4E42;font-size:9pt}',
       '.print-doc-links{font-size:9.5pt;margin-top:2px}.print-doc a{color:#7C4A12;text-decoration:underline}',
+      '.print-doc-about{border-top:1px solid #C8BFB3;margin-top:22px;padding-top:9px;font-size:9.5pt;color:#5A4E42;break-inside:avoid}',
+      '.print-doc-about-title{font-weight:700;color:#1B1712;margin-bottom:3px}.print-doc-about p{margin:0}',
       '.print-doc-kv,.print-doc-table{width:100%;border-collapse:collapse;margin:4px 0 10px}',
       '.print-doc-kv th,.print-doc-kv td,.print-doc-table th,.print-doc-table td{border:1px solid #C8BFB3;padding:6px 8px;text-align:left;vertical-align:top}',
       '.print-doc-kv th{width:28%;background:#FAF6EC}.print-doc-table th{background:#EFE6D5}',

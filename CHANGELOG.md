@@ -1,9 +1,10 @@
 # Riwayat Perubahan (Changelog)
 
-## Perbaikan Izin Drive Dokumen PDF + Link Portofolio (2026-12-16, aset r129, backend r104)
+## Perbaikan Izin Drive Dokumen PDF + Link Portofolio & Deskripsi Studio (2026-12-16, aset r130, backend r105)
 
 - Manifest Apps Script (`backend/appsscript.json`) kini menyatakan `oauthScopes` eksplisit: Sheets, Drive penuh (wajib untuk berbagi file PDF siapa-pun-dengan-link; scope sempit `drive.file` tidak cukup), kirim email, permintaan eksternal (Telegram), trigger, dan email pengguna efektif. Blok webapp (Execute as pemilik, akses Anyone) tidak berubah.
 - Kop dan kaki dokumen klien kini menampilkan link yang bisa diklik: Portofolio sigitadi.id, agency.sigitadi.id, dan email x@sigitadi.id (teks URL tetap terlihat untuk cetakan kertas), berlaku untuk pratinjau, cetak browser, dan PDF Drive dari builder yang sama.
+- Setiap dokumen klien kini punya blok kecil "Tentang Agency Hub Studio" di dekat kaki dokumen (2–3 baris, ID/EN) agar dokumen yang diteruskan bisa jadi rujukan calon klien baru; teksnya bisa diubah pengembang di Pengaturan (Deskripsi Studio di Dokumen Klien ID/EN, kosong = bawaan) dan URL di dalamnya otomatis jadi link yang bisa diklik.
 - Bila berbagi Drive ditolak karena izin belum disetujui, pesan error kini menjelaskan langkahnya, bukan lagi mentah "Akses ditolak: DriveApp." Pemilik script menjalankan fungsi `authorizeAgencyHubDriveSharing` sekali di editor Apps Script dan menyetujui izin Drive; fungsi itu menguji berbagi link dengan file sementara lalu membuangnya, tanpa menyentuh data proyek/klien.
 
 ## Dokumen Klien PDF ke Drive + Unduh Bebas Arsip (2026-12-16, aset r128, backend r103)

@@ -4167,6 +4167,9 @@ input:disabled, select:disabled, textarea:disabled {
 .print-doc-note { color: #5A4E42; font-size: 12px; }
 .print-doc-links { font-size: 13px; margin-top: 2px; }
 .print-doc a { color: #7C4A12; text-decoration: underline; }
+.print-doc-about { border-top: 1px solid #C8BFB3; margin-top: 26px; padding-top: 10px; font-size: 13px; color: #5A4E42; break-inside: avoid; }
+.print-doc-about-title { font-weight: 700; color: #1B1712; margin-bottom: 3px; }
+.print-doc-about p { margin: 0; }
 .print-doc-kv, .print-doc-table { width: 100%; border-collapse: collapse; margin: 4px 0 12px; }
 .print-doc-kv th, .print-doc-kv td, .print-doc-table th, .print-doc-table td {
   border: 1px solid #C8BFB3; padding: 7px 9px; text-align: left; vertical-align: top;
