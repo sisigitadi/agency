@@ -85,9 +85,9 @@
         el.setAttribute('href', 'manifest-dev.webmanifest');
       }
       const fav = document.getElementById('app-favicon');
-      if (fav) fav.setAttribute('href', 'assets/img/logo-192.png?v=20261216r126');
+      if (fav) fav.setAttribute('href', 'assets/img/logo-192.png?v=20261216r127');
       const aic = document.getElementById('app-apple-icon');
-      if (aic) aic.setAttribute('href', 'assets/img/logo-192.png?v=20261216r126');
+      if (aic) aic.setAttribute('href', 'assets/img/logo-192.png?v=20261216r127');
     } catch (e) { }
   }
 
@@ -147,7 +147,7 @@
 
   const RESERVED_QUERY_KEYS = new Set([
     'developer', 'admin', 'mode', 'invite', 'p', 'project', 'client',
-    'page', 'lang', 'api', 'pin', 'fbclid', 'gclid', 'utm_source', 'utm_medium', 'utm_campaign'
+    'page', 'lang', 'api', 'pin', 'k', 'fbclid', 'gclid', 'utm_source', 'utm_medium', 'utm_campaign'
   ]);
 
   function extractClientSlugFromSearch(qs) {
@@ -184,6 +184,7 @@
     const legacyProjectParam = (qs.get('project') || '').trim();
     const inviteParam = (qs.get('invite') || '').trim();
     const pinParam = (qs.get('pin') || '').trim();
+    const magicParam = (qs.get('k') || '').trim();
     const modeParam = (qs.get('mode') || '').trim().toLowerCase();
     const pageParam = (qs.get('page') || '').trim().toLowerCase();
     const tabParam = (qs.get('tab') || '').trim();
@@ -199,7 +200,7 @@
         U.updateModeOgMeta('client', { clientBrand: slugBrand });
       }
       Api.HubState.returnRoute = { type: 'portal', accessToken: portalLookupKey, pageKey: pageParam };
-      loadPortalLazy({ accessToken: portalLookupKey, pageKey: pageParam });
+      loadPortalLazy({ accessToken: portalLookupKey, pageKey: pageParam, magicToken: magicParam });
     } else if (legacyProjectParam) {
       Api.HubState.returnRoute = { type: 'portal', legacyProjectId: legacyProjectParam.toUpperCase(), pageKey: pageParam };
       loadPortalLazy({ legacyProjectId: legacyProjectParam.toUpperCase(), pageKey: pageParam });

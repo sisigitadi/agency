@@ -3471,6 +3471,55 @@
     }
   }
 
+  // --- Magic link WhatsApp: konsumsi token sekali, bersihkan dari URL ---
+  function stripMagicTokenFromUrl() {
+    try {
+      const url = new URL(window.location.href);
+      if (!url.searchParams.has('k')) return;
+      url.searchParams.delete('k');
+      window.history.replaceState(window.history.state, '', url.toString());
+    } catch (e) { }
+  }
+  function showMagicNotice(res) {
+    const box = document.getElementById('gate-magic-notice');
+    if (!box) return;
+    if (!res || !(res.magicExpired || res.magicInvalid)) {
+      box.classList.add('hidden');
+      return;
+    }
+    const titleEl = document.getElementById('gate-magic-title');
+    const descEl = document.getElementById('gate-magic-desc');
+    const waBtn = document.getElementById('btn-magic-request-wa');
+    if (titleEl) titleEl.textContent = res.magicExpired
+      ? t('portal.magic_expired_title', 'Link Portal Sudah Kedaluwarsa')
+      : t('portal.magic_invalid_title', 'Link Portal Tidak Berlaku');
+    if (descEl) descEl.textContent = res.magicExpired
+      ? t('portal.magic_expired_desc', 'Link WhatsApp ini sudah tidak berlaku. Minta link baru ke studio, atau masuk dengan PIN proyek Anda di bawah.')
+      : t('portal.magic_invalid_desc', 'Link WhatsApp ini tidak berlaku atau sudah diganti link baru. Minta link baru ke studio, atau masuk dengan PIN proyek Anda di bawah.');
+    if (waBtn) {
+      const templates = U.resolveWaTemplates(res.wa_templates);
+      const tpl = templates.client_magic_link_request || {};
+      const pageLabel = res.magic_link_page || Api.HubState.requestedPage || '';
+      const msg = U.fillWaTemplate(isEn() ? (tpl.en || tpl.id) : (tpl.id || tpl.en), {
+        studio: res.agency_name || C.DEFAULT_AGENCY_NAME,
+        nama: res.client_name || (isEn() ? 'there' : 'Bapak/Ibu'),
+        proyek: res.brand_name || res.client_name || res.project_id || '',
+        nomor: res.project_id || '',
+        tahap: pageLabel,
+        status: '', aksi: '', batas: '', portal: '', total: '',
+        sla: '', validitas: '', bank: '', berlaku: ''
+      });
+      const href = U.buildWaHref(res.agency_whatsapp || '', msg);
+      if (href) {
+        waBtn.href = href;
+        waBtn.classList.remove('hidden');
+      } else {
+        waBtn.classList.add('hidden');
+      }
+    }
+    box.classList.remove('hidden');
+  }
+
   async function loadPortal(opts) {
     const o = opts || {};
     if (o.accessToken !== undefined) {
@@ -3486,6 +3535,8 @@
     if (o.pageKey !== undefined) {
       Api.HubState.requestedPage = String(o.pageKey || '').trim().toLowerCase();
     }
+    const magicToken = String(o.magicToken || '').trim();
+    if (magicToken) stripMagicTokenFromUrl();
     if (o.isPreview === false) {
       Api.HubState.isPreviewingClient = false;
     } else if (o.isPreview || o.previewData) {
@@ -3577,7 +3628,39 @@
       return;
     }
 
+    let magicFailure = null;
     try {
+      if (magicToken && !Api.HubState.isPreviewingClient) {
+        const magicRes = await Api.apiCall('verifyMagicLink', {
+          accessToken: Api.HubState.accessToken,
+          magicToken: magicToken,
+          includePortal: true,
+          page: Api.HubState.requestedPage
+        }, 'POST');
+        if (magicRes && magicRes.ok && magicRes.clientToken) {
+          Api.setClientToken(Api.HubState.accessToken, magicRes.clientToken);
+          if (!Api.HubState.requestedPage && magicRes.magic_link_page) {
+            Api.HubState.requestedPage = magicRes.magic_link_page;
+          }
+          document.getElementById('portal-loading-skeleton').classList.add('hidden');
+          showMagicNotice(null);
+          if (magicRes.portal) renderPortalPayload(magicRes.portal);
+          else loadPortal();
+          return;
+        }
+        if (magicRes && (magicRes.notFound || magicRes.portalDisabled)) {
+          document.getElementById('portal-loading-skeleton').classList.add('hidden');
+          document.getElementById('portal-nav-tabs').innerHTML = '';
+          U.applyStudioBranding(magicRes.agency_name, magicRes.agency_tagline);
+          showGateLocked(
+            'error',
+            magicRes.notFound ? 'Proyek Tidak Ditemukan' : 'Portal Proyek Dinonaktifkan',
+            magicRes.error || 'Akses portal sedang ditutup.'
+          );
+          return;
+        }
+        magicFailure = magicRes || { magicInvalid: true };
+      }
       const existingToken = Api.getClientToken(Api.HubState.accessToken);
       if (existingToken) {
         const cachedPortal = readSessionCache('agency_hub_portal_cache_v1_', Api.HubState.accessToken);
@@ -3639,6 +3722,7 @@
         document.getElementById('portal-loading-skeleton').classList.add('hidden');
         document.getElementById('portal-nav-tabs').innerHTML = '';
         document.getElementById('gate-client-pin').classList.remove('hidden');
+        showMagicNotice(magicFailure);
         const pinInp = document.getElementById('input-client-pin');
         if (pinInp) setTimeout(() => pinInp.focus(), 20);
       }
@@ -3671,6 +3755,7 @@
 
       document.getElementById('portal-nav-tabs').innerHTML = '';
       document.getElementById('gate-client-pin').classList.remove('hidden');
+      showMagicNotice(magicFailure);
       const pinErr = document.getElementById('gate-pin-error');
       if (pinErr) {
         if (o.pinPromptMsg) {

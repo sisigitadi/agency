@@ -5,7 +5,7 @@
  */
 
 const BACKEND_VERSION = '2.0.0';
-const BACKEND_REVISION = '2026-12-15-r101';
+const BACKEND_REVISION = '2026-12-16-r102';
 // Angka yang tampil ke klien (SLA, masa berlaku proposal, sesi portal,
 // ambang stale) TIDAK paten di kode: nilainya diatur pengembang di
 // Workspace Pengembang -> Pengaturan, tersimpan di sheet Settings, dan
@@ -14,6 +14,7 @@ const DEFAULT_SLA_RESPONSE_BUSINESS_DAYS = 1;
 const DEFAULT_SLA_REVIEW_BUSINESS_DAYS = 1;
 const DEFAULT_PROPOSAL_VALIDITY_DAYS = 14;
 const DEFAULT_CLIENT_SESSION_MAX_HOURS = 12;
+const DEFAULT_MAGIC_LINK_VALIDITY_DAYS = 2;
 // Antrean dianggap stale bila menunggu tindakan pengembang lebih dari
 // sekian hari kerja (Senin-Jumat, Asia/Jakarta). Tanpa cron/trigger:
 // flag dihitung saat admin overview dimuat (lihat computeStaleQueue_).
@@ -23,7 +24,9 @@ const DEFAULT_STALE_THRESHOLD_BUSINESS_DAYS = 1;
 // Teks aktif diatur pengembang di Pengaturan, tersimpan sebagai JSON di
 // Settings WA_TEMPLATES_JSON; konstanta ini hanya fallback bila kosong.
 // Placeholder: {nama} {proyek} {nomor} {status} {aksi} {batas} {portal}
-// {total} {tahap} {sla} {validitas} {studio} {bank}. Pesan hanya
+// {total} {tahap} {sla} {validitas} {studio} {bank} {berlaku}. {berlaku}
+// adalah kalimat masa berlaku magic link WhatsApp (hanya template aksi
+// klien). Pesan hanya
 // prefilled lewat tautan wa.me, tidak pernah terkirim otomatis.
 const WA_TEMPLATE_MAX_CHARS = 1200;
 const DEFAULT_WA_TEMPLATES = {
@@ -32,32 +35,32 @@ const DEFAULT_WA_TEMPLATES = {
     "en": "Hello {nama}, thank you for contacting {studio}. We received your {proyek} request ({nomor}).\nStatus: {status}\nNext step: {aksi}\nWe will update you within {sla} business day(s).\nYour target: {batas}\nPortal: {portal}"
   },
   "proposal_ready": {
-    "id": "Halo {nama}, proposal {proyek} ({nomor}) sudah siap ditinjau.\nStatus: {status}\nLangkah berikutnya: {aksi}\nProposal & harga berlaku {validitas} hari sejak diterbitkan.\nBatas: {batas}\nPortal: {portal}",
-    "en": "Hello {nama}, the proposal for {proyek} ({nomor}) is ready to review.\nStatus: {status}\nNext step: {aksi}\nThe proposal & price are valid for {validitas} days from issue.\nDeadline: {batas}\nPortal: {portal}"
+    "id": "Halo {nama}, proposal {proyek} ({nomor}) sudah siap ditinjau.\nTahap: {tahap}\nStatus: {status}\nYang dibutuhkan: {aksi}\nProposal & harga berlaku {validitas} hari sejak diterbitkan.\nBatas: {batas}\nBuka halaman: {portal}\n{berlaku}",
+    "en": "Hello {nama}, the proposal for {proyek} ({nomor}) is ready to review.\nStage: {tahap}\nStatus: {status}\nWhat is needed: {aksi}\nThe proposal & price are valid for {validitas} days from issue.\nDeadline: {batas}\nOpen page: {portal}\n{berlaku}"
   },
   "dp_invoice": {
-    "id": "Halo {nama}, berikut tagihan {proyek}.\nNo. Invoice: {nomor}\nTotal: {total}\nJatuh tempo: {batas}\nTransfer ke: {bank}\nLangkah berikutnya: {aksi}\nPortal: {portal}",
-    "en": "Hello {nama}, here is the invoice for {proyek}.\nInvoice No.: {nomor}\nTotal: {total}\nDue date: {batas}\nTransfer to: {bank}\nNext step: {aksi}\nPortal: {portal}"
+    "id": "Halo {nama}, berikut tagihan {proyek}.\nTahap: {tahap}\nNo. Invoice: {nomor}\nTotal: {total}\nJatuh tempo: {batas}\nTransfer ke: {bank}\nYang dibutuhkan: {aksi}\nBuka halaman: {portal}\n{berlaku}",
+    "en": "Hello {nama}, here is the invoice for {proyek}.\nStage: {tahap}\nInvoice No.: {nomor}\nTotal: {total}\nDue date: {batas}\nTransfer to: {bank}\nWhat is needed: {aksi}\nOpen page: {portal}\n{berlaku}"
   },
   "payment_verified": {
     "id": "Halo {nama}, pembayaran {proyek} ({nomor}) sebesar {total} sudah kami verifikasi. Terima kasih.\nStatus: {status}\nLangkah berikutnya: {aksi}\nPortal: {portal}",
     "en": "Hello {nama}, your payment for {proyek} ({nomor}) of {total} has been verified. Thank you.\nStatus: {status}\nNext step: {aksi}\nPortal: {portal}"
   },
   "data_needed": {
-    "id": "Halo {nama}, terkait data/materi {proyek} ({nomor}).\nStatus: {status}\nYang dibutuhkan: {aksi}\nBatas: {batas}\nKiriman Anda kami tinjau maks. {sla} hari kerja setelah lengkap.\nPortal: {portal}",
-    "en": "Hello {nama}, regarding the data/materials for {proyek} ({nomor}).\nStatus: {status}\nWhat is needed: {aksi}\nDeadline: {batas}\nWe review your submission within {sla} business day(s) once complete.\nPortal: {portal}"
+    "id": "Halo {nama}, data/materi {proyek} ({nomor}) sudah bisa dilengkapi.\nTahap: {tahap}\nStatus: {status}\nYang dibutuhkan: {aksi}\nBatas: {batas}\nKiriman Anda kami tinjau maks. {sla} hari kerja setelah lengkap.\nBuka halaman: {portal}\n{berlaku}",
+    "en": "Hello {nama}, the data/materials for {proyek} ({nomor}) are ready to complete.\nStage: {tahap}\nStatus: {status}\nWhat is needed: {aksi}\nDeadline: {batas}\nWe review your submission within {sla} business day(s) once complete.\nOpen page: {portal}\n{berlaku}"
   },
   "progress_milestone": {
-    "id": "Halo {nama}, update progres {proyek} ({nomor}).\nTahap: {tahap}\nStatus: {status}\nLangkah berikutnya: {aksi}\nTarget tahap: {batas}\nPortal: {portal}",
-    "en": "Hello {nama}, a progress update on {proyek} ({nomor}).\nStage: {tahap}\nStatus: {status}\nNext step: {aksi}\nStage target: {batas}\nPortal: {portal}"
+    "id": "Halo {nama}, update progres {proyek} ({nomor}).\nTahap: {tahap}\nStatus: {status}\nYang dibutuhkan: {aksi}\nBatas: {batas}\nBuka halaman: {portal}\n{berlaku}",
+    "en": "Hello {nama}, a progress update on {proyek} ({nomor}).\nStage: {tahap}\nStatus: {status}\nWhat is needed: {aksi}\nDeadline: {batas}\nOpen page: {portal}\n{berlaku}"
   },
   "completion": {
-    "id": "Halo {nama}, {proyek} ({nomor}) sudah sampai tahap penyelesaian.\nStatus: {status}\nTagihan pelunasan: {total}\nJatuh tempo: {batas}\nLangkah berikutnya: {aksi}\nPortal: {portal}",
-    "en": "Hello {nama}, {proyek} ({nomor}) has reached the completion stage.\nStatus: {status}\nFinal payment: {total}\nDue date: {batas}\nNext step: {aksi}\nPortal: {portal}"
+    "id": "Halo {nama}, {proyek} ({nomor}) sudah sampai tahap penyelesaian.\nTahap: {tahap}\nStatus: {status}\nTagihan pelunasan: {total}\nJatuh tempo: {batas}\nYang dibutuhkan: {aksi}\nBuka halaman: {portal}\n{berlaku}",
+    "en": "Hello {nama}, {proyek} ({nomor}) has reached the completion stage.\nStage: {tahap}\nStatus: {status}\nFinal payment: {total}\nDue date: {batas}\nWhat is needed: {aksi}\nOpen page: {portal}\n{berlaku}"
   },
   "event_reminder": {
-    "id": "Halo {nama}, pengingat jadwal {proyek} ({nomor}).\nAcara/tahap: {tahap}\nTanggal: {batas}\nStatus: {status}\nMohon konfirmasi: {aksi}\nPortal: {portal}",
-    "en": "Hello {nama}, a schedule reminder for {proyek} ({nomor}).\nEvent/stage: {tahap}\nDate: {batas}\nStatus: {status}\nPlease confirm: {aksi}\nPortal: {portal}"
+    "id": "Halo {nama}, pengingat jadwal {proyek} ({nomor}).\nTahap: {tahap}\nTanggal: {batas}\nStatus: {status}\nYang dibutuhkan: mohon konfirmasi {aksi}\nBuka halaman: {portal}\n{berlaku}",
+    "en": "Hello {nama}, a schedule reminder for {proyek} ({nomor}).\nStage: {tahap}\nDate: {batas}\nStatus: {status}\nWhat is needed: please confirm {aksi}\nOpen page: {portal}\n{berlaku}"
   },
   "client_proposal_question": {
     "id": "Halo {studio}, saya {nama} dari proyek {proyek} ({nomor}).\nStatus proposal: {status}\nSaya ingin bertanya tentang proposalnya:\n",
@@ -75,13 +78,18 @@ const DEFAULT_WA_TEMPLATES = {
     "id": "Halo {studio}, saya {nama} dari proyek {proyek} ({nomor}).\nTahap saat ini: {tahap}\nStatus: {status}\nSaya ingin menanyakan progresnya:\n",
     "en": "Hello {studio}, I am {nama} from the {proyek} project ({nomor}).\nCurrent stage: {tahap}\nStatus: {status}\nI would like to ask about the progress:\n"
   },
+  "client_magic_link_request": {
+    "id": "Halo {studio}, saya {nama} dari proyek {proyek} ({nomor}). Link portal saya sudah kedaluwarsa. Mohon kirimkan link baru untuk tahap {tahap}, terima kasih.",
+    "en": "Hello {studio}, I am {nama} from the {proyek} project ({nomor}). My portal link has expired. Please send a new link for the {tahap} stage, thank you."
+  },
   "client_completion_confirmation": {
     "id": "Halo {studio}, saya {nama} dari proyek {proyek} ({nomor}).\nStatus: {status}\nPelunasan: {total}\nSaya ingin mengonfirmasi penyelesaian/pelunasannya, terima kasih.",
     "en": "Hello {studio}, I am {nama} from the {proyek} project ({nomor}).\nStatus: {status}\nFinal payment: {total}\nI would like to confirm the completion/final payment, thank you."
   }
 };
 const CLIENT_WA_TEMPLATE_KEYS = ['client_proposal_question', 'client_payment_proof',
-  'client_data_submitted', 'client_progress_question', 'client_completion_confirmation'];
+  'client_data_submitted', 'client_progress_question', 'client_magic_link_request',
+  'client_completion_confirmation'];
 
 const DEFAULT_AGENCY_NAME = 'Agency Hub Studio';
 const DEFAULT_ROOT_DRIVE_FOLDER_ID = '1VGmPryh-6vOveD7knxisdwwh2QeiIiaY';
@@ -187,7 +195,8 @@ const COL_AH_PROJECTS = {
   UPDATED_AT: 13,
   ACCESS_TOKEN: 14,
   ACCESS_PIN_SALT: 15,
-  ACCESS_PIN_HASH: 16
+  ACCESS_PIN_HASH: 16,
+  MAGIC_LINK_JSON: 17
 };
 
 const COL_AH_SUBMISSIONS = {
@@ -276,7 +285,7 @@ const HEADERS_PROJECTS = [
   'project_id', 'source_request_id', 'blueprint_id', 'client_name', 'client_email',
   'access_pin', 'is_portal_active', 'active_pages_json', 'commercial_json',
   'project_config_json', 'milestones_json', 'review_status_json', 'drive_folder_id', 'updated_at',
-  'access_token', 'access_pin_salt', 'access_pin_hash'
+  'access_token', 'access_pin_salt', 'access_pin_hash', 'magic_link_json'
 ];
 
 const HEADERS_SUBMISSIONS = [
@@ -1009,7 +1018,8 @@ function getClientNumbers_(settings) {
     sla_review_business_days: clampClientNumber_(s.SLA_REVIEW_BUSINESS_DAYS, DEFAULT_SLA_REVIEW_BUSINESS_DAYS, 1, 30),
     proposal_validity_days: clampClientNumber_(s.PROPOSAL_VALIDITY_DAYS, DEFAULT_PROPOSAL_VALIDITY_DAYS, 1, 90),
     client_session_max_hours: clampClientNumber_(s.CLIENT_SESSION_MAX_HOURS, DEFAULT_CLIENT_SESSION_MAX_HOURS, 1, 72),
-    stale_threshold_business_days: clampClientNumber_(s.STALE_THRESHOLD_BUSINESS_DAYS, DEFAULT_STALE_THRESHOLD_BUSINESS_DAYS, 0, 30)
+    stale_threshold_business_days: clampClientNumber_(s.STALE_THRESHOLD_BUSINESS_DAYS, DEFAULT_STALE_THRESHOLD_BUSINESS_DAYS, 0, 30),
+    magic_link_validity_days: clampClientNumber_(s.MAGIC_LINK_VALIDITY_DAYS, DEFAULT_MAGIC_LINK_VALIDITY_DAYS, 1, 30)
   };
 }
 
@@ -4155,6 +4165,7 @@ function initializePortalSpreadsheet_(ss) {
     ['PROPOSAL_VALIDITY_DAYS', String(DEFAULT_PROPOSAL_VALIDITY_DAYS), 'Masa berlaku proposal & harga (hari sejak diterbitkan)'],
     ['CLIENT_SESSION_MAX_HOURS', String(DEFAULT_CLIENT_SESSION_MAX_HOURS), 'Masa sesi portal klien setelah PIN benar (jam, maks 72)'],
     ['STALE_THRESHOLD_BUSINESS_DAYS', String(DEFAULT_STALE_THRESHOLD_BUSINESS_DAYS), 'Ambang antrean stale pengembang (hari kerja menunggu tindakan)'],
+    ['MAGIC_LINK_VALIDITY_DAYS', String(DEFAULT_MAGIC_LINK_VALIDITY_DAYS), 'Masa berlaku magic link WhatsApp portal klien (hari, maks 30)'],
     ['DEVELOPER_BANK_JSON', JSON.stringify(defaultDeveloperBank_()), 'Rekening bank tujuan & QRIS default untuk Invoice Builder'],
     ['WA_TEMPLATES_JSON', JSON.stringify(DEFAULT_WA_TEMPLATES), 'Template pesan WhatsApp ID/EN (diatur di Workspace Pengembang > Pengaturan)']
   ];
@@ -4508,7 +4519,8 @@ function mapProjectRow_(r, rowIndex, col, bp) {
     updated_at: asString_(r[colIdx_(col, 'updated_at', COL_AH_PROJECTS.UPDATED_AT)]),
     access_token: asString_(r[colIdx_(col, 'access_token', COL_AH_PROJECTS.ACCESS_TOKEN)]).trim(),
     access_pin_salt: asString_(r[colIdx_(col, 'access_pin_salt', COL_AH_PROJECTS.ACCESS_PIN_SALT)]).trim(),
-    access_pin_hash: asString_(r[colIdx_(col, 'access_pin_hash', COL_AH_PROJECTS.ACCESS_PIN_HASH)]).trim()
+    access_pin_hash: asString_(r[colIdx_(col, 'access_pin_hash', COL_AH_PROJECTS.ACCESS_PIN_HASH)]).trim(),
+    magic_link: normalizeMagicLinkRecord_(r[colIdx_(col, 'magic_link_json', COL_AH_PROJECTS.MAGIC_LINK_JSON)])
   };
 }
 
@@ -6104,10 +6116,75 @@ function getInvoicesForProject_(projectId, includeDrafts, forClientPortal) {
   return list;
 }
 
+/* --- Magic link WhatsApp portal klien ---
+ * Token acak panjang dikirim lewat WhatsApp untuk notif yang giliran
+ * klien bertindak; yang disimpan hanya hash-nya di kolom magic_link_json
+ * ({hash, page, created_at_ms, expires_at_ms, revoked_at_ms}). Satu link
+ * aktif per proyek: link baru menggantikan yang lama, pengembang bisa
+ * mencabut, dan sesi hasil magic link ikut mati saat link dicabut/diganti
+ * (magic_ver di sesi, dicek validateClientPinVersion_). PIN tetap berlaku
+ * sebagai jalan cadangan. Masa berlaku dari setting
+ * MAGIC_LINK_VALIDITY_DAYS (default 2 hari), dihitung saat link dibuat. */
+const MAGIC_LINK_PAGES = ['kickoff', 'proposal', 'invoice', 'data', 'revisi', 'uat', 'golive', 'bast'];
+
+function normalizeMagicLinkRecord_(raw) {
+  const rec = parseJsonSafe_(raw, null);
+  if (!rec || typeof rec !== 'object' || Array.isArray(rec)) return null;
+  const hash = asString_(rec.hash).trim().toLowerCase();
+  if (!/^[a-f0-9]{64}$/.test(hash)) return null;
+  const page = asString_(rec.page).trim().toLowerCase();
+  return {
+    hash: hash,
+    page: MAGIC_LINK_PAGES.indexOf(page) >= 0 ? page : 'kickoff',
+    created_at_ms: Math.max(0, Math.round(asNumber_(rec.created_at_ms, 0))),
+    expires_at_ms: Math.max(0, Math.round(asNumber_(rec.expires_at_ms, 0))),
+    revoked_at_ms: Math.max(0, Math.round(asNumber_(rec.revoked_at_ms, 0)))
+  };
+}
+
+function magicLinkVer_(rec) {
+  return rec && rec.hash ? sha256Hex_(rec.hash).slice(0, 12) : '';
+}
+
+function magicLinkStatus_(project) {
+  const rec = project && project.magic_link;
+  if (!rec) {
+    return { has_magic_link: false, magic_link_active: false, magic_link_page: '',
+      magic_link_created_at_ms: 0, magic_link_expires_at_ms: 0, magic_link_revoked: false };
+  }
+  const nowMs = Date.now();
+  return {
+    has_magic_link: true,
+    magic_link_active: !rec.revoked_at_ms && rec.expires_at_ms > nowMs,
+    magic_link_page: rec.page || '',
+    magic_link_created_at_ms: rec.created_at_ms || 0,
+    magic_link_expires_at_ms: rec.expires_at_ms || 0,
+    magic_link_revoked: Boolean(rec.revoked_at_ms)
+  };
+}
+
+function writeMagicLinkRecord_(project, rec) {
+  const ss = getPortalSpreadsheet_();
+  const projSheet = ensureSheet_(ss, PORTAL_SHEETS.PROJECTS, HEADERS_PROJECTS);
+  const col = getHeaderColMap_(projSheet, HEADERS_PROJECTS);
+  projSheet.getRange(project.rowIndex,
+    colIdx_(col, 'magic_link_json', COL_AH_PROJECTS.MAGIC_LINK_JSON) + 1)
+    .setValue(rec ? JSON.stringify(rec) : '');
+  SpreadsheetApp.flush();
+}
+
 function validateClientPinVersion_(sess, project, clientToken) {
-  const ok = Boolean(sess && project && project.access_pin_hash && sess.pin_ver &&
+  let ok = Boolean(sess && project && project.access_pin_hash && sess.pin_ver &&
     sess.project_id === project.project_id &&
     constantTimeEqual_(String(sess.pin_ver), sha256Hex_(project.access_pin_hash).slice(0, 12)));
+  // Sesi dari magic link ikut mati bila link dicabut/diganti link baru.
+  // Kedaluwarsa link tidak memutus sesi yang sudah berjalan; sesi tetap
+  // dibatasi CLIENT_SESSION_MAX_HOURS seperti sesi PIN.
+  if (ok && sess.auth === 'magic') {
+    const rec = project.magic_link;
+    ok = Boolean(rec && rec.hash && !rec.revoked_at_ms && sess.magic_ver &&
+      constantTimeEqual_(String(sess.magic_ver), magicLinkVer_(rec)));
+  }
   if (!ok && clientToken) {
     CacheService.getScriptCache().remove('cli_sess_' + sha256Hex_(String(clientToken).trim()));
   }
@@ -6208,6 +6285,106 @@ function handleVerifyClientPin_(body) {
   });
   if (authRes && authRes.ok && body && body.includePortal && unlockedSettings && unlockedProject) {
     authRes.portal = buildPortalPayload_(unlockedSettings, unlockedProject, body.page || '', false);
+  }
+  return authRes;
+}
+
+function handleVerifyMagicLink_(body) {
+  let unlockedSettings = null;
+  let unlockedProject = null;
+  let unlockedPage = '';
+  const authRes = withScriptLock_(function () {
+    const settings = getSettingsMap_();
+    const agencyName = sanitizeAgencyName_(settings.AGENCY_NAME);
+    const accessToken = String(body.accessToken || '').trim();
+    const project = findProjectByAccessToken_(accessToken);
+
+    if (!project) {
+      return errOut_('NOT_FOUND', 'Link portal proyek tidak ditemukan atau sudah tidak berlaku.', { notFound: true, agency_name: agencyName });
+    }
+    if (!project.is_portal_active) {
+      return errOut_('PORTAL_DISABLED', 'Portal proyek ini sedang dinonaktifkan oleh pengembang.', { portalDisabled: true, agency_name: agencyName });
+    }
+
+    const lockKey = 'lock_magic_' + sha256Hex_(accessToken).slice(0, 24);
+    const lockState = checkLockout_(lockKey);
+    if (lockState.locked) {
+      return errOut_('LOCKED', 'Terlalu banyak percobaan link salah. Coba lagi dalam ' + Math.ceil(lockState.retry_after_sec / 60) + ' menit.', {
+        locked: true,
+        retry_after_sec: lockState.retry_after_sec,
+        magicInvalid: true
+      });
+    }
+
+    const provided = String(body.magicToken || body.k || '').trim().toLowerCase();
+    const rec = project.magic_link;
+    const tokenMatches = Boolean(rec && rec.hash && /^[a-f0-9]{64}$/.test(provided) &&
+      constantTimeEqual_(sha256Hex_(provided), rec.hash));
+
+    if (!tokenMatches) {
+      const fail = recordAuthFailure_(lockKey);
+      if (fail.locked) {
+        return errOut_('LOCKED', 'Terlalu banyak percobaan salah. Link dikunci 15 menit.', {
+          locked: true,
+          retry_after_sec: fail.retry_after_sec,
+          magicInvalid: true
+        });
+      }
+      return errOut_('VALIDATION', 'Link portal ini tidak berlaku. Minta link baru ke studio atau masuk dengan PIN.', {
+        magicInvalid: true,
+        remaining_attempts: fail.remaining_attempts
+      });
+    }
+
+    const nowMs = Date.now();
+    if (rec.revoked_at_ms || !rec.expires_at_ms || rec.expires_at_ms <= nowMs) {
+      // Pemegang link yang pernah sah boleh tahu nomor studio untuk minta
+      // link baru (nomor itu juga yang mengirim link-nya lewat WhatsApp).
+      return errOut_('VALIDATION', 'Link portal ini sudah kedaluwarsa. Minta link baru ke studio atau masuk dengan PIN.', {
+        magicExpired: true,
+        magic_link_page: rec.page || '',
+        magic_link_expires_at_ms: rec.expires_at_ms || 0,
+        agency_name: agencyName,
+        agency_whatsapp: sanitizeSingleLine_(settings.AGENCY_WHATSAPP || '', 32),
+        client_name: project.client_name,
+        brand_name: (project.project_config && project.project_config.brand_name) || '',
+        project_id: project.project_id,
+        wa_templates: clientWaTemplates_(settings)
+      });
+    }
+
+    if (!project.access_pin_hash) {
+      return errOut_('VALIDATION', 'PIN proyek belum disetel. Hubungi studio pengembang untuk reset PIN.', { magicInvalid: true });
+    }
+
+    clearAuthFailures_(lockKey);
+    const clientToken = generateRandomHex_(32);
+    CacheService.getScriptCache().put('cli_sess_' + sha256Hex_(clientToken), JSON.stringify({
+      project_id: project.project_id,
+      access_token: project.access_token,
+      pin_ver: sha256Hex_(project.access_pin_hash).slice(0, 12),
+      auth: 'magic',
+      magic_ver: magicLinkVer_(rec),
+      created_at_ms: nowMs,
+      max_expires_ms: nowMs + getClientNumbers_(settings).client_session_max_hours * 60 * 60 * 1000
+    }), CLIENT_SESSION_TTL_SEC);
+
+    unlockedSettings = settings;
+    unlockedProject = project;
+    unlockedPage = rec.page || '';
+    return {
+      ok: true,
+      backend_version: BACKEND_VERSION,
+      backend_rev: BACKEND_REVISION,
+      clientToken: clientToken,
+      expires_in: CLIENT_SESSION_TTL_SEC,
+      project_id: project.project_id,
+      magic_link_page: unlockedPage,
+      magic_link_expires_at_ms: rec.expires_at_ms
+    };
+  });
+  if (authRes && authRes.ok && body && body.includePortal && unlockedSettings && unlockedProject) {
+    authRes.portal = buildPortalPayload_(unlockedSettings, unlockedProject, body.page || unlockedPage, false);
   }
   return authRes;
 }
@@ -7541,6 +7718,7 @@ function handleAdminOverview_(body) {
         client_wa: resolvedClientWa,
         access_token: mapped.access_token,
         has_access_pin: Boolean(mapped.access_pin_hash),
+        magic_link: magicLinkStatus_(mapped),
         is_portal_active: mapped.is_portal_active,
         is_archived: Boolean(mapped.project_config && mapped.project_config.is_archived),
         archived_at: (mapped.project_config && mapped.project_config.archived_at) || '',
@@ -7648,6 +7826,7 @@ function handleAdminOverview_(body) {
       PROPOSAL_VALIDITY_DAYS: clientNumbers.proposal_validity_days,
       CLIENT_SESSION_MAX_HOURS: clientNumbers.client_session_max_hours,
       STALE_THRESHOLD_BUSINESS_DAYS: clientNumbers.stale_threshold_business_days,
+      MAGIC_LINK_VALIDITY_DAYS: clientNumbers.magic_link_validity_days,
       WA_TEMPLATES: resolveWaTemplates_(settings.WA_TEMPLATES_JSON),
       DEVELOPER_BANK_JSON: developerBankJson,
       developer_bank: parseJsonSafe_(developerBankJson, defaultDeveloperBank_())
@@ -7745,6 +7924,108 @@ function handleAdminResetClientPin_(body) {
       project_id: project.project_id,
       generated_client_pin: rawPin,
       has_access_pin: true
+    };
+  });
+}
+
+function handleAdminGenerateMagicLink_(body) {
+  if (!verifyAdminToken_(body.adminToken)) {
+    return errOut_('AUTH_EXPIRED', 'Sesi pengembang telah berakhir. Silakan masuk ulang.', { authExpired: true });
+  }
+  const projectId = normalizeProjectId_(body.projectId || body.project_id);
+  if (!projectId) return errOut_('VALIDATION', 'Kode proyek wajib diisi.');
+  let page = String(body.page || '').trim().toLowerCase();
+  if (MAGIC_LINK_PAGES.indexOf(page) < 0) page = 'kickoff';
+
+  return withScriptLock_(function () {
+    const project = findProjectRow_(projectId);
+    if (!project) return errOut_('NOT_FOUND', 'Proyek tidak ditemukan.');
+    if (!project.is_portal_active) {
+      return errOut_('PORTAL_DISABLED', 'Portal proyek ini sedang dinonaktifkan. Aktifkan dulu sebelum membuat magic link.');
+    }
+    const settings = getSettingsMap_();
+    const validityDays = getClientNumbers_(settings).magic_link_validity_days;
+    const token = generateRandomHex_(32);
+    const nowMs = Date.now();
+    const rec = {
+      hash: sha256Hex_(token),
+      page: page,
+      created_at_ms: nowMs,
+      expires_at_ms: nowMs + validityDays * 24 * 60 * 60 * 1000,
+      revoked_at_ms: 0
+    };
+    writeMagicLinkRecord_(project, rec);
+    bumpSyncVersion_(project.project_id);
+    return {
+      ok: true,
+      backend_version: BACKEND_VERSION,
+      backend_rev: BACKEND_REVISION,
+      project_id: project.project_id,
+      magic_token: token,
+      magic_link_page: page,
+      magic_link_created_at_ms: rec.created_at_ms,
+      magic_link_expires_at_ms: rec.expires_at_ms,
+      magic_link_validity_days: validityDays,
+      magic_link: magicLinkStatus_({ magic_link: rec })
+    };
+  });
+}
+
+function handleAdminRevokeMagicLink_(body) {
+  if (!verifyAdminToken_(body.adminToken)) {
+    return errOut_('AUTH_EXPIRED', 'Sesi pengembang telah berakhir. Silakan masuk ulang.', { authExpired: true });
+  }
+  const projectId = normalizeProjectId_(body.projectId || body.project_id);
+  if (!projectId) return errOut_('VALIDATION', 'Kode proyek wajib diisi.');
+
+  return withScriptLock_(function () {
+    const project = findProjectRow_(projectId);
+    if (!project) return errOut_('NOT_FOUND', 'Proyek tidak ditemukan.');
+    const rec = project.magic_link;
+    if (!rec || rec.revoked_at_ms) {
+      return { ok: true, backend_version: BACKEND_VERSION, backend_rev: BACKEND_REVISION,
+        project_id: project.project_id, magic_link: magicLinkStatus_(project) };
+    }
+    rec.revoked_at_ms = Date.now();
+    writeMagicLinkRecord_(project, rec);
+    bumpSyncVersion_(project.project_id);
+    return {
+      ok: true,
+      backend_version: BACKEND_VERSION,
+      backend_rev: BACKEND_REVISION,
+      project_id: project.project_id,
+      magic_link_ver: magicLinkVer_(rec),
+      magic_link: magicLinkStatus_({ magic_link: rec })
+    };
+  });
+}
+
+function handleAdminRestoreMagicLink_(body) {
+  if (!verifyAdminToken_(body.adminToken)) {
+    return errOut_('AUTH_EXPIRED', 'Sesi pengembang telah berakhir. Silakan masuk ulang.', { authExpired: true });
+  }
+  const projectId = normalizeProjectId_(body.projectId || body.project_id);
+  if (!projectId) return errOut_('VALIDATION', 'Kode proyek wajib diisi.');
+  const ver = String(body.magicLinkVer || body.magic_link_ver || '').trim();
+
+  return withScriptLock_(function () {
+    const project = findProjectRow_(projectId);
+    if (!project) return errOut_('NOT_FOUND', 'Proyek tidak ditemukan.');
+    const rec = project.magic_link;
+    if (!rec || !rec.revoked_at_ms || !ver ||
+        !constantTimeEqual_(ver, magicLinkVer_(rec)) ||
+        !rec.expires_at_ms || rec.expires_at_ms <= Date.now()) {
+      return errOut_('VALIDATION', 'Link lama sudah tidak bisa dipulihkan. Buat magic link baru.');
+    }
+    rec.revoked_at_ms = 0;
+    writeMagicLinkRecord_(project, rec);
+    bumpSyncVersion_(project.project_id);
+    return {
+      ok: true,
+      backend_version: BACKEND_VERSION,
+      backend_rev: BACKEND_REVISION,
+      project_id: project.project_id,
+      magic_link: magicLinkStatus_({ magic_link: rec })
     };
   });
 }
@@ -9717,6 +9998,7 @@ function handleAdminSaveSettings_(body) {
   if (s.PROPOSAL_VALIDITY_DAYS !== undefined) updates.PROPOSAL_VALIDITY_DAYS = String(clientNumberUpdates.proposal_validity_days);
   if (s.CLIENT_SESSION_MAX_HOURS !== undefined) updates.CLIENT_SESSION_MAX_HOURS = String(clientNumberUpdates.client_session_max_hours);
   if (s.STALE_THRESHOLD_BUSINESS_DAYS !== undefined) updates.STALE_THRESHOLD_BUSINESS_DAYS = String(clientNumberUpdates.stale_threshold_business_days);
+  if (s.MAGIC_LINK_VALIDITY_DAYS !== undefined) updates.MAGIC_LINK_VALIDITY_DAYS = String(clientNumberUpdates.magic_link_validity_days);
   if (s.DEVELOPER_BANK_JSON !== undefined) {
     let bankObj = typeof s.DEVELOPER_BANK_JSON === 'string'
       ? parseJsonSafe_(s.DEVELOPER_BANK_JSON, defaultDeveloperBank_())
@@ -10401,6 +10683,7 @@ function doPost(e) {
 
     if (action === 'getPortalMeta') return jsonOut_(handleGetPortalMeta_(body));
     if (action === 'verifyClientPin') return jsonOut_(handleVerifyClientPin_(body));
+    if (action === 'verifyMagicLink') return jsonOut_(handleVerifyMagicLink_(body));
     if (action === 'getPortalState') return jsonOut_(handleGetPortalState_(body));
     if (action === 'getPortalSyncStatus') return jsonOut_(handleGetPortalSyncStatus_(body));
     if (action === 'saveSubmission') return jsonOut_(handleSaveSubmission_(body));
@@ -10418,6 +10701,9 @@ function doPost(e) {
     if (action === 'adminGetSyncStatus') return jsonOut_(handleAdminGetSyncStatus_(body));
     if (action === 'adminPreviewPortal') return jsonOut_(handleAdminPreviewPortal_(body));
     if (action === 'adminResetClientPin') return jsonOut_(handleAdminResetClientPin_(body));
+    if (action === 'adminGenerateMagicLink') return jsonOut_(handleAdminGenerateMagicLink_(body));
+    if (action === 'adminRevokeMagicLink') return jsonOut_(handleAdminRevokeMagicLink_(body));
+    if (action === 'adminRestoreMagicLink') return jsonOut_(handleAdminRestoreMagicLink_(body));
     if (action === 'adminCreateInvite') return jsonOut_(handleAdminCreateInvite_(body));
     if (action === 'adminUpdateInvite') return jsonOut_(handleAdminUpdateInvite_(body));
     if (action === 'adminDeleteInvite') return jsonOut_(handleAdminDeleteInvite_(body));

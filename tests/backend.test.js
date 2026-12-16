@@ -2912,7 +2912,7 @@ test('76. Developer Mode PWA manifest, service worker, icons, and GitHub Pages w
   assert(!indexHtml.includes('btn-dev-install-pwa'), 'Developer header keeps clean toolbar without PWA icon');
   assert(!indexHtml.includes('btn-dev-logout'), 'Developer header keeps clean toolbar without logout icon');
   assert(swSrc.includes('manifest-dev.webmanifest'), 'sw.js precaches manifest-dev.webmanifest');
-  assert(swSrc.includes('assets/img/logo-192.png?v=20261216r126'), 'sw.js precaches unified favicon');
+  assert(swSrc.includes('assets/img/logo-192.png?v=20261216r127'), 'sw.js precaches unified favicon');
   // r126: one favicon (SA logo) on intake, client, and developer pages.
   const faviconFiles = ['index.html', 'dev/index.html', 'client/index.html',
     'client/nusantara-arch-studio/index.html', 'assets/js/app.js',
@@ -2920,7 +2920,7 @@ test('76. Developer Mode PWA manifest, service worker, icons, and GitHub Pages w
   faviconFiles.forEach((rel) => {
     const src = fs.readFileSync(path.join(rootDir, rel), 'utf8');
     assert(!src.includes('dev-icon'), rel + ' no longer uses the separate developer icon');
-    assert(src.includes('logo-192.png?v=20261216r126'), rel + ' uses the unified cache-busted favicon');
+    assert(src.includes('logo-192.png?v=20261216r127'), rel + ' uses the unified cache-busted favicon');
   });
 
   // r126: root favicon/logo files are generated into _site at deploy time.
@@ -3361,7 +3361,7 @@ test('86. api.js MockDB parity & revision alignment', () => {
   ].forEach(act => {
     assert(apiSrc.includes("action === '" + act + "'"), 'api.js handles mock action: ' + act);
   });
-  assert(apiSrc.includes('2026-12-15-r101'), 'api.js mock backend_rev aligned');
+  assert(apiSrc.includes('2026-12-16-r102'), 'api.js mock backend_rev aligned');
 });
 
 test('87. Frontend getClientBrandDisplayName & formatClientHeaderIdentity read payload.fields.BRAND_NAME (Edelweiss vs Croosfaith Devotion)', () => {
@@ -3786,7 +3786,7 @@ test('92. GAS Backend auto-renames portal-created folder on client_name change w
   assert(backendGs.includes('invoice_label: sanitizeSingleLine_(parsed.invoice_label'), 'normalize preserves invoice label');
   const stylesCss = fs.readFileSync(path.join(ROOT, 'assets/styles.css'), 'utf8');
   assert(stylesCss.includes('background: #14532D;\n  color: #FFFFFF;'), 'workflow step numbers use high-contrast white on dark green');
-  assert(indexHtml.includes('20261216r126'), 'assets bumped to r126');
+  assert(indexHtml.includes('20261216r127'), 'assets bumped to r127');
   // Affordance r121: dropdown berchevron tegas, isian teks bercekungan.
   assert(stylesCss.includes('Affordance kontrol r121'), 'affordance block present');
   assert(stylesCss.includes('select {\n  appearance: none;'), 'select uses custom chevron, not faint native arrow');
@@ -3817,7 +3817,7 @@ test('92. GAS Backend auto-renames portal-created folder on client_name change w
   // invite session + PINV2 storage. Brief forwarding asserted above stays.
   const sha = (x) => crypto.createHash('sha256').update(String(x), 'utf8').digest('hex');
   assert(backendGs.includes('const DEFAULT_CLIENT_SESSION_MAX_HOURS = 12'), 'session hours default 12, editable in settings');
-  assert(backendGs.includes("const BACKEND_REVISION = '2026-12-15-r101'"));
+  assert(backendGs.includes("const BACKEND_REVISION = '2026-12-16-r102'"));
   assert(!backendGs.includes('"category": "Narasumber & Pelatihan"'), 'seed materi category uses new family label');
   assert((backendGs.match(/validateClientPinVersion_\(/g) || []).length >= 10, 'definition + client call sites');
   // Legacy client session (no pin_ver/max_expires_ms) is rejected.
@@ -3903,7 +3903,7 @@ test('92. GAS Backend auto-renames portal-created folder on client_name change w
   const numSave = callPost({ action: 'adminSaveSettings', adminToken, settings: {
     SLA_RESPONSE_BUSINESS_DAYS: 3, SLA_REVIEW_BUSINESS_DAYS: 2,
     PROPOSAL_VALIDITY_DAYS: 21, CLIENT_SESSION_MAX_HOURS: 24,
-    STALE_THRESHOLD_BUSINESS_DAYS: 5
+    STALE_THRESHOLD_BUSINESS_DAYS: 5, MAGIC_LINK_VALIDITY_DAYS: 3
   } });
   assert.strictEqual(numSave.ok, true, JSON.stringify(numSave));
   const ovNums = callPost({ action: 'adminGetOverview', adminToken });
@@ -3912,12 +3912,13 @@ test('92. GAS Backend auto-renames portal-created folder on client_name change w
   assert.strictEqual(ovNums.settings.PROPOSAL_VALIDITY_DAYS, 21);
   assert.strictEqual(ovNums.settings.CLIENT_SESSION_MAX_HOURS, 24);
   assert.strictEqual(ovNums.settings.STALE_THRESHOLD_BUSINESS_DAYS, 5);
+  assert.strictEqual(ovNums.settings.MAGIC_LINK_VALIDITY_DAYS, 3);
   assert.strictEqual(ovNums.stale_queue.threshold_business_days, 5);
   const cfgNums = callPost({ action: 'getRequestConfig' });
   assert.deepStrictEqual(cfgNums.client_numbers, {
     sla_response_business_days: 3, sla_review_business_days: 2,
     proposal_validity_days: 21, client_session_max_hours: 24,
-    stale_threshold_business_days: 5
+    stale_threshold_business_days: 5, magic_link_validity_days: 3
   });
   const metaNums = callPost({ action: 'getPortalMeta', accessToken: convRes.access_token });
   assert.strictEqual(metaNums.client_numbers.client_session_max_hours, 24);
@@ -3929,27 +3930,28 @@ test('92. GAS Backend auto-renames portal-created folder on client_name change w
   assert.strictEqual(callPost({ action: 'getPortalState', clientToken: sess24.clientToken }).client_numbers.proposal_validity_days, 21);
   // Out-of-range values clamp instead of breaking client text.
   callPost({ action: 'adminSaveSettings', adminToken, settings: {
-    SLA_RESPONSE_BUSINESS_DAYS: 999, PROPOSAL_VALIDITY_DAYS: 0, CLIENT_SESSION_MAX_HOURS: 999
+    SLA_RESPONSE_BUSINESS_DAYS: 999, PROPOSAL_VALIDITY_DAYS: 0, CLIENT_SESSION_MAX_HOURS: 999, MAGIC_LINK_VALIDITY_DAYS: 999
   } });
   const ovClamp = callPost({ action: 'adminGetOverview', adminToken });
   assert.strictEqual(ovClamp.settings.SLA_RESPONSE_BUSINESS_DAYS, 30);
   assert.strictEqual(ovClamp.settings.PROPOSAL_VALIDITY_DAYS, 14);
   assert.strictEqual(ovClamp.settings.CLIENT_SESSION_MAX_HOURS, 72);
+  assert.strictEqual(ovClamp.settings.MAGIC_LINK_VALIDITY_DAYS, 30);
   // Restore defaults so later runs/manual checks see current values.
   callPost({ action: 'adminSaveSettings', adminToken, settings: {
     SLA_RESPONSE_BUSINESS_DAYS: 1, SLA_REVIEW_BUSINESS_DAYS: 1,
     PROPOSAL_VALIDITY_DAYS: 14, CLIENT_SESSION_MAX_HOURS: 12,
-    STALE_THRESHOLD_BUSINESS_DAYS: 1
+    STALE_THRESHOLD_BUSINESS_DAYS: 1, MAGIC_LINK_VALIDITY_DAYS: 2
   } });
   const cfgDefault = callPost({ action: 'getRequestConfig' });
   assert.deepStrictEqual(cfgDefault.client_numbers, {
     sla_response_business_days: 1, sla_review_business_days: 1,
     proposal_validity_days: 14, client_session_max_hours: 12,
-    stale_threshold_business_days: 1
+    stale_threshold_business_days: 1, magic_link_validity_days: 2
   });
   // Frontend renders numbers from settings, with editable dev inputs.
   const idxHtml = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
-  ['adm-sla-response', 'adm-sla-review', 'adm-proposal-validity', 'adm-client-session-hours', 'adm-stale-threshold']
+  ['adm-sla-response', 'adm-sla-review', 'adm-proposal-validity', 'adm-client-session-hours', 'adm-stale-threshold', 'adm-magic-link-days']
     .forEach(id => assert(idxHtml.includes('id="' + id + '"'), 'dev setting input ' + id));
   const intakeSrc = fs.readFileSync(path.join(ROOT, 'assets/js/intake.js'), 'utf8');
   assert(intakeSrc.includes('renderIntakeClientNumbers'), 'intake renders SLA from settings');
@@ -4092,7 +4094,7 @@ test('92. GAS Backend auto-renames portal-created folder on client_name change w
     const WA_KEYS = ['lead_response', 'proposal_ready', 'dp_invoice', 'payment_verified',
       'data_needed', 'progress_milestone', 'completion', 'event_reminder',
       'client_proposal_question', 'client_payment_proof', 'client_data_submitted',
-      'client_progress_question', 'client_completion_confirmation'];
+      'client_progress_question', 'client_completion_confirmation', 'client_magic_link_request'];
     WA_KEYS.forEach(k => assert(cfgSrc.includes('"' + k + '"'), 'WA template default: ' + k));
     // Config defaults and backend defaults must not drift apart.
     const cfgDefaults = mSb.window.AgencyHubConfig.WA_TEMPLATES_DEFAULT;
@@ -4166,10 +4168,10 @@ test('92. GAS Backend auto-renames portal-created folder on client_name change w
     assert(devSrc.includes('WA_TEMPLATES: collectWaTemplateSettings()'), 'templates saved with settings');
     assert(portalSrc.includes('renderClientWaButtons') && portalSrc.includes('proposal_agreed_for_contact'), 'client WA buttons respect PDP unlock');
     ['client_proposal_question', 'client_payment_proof', 'client_data_submitted',
-     'client_progress_question', 'client_completion_confirmation']
+     'client_progress_question', 'client_completion_confirmation', 'client_magic_link_request']
       .forEach(k => assert(portalSrc.includes(k), 'client WA placement: ' + k));
     assert(cssSrc.includes('.wa-template-row .wa-tpl-btn') && cssSrc.includes('min-height: 44px'), 'WA buttons 44px wrap-safe');
-    assert(idxSrc.includes('{nama} {proyek} {nomor} {status} {aksi} {batas} {portal}'), 'placeholders documented in settings');
+    assert(idxSrc.includes('{nama} {proyek} {nomor} {status} {aksi} {batas} {portal}') && idxSrc.includes('{berlaku}'), 'placeholders documented in settings incl berlaku');
     passed += 1;
   }
 
@@ -4316,6 +4318,176 @@ test('92. GAS Backend auto-renames portal-created folder on client_name change w
     const mOvS = await MockApi.apiCall('adminGetOverview', { adminToken: aTok }, 'POST');
     const mPrjS = mOvS.projects.find(x => x.project_id === 'PRJ-M-EDEL');
     assert.strictEqual(mPrjS.project_config.shared_deliverables.length, 2, 'mock developer sees both');
+    passed += 1;
+  }
+
+
+  // r127: WhatsApp magic link (2-day default, editable setting) backend,
+  // mock parity, template expiry line, stage->page/client-turn mapping.
+  {
+    const sha256 = (x) => crypto.createHash('sha256').update(String(x), 'utf8').digest('hex');
+    const gen1 = callPost({ action: 'adminGenerateMagicLink', adminToken, projectId: convRes.project_id, page: 'revisi' });
+    assert.strictEqual(gen1.ok, true, JSON.stringify(gen1));
+    assert(/^[a-f0-9]{64}$/.test(gen1.magic_token), 'magic token is 64 hex');
+    assert.strictEqual(gen1.magic_link_validity_days, 2, 'default validity 2 days');
+    assert(Math.abs((gen1.magic_link_expires_at_ms - gen1.magic_link_created_at_ms) - 2 * 24 * 3600 * 1000) < 5000, 'expiry = created + 48h');
+    assert.strictEqual(gen1.magic_link.magic_link_active, true);
+    assert.strictEqual(gen1.magic_link.magic_link_page, 'revisi');
+    // Stored only as hash; overview exposes status, never token/hash.
+    const hdr = sheets.Projects._data[0];
+    const magicCol = hdr.indexOf('magic_link_json');
+    assert(magicCol >= 0, 'magic_link_json column appended');
+    const projRow = sheets.Projects._data.find(r => r[0] === convRes.project_id);
+    const storedRec = JSON.parse(projRow[magicCol]);
+    assert.strictEqual(storedRec.hash, sha256(gen1.magic_token), 'only token hash stored');
+    assert(!projRow[magicCol].includes(gen1.magic_token), 'plaintext token not in sheet');
+    const ovMagic = callPost({ action: 'adminGetOverview', adminToken });
+    const ovProj = ovMagic.projects.find(x => x.project_id === convRes.project_id);
+    assert.strictEqual(ovProj.magic_link.magic_link_active, true, 'overview magic status');
+    assert(!JSON.stringify(ovProj).includes(gen1.magic_token), 'overview hides magic token');
+    assert(!JSON.stringify(ovProj).includes(storedRec.hash), 'overview hides magic hash');
+    assert.strictEqual(ovProj.magic_link_json, undefined, 'overview hides raw magic column');
+
+    // Wrong token rejected without studio number; PIN unaffected.
+    const wrong = callPost({ action: 'verifyMagicLink', accessToken: convRes.access_token, magicToken: 'a'.repeat(64) });
+    assert.strictEqual(wrong.ok, false);
+    assert.strictEqual(wrong.magicInvalid, true);
+    assert.strictEqual(wrong.agency_whatsapp, undefined, 'wrong token gets no studio WA');
+    assert.strictEqual(wrong.authExpired, undefined, 'magic failure is not authExpired');
+    const pinStill = callPost({ action: 'verifyClientPin', accessToken: convRes.access_token, clientPin });
+    assert.strictEqual(pinStill.ok, true, 'PIN still works after magic generate/wrong token');
+
+    // Verify succeeds, reusable, lands on stored page, proper session.
+    const ver1 = callPost({ action: 'verifyMagicLink', accessToken: convRes.access_token, magicToken: gen1.magic_token, includePortal: true });
+    assert.strictEqual(ver1.ok, true, JSON.stringify(ver1));
+    assert.strictEqual(ver1.magic_link_page, 'revisi');
+    assert(ver1.portal && ver1.portal.ok, 'magic verify returns portal payload');
+    const ver1b = callPost({ action: 'verifyMagicLink', accessToken: convRes.access_token, magicToken: gen1.magic_token });
+    assert.strictEqual(ver1b.ok, true, 'magic link reusable inside window');
+    assert.strictEqual(callPost({ action: 'getPortalState', clientToken: ver1.clientToken }).ok, true, 'magic session opens portal');
+
+    // New link replaces old: old token invalid, old magic session cut.
+    const gen2 = callPost({ action: 'adminGenerateMagicLink', adminToken, projectId: convRes.project_id, page: 'data' });
+    assert.strictEqual(gen2.ok, true);
+    assert.notStrictEqual(gen2.magic_token, gen1.magic_token);
+    const oldTok = callPost({ action: 'verifyMagicLink', accessToken: convRes.access_token, magicToken: gen1.magic_token });
+    assert.strictEqual(oldTok.ok, false, 'replaced token rejected');
+    assert.strictEqual(oldTok.magicInvalid, true);
+    assert.strictEqual(callPost({ action: 'getPortalState', clientToken: ver1.clientToken }).ok, false, 'replaced link session cut');
+    const ver2 = callPost({ action: 'verifyMagicLink', accessToken: convRes.access_token, magicToken: gen2.magic_token });
+    assert.strictEqual(ver2.ok, true, 'new link works');
+
+    // Revoke kills link + session; expired-style response carries studio
+    // WA + request template; undo restore revives link (not old session).
+    const rev = callPost({ action: 'adminRevokeMagicLink', adminToken, projectId: convRes.project_id });
+    assert.strictEqual(rev.ok, true);
+    assert.strictEqual(rev.magic_link.magic_link_revoked, true);
+    assert(rev.magic_link_ver, 'revoke returns ver for undo');
+    const verRevoked = callPost({ action: 'verifyMagicLink', accessToken: convRes.access_token, magicToken: gen2.magic_token });
+    assert.strictEqual(verRevoked.ok, false);
+    assert.strictEqual(verRevoked.magicExpired, true, 'revoked matched token = expired page data');
+    assert(verRevoked.agency_whatsapp, 'expired page can request new link via studio WA');
+    assert(verRevoked.wa_templates && verRevoked.wa_templates.client_magic_link_request, 'request-link template supplied');
+    assert.strictEqual(callPost({ action: 'getPortalState', clientToken: ver2.clientToken }).ok, false, 'revoke cuts magic session');
+    assert.strictEqual(callPost({ action: 'verifyClientPin', accessToken: convRes.access_token, clientPin }).ok, true, 'PIN survives revoke');
+    const restoreBad = callPost({ action: 'adminRestoreMagicLink', adminToken, projectId: convRes.project_id, magicLinkVer: 'deadbeefdead' });
+    assert.strictEqual(restoreBad.ok, false, 'restore with wrong ver rejected');
+    const restore = callPost({ action: 'adminRestoreMagicLink', adminToken, projectId: convRes.project_id, magicLinkVer: rev.magic_link_ver });
+    assert.strictEqual(restore.ok, true, 'undo restore works');
+    assert.strictEqual(callPost({ action: 'verifyMagicLink', accessToken: convRes.access_token, magicToken: gen2.magic_token }).ok, true, 'restored link works again');
+
+    // Expired matched token: same expired-page contract; restore refused.
+    const recNow = JSON.parse(projRow[magicCol]);
+    recNow.expires_at_ms = Date.now() - 1000;
+    projRow[magicCol] = JSON.stringify(recNow);
+    const verExpired = callPost({ action: 'verifyMagicLink', accessToken: convRes.access_token, magicToken: gen2.magic_token });
+    assert.strictEqual(verExpired.ok, false);
+    assert.strictEqual(verExpired.magicExpired, true, 'expired matched token flagged');
+    assert(verExpired.wa_templates.client_magic_link_request, 'expired carries request template');
+    const ovExpired = callPost({ action: 'adminGetOverview', adminToken });
+    assert.strictEqual(ovExpired.projects.find(x => x.project_id === convRes.project_id).magic_link.magic_link_active, false, 'overview shows inactive after expiry');
+    // Admin auth required for generate/revoke.
+    assert.strictEqual(callPost({ action: 'adminGenerateMagicLink', projectId: convRes.project_id }).ok, false, 'generate needs admin');
+    assert.strictEqual(callPost({ action: 'adminRevokeMagicLink', projectId: convRes.project_id }).ok, false, 'revoke needs admin');
+    passed += 1;
+  }
+  {
+    // Mock parity lifecycle.
+    const mGen = await MockApi.apiCall('adminGenerateMagicLink', { adminToken: aTok, projectId: 'PRJ-M-EDEL', page: 'uat' }, 'POST');
+    assert.strictEqual(mGen.ok, true, JSON.stringify(mGen));
+    assert(/^[a-f0-9]{64}$/.test(mGen.magic_token), 'mock token 64 hex');
+    assert.strictEqual(mGen.magic_link_validity_days, 2, 'mock default 2 days');
+    const mOv = await MockApi.apiCall('adminGetOverview', { adminToken: aTok }, 'POST');
+    const mProj = mOv.projects.find(x => x.project_id === 'PRJ-M-EDEL');
+    assert.strictEqual(mProj.magic_link.magic_link_active, true, 'mock overview status');
+    assert.strictEqual(mProj.magic_link_record, undefined, 'mock overview hides record/hash');
+    assert(!JSON.stringify(mProj).includes(mGen.magic_token), 'mock overview hides token');
+    assert.strictEqual(mOv.settings.MAGIC_LINK_VALIDITY_DAYS, 2, 'mock overview setting');
+    const mWrong = await MockApi.apiCall('verifyMagicLink', { accessToken: 'edelweiss', magicToken: 'b'.repeat(64) }, 'POST');
+    assert.strictEqual(mWrong.magicInvalid, true, 'mock wrong token rejected');
+    assert.strictEqual(mWrong.agency_whatsapp, undefined, 'mock wrong token no studio WA');
+    const mVer = await MockApi.apiCall('verifyMagicLink', { accessToken: 'edelweiss', magicToken: mGen.magic_token, includePortal: true }, 'POST');
+    assert.strictEqual(mVer.ok, true, 'mock verify ok');
+    assert.strictEqual(mVer.magic_link_page, 'uat');
+    assert(mVer.portal && mVer.portal.ok, 'mock portal payload');
+    assert.strictEqual((await MockApi.apiCall('getPortalState', { clientToken: mVer.clientToken }, 'POST')).ok, true, 'mock magic session');
+    const mRev = await MockApi.apiCall('adminRevokeMagicLink', { adminToken: aTok, projectId: 'PRJ-M-EDEL' }, 'POST');
+    assert.strictEqual(mRev.ok, true);
+    const mVer2 = await MockApi.apiCall('verifyMagicLink', { accessToken: 'edelweiss', magicToken: mGen.magic_token }, 'POST');
+    assert.strictEqual(mVer2.magicExpired, true, 'mock revoked = expired contract');
+    assert(mVer2.wa_templates.client_magic_link_request, 'mock expired template');
+    assert.strictEqual((await MockApi.apiCall('getPortalState', { clientToken: mVer.clientToken }, 'POST')).ok, false, 'mock revoke cuts session');
+    const mRestore = await MockApi.apiCall('adminRestoreMagicLink', { adminToken: aTok, projectId: 'PRJ-M-EDEL', magicLinkVer: mRev.magic_link_ver }, 'POST');
+    assert.strictEqual(mRestore.ok, true, 'mock undo restore');
+    assert.strictEqual((await MockApi.apiCall('verifyMagicLink', { accessToken: 'edelweiss', magicToken: mGen.magic_token }, 'POST')).ok, true, 'mock restored link works');
+    assert.strictEqual((await MockApi.apiCall('verifyClientPin', { accessToken: 'edelweiss', clientPin: '654321' }, 'POST')).ok, true, 'mock PIN still works');
+    passed += 1;
+  }
+  {
+    // Frontend helpers: stage mapping, client turn, WIB expiry, template
+    // {berlaku} fill + saved-template fallback, settings clamp.
+    const U3 = mSb.window.AgencyHubUtils;
+    assert.strictEqual(U3.magicPageForStage({ page_key: 'revisi' }), 'revisi');
+    assert.strictEqual(U3.magicPageForStage({ page_key: 'uat' }), 'uat');
+    assert.strictEqual(U3.magicPageForStage({ page_key: '' }), 'kickoff', 'internal stage -> kickoff');
+    assert.strictEqual(U3.magicPageForStage({ page_key: 'custom_abc' }), 'kickoff', 'custom stage -> kickoff');
+    assert.strictEqual(U3.isMagicClientTurn({ active_pages: { revisi: true } }, { page_key: 'revisi', status: 'IN_PROGRESS', enabled: true }), true);
+    assert.strictEqual(U3.isMagicClientTurn({}, { page_key: 'revisi', status: 'DONE', enabled: true }), false, 'done stage not client turn');
+    assert.strictEqual(U3.isMagicClientTurn({}, { page_key: '', status: 'IN_PROGRESS', enabled: true }), false, 'internal stage not client turn');
+    assert.strictEqual(U3.isMagicClientTurn({ active_pages: { revisi: false } }, { page_key: 'revisi', status: 'IN_PROGRESS', enabled: true }), false, 'inactive page not client turn');
+    assert.strictEqual(U3.isMagicClientTurn({ review_status: { data: { status: 'PENDING_REVIEW' } } }, { page_key: 'data', status: 'IN_PROGRESS', enabled: true }), false, 'pending review is studio turn');
+    assert.strictEqual(U3.isMagicClientTurn({ review_status: { data: { status: 'REVISION_NEEDED' } } }, { page_key: 'data', status: 'IN_PROGRESS', enabled: true }), true, 'revision needed is client turn');
+    const expMs = Date.UTC(2026, 11, 18, 2, 0, 0); // 09.00 WIB
+    assert.strictEqual(U3.formatDateTimeWib(expMs, false), '18 Des 2026 pukul 09.00 WIB');
+    assert.strictEqual(U3.formatDateTimeWib(expMs, true), '18 Dec 2026 at 09:00 WIB');
+    assert.strictEqual(U3.magicExpiryLine(expMs, false), 'Link khusus untuk Anda, berlaku sampai 18 Des 2026 pukul 09.00 WIB. Mohon tidak diteruskan.');
+    assert(U3.magicExpiryLine(expMs, true).includes('valid until 18 Dec 2026 at 09:00 WIB'));
+    const tplWith = 'Halo {nama}\nBuka: {portal}\n{berlaku}';
+    const filledWith = U3.fillWaTemplate(tplWith, { nama: 'Budi', portal: 'https://x/?k=1', berlaku: U3.magicExpiryLine(expMs, false) });
+    assert(filledWith.includes('berlaku sampai 18 Des 2026'), 'berlaku filled in template');
+    assert.strictEqual(U3.appendMagicExpiryLine(filledWith, tplWith, U3.magicExpiryLine(expMs, false)), filledWith, 'no double expiry line');
+    const tplSavedOld = 'Halo {nama}, buka {portal}';
+    const appended = U3.appendMagicExpiryLine('Halo Budi, buka https://x/', tplSavedOld, U3.magicExpiryLine(expMs, false));
+    assert(appended.endsWith('Mohon tidak diteruskan.'), 'saved template without berlaku gets expiry appended');
+    assert.strictEqual(U3.clientNumbers({}).magic_link_validity_days, 2, 'frontend default 2');
+    assert.strictEqual(U3.clientNumbers({ MAGIC_LINK_VALIDITY_DAYS: 999 }).magic_link_validity_days, 30, 'frontend clamp 30');
+    assert.strictEqual(U3.clientNumbers({ magic_link_validity_days: 0 }).magic_link_validity_days, 2, 'frontend invalid -> default');
+    // Source wiring: app parses k + reserved, portal strips + expired UI,
+    // dev async WA + access card + settings field.
+    const read3 = f => fs.readFileSync(path.join(ROOT, f), 'utf8');
+    const appSrc = read3('assets/js/app.js');
+    assert(appSrc.includes("qs.get('k')") && appSrc.includes("'pin', 'k'"), 'app parses k and reserves it');
+    const portalSrc3 = read3('assets/js/client-portal.js');
+    assert(portalSrc3.includes('verifyMagicLink') && portalSrc3.includes('replaceState'), 'portal consumes + strips token');
+    assert(portalSrc3.includes('showMagicNotice') && portalSrc3.includes('btn-magic-request-wa'), 'expired notice + WA request');
+    const devSrc3 = read3('assets/js/dev-workspace.js');
+    assert(devSrc3.includes('data-wa-magic') && devSrc3.includes('adminGenerateMagicLink'), 'dev async magic WA buttons');
+    assert(devSrc3.includes('renderMagicLinkCard') && devSrc3.includes('adminRevokeMagicLink') && devSrc3.includes('adminRestoreMagicLink'), 'dev status/revoke/undo');
+    assert(devSrc3.includes("window.open('about:blank'") || devSrc3.includes('about:blank'), 'popup-safe wa.me open');
+    const idx3 = read3('index.html');
+    assert(idx3.includes('id="adm-magic-link-display"') && idx3.includes('id="btn-revoke-magic-link"'), 'access card magic controls');
+    assert(idx3.includes('id="gate-magic-notice"') && idx3.includes('id="btn-magic-request-wa"'), 'gate expired notice markup');
+    assert(idx3.includes('id="adm-magic-link-days"'), 'settings validity field');
     passed += 1;
   }
 

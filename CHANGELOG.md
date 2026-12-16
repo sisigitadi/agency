@@ -1,5 +1,12 @@
 # Riwayat Perubahan (Changelog)
 
+## Magic Link WhatsApp Portal Klien (2026-12-16, aset r127, backend r102)
+
+- Tombol WhatsApp untuk tahap yang harus dikerjakan klien (proposal, tagihan DP/pelunasan, data, progres giliran klien, selesai, pengingat jadwal) kini membuat magic link portal tanpa PIN yang langsung membuka halaman tahap terkait. Masa berlaku bawaan 2 hari sejak tombol diklik dan bisa diubah pengembang di Pengaturan → Angka yang Tampil ke Klien (1–30 hari); tanggal/jam kedaluwarsa WIB tertulis di pesan lewat placeholder `{berlaku}` (template tersimpan tanpa placeholder itu tetap mendapat kalimat masa berlaku otomatis).
+- Link baru menggantikan link lama proyek yang sama; token hanya disimpan sebagai hash, dibersihkan dari URL setelah masuk, dan status/tautan sesi/halaman/kedaluwarsa tampil di kartu Akses Portal Privat & PIN Klien dengan tombol Salin Link dan Cabut Link (konfirmasi + Urungkan). PIN klien tetap berlaku sebagai cadangan.
+- Link kedaluwarsa/dicabut membuka halaman penjelasan dengan tombol Minta Link Baru via WhatsApp (template klien baru yang bisa diedit) dan form PIN tetap tersedia, bukan jalan buntu. Sesi dari magic link mengikuti batas sesi portal biasa dan ikut berhenti bila link dicabut/diganti atau PIN direset.
+- Tombol progres/pengingat kini memetakan tahap aktif ke halaman portalnya (data/revisi/UAT/go-live/BAST/dll.) dan memakai label halaman sesuai keluarga layanan, bukan selalu kickoff.
+
 ## Favicon Root (2026-12-16, aset r126)
 
 - File favicon/logo di root situs (`favicon.ico`, `favicon.png`, `favicon.svg`, `logo.png`, `logo.svg`, `apple-touch-icon.png`) kini diterbitkan saat deploy GitHub Pages: workflow menjalankan `scripts/generate-root-icons.py` untuk membuat ikon dari logo SA kanonis ke `_site`, jadi URL root tidak lagi 404. `manifest.json` ditambahkan sejajar `manifest.webmanifest` dengan ikon root, service worker mem-precache file root tersebut, dan semua rujukan aset/ikon dinaikkan ke cache-bust `?v=20261216r126`.

@@ -47,7 +47,8 @@
       sla_review_business_days: pick('sla_review_business_days', 'SLA_REVIEW_BUSINESS_DAYS', d.sla_review_business_days || 1, 1, 30),
       proposal_validity_days: pick('proposal_validity_days', 'PROPOSAL_VALIDITY_DAYS', d.proposal_validity_days || 14, 1, 90),
       client_session_max_hours: pick('client_session_max_hours', 'CLIENT_SESSION_MAX_HOURS', d.client_session_max_hours || 12, 1, 72),
-      stale_threshold_business_days: pick('stale_threshold_business_days', 'STALE_THRESHOLD_BUSINESS_DAYS', d.stale_threshold_business_days ?? 1, 0, 30)
+      stale_threshold_business_days: pick('stale_threshold_business_days', 'STALE_THRESHOLD_BUSINESS_DAYS', d.stale_threshold_business_days ?? 1, 0, 30),
+      magic_link_validity_days: pick('magic_link_validity_days', 'MAGIC_LINK_VALIDITY_DAYS', d.magic_link_validity_days || 2, 1, 30)
     };
   }
 
@@ -1314,6 +1315,58 @@
     return out;
   }
 
+  // --- Magic link WhatsApp: halaman tahap, giliran klien, teks berlaku ---
+  const MAGIC_CLIENT_PAGES = ['proposal', 'invoice', 'data', 'revisi', 'uat', 'golive', 'bast'];
+  function magicPageForStage(stage) {
+    const page = String((stage && stage.page_key) || '').trim().toLowerCase();
+    if (MAGIC_CLIENT_PAGES.indexOf(page) >= 0 || page === 'kickoff') return page;
+    return 'kickoff';
+  }
+  function isMagicClientTurn(proj, stage) {
+    if (!stage || stage.enabled === false) return false;
+    const page = magicPageForStage(stage);
+    if (MAGIC_CLIENT_PAGES.indexOf(page) < 0) return false;
+    if (String(stage.status || '').toUpperCase() === 'DONE') return false;
+    if (proj && proj.active_pages && proj.active_pages[page] === false) return false;
+    const rev = proj && proj.review_status && proj.review_status[page];
+    const revStatus = String((rev && rev.status) || '').toUpperCase();
+    if (revStatus === 'PENDING_REVIEW' || revStatus === 'APPROVED') return false;
+    return true;
+  }
+  function formatDateTimeWib(ms, en) {
+    const n = Number(ms);
+    if (!Number.isFinite(n) || n <= 0) return '';
+    try {
+      const parts = new Intl.DateTimeFormat('en-GB', {
+        timeZone: 'Asia/Jakarta', day: 'numeric', month: 'numeric', year: 'numeric',
+        hour: '2-digit', minute: '2-digit', hourCycle: 'h23'
+      }).formatToParts(new Date(n));
+      const get = (type) => (parts.find(x => x.type === type) || {}).value || '';
+      const monthsId = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+      const monthsEn = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+      const month = (en ? monthsEn : monthsId)[Number(get('month')) - 1] || '';
+      const date = get('day') + ' ' + month + ' ' + get('year');
+      return en
+        ? date + ' at ' + get('hour') + ':' + get('minute') + ' WIB'
+        : date + ' pukul ' + get('hour') + '.' + get('minute') + ' WIB';
+    } catch (e) { return ''; }
+  }
+  function magicExpiryLine(expiresAtMs, en) {
+    const when = formatDateTimeWib(expiresAtMs, en);
+    if (!when) return '';
+    return en
+      ? 'This link is for you only and is valid until ' + when + '. Please do not forward it.'
+      : 'Link khusus untuk Anda, berlaku sampai ' + when + '. Mohon tidak diteruskan.';
+  }
+  // Template tersimpan pengembang bisa belum punya {berlaku}; baris masa
+  // berlaku tetap ditempel agar klien tahu link-nya kedaluwarsa kapan.
+  function appendMagicExpiryLine(message, templateText, berlaku) {
+    const msg = String(message || '').trim();
+    const line = String(berlaku || '').trim();
+    if (!line || /\{berlaku\}/i.test(String(templateText || ''))) return msg;
+    return msg ? msg + '\n' + line : line;
+  }
+
   let activeDateInput = null;
   let datePopYear = new Date().getFullYear();
   let datePopMonth = new Date().getMonth();
@@ -1638,6 +1691,11 @@
     normalizeWaDigits,
     resolveWaTemplates,
     fillWaTemplate,
-    buildWaHref
+    buildWaHref,
+    magicPageForStage,
+    isMagicClientTurn,
+    formatDateTimeWib,
+    magicExpiryLine,
+    appendMagicExpiryLine
   };
 })(window);
