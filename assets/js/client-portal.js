@@ -1513,6 +1513,8 @@
     }
 
     const inv = invoices.find(x => x.invoice_no === Api.HubState.selectedInvoiceNo);
+    const kwBtn = document.getElementById('btn-print-kwitansi');
+    if (kwBtn) kwBtn.classList.toggle('hidden', !(inv && String(inv.status || '').toUpperCase() === 'PAID'));
     if (!inv) { detailWrap.classList.add('hidden'); return; }
     detailWrap.classList.remove('hidden');
 
@@ -3427,6 +3429,7 @@
 
     prefillClientContactDefaults(res);
     renderClientKickoff(res);
+    renderClientDocuments(res);
     renderClientAssetsList();
     renderClientStudioContactBar(res);
     renderClientWaButtons(res);
@@ -3507,7 +3510,7 @@
         nomor: res.project_id || '',
         tahap: pageLabel,
         status: '', aksi: '', batas: '', portal: '', total: '',
-        sla: '', validitas: '', bank: '', berlaku: ''
+        sla: '', validitas: '', bank: '', berlaku: '', dokumen: '', drive: ''
       });
       const href = U.buildWaHref(res.agency_whatsapp || '', msg);
       if (href) {
@@ -3791,6 +3794,77 @@
         }
       } catch (e) { }
     }, 600);
+  }
+
+
+  function buildClientDocumentModel(invoice) {
+    const d = Api.HubState.portalData || {};
+    const com = U.resolveStudioCommercial(d.commercial, d.agency_name || C.DEFAULT_AGENCY_NAME, d.agency_whatsapp || '');
+    return {
+      en: isEn(),
+      agency_name: d.agency_name || C.DEFAULT_AGENCY_NAME,
+      agency_tagline: d.agency_tagline || '',
+      agency_whatsapp: d.agency_whatsapp || '',
+      project_id: d.project_id,
+      client_name: d.client_name,
+      brand_name: getClientBrandDisplayName(d) || d.brand_name,
+      client_email: d.client_email,
+      commercial: com,
+      project_config: d.project_config || {},
+      milestones: d.milestones || {},
+      review_status: d.review_status || {},
+      latest_states: d.latest_states || {},
+      assets: d.assets || [],
+      invoices: (d.invoices || []).filter(x => String(x.status || '').toUpperCase() !== 'DRAFT'),
+      invoice: invoice || null,
+      developer_bank: d.developer_bank || {},
+      client_numbers: d.client_numbers || {},
+      margin_notes: d.margin_notes || [],
+      updated_at: d.updated_at || ''
+    };
+  }
+  function selectedClientInvoice() {
+    const d = Api.HubState.portalData || {};
+    return (d.invoices || []).find(x => x.invoice_no === Api.HubState.selectedInvoiceNo) || null;
+  }
+  function openClientDocument(kind) {
+    const inv = (kind === 'invoice' || kind === 'kwitansi') ? selectedClientInvoice() : null;
+    if ((kind === 'invoice' || kind === 'kwitansi') && !inv) {
+      U.showToast(isEn() ? 'No invoice selected yet.' : 'Belum ada invoice dipilih.');
+      return;
+    }
+    if (kind === 'kwitansi' && String(inv.status || '').toUpperCase() !== 'PAID') {
+      U.showToast(isEn() ? 'Receipt is available after payment is verified.' : 'Kwitansi tersedia setelah pembayaran terverifikasi lunas.');
+      return;
+    }
+    const doc = U.buildPrintDocument(kind, buildClientDocumentModel(inv));
+    U.openPrintDocumentPreview(doc);
+  }
+  function renderClientDocuments(d) {
+    const wrap = document.getElementById('client-doc-list');
+    if (!wrap) return;
+    const docs = ((d && d.project_config && d.project_config.generated_documents) || []).slice();
+    const latest = {};
+    docs.forEach(doc => {
+      const key = doc.kind + '|' + (doc.invoice_no || doc.doc_no || '');
+      if (!latest[key] || (Number(doc.version) || 0) > (Number(latest[key].version) || 0)) latest[key] = doc;
+    });
+    const rows = Object.keys(latest).map(k => latest[k])
+      .sort((a, b) => String(b.generated_at || '').localeCompare(String(a.generated_at || '')));
+    if (!rows.length) {
+      wrap.innerHTML = '<p class="hint">' + U.escapeHtml(t('doc.none_yet', 'Dokumen PDF dari studio akan muncul di sini setelah dibuat.')) + '</p>';
+      return;
+    }
+    wrap.innerHTML = rows.map(doc => {
+      const canDownload = doc.drive_url && doc.sharing !== 'private';
+      return '<div class="client-doc-row"><div><strong>' + U.escapeHtml(doc.title || doc.kind) + '</strong>' +
+        '<div class="hint">' + U.escapeHtml([doc.doc_no, doc.file_name, doc.generated_at].filter(Boolean).join(' · ')) + '</div></div>' +
+        (canDownload
+          ? '<a class="btn btn-sm btn-primary" href="' + U.escapeHtml(doc.drive_url) + '" target="_blank" rel="noopener noreferrer">' +
+              U.escapeHtml(t('doc.download_pdf', 'Unduh PDF')) + '</a>'
+          : '<span class="badge badge-neutral">' + U.escapeHtml(t('doc.private_note', 'Akses unduh dokumen ini sedang ditutup studio.')) + '</span>') +
+        '</div>';
+    }).join('');
   }
 
   function triggerIsolatedPrint(pageKey) {
@@ -4176,7 +4250,9 @@
         if (submitBtn) { submitPageAction(submitBtn.getAttribute('data-submit-final'), 'SUBMIT', submitBtn); return; }
         const printBtn = e.target.closest('[data-print-page]');
         if (printBtn) {
-          triggerIsolatedPrint(printBtn.getAttribute('data-print-page'));
+          const pk = printBtn.getAttribute('data-print-page');
+          if (pk === 'proposal' || pk === 'bast') openClientDocument(pk);
+          else triggerIsolatedPrint(pk);
         }
       });
     }
@@ -4617,95 +4693,18 @@
     const expBundleBtn = document.getElementById('btn-client-export-bundle');
     if (expBundleBtn) {
       expBundleBtn.addEventListener('click', () => {
-        const d = Api.HubState.portalData;
-        if (!d) { U.showToast(isEn() ? 'Project data is not loaded yet.' : 'Data proyek belum dimuat.'); return; }
-        const com = d.commercial || {};
-        const ms = d.milestones || {};
-        const phases = Array.isArray(ms.phases) ? ms.phases : [];
-        const notes = Array.isArray(d.margin_notes) ? d.margin_notes : [];
-        const invs = Array.isArray(d.invoices) ? d.invoices.filter(x => x.status !== 'DRAFT') : [];
-        const assets = Array.isArray(d.assets) ? d.assets : [];
-        const states = d.latest_states || {};
-        const revMap = d.review_status || {};
-        const brandName = getClientBrandDisplayName(d) || d.client_name || '-';
-        const distinctBrand = getDistinctClientBrand(d);
-        const lastUpdated = U.computeLatestProgressDate([
-          d.updated_at,
-          d.archived_at,
-          ...phases.map(p => p.target_date),
-          ...notes.map(n => n.created_at),
-          ...Object.keys(states).map(k => states[k] && states[k].updated_at),
-          ...invs.map(i => i.updated_at)
-        ]);
-        const lblPhase = isEn() ? 'Phase' : 'Tahap';
-        const lblTitle = isEn() ? 'Title' : 'Judul';
-        const lblTarget = 'Target';
-        const lblPage = isEn() ? 'Page' : 'Halaman';
-        const lblUpdated = isEn() ? 'Updated' : 'Pembaruan';
-        const lblDue = isEn() ? 'Due' : 'Jatuh Tempo';
-        const lblNotes = isEn() ? 'Notes' : 'Keterangan';
-        const summaryMilestones = getVisibleClientMilestones(d).visible;
-        const summaryPages = getVisibleClientPages(d);
-        const bodyHtml =
-          '<div class="summary-box">' +
-            '<div><strong>' + U.escapeHtml(d.client_name || brandName) + '</strong> (' + U.escapeHtml(d.project_id || '') + ') | ' + U.escapeHtml(d.client_email || '-') + '</div>' +
-            (distinctBrand ? ('<div>' + U.escapeHtml(isEn() ? 'Website Brand:' : 'Brand Website:') + ' <strong>' + U.escapeHtml(distinctBrand) + '</strong></div>') : '') +
-            '<div>SOW: ' + U.escapeHtml(com.sow_number || '-') + ' | ' + U.escapeHtml(isEn() ? 'Package Value:' : 'Nilai Paket:') + ' ' + U.escapeHtml(U.formatPriceDisplay(com.package_price)) + ' | ' + U.escapeHtml(isEn() ? 'Payment schedule:' : 'Termin:') + ' ' + U.escapeHtml(tl(com.dp_percent || '-')) + '</div>' +
-            (d.is_archived ? '<div style="margin-top:6px;"><span class="badge">' + U.escapeHtml(isEn() ? 'ARCHIVED' : 'ARSIP SELESAI') + ' (' + U.escapeHtml(d.archived_at || '-') + ')</span></div>' : '') +
-          '</div>' +
-          '<div class="summary-box"><h3>' + U.escapeHtml(isEn() ? 'Milestones & Progress' : 'Tahapan & Progres') + '</h3>' +
-            '<div class="summary-table-wrap"><table class="summary-table"><colgroup><col style="width:18%"><col style="width:42%"><col style="width:20%"><col style="width:20%"></colgroup><thead><tr><th>' + U.escapeHtml(lblPhase) + '</th><th>' + U.escapeHtml(lblTitle) + '</th><th>' + U.escapeHtml(lblTarget) + '</th><th>Status</th></tr></thead><tbody>' +
-            ((() => {
-              const hasZeroSum = summaryMilestones.some(item => /^\s*(?:tahap|fase|stage|phase|langkah|step)?\s*0(?:\b|$)/i.test(String((item.phase && item.phase.phase) || '')));
-              const baseSumNum = hasZeroSum ? 0 : 1;
-              const sumWord = isEn() ? 'Stage' : 'Tahap';
-              return summaryMilestones.map((item, sIdx) => {
-                const p = item.phase;
-                const effSt = item.isDone ? 'DONE' : (item.isInProgress ? 'IN_PROGRESS' : 'PENDING');
-                const phaseDisp = U.renumberPhaseLabel ? U.renumberPhaseLabel(p.phase, baseSumNum + sIdx, sumWord) : (p.phase || '-');
-                return '<tr><td data-label="' + U.escapeHtml(lblPhase) + '">' + U.escapeHtml(phaseDisp) + '</td><td data-label="' + U.escapeHtml(lblTitle) + '">' + U.escapeHtml(p.title || '-') + '</td><td data-label="' + U.escapeHtml(lblTarget) + '">' + U.escapeHtml(U.formatDateDisplay(p.target_date, '-')) + '</td><td data-label="Status">' + U.escapeHtml(U.translateStatusLabel(effSt)) + '</td></tr>';
-              }).join('');
-            })()) +
-            '</tbody></table></div></div>' +
-          (notes.length ? '<div class="summary-box"><h3>' + U.escapeHtml(isEn() ? 'Studio Field Notes' : 'Catatan Lapangan Studio') + '</h3><ul>' +
-            notes.map(n => '<li><strong>[' + U.escapeHtml(n.tag || 'CATATAN') + ']</strong> ' + U.escapeHtml(n.text || '') + ' <small>(' + U.escapeHtml(n.author || 'Studio') + ' | ' + U.escapeHtml(n.created_at || '-') + ')</small></li>').join('') +
-            '</ul></div>' : '') +
-          '<div class="summary-box"><h3>' + U.escapeHtml(isEn() ? 'Client Document Status' : 'Status Dokumen Klien') + '</h3>' +
-            '<div class="summary-table-wrap"><table class="summary-table"><colgroup><col style="width:44%"><col style="width:30%"><col style="width:26%"></colgroup><thead><tr><th>' + U.escapeHtml(lblPage) + '</th><th>Status</th><th>' + U.escapeHtml(lblUpdated) + '</th></tr></thead><tbody>' +
-            summaryPages.map(pg => {
-              const st = states[pg.key] || {};
-              const rv = pg.isCustom
-                ? U.translateStatusLabel(getCustomStageEffectiveStatus(pg, d))
-                : ((revMap[pg.key] && revMap[pg.key].status) || st.review_status || st.mode || '-');
-              return '<tr><td data-label="' + U.escapeHtml(lblPage) + '">' + U.escapeHtml(getPageLabel(pg.key, d)) + '</td><td data-label="Status">' + U.escapeHtml(pg.isCustom ? rv : U.translateStatusLabel(rv)) + '</td><td data-label="' + U.escapeHtml(lblUpdated) + '">' + U.escapeHtml(st.updated_at || '-') + '</td></tr>';
-            }).join('') +
-            '</tbody></table></div></div>' +
-          '<div class="summary-box"><h3>' + U.escapeHtml(isEn() ? 'Invoices History' : 'Riwayat Tagihan (Invoices)') + '</h3>' +
-            (invs.length
-              ? '<div class="summary-table-wrap"><table class="summary-table"><colgroup><col style="width:16%"><col style="width:22%"><col style="width:13%"><col style="width:16%"><col style="width:13%"><col style="width:20%"></colgroup><thead><tr><th>No. Invoice</th><th>' + U.escapeHtml(lblTitle) + '</th><th>' + U.escapeHtml(lblDue) + '</th><th>Total</th><th>Status</th><th>' + U.escapeHtml(lblNotes) + '</th></tr></thead><tbody>' +
-                invs.map(inv => '<tr><td data-label="No. Invoice">' + U.escapeHtml(inv.invoice_no) + '</td><td data-label="' + U.escapeHtml(lblTitle) + '">' + U.escapeHtml(inv.title) + '</td><td data-label="' + U.escapeHtml(lblDue) + '">' + U.escapeHtml(U.formatDateDisplay(inv.due_date, '-')) + '</td><td data-label="Total">' + U.escapeHtml(U.formatIdr(inv.grand_total)) + '</td><td data-label="Status">' + U.escapeHtml(U.translateStatusLabel(inv.status)) + '</td><td data-label="' + U.escapeHtml(lblNotes) + '">' + U.escapeHtml(inv.admin_note || '-') + '</td></tr>').join('') +
-                '</tbody></table></div>'
-              : '<p>' + U.escapeHtml(isEn() ? 'No invoices issued yet.' : 'Belum ada tagihan diterbitkan.') + '</p>') +
-          '</div>' +
-          '<div class="summary-box"><h3>' + U.escapeHtml(isEn() ? 'Files & Assets' : 'Berkas & Aset') + ' (' + assets.length + ')</h3>' +
-            (assets.length ? '<ul>' + assets.map(a => '<li>[' + U.escapeHtml(U.translateAssetCategory(a.category)) + '] ' + U.escapeHtml(a.file_name || '-') + ' (' + U.escapeHtml(a.uploaded_at || '-') + ')</li>').join('') + '</ul>' : '<p>' + U.escapeHtml(isEn() ? 'No assets uploaded yet.' : 'Belum ada berkas aset.') + '</p>') +
-          '</div>';
-        U.openProjectSummaryModal({
-          agencyName: d.agency_name || C.DEFAULT_AGENCY_NAME,
-          clientName: brandName,
-          projectId: d.project_id || '-',
-          backendVersion: d.backend_version || C.APP_VERSION,
-          syncVersion: d.sync_version || '',
-          lastUpdated,
-          fileSlug: d.project_id || 'proyek',
-          bodyHtml
-        });
+        if (!Api.HubState.portalData) { U.showToast(isEn() ? 'Project data is not loaded yet.' : 'Data proyek belum dimuat.'); return; }
+        openClientDocument('summary');
       });
     }
 
     document.getElementById('btn-print-invoice').addEventListener('click', () => {
-      triggerIsolatedPrint('invoice');
+      openClientDocument('invoice');
     });
+    const btnKwitansi = document.getElementById('btn-print-kwitansi');
+    if (btnKwitansi) btnKwitansi.addEventListener('click', () => openClientDocument('kwitansi'));
+    const btnSla = document.getElementById('btn-print-sla');
+    if (btnSla) btnSla.addEventListener('click', () => openClientDocument('sla'));
 
     const applySyncBtn = document.getElementById('btn-apply-portal-sync');
     if (applySyncBtn) {

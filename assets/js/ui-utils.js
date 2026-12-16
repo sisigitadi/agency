@@ -1107,9 +1107,493 @@
     });
   }
 
-  function runIsolatedPrint(bodyClass) {
+
+  // --- Dokumen klien cetak/PDF (r128): satu builder untuk pratinjau,
+  // cetak browser, dan HTML yang dikirim ke backend untuk PDF Drive.
+  // Hanya memakai data existing; field kosong jadi peringatan, bukan
+  // karangan. Tidak pernah mencetak undefined/null/NaN.
+  const PRINT_DOC_KINDS = ['proposal', 'invoice', 'kwitansi', 'sla', 'bast', 'summary', 'uat'];
+  const PRINT_DOC_FOLDER = {
+    proposal: '01_Brief_&_Proposal', sla: '01_Brief_&_Proposal',
+    invoice: '03_Invoices_&_Payments', kwitansi: '03_Invoices_&_Payments',
+    bast: '05_Deliverables_BAST', summary: '05_Deliverables_BAST', uat: '05_Deliverables_BAST'
+  };
+  const PRINT_DOC_PAGE = {
+    proposal: 'proposal', invoice: 'invoice', kwitansi: 'invoice',
+    sla: 'bast', bast: 'bast', summary: 'kickoff', uat: 'uat'
+  };
+  function docText(v) {
+    const s = String(v === undefined || v === null ? '' : v).trim();
+    return (!s || s === 'undefined' || s === 'null' || s === 'NaN') ? '' : s;
+  }
+  function docSlug(v) {
+    return docText(v).normalize('NFKD').replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^A-Za-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 80) || 'Dokumen';
+  }
+  function docDate(v, en) {
+    const s = docText(v);
+    if (!s) return '-';
+    const iso = toDateInputIso(s.slice(0, 10));
+    if (!iso) return s.slice(0, 40);
+    const p = iso.split('-');
+    const monthsId = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+    const monthsEn = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    return Number(p[2]) + ' ' + (en ? monthsEn : monthsId)[Number(p[1]) - 1] + ' ' + p[0];
+  }
+  function docNum(v) {
+    const n = Number(v);
+    return Number.isFinite(n) ? n : 0;
+  }
+  function terbilangId(n) {
+    const units = ['', 'satu', 'dua', 'tiga', 'empat', 'lima', 'enam', 'tujuh', 'delapan', 'sembilan', 'sepuluh', 'sebelas'];
+    const conv = (x) => {
+      x = Math.floor(Math.abs(x));
+      if (x < 12) return units[x];
+      if (x < 20) return conv(x - 10) + ' belas';
+      if (x < 100) return conv(Math.floor(x / 10)) + ' puluh' + (x % 10 ? ' ' + conv(x % 10) : '');
+      if (x < 200) return 'seratus' + (x % 100 ? ' ' + conv(x % 100) : '');
+      if (x < 1000) return conv(Math.floor(x / 100)) + ' ratus' + (x % 100 ? ' ' + conv(x % 100) : '');
+      if (x < 2000) return 'seribu' + (x % 1000 ? ' ' + conv(x % 1000) : '');
+      if (x < 1000000) return conv(Math.floor(x / 1000)) + ' ribu' + (x % 1000 ? ' ' + conv(x % 1000) : '');
+      if (x < 1000000000) return conv(Math.floor(x / 1000000)) + ' juta' + (x % 1000000 ? ' ' + conv(x % 1000000) : '');
+      if (x < 1000000000000) return conv(Math.floor(x / 1000000000)) + ' miliar' + (x % 1000000000 ? ' ' + conv(x % 1000000000) : '');
+      return conv(Math.floor(x / 1000000000000)) + ' triliun' + (x % 1000000000000 ? ' ' + conv(x % 1000000000000) : '');
+    };
+    const v = Math.round(Math.abs(docNum(n)));
+    if (!v) return 'nol rupiah';
+    const words = conv(v).replace(/\s+/g, ' ').trim();
+    return words.charAt(0).toUpperCase() + words.slice(1) + ' rupiah';
+  }
+  function buildPrintDocument(kind, model) {
+    const m = model || {};
+    const en = Boolean(m.en || m.lang === 'en');
+    const L = en ? {
+      proposal: 'Proposal & Statement of Work', invoice: 'Invoice', kwitansi: 'Payment Receipt',
+      sla: 'Service Level Agreement (SLA)', bast: 'Handover Report (BAST)',
+      summary: 'Project Progress Summary', uat: 'UAT Sign-off Summary',
+      docNo: 'Document No.', date: 'Date', client: 'Client', brand: 'Brand / Project',
+      project: 'Project', studio: 'Studio', contact: 'Contact', status: 'Status',
+      scopeIn: 'Included Work', scopeOut: 'Out of Scope', deliverables: 'Deliverables',
+      shared: 'Agreed work not yet written in the form', milestones: 'Stages & Timeline',
+      commercial: 'Commercial Terms', price: 'Package Value', schedule: 'Payment Schedule',
+      timeline: 'Estimated Timeline', validity: 'Proposal Validity', days: 'days from issue',
+      terms: 'Payment & Change Terms', pic: 'Client Representative', company: 'Company / Brand',
+      agreed: 'Agreement', signed: 'Signed', notSigned: 'Not signed yet', signature: 'Signature',
+      items: 'Items', qty: 'Qty', unit: 'Unit Price', subtotal: 'Subtotal', discount: 'Discount',
+      tax: 'Tax', total: 'Total', due: 'Due Date', issued: 'Issued', billTo: 'Billed To',
+      bank: 'Payment Transfer', account: 'Account', holder: 'Account Holder', notes: 'Notes',
+      paidAt: 'Paid On', receivedFrom: 'Received From', amount: 'Amount', inWords: 'In Words',
+      forPayment: 'For Payment Of', response: 'Initial Response', review: 'Review / Verification',
+      businessDays: 'business day(s)', session: 'Portal Session', hours: 'hours',
+      magic: 'WhatsApp Portal Link Validity', slaIntro: 'This SLA summarises the service commitments recorded for this project in the client portal.',
+      receiver: 'Official Receiver', role: 'Role', email: 'Email', handoverItems: 'Handover Checklist',
+      checked: 'Checked', unchecked: 'Not checked', warranty: 'Warranty / Support',
+      progress: 'Progress', invoices: 'Invoices', paid: 'Paid', remaining: 'Remaining',
+      reviewStatus: 'Document Review Status', fieldNotes: 'Field Notes', assets: 'Files & Assets',
+      tester: 'Tester', design: 'Design Review', cases: 'Test Cases', result: 'Result',
+      page: 'Page', updated: 'Updated', target: 'Target', stage: 'Stage', title: 'Title',
+      footer: 'Generated from Agency Hub project data', printDate: 'Printed',
+      warnClient: 'client name is empty', warnBrand: 'brand/project name is empty',
+      warnSow: 'proposal document number is empty', warnPrice: 'package value is empty',
+      warnSchedule: 'payment schedule is empty', warnTimeline: 'timeline is empty',
+      warnDeliverables: 'deliverables list is empty', warnInvoice: 'no invoice selected',
+      warnItems: 'invoice items are empty', warnBank: 'bank account details are incomplete',
+      warnDue: 'invoice due date is empty', warnPaid: 'paid date is empty',
+      warnReceiver: 'receiver name/role is empty', warnChecks: 'handover checklist is incomplete',
+      warnBastSig: 'BAST signature is not recorded', warnTester: 'tester name is empty',
+      warnCases: 'UAT test cases are empty or not all PASS', warnUatSig: 'UAT signature is not recorded',
+      warnStudioContact: 'studio contact is empty', warnMilestones: 'milestones are empty',
+      storedDrive: 'digital signature stored in Drive', typedSig: 'typed digital signature'
+    } : {
+      proposal: 'Proposal & Kesepakatan Kerja (SOW)', invoice: 'Tagihan / Invoice', kwitansi: 'Kwitansi Pembayaran',
+      sla: 'Perjanjian Tingkat Layanan (SLA)', bast: 'Berita Acara Serah Terima (BAST)',
+      summary: 'Ringkasan Progres Proyek', uat: 'Ringkasan Persetujuan UAT',
+      docNo: 'Nomor Dokumen', date: 'Tanggal', client: 'Klien', brand: 'Brand / Proyek',
+      project: 'Proyek', studio: 'Studio', contact: 'Kontak', status: 'Status',
+      scopeIn: 'Pekerjaan yang Termasuk', scopeOut: 'Di Luar Ruang Lingkup', deliverables: 'Hasil Pekerjaan',
+      shared: 'Pekerjaan yang sudah disepakati, belum tertulis di form', milestones: 'Tahapan & Jadwal',
+      commercial: 'Ketentuan Komersial', price: 'Nilai Paket', schedule: 'Tahap Pembayaran',
+      timeline: 'Estimasi Pengerjaan', validity: 'Masa Berlaku Proposal', days: 'hari sejak diterbitkan',
+      terms: 'Ketentuan Pembayaran & Perubahan', pic: 'Penanggung Jawab Klien', company: 'Perusahaan / Brand',
+      agreed: 'Persetujuan', signed: 'Sudah ditandatangani', notSigned: 'Belum ditandatangani', signature: 'Tanda Tangan',
+      items: 'Rincian', qty: 'Jml', unit: 'Harga Satuan', subtotal: 'Subtotal', discount: 'Diskon',
+      tax: 'Pajak', total: 'Total', due: 'Jatuh Tempo', issued: 'Terbit', billTo: 'Ditagihkan Kepada',
+      bank: 'Transfer Pembayaran', account: 'No. Rekening', holder: 'Atas Nama', notes: 'Catatan',
+      paidAt: 'Tanggal Lunas', receivedFrom: 'Telah Diterima Dari', amount: 'Jumlah', inWords: 'Terbilang',
+      forPayment: 'Untuk Pembayaran', response: 'Respons Awal', review: 'Peninjauan / Verifikasi',
+      businessDays: 'hari kerja', session: 'Sesi Portal', hours: 'jam',
+      magic: 'Masa Berlaku Link Portal WhatsApp', slaIntro: 'SLA ini merangkum komitmen layanan yang tercatat untuk proyek ini di portal klien.',
+      receiver: 'Penerima Resmi', role: 'Jabatan', email: 'Email', handoverItems: 'Daftar Periksa Serah Terima',
+      checked: 'Sudah dicek', unchecked: 'Belum dicek', warranty: 'Garansi / Dukungan',
+      progress: 'Progres', invoices: 'Tagihan', paid: 'Sudah Dibayar', remaining: 'Sisa',
+      reviewStatus: 'Status Peninjauan Dokumen', fieldNotes: 'Catatan Lapangan', assets: 'Berkas & Aset',
+      tester: 'Penguji', design: 'Peninjauan Desain', cases: 'Kasus Uji', result: 'Hasil',
+      page: 'Halaman', updated: 'Pembaruan', target: 'Target', stage: 'Tahap', title: 'Judul',
+      footer: 'Dibuat dari data proyek Agency Hub', printDate: 'Dicetak',
+      warnClient: 'nama klien kosong', warnBrand: 'nama brand/proyek kosong',
+      warnSow: 'nomor dokumen proposal kosong', warnPrice: 'nilai paket kosong',
+      warnSchedule: 'tahap pembayaran kosong', warnTimeline: 'estimasi pengerjaan kosong',
+      warnDeliverables: 'daftar hasil pekerjaan kosong', warnInvoice: 'belum ada invoice dipilih',
+      warnItems: 'rincian invoice kosong', warnBank: 'data rekening bank belum lengkap',
+      warnDue: 'jatuh tempo invoice kosong', warnPaid: 'tanggal lunas kosong',
+      warnReceiver: 'nama/jabatan penerima kosong', warnChecks: 'daftar periksa serah terima belum lengkap',
+      warnBastSig: 'tanda tangan BAST belum tercatat', warnTester: 'nama penguji kosong',
+      warnCases: 'kasus uji UAT kosong atau belum semua PASS', warnUatSig: 'tanda tangan UAT belum tercatat',
+      warnStudioContact: 'kontak studio kosong', warnMilestones: 'tahapan proyek kosong',
+      storedDrive: 'tanda tangan digital tersimpan di Drive', typedSig: 'tanda tangan digital ketik nama'
+    };
+    const k = PRINT_DOC_KINDS.indexOf(kind) >= 0 ? kind : 'summary';
+    const cfg = m.project_config || m.config || {};
+    const com = m.commercial || {};
+    const nums = clientNumbers(m.client_numbers || m.settings || {});
+    const agency = docText(m.agency_name || m.agencyName) || 'Agency Hub Studio';
+    const client = docText(m.client_name || m.clientName);
+    const brand = docText(m.brand_name || m.brandName || cfg.brand_name) || client;
+    const projectId = docText(m.project_id || m.projectId);
+    const inv = m.invoice || null;
+    const invoices = Array.isArray(m.invoices) ? m.invoices : (inv ? [inv] : []);
+    const states = m.latest_states || m.latestStates || {};
+    const warnings = [];
+    const warn = (cond, msg) => { if (cond && warnings.indexOf(msg) < 0) warnings.push(msg); };
+    warn(!client, L.warnClient);
+    warn(!brand, L.warnBrand);
+    const today = docDate(m.generated_at || m.generatedAt || new Date().toISOString(), en);
+    let docNo = projectId || '-';
+    if (k === 'proposal' || k === 'sla') docNo = docText(com.sow_number) || (projectId ? 'SOW/' + projectId : '-');
+    if ((k === 'invoice' || k === 'kwitansi') && inv) docNo = docText(inv.invoice_no) || '-';
+    if (k === 'bast') docNo = projectId ? 'BAST/' + projectId : '-';
+    if (k === 'uat') docNo = projectId ? 'UAT/' + projectId : '-';
+    if (k === 'summary') docNo = projectId ? 'RINGKASAN/' + projectId : '-';
+    const esc = escapeHtml;
+    const val = (v) => esc(docText(v) || '-');
+    const list = (arr) => (Array.isArray(arr) ? arr : []).map(x => docText(typeof x === 'string' ? x : (x && (x.name || x.label || x.title)))).filter(Boolean);
+    const deliverables = (Array.isArray(cfg.deliverables) ? cfg.deliverables : []).map(d =>
+      typeof d === 'string' ? { code: '', name: d } : { code: docText(d && d.code), name: docText(d && (d.name || d.label)) }
+    ).filter(d => d.name);
+    const shared = (Array.isArray(cfg.shared_deliverables) ? cfg.shared_deliverables : [])
+      .map(x => docText(x && x.name)).filter(Boolean);
+    const phases = (m.milestones && Array.isArray(m.milestones.phases)) ? m.milestones.phases : [];
+    const statePayload = (page) => (states[page] && states[page].payload) || {};
+    const sigLine = (page) => {
+      const st = states[page] || {};
+      const p = st.payload || {};
+      const name = docText(p.signatureTypedName || st.signature_name || p.picName || p.receiverName || p.testerName);
+      const when = docText(p.signatureUpdatedAt || st.updated_at);
+      if (!name && !p.signatureStoredInDrive && !p.signatureDataUrl) return L.notSigned;
+      const how = p.signatureStoredInDrive ? L.storedDrive : (p.signatureMode === 'type' ? L.typedSig : L.signed);
+      return [name, how, when ? docDate(when, en) : ''].filter(Boolean).join(' · ');
+    };
+    const section = (title, body) => body ? '<section class="print-doc-section"><h2>' + esc(title) + '</h2>' + body + '</section>' : '';
+    const ul = (items) => items.length ? '<ul class="print-doc-list">' + items.map(x => '<li>' + esc(x) + '</li>').join('') + '</ul>' : '';
+    const kv = (pairs) => '<table class="print-doc-kv"><tbody>' + pairs.filter(p => p && p[1] !== undefined && p[1] !== null && String(p[1]) !== '')
+      .map(p => '<tr><th>' + esc(p[0]) + '</th><td>' + p[1] + '</td></tr>').join('') + '</tbody></table>';
+    const table = (heads, rows) => rows.length
+      ? '<table class="print-doc-table"><thead><tr>' + heads.map(h => '<th>' + esc(h) + '</th>').join('') + '</tr></thead><tbody>' +
+        rows.map(r => '<tr>' + r.map(c => '<td>' + c + '</td>').join('') + '</tr>').join('') + '</tbody></table>' : '';
+    const deliverableRows = deliverables.map(d => [esc(d.code || '-'), esc(d.name)])
+      .concat(shared.map(name => [esc(en ? 'Agreed' : 'Disepakati'), esc(name) + ' <span class="print-doc-note">(' + esc(L.shared) + ')</span>']));
+    const milestoneRows = phases.filter(ph => ph && ph.enabled !== false).map(ph => [
+      esc(docText(ph.phase) || '-'), esc(docText(ph.title) || '-'),
+      esc(docDate(ph.target_date, en)), esc(translateStatusLabel(ph.status || '-'))
+    ]);
+    const invoiceTotals = (invoice) => {
+      const items = invoice && Array.isArray(invoice.items) ? invoice.items : [];
+      const itemSubtotal = items.reduce((s, it) => s + docNum(it.qty) * docNum(it.unit_price), 0);
+      const subtotal = docNum(invoice && invoice.subtotal) || itemSubtotal;
+      const discount = docNum(invoice && invoice.discount);
+      const taxPct = docNum(invoice && invoice.tax_pct);
+      const tax = Math.max(0, subtotal - discount) * taxPct / 100;
+      const total = docNum(invoice && invoice.grand_total) || Math.max(0, subtotal - discount + tax);
+      return { items, subtotal, discount, taxPct, tax, total };
+    };
+    let body = '';
+    let stamp = '';
+    if (k === 'proposal') {
+      const p = statePayload('proposal');
+      warn(!docText(com.sow_number), L.warnSow);
+      warn(!docText(com.package_price), L.warnPrice);
+      warn(!docText(com.dp_percent), L.warnSchedule);
+      warn(!docText(com.timeline_note), L.warnTimeline);
+      warn(!deliverables.length && !shared.length, L.warnDeliverables);
+      body += section(L.commercial, kv([
+        [L.price, esc(formatPriceDisplay(com.package_price))],
+        [L.schedule, val(com.dp_percent)], [L.timeline, val(com.timeline_note)],
+        [L.validity, esc(nums.proposal_validity_days + ' ' + L.days)],
+        [L.company, val(p.company || brand)],
+        [L.pic, val([p.picName, p.picRole].filter(Boolean).join(' · '))],
+        [L.agreed, esc(p.agreed ? L.signed : L.notSigned)]
+      ]));
+      body += section(L.scopeIn, ul(list(cfg.in_scope)));
+      body += section(L.deliverables, table([en ? 'Code' : 'Kode', L.title], deliverableRows));
+      body += section(L.scopeOut, ul(list(cfg.out_scope)));
+      body += section(L.milestones, table([L.stage, L.title, L.target, L.status], milestoneRows));
+      body += section(L.terms, renderPaymentTermsHtml(com.payment_terms || '', en ? 'en' : 'id'));
+      if (docText(p.notes)) body += section(L.notes, '<p>' + esc(p.notes) + '</p>');
+    } else if (k === 'invoice' || k === 'kwitansi') {
+      warn(!inv, L.warnInvoice);
+      const t = invoiceTotals(inv);
+      const bank = Object.assign({}, m.developer_bank || m.bank || {}, (inv && inv.payment_info) || {});
+      warn(inv && !t.items.length, L.warnItems);
+      warn(inv && (!docText(bank.bank) || !docText(bank.account_no) || !docText(bank.holder_name)), L.warnBank);
+      warn(inv && k === 'invoice' && !docText(inv.due_date), L.warnDue);
+      warn(inv && k === 'kwitansi' && !docText(inv.paid_at), L.warnPaid);
+      if (inv && String(inv.status || '').toUpperCase() === 'PAID') {
+        stamp = '<div class="print-doc-stamp">' + esc(en ? 'PAID' : 'LUNAS') +
+          (inv.paid_at ? '<span>' + esc(docDate(inv.paid_at, en)) + '</span>' : '') + '</div>';
+      } else if (inv) {
+        stamp = '<div class="print-doc-stamp is-unpaid">' + esc(translateStatusLabel(inv.status || 'UNPAID')) + '</div>';
+      }
+      if (k === 'kwitansi') {
+        body += section(L.forPayment, kv([
+          [L.receivedFrom, val(client)], [L.brand, val(brand)],
+          [L.amount, '<strong>' + esc(formatIdr(t.total)) + '</strong>'],
+          [L.inWords, esc(en ? formatIdr(t.total) : terbilangId(t.total))],
+          [L.forPayment, val(inv && inv.title)], [L.paidAt, esc(docDate(inv && inv.paid_at, en))],
+          [L.status, esc(translateStatusLabel((inv && inv.status) || '-'))]
+        ]));
+      } else {
+        body += section(L.billTo, kv([
+          [L.client, val(client)], [L.brand, val(brand)],
+          [L.title, val(inv && inv.title)], [L.issued, esc(docDate(inv && inv.issue_date, en))],
+          [L.due, esc(docDate(inv && inv.due_date, en))],
+          [L.status, esc(translateStatusLabel((inv && inv.status) || '-'))]
+        ]));
+      }
+      body += section(L.items, table([L.items, L.qty, L.unit, L.subtotal],
+        t.items.map(it => [
+          '<strong>' + esc(docText(it.description) || '-') + '</strong>' +
+            (docText(it.note) ? '<div class="print-doc-note">' + esc(it.note) + '</div>' : ''),
+          esc(docText(it.qty) || '0'), esc(formatIdr(it.unit_price)),
+          '<strong>' + esc(formatIdr(docNum(it.qty) * docNum(it.unit_price))) + '</strong>'
+        ])));
+      body += section(L.total, kv([
+        [L.subtotal, esc(formatIdr(t.subtotal))],
+        [L.discount, esc(formatIdr(-t.discount))],
+        [L.tax + ' (' + t.taxPct + '%)', esc(formatIdr(t.tax))],
+        [L.total, '<strong>' + esc(formatIdr(t.total)) + '</strong>'],
+        [L.inWords, esc(en ? formatIdr(t.total) : terbilangId(t.total))]
+      ]));
+      if (k === 'invoice') {
+        body += section(L.bank, kv([
+          [en ? 'Bank' : 'Bank', val(bank.bank)], [L.account, val(bank.account_no)],
+          [L.holder, val(bank.holder_name)], [L.notes, val(bank.notes)]
+        ]));
+      }
+      if (inv && docText(inv.admin_note)) body += section(L.notes, '<p>' + esc(inv.admin_note) + '</p>');
+    } else if (k === 'sla') {
+      warn(!docText(com.developer_contact || m.agency_whatsapp), L.warnStudioContact);
+      warn(!deliverables.length && !shared.length, L.warnDeliverables);
+      body += '<p class="print-doc-intro">' + esc(L.slaIntro) + '</p>';
+      body += section('SLA', kv([
+        [L.response, esc(nums.sla_response_business_days + ' ' + L.businessDays)],
+        [L.review, esc(nums.sla_review_business_days + ' ' + L.businessDays)],
+        [L.validity, esc(nums.proposal_validity_days + ' ' + L.days)],
+        [L.session, esc(nums.client_session_max_hours + ' ' + L.hours)],
+        [L.magic, esc(nums.magic_link_validity_days + ' ' + (en ? 'days' : 'hari'))],
+        [L.price, esc(formatPriceDisplay(com.package_price))],
+        [L.schedule, val(com.dp_percent)], [L.timeline, val(com.timeline_note)],
+        [L.contact, val(com.developer_contact || m.agency_whatsapp)]
+      ]));
+      body += section(L.deliverables, table([en ? 'Code' : 'Kode', L.title], deliverableRows));
+      body += section(L.milestones, table([L.stage, L.title, L.target, L.status], milestoneRows));
+      body += section(L.terms, renderPaymentTermsHtml(com.payment_terms || '', en ? 'en' : 'id'));
+    } else if (k === 'bast') {
+      const p = statePayload('bast');
+      const items = list((cfg.checklists || {}).bast);
+      const checks = Array.isArray(p.checks) ? p.checks : [];
+      warn(!docText(p.receiverName) || !docText(p.receiverRole), L.warnReceiver);
+      warn(!items.length || checks.length < items.length || !checks.every(Boolean), L.warnChecks);
+      warn(sigLine('bast') === L.notSigned, L.warnBastSig);
+      warn(!deliverables.length && !shared.length, L.warnDeliverables);
+      const warranty = items.filter(x => /garansi|warranty|dukungan|support/i.test(x));
+      body += section(L.receiver, kv([
+        [L.receiver, val(p.receiverName)], [L.role, val(p.receiverRole)],
+        [L.email, val(p.receiverEmail || m.client_email)],
+        [en ? 'Received Address / Access' : 'Alamat / Akses yang Diterima', val(p.storeUrl)],
+        [L.signature, esc(sigLine('bast'))]
+      ]));
+      body += section(L.handoverItems, table([L.handoverItems, L.status],
+        items.map((item, i) => [esc(item), esc(checks[i] ? L.checked : L.unchecked)])));
+      body += section(L.deliverables, table([en ? 'Code' : 'Kode', L.title], deliverableRows));
+      if (warranty.length) body += section(L.warranty, ul(warranty));
+    } else if (k === 'uat') {
+      const p = statePayload('uat');
+      const chk = cfg.checklists || {};
+      const designCfg = Array.isArray(chk.uat_design) ? chk.uat_design : [];
+      const casesCfg = Array.isArray(chk.uat_cases) ? chk.uat_cases : [];
+      const design = Array.isArray(p.design) ? p.design : [];
+      const cases = Array.isArray(p.cases) ? p.cases : [];
+      warn(!docText(p.testerName), L.warnTester);
+      warn(!casesCfg.length || cases.length < casesCfg.length || !cases.every(x => String(x.status || '').toUpperCase() === 'PASS'), L.warnCases);
+      warn(sigLine('uat') === L.notSigned, L.warnUatSig);
+      const mergeRows = (defs, vals) => defs.map((d, i) => {
+        const v = vals.find(x => x && x.id === d.id) || vals[i] || {};
+        return [esc(docText(d.id) || '-'), esc(docText(d.label) || '-'),
+          esc(translateStatusLabel(v.status || '-')), esc(docText(v.note) || '-')];
+      });
+      body += section(L.tester, kv([
+        [L.tester, val(p.testerName)], [L.email, val(p.testerEmail || m.client_email)],
+        [L.signature, esc(sigLine('uat'))]
+      ]));
+      body += section(L.design, table([en ? 'Code' : 'Kode', L.title, L.result, L.notes], mergeRows(designCfg, design)));
+      body += section(L.cases, table([en ? 'Code' : 'Kode', L.title, L.result, L.notes], mergeRows(casesCfg, cases)));
+    } else {
+      warn(!phases.length, L.warnMilestones);
+      const paidTotal = invoices.filter(x => String(x.status || '').toUpperCase() === 'PAID')
+        .reduce((s, x) => s + invoiceTotals(x).total, 0);
+      const openTotal = invoices.filter(x => ['PAID', 'VOID'].indexOf(String(x.status || '').toUpperCase()) < 0)
+        .reduce((s, x) => s + invoiceTotals(x).total, 0);
+      body += section(L.commercial, kv([
+        [L.price, esc(formatPriceDisplay(com.package_price))], [L.schedule, val(com.dp_percent)],
+        [L.timeline, val(com.timeline_note)], [L.paid, esc(formatIdr(paidTotal))],
+        [L.remaining, esc(formatIdr(openTotal))], [L.updated, esc(docDate(m.updated_at, en))]
+      ]));
+      body += section(L.milestones, table([L.stage, L.title, L.target, L.status], milestoneRows));
+      body += section(L.deliverables, table([en ? 'Code' : 'Kode', L.title], deliverableRows));
+      body += section(L.invoices, table([L.docNo, L.title, L.due, L.total, L.status],
+        invoices.map(x => [esc(docText(x.invoice_no) || '-'), esc(docText(x.title) || '-'),
+          esc(docDate(x.due_date, en)), esc(formatIdr(invoiceTotals(x).total)),
+          esc(translateStatusLabel(x.status || '-'))])));
+      const rev = m.review_status || {};
+      const revRows = Object.keys(rev).map(page => [esc(page), esc(translateStatusLabel((rev[page] && rev[page].status) || '-')),
+        esc(docDate(rev[page] && rev[page].updated_at, en))]);
+      body += section(L.reviewStatus, table([L.page, L.status, L.updated], revRows));
+      const notes = Array.isArray(m.margin_notes) ? m.margin_notes : (Array.isArray(cfg.margin_notes) ? cfg.margin_notes : []);
+      body += section(L.fieldNotes, ul(notes.map(n => '[' + docText(n.tag || 'CATATAN') + '] ' + docText(n.text))));
+      const assets = Array.isArray(m.assets) ? m.assets : [];
+      body += section(L.assets, ul(assets.map(a => docText(a.file_name || a.name))));
+    }
+    const studioName = docText(com.developer_name) || agency;
+    const clientSigName = docText((statePayload(k === 'bast' ? 'bast' : k === 'uat' ? 'uat' : 'proposal').picName) ||
+      statePayload('bast').receiverName || statePayload('uat').testerName || client);
+    const signatures = (k === 'invoice' || k === 'kwitansi' || k === 'summary') ? '' :
+      '<div class="print-doc-signatures">' +
+        '<div><div class="print-doc-note">' + esc(L.studio) + '</div><div class="print-doc-sig-space"></div>' +
+          '<strong>' + esc(studioName) + '</strong></div>' +
+        '<div><div class="print-doc-note">' + esc(L.client) + '</div><div class="print-doc-sig-space"></div>' +
+          '<strong>' + esc(clientSigName || '-') + '</strong>' +
+          '<div class="print-doc-note">' + esc(sigLine(k === 'sla' ? 'proposal' : k)) + '</div></div>' +
+      '</div>';
+    const title = L[k];
+    const filename = docSlug(title.split('(')[0]) + '-' + docSlug(docNo) + '-' + docSlug(brand || client || projectId);
+    const html =
+      '<article class="print-doc" data-doc-kind="' + esc(k) + '">' + stamp +
+        '<header class="print-doc-head">' +
+          '<img class="print-doc-logo" src="assets/img/logo-192.png" alt="" width="56" height="56">' +
+          '<div class="print-doc-head-main"><div class="print-doc-agency">' + esc(agency) + '</div>' +
+            '<div class="print-doc-note">' + esc(docText(m.agency_tagline || m.agencyTagline)) + '</div>' +
+            '<h1>' + esc(title) + '</h1></div>' +
+          '<div class="print-doc-head-meta"><div>' + esc(L.docNo) + ': <strong>' + esc(docNo) + '</strong></div>' +
+            '<div>' + esc(L.date) + ': ' + esc(today) + '</div>' +
+            '<div>' + esc(L.project) + ': ' + esc(projectId || '-') + '</div></div>' +
+        '</header>' +
+        '<section class="print-doc-identity">' + kv([
+          [L.client, val(client)], [L.brand, val(brand)],
+          [L.email, val(m.client_email || m.clientEmail)],
+          [L.studio, val(studioName)],
+          [L.contact, val(com.developer_contact || m.agency_whatsapp)]
+        ]) + '</section>' + body + signatures +
+        '<footer class="print-doc-footer"><span>' + esc(docNo) + ' · ' + esc(projectId || '-') + '</span>' +
+          '<span>' + esc(L.footer) + ' · ' + esc(L.printDate) + ' ' + esc(today) + '</span></footer>' +
+      '</article>';
+    return {
+      kind: k, title: title, docNo: docNo, filename: filename,
+      folder: PRINT_DOC_FOLDER[k], page: PRINT_DOC_PAGE[k],
+      warnings: warnings, html: html,
+      standaloneHtml: buildStandalonePrintHtml(title, html)
+    };
+  }
+  function buildStandalonePrintHtml(title, bodyHtml) {
+    const css = [
+      '@page{size:A4;margin:14mm 12mm 16mm}',
+      'body{font-family:Arial,Helvetica,sans-serif;color:#1B1712;font-size:11pt;line-height:1.45;margin:0}',
+      '.print-doc{position:relative}.print-doc-head{display:flex;gap:14px;border-bottom:2px solid #1B1712;padding-bottom:10px;margin-bottom:14px}',
+      '.print-doc-logo{width:56px;height:56px}.print-doc-head-main{flex:1}.print-doc-agency{font-size:18pt;font-weight:700}',
+      '.print-doc h1{font-size:16pt;margin:4px 0 0}.print-doc h2{font-size:12pt;margin:16px 0 7px;break-after:avoid}',
+      '.print-doc-head-meta{text-align:right;font-size:9.5pt}.print-doc-note{color:#5A4E42;font-size:9pt}',
+      '.print-doc-kv,.print-doc-table{width:100%;border-collapse:collapse;margin:4px 0 10px}',
+      '.print-doc-kv th,.print-doc-kv td,.print-doc-table th,.print-doc-table td{border:1px solid #C8BFB3;padding:6px 8px;text-align:left;vertical-align:top}',
+      '.print-doc-kv th{width:28%;background:#FAF6EC}.print-doc-table th{background:#EFE6D5}',
+      '.print-doc-table thead{display:table-header-group}.print-doc-table tr{break-inside:avoid}',
+      '.print-doc-list{margin:4px 0 10px;padding-left:20px}.print-doc-list li{margin:3px 0}',
+      '.print-doc-stamp{position:absolute;top:72px;right:18px;border:3px solid #166534;color:#166534;padding:6px 14px;font-weight:800;transform:rotate(-7deg);text-align:center}',
+      '.print-doc-stamp span{display:block;font-size:8pt}.print-doc-stamp.is-unpaid{border-color:#9A3412;color:#9A3412}',
+      '.print-doc-signatures{display:flex;gap:48px;margin-top:28px;break-inside:avoid}.print-doc-signatures>div{flex:1}',
+      '.print-doc-sig-space{height:64px;border-bottom:1px solid #1B1712;margin-bottom:6px}',
+      '.print-doc-footer{display:flex;justify-content:space-between;gap:16px;border-top:1px solid #C8BFB3;margin-top:24px;padding-top:7px;font-size:8.5pt;color:#5A4E42}',
+      '.terms-list{margin:4px 0 10px;padding-left:20px}.terms-para{margin:4px 0}'
+    ].join('\n');
+    return '<!doctype html><html><head><meta charset="utf-8"><title>' + escapeHtml(title || 'Dokumen') +
+      '</title><style>' + css + '</style></head><body>' + String(bodyHtml || '') + '</body></html>';
+  }
+  let currentPrintDoc = null;
+  function openPrintDocumentPreview(doc) {
+    if (!doc || !doc.html) return;
+    currentPrintDoc = doc;
+    const titleEl = document.getElementById('project-summary-title');
+    const metaEl = document.getElementById('project-summary-meta');
+    const sheetEl = document.getElementById('project-summary-sheet');
+    if (!sheetEl) return;
+    const en = global.AgencyHubI18n && typeof global.AgencyHubI18n.getLang === 'function' &&
+      global.AgencyHubI18n.getLang() === 'en';
+    if (titleEl) titleEl.textContent = (en ? 'Print Preview: ' : 'Pratinjau Dokumen: ') + doc.title;
+    if (metaEl) {
+      metaEl.innerHTML = '<span class="badge badge-neutral">' + escapeHtml(doc.docNo || '-') + '</span>' +
+        (doc.warnings && doc.warnings.length
+          ? ' <span class="badge badge-warn">' + escapeHtml(en ? 'Check missing fields' : 'Periksa field kosong') + '</span>' : '');
+    }
+    const warnHtml = doc.warnings && doc.warnings.length
+      ? '<div class="alert alert-warn no-print" role="alert"><strong>' +
+        escapeHtml(en ? 'Some fields are still empty:' : 'Ada field yang masih kosong:') + '</strong><ul>' +
+        doc.warnings.map(w => '<li>' + escapeHtml(w) + '</li>').join('') + '</ul>' +
+        escapeHtml(en ? 'You will be asked to confirm before printing.' : 'Anda akan diminta konfirmasi sebelum mencetak.') + '</div>'
+      : '';
+    sheetEl.innerHTML = warnHtml + doc.html;
+    bindPrintPreviewButtons();
+    openModalAccessible('project-summary-modal', 'btn-summary-download-pdf');
+  }
+  function bindPrintPreviewButtons() {
+    const btnPdf = document.getElementById('btn-summary-download-pdf');
+    if (btnPdf && !btnPdf.dataset.bound) {
+      btnPdf.dataset.bound = '1';
+      btnPdf.addEventListener('click', () => {
+        const doc = currentPrintDoc;
+        if (!doc) { runIsolatedPrint('printing-summary'); return; }
+        const doPrint = () => runIsolatedPrint('printing-doc', { title: doc.filename });
+        if (doc.warnings && doc.warnings.length) {
+          const en = global.AgencyHubI18n && typeof global.AgencyHubI18n.getLang === 'function' &&
+            global.AgencyHubI18n.getLang() === 'en';
+          openConfirmModal({
+            title: en ? 'Print with empty fields?' : 'Cetak dengan field kosong?',
+            desc: (en ? 'Still empty: ' : 'Masih kosong: ') + doc.warnings.join('; ') +
+              (en ? '. Empty fields print as "-".' : '. Field kosong tercetak sebagai "-".'),
+            okLabel: en ? 'Print anyway' : 'Tetap Cetak',
+            onConfirm: doPrint
+          });
+        } else doPrint();
+      });
+    }
+    const btnClose = document.getElementById('btn-close-summary-modal');
+    if (btnClose && !btnClose.dataset.bound) {
+      btnClose.dataset.bound = '1';
+      btnClose.addEventListener('click', () => closeModalAccessible('project-summary-modal'));
+    }
+  }
+  function appendDocumentWaLines(message, templateText, driveLine, berlaku) {
+    let msg = String(message || '').trim();
+    const tpl = String(templateText || '');
+    const drive = String(driveLine || '').trim();
+    if (drive && !/\{drive\}/i.test(tpl) && msg.indexOf(drive) < 0) {
+      msg = msg ? msg + '\n' + drive : drive;
+    }
+    return appendMagicExpiryLine(msg, tpl, berlaku);
+  }
+
+  function runIsolatedPrint(bodyClass, opts) {
     if (!bodyClass) return;
     document.body.classList.add(bodyClass);
+    const prevTitle = document.title;
+    if (opts && opts.title) document.title = String(opts.title);
     let cleaned = false;
     const mql = typeof window.matchMedia === 'function' ? window.matchMedia('print') : null;
     const onMediaChange = (ev) => {
@@ -1123,6 +1607,7 @@
       if (mql && mql.matches) return;
       cleaned = true;
       document.body.classList.remove(bodyClass);
+      if (opts && opts.title) document.title = prevTitle;
       window.removeEventListener('afterprint', cleanup);
       window.removeEventListener('focus', onFocusCleanup);
       if (mql && typeof mql.removeEventListener === 'function') mql.removeEventListener('change', onMediaChange);
@@ -1182,20 +1667,10 @@
         '</div>' +
       '</div>';
 
+    currentPrintDoc = null;
     sheetEl.innerHTML = printHeadHtml + (o.bodyHtml || '');
 
-    const btnPdf = document.getElementById('btn-summary-download-pdf');
-    if (btnPdf && !btnPdf.dataset.bound) {
-      btnPdf.dataset.bound = '1';
-      btnPdf.addEventListener('click', () => {
-        runIsolatedPrint('printing-summary');
-      });
-    }
-    const btnClose = document.getElementById('btn-close-summary-modal');
-    if (btnClose && !btnClose.dataset.bound) {
-      btnClose.dataset.bound = '1';
-      btnClose.addEventListener('click', () => closeModalAccessible('project-summary-modal'));
-    }
+    bindPrintPreviewButtons();
 
     openModalAccessible('project-summary-modal', 'btn-summary-download-pdf');
   }
@@ -1696,6 +2171,14 @@
     isMagicClientTurn,
     formatDateTimeWib,
     magicExpiryLine,
-    appendMagicExpiryLine
+    appendMagicExpiryLine,
+    buildPrintDocument,
+    buildStandalonePrintHtml,
+    openPrintDocumentPreview,
+    appendDocumentWaLines,
+    terbilangId,
+    PRINT_DOC_KINDS,
+    PRINT_DOC_FOLDER,
+    PRINT_DOC_PAGE
   };
 })(window);

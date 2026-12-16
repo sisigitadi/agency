@@ -1,5 +1,13 @@
 # Riwayat Perubahan (Changelog)
 
+## Dokumen Klien PDF ke Drive + Unduh Bebas Arsip (2026-12-16, aset r128, backend r103)
+
+- Workspace Pengembang → Tab Proyek kini punya kartu **Dokumen Klien (PDF ke Drive Proyek)** di bawah tombol WhatsApp proyek: Proposal & SOW, Invoice terbaru, Kwitansi invoice lunas, SLA, BAST, Ringkasan Progres, dan Persetujuan UAT (bila checklist UAT ada). Semua dibuat dari data existing lewat satu builder yang sama untuk pratinjau, cetak browser A4, dan PDF Drive; field kritis kosong diperingatkan sebelum cetak/buat PDF dan tercetak sebagai `-`, tanpa karangan.
+- **Buat/Perbarui PDF** menyimpan file PDF asli berversi (`-v1`, `-v2`, dst.; versi lama tidak ditimpa) ke subfolder Drive proyek yang sudah ada: Proposal/SLA → `01_Brief_&_Proposal`, Invoice/Kwitansi → `03_Invoices_&_Payments`, BAST/Ringkasan/UAT → `05_Deliverables_BAST`. Status versi, waktu, folder, dan mode berbagi tampil per dokumen, lengkap dengan Buka di Drive, Salin Link Drive, Kirim WA, dan Cabut Berbagi.
+- Berbagi bawaan file PDF: siapa pun yang punya link file itu bisa melihat & mengunduh untuk arsip klien tanpa kedaluwarsa (folder proyek tetap privat, unduhan penonton tidak dimatikan); bisa diganti hanya email klien atau privat sebelum membuat, dan dicabut kapan pun dari workspace. Yang kedaluwarsa 2 hari hanya magic link portal, bukan link dokumen.
+- Template WhatsApp baru yang bisa diedit **Dokumen PDF Siap (Drive)** (`document_ready`) dengan placeholder `{dokumen}` dan `{drive}`; Kirim WA dari kartu dokumen menyertakan info dokumen, link Drive, magic link portal tahap terkait, dan kalimat masa berlaku portal. Template tersimpan tanpa `{drive}`/`{berlaku}` tetap mendapat baris itu otomatis.
+- Portal klien: halaman Progres menampilkan daftar **Dokumen Proyek (PDF)** dengan tombol Unduh PDF bebas arsip setelah login PIN/magic link; tombol cetak proposal, invoice, BAST, ringkasan memakai builder yang sama dengan pengembang, ditambah Kwitansi PDF pada invoice lunas dan SLA PDF di halaman Serah Terima. Nama file Save-as-PDF bersih, misalnya `Invoice-<nomor>-<brand>`.
+
 ## Magic Link WhatsApp Portal Klien (2026-12-16, aset r127, backend r102)
 
 - Tombol WhatsApp untuk tahap yang harus dikerjakan klien (proposal, tagihan DP/pelunasan, data, progres giliran klien, selesai, pengingat jadwal) kini membuat magic link portal tanpa PIN yang langsung membuka halaman tahap terkait. Masa berlaku bawaan 2 hari sejak tombol diklik dan bisa diubah pengembang di Pengaturan → Angka yang Tampil ke Klien (1–30 hari); tanggal/jam kedaluwarsa WIB tertulis di pesan lewat placeholder `{berlaku}` (template tersimpan tanpa placeholder itu tetap mendapat kalimat masa berlaku otomatis).

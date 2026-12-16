@@ -5,7 +5,7 @@
  */
 
 const BACKEND_VERSION = '2.0.0';
-const BACKEND_REVISION = '2026-12-16-r102';
+const BACKEND_REVISION = '2026-12-16-r103';
 // Angka yang tampil ke klien (SLA, masa berlaku proposal, sesi portal,
 // ambang stale) TIDAK paten di kode: nilainya diatur pengembang di
 // Workspace Pengembang -> Pengaturan, tersimpan di sheet Settings, dan
@@ -24,7 +24,7 @@ const DEFAULT_STALE_THRESHOLD_BUSINESS_DAYS = 1;
 // Teks aktif diatur pengembang di Pengaturan, tersimpan sebagai JSON di
 // Settings WA_TEMPLATES_JSON; konstanta ini hanya fallback bila kosong.
 // Placeholder: {nama} {proyek} {nomor} {status} {aksi} {batas} {portal}
-// {total} {tahap} {sla} {validitas} {studio} {bank} {berlaku}. {berlaku}
+// {total} {tahap} {sla} {validitas} {studio} {bank} {berlaku} {dokumen} {drive}. {berlaku}
 // adalah kalimat masa berlaku magic link WhatsApp (hanya template aksi
 // klien). Pesan hanya
 // prefilled lewat tautan wa.me, tidak pernah terkirim otomatis.
@@ -61,6 +61,10 @@ const DEFAULT_WA_TEMPLATES = {
   "event_reminder": {
     "id": "Halo {nama}, pengingat jadwal {proyek} ({nomor}).\nTahap: {tahap}\nTanggal: {batas}\nStatus: {status}\nYang dibutuhkan: mohon konfirmasi {aksi}\nBuka halaman: {portal}\n{berlaku}",
     "en": "Hello {nama}, a schedule reminder for {proyek} ({nomor}).\nStage: {tahap}\nDate: {batas}\nStatus: {status}\nWhat is needed: please confirm {aksi}\nOpen page: {portal}\n{berlaku}"
+  },
+  "document_ready": {
+    "id": "Halo {nama}, dokumen {dokumen} untuk {proyek} sudah siap.\nNomor: {nomor}\nTahap: {tahap}\nStatus: {status}\nYang dibutuhkan: {aksi}\nTotal: {total}\nBatas: {batas}\nDokumen PDF: {drive}\nBuka portal: {portal}\n{berlaku}",
+    "en": "Hello {nama}, the {dokumen} document for {proyek} is ready.\nNumber: {nomor}\nStage: {tahap}\nStatus: {status}\nWhat is needed: {aksi}\nTotal: {total}\nDeadline: {batas}\nPDF document: {drive}\nOpen portal: {portal}\n{berlaku}"
   },
   "client_proposal_question": {
     "id": "Halo {studio}, saya {nama} dari proyek {proyek} ({nomor}).\nStatus proposal: {status}\nSaya ingin bertanya tentang proposalnya:\n",
@@ -4018,6 +4022,41 @@ function normalizeSharedDeliverables_(raw) {
   return out;
 }
 
+
+const GENERATED_DOC_KINDS = ['proposal', 'invoice', 'kwitansi', 'sla', 'bast', 'summary', 'uat'];
+const GENERATED_DOC_FOLDERS = {
+  proposal: '01_Brief_&_Proposal', sla: '01_Brief_&_Proposal',
+  invoice: '03_Invoices_&_Payments', kwitansi: '03_Invoices_&_Payments',
+  bast: '05_Deliverables_BAST', summary: '05_Deliverables_BAST', uat: '05_Deliverables_BAST'
+};
+function normalizeGeneratedDocuments_(raw) {
+  if (!Array.isArray(raw)) return [];
+  const out = [];
+  raw.slice(-80).forEach(function (d) {
+    if (!d || typeof d !== 'object') return;
+    const kind = asString_(d.kind).trim().toLowerCase();
+    if (GENERATED_DOC_KINDS.indexOf(kind) < 0) return;
+    const sharing = ['link_view', 'private', 'client_email'].indexOf(asString_(d.sharing).trim()) >= 0
+      ? asString_(d.sharing).trim() : 'private';
+    out.push({
+      id: sanitizeSingleLine_(d.id || '', 64),
+      kind: kind,
+      doc_no: sanitizeSingleLine_(d.doc_no || '', 80),
+      title: sanitizeSingleLine_(d.title || '', 160),
+      file_name: sanitizeSingleLine_(d.file_name || '', 180),
+      drive_file_id: sanitizeSingleLine_(d.drive_file_id || '', 120).replace(/[^A-Za-z0-9_-]/g, ''),
+      drive_url: sanitizeSingleLine_(d.drive_url || '', 500),
+      folder_name: sanitizeSingleLine_(d.folder_name || GENERATED_DOC_FOLDERS[kind], 80),
+      version: Math.max(1, Math.round(asNumber_(d.version, 1))),
+      sharing: sharing,
+      generated_at: sanitizeSingleLine_(d.generated_at || '', 40),
+      generated_by: sanitizeSingleLine_(d.generated_by || 'Sigit', 80),
+      invoice_no: sanitizeSingleLine_(d.invoice_no || '', 60)
+    });
+  });
+  return out.filter(function (d) { return d.drive_file_id || d.id; });
+}
+
 function normalizeProjectConfig_(rawJson, fallbackBlueprint) {
   const fallback = buildProjectConfigFromBlueprint_(fallbackBlueprint || getDefaultBlueprintsSeed_()[0]);
   const parsed = parseJsonSafe_(rawJson, null);
@@ -4028,6 +4067,7 @@ function normalizeProjectConfig_(rawJson, fallbackBlueprint) {
       slug_aliases: [],
       margin_notes: [],
       shared_deliverables: [],
+      generated_documents: [],
       is_archived: false,
       archived_at: ''
     });
@@ -4123,6 +4163,7 @@ function normalizeProjectConfig_(rawJson, fallbackBlueprint) {
     slug_aliases: slugAliases,
     margin_notes: Array.isArray(parsed.margin_notes) ? parsed.margin_notes : [],
     shared_deliverables: normalizeSharedDeliverables_(parsed.shared_deliverables),
+    generated_documents: normalizeGeneratedDocuments_(parsed.generated_documents),
     is_archived: Boolean(parsed.is_archived),
     archived_at: asString_(parsed.archived_at || '')
   };
@@ -8562,6 +8603,7 @@ function handleAdminSaveProject_(body) {
       // Daftar bersama hanya diubah lewat aksi khusus tambah/hapus agar
       // simpan proyek biasa tidak menimpa/menghidupkan item yang terhapus.
       projectConfig.shared_deliverables = normalizeSharedDeliverables_(existing.project_config.shared_deliverables);
+      projectConfig.generated_documents = normalizeGeneratedDocuments_(existing.project_config.generated_documents);
       if (p.project_config === undefined || p.project_config.is_archived === undefined) {
         projectConfig.is_archived = Boolean(existing.project_config.is_archived);
         projectConfig.archived_at = existing.project_config.archived_at || '';
@@ -10431,6 +10473,160 @@ function handleDeleteSharedDeliverable_(body) {
   return res;
 }
 
+
+// --- Dokumen klien PDF ke Drive proyek (r128) ---
+// HTML berasal dari builder frontend yang sama dengan pratinjau cetak;
+// backend membersihkan HTML, mengubahnya jadi PDF, menyimpan file baru
+// berversi di subfolder proyek yang sudah ada, dan mencatat metadata di
+// project_config.generated_documents. File lama tidak ditimpa/dihapus.
+function sanitizeDocumentHtml_(raw) {
+  let html = String(raw || '');
+  if (html.length > 900000) return '';
+  html = html.replace(/<script[\s\S]*?<\/script>/gi, '')
+    .replace(/<iframe[\s\S]*?<\/iframe>/gi, '')
+    .replace(/<object[\s\S]*?<\/object>/gi, '')
+    .replace(/<embed[^>]*>/gi, '')
+    .replace(/\son\w+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, '')
+    .replace(/(href|src)\s*=\s*("javascript:[^"]*"|'javascript:[^']*')/gi, '$1="#"');
+  // Logo relatif tidak bisa dimuat konverter PDF; kop tetap teks studio.
+  html = html.replace(/<img[^>]*class="print-doc-logo"[^>]*>/gi, '');
+  return html;
+}
+function documentFolderForKind_(tree, kind) {
+  if (kind === 'proposal' || kind === 'sla') return tree.brief;
+  if (kind === 'invoice' || kind === 'kwitansi') return tree.invoices;
+  return tree.deliverables;
+}
+function applyDocumentSharing_(file, sharing, clientEmail) {
+  const mode = ['link_view', 'private', 'client_email'].indexOf(sharing) >= 0 ? sharing : 'link_view';
+  if (mode === 'link_view') {
+    file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+  } else {
+    file.setSharing(DriveApp.Access.PRIVATE, DriveApp.Permission.NONE);
+    if (mode === 'client_email') {
+      const email = String(clientEmail || '').trim();
+      if (!isValidEmail_(email)) throw new Error('Email klien belum valid untuk berbagi dokumen.');
+      file.addViewer(email);
+    }
+  }
+  return mode;
+}
+function writeGeneratedDocuments_(project, docs) {
+  const ss = getPortalSpreadsheet_();
+  const sheet = ss.getSheetByName(PORTAL_SHEETS.PROJECTS);
+  const col = getHeaderColMap_(sheet, HEADERS_PROJECTS);
+  const cfg = project.project_config || normalizeProjectConfig_('', null);
+  cfg.generated_documents = normalizeGeneratedDocuments_(docs);
+  const cfgJson = JSON.stringify(cfg);
+  const sizeErr = assertCellSizeLimit_(cfgJson, 'generated documents');
+  if (sizeErr) return errOut_('VALIDATION', sizeErr);
+  const now = nowWib_();
+  sheet.getRange(project.rowIndex, colIdx_(col, 'project_config_json', COL_AH_PROJECTS.PROJECT_CONFIG_JSON) + 1).setValue(cfgJson);
+  sheet.getRange(project.rowIndex, colIdx_(col, 'updated_at', COL_AH_PROJECTS.UPDATED_AT) + 1).setValue(now);
+  SpreadsheetApp.flush();
+  project.project_config = cfg;
+  return null;
+}
+function handleAdminGenerateDocumentPdf_(body) {
+  if (!verifyAdminToken_(body.adminToken)) {
+    return errOut_('AUTH_EXPIRED', 'Sesi pengembang telah berakhir. Silakan masuk ulang.', { authExpired: true });
+  }
+  const projectId = normalizeProjectId_(body.projectId || body.project_id || '');
+  const kind = String(body.kind || '').trim().toLowerCase();
+  if (!projectId) return errOut_('VALIDATION', 'Kode proyek wajib diisi.');
+  if (GENERATED_DOC_KINDS.indexOf(kind) < 0) return errOut_('VALIDATION', 'Jenis dokumen tidak dikenal.');
+  const html = sanitizeDocumentHtml_(body.html || '');
+  if (!html || html.indexOf('print-doc') < 0) return errOut_('VALIDATION', 'HTML dokumen kosong atau terlalu besar.');
+  const baseName = sanitizeSingleLine_(body.filename || body.file_name || ('Dokumen-' + projectId), 140)
+    .replace(/[^A-Za-z0-9._-]+/g, '-').replace(/^-+|-+$/g, '') || ('Dokumen-' + projectId);
+  const sharing = ['link_view', 'private', 'client_email'].indexOf(String(body.sharing || '').trim()) >= 0
+    ? String(body.sharing).trim() : 'link_view';
+  const docNo = sanitizeSingleLine_(body.docNo || body.doc_no || '', 80);
+  const title = sanitizeSingleLine_(body.title || kind, 160);
+  const invoiceNo = sanitizeSingleLine_(body.invoiceNo || body.invoice_no || '', 60);
+
+  const res = withScriptLock_(function () {
+    const project = findProjectRow_(projectId);
+    if (!project) return errOut_('NOT_FOUND', 'Proyek tidak ditemukan.');
+    const settings = getSettingsMap_();
+    const docs = normalizeGeneratedDocuments_((project.project_config || {}).generated_documents);
+    const same = docs.filter(function (d) {
+      return d.kind === kind && (kind !== 'invoice' && kind !== 'kwitansi' || d.invoice_no === invoiceNo || d.doc_no === docNo);
+    });
+    const version = same.reduce(function (mx, d) { return Math.max(mx, d.version || 0); }, 0) + 1;
+    const fileName = baseName.replace(/\.pdf$/i, '') + '-v' + version + '.pdf';
+    const tree = getOrCreateProjectDriveTree_(settings, project);
+    const folder = documentFolderForKind_(tree, kind);
+    let pdfBlob;
+    try {
+      pdfBlob = Utilities.newBlob(html, 'text/html', fileName.replace(/\.pdf$/i, '.html')).getAs('application/pdf');
+    } catch (err) {
+      return errOut_('INTERNAL', 'Gagal mengubah dokumen menjadi PDF: ' + err.message);
+    }
+    pdfBlob.setName(fileName);
+    const file = folder.createFile(pdfBlob);
+    let appliedSharing;
+    try {
+      appliedSharing = applyDocumentSharing_(file, sharing, project.client_email);
+    } catch (err) {
+      try { file.setTrashed(true); } catch (e) { }
+      return errOut_('VALIDATION', err.message);
+    }
+    const meta = {
+      id: 'DOC-' + generateRandomHex_(5).toUpperCase(),
+      kind: kind, doc_no: docNo, title: title, file_name: fileName,
+      drive_file_id: file.getId(), drive_url: file.getUrl(),
+      folder_name: GENERATED_DOC_FOLDERS[kind], version: version,
+      sharing: appliedSharing, generated_at: nowWib_(), generated_by: 'Sigit',
+      invoice_no: invoiceNo
+    };
+    docs.push(meta);
+    const writeErr = writeGeneratedDocuments_(project, docs);
+    if (writeErr) return writeErr;
+    return {
+      ok: true, backend_version: BACKEND_VERSION, backend_rev: BACKEND_REVISION,
+      project_id: projectId, document: meta,
+      generated_documents: normalizeGeneratedDocuments_(docs)
+    };
+  });
+  if (res && res.ok) res.sync_version = bumpSyncVersion_(projectId);
+  return res;
+}
+function handleAdminSetDocumentSharing_(body) {
+  if (!verifyAdminToken_(body.adminToken)) {
+    return errOut_('AUTH_EXPIRED', 'Sesi pengembang telah berakhir. Silakan masuk ulang.', { authExpired: true });
+  }
+  const projectId = normalizeProjectId_(body.projectId || body.project_id || '');
+  const docId = sanitizeSingleLine_(body.documentId || body.document_id || body.id || '', 64);
+  const sharing = String(body.sharing || '').trim();
+  if (!projectId || !docId) return errOut_('VALIDATION', 'Proyek dan dokumen wajib diisi.');
+  if (['link_view', 'private', 'client_email'].indexOf(sharing) < 0) {
+    return errOut_('VALIDATION', 'Mode berbagi dokumen tidak dikenal.');
+  }
+  const res = withScriptLock_(function () {
+    const project = findProjectRow_(projectId);
+    if (!project) return errOut_('NOT_FOUND', 'Proyek tidak ditemukan.');
+    const docs = normalizeGeneratedDocuments_((project.project_config || {}).generated_documents);
+    const meta = docs.find(function (d) { return d.id === docId; });
+    if (!meta || !meta.drive_file_id) return errOut_('NOT_FOUND', 'Dokumen tidak ditemukan.');
+    let file;
+    try { file = DriveApp.getFileById(meta.drive_file_id); }
+    catch (err) { return errOut_('NOT_FOUND', 'File dokumen di Drive tidak ditemukan.'); }
+    try { meta.sharing = applyDocumentSharing_(file, sharing, project.client_email); }
+    catch (err) { return errOut_('VALIDATION', err.message); }
+    meta.drive_url = file.getUrl();
+    const writeErr = writeGeneratedDocuments_(project, docs);
+    if (writeErr) return writeErr;
+    return {
+      ok: true, backend_version: BACKEND_VERSION, backend_rev: BACKEND_REVISION,
+      project_id: projectId, document: meta,
+      generated_documents: normalizeGeneratedDocuments_(docs)
+    };
+  });
+  if (res && res.ok) res.sync_version = bumpSyncVersion_(projectId);
+  return res;
+}
+
 function handleAdminSetProjectArchived_(body) {
   if (!verifyAdminToken_(body.adminToken)) {
     return errOut_('AUTH_EXPIRED', 'Sesi pengembang telah berakhir. Silakan masuk ulang.', { authExpired: true });
@@ -10704,6 +10900,8 @@ function doPost(e) {
     if (action === 'adminGenerateMagicLink') return jsonOut_(handleAdminGenerateMagicLink_(body));
     if (action === 'adminRevokeMagicLink') return jsonOut_(handleAdminRevokeMagicLink_(body));
     if (action === 'adminRestoreMagicLink') return jsonOut_(handleAdminRestoreMagicLink_(body));
+    if (action === 'adminGenerateDocumentPdf') return jsonOut_(handleAdminGenerateDocumentPdf_(body));
+    if (action === 'adminSetDocumentSharing') return jsonOut_(handleAdminSetDocumentSharing_(body));
     if (action === 'adminCreateInvite') return jsonOut_(handleAdminCreateInvite_(body));
     if (action === 'adminUpdateInvite') return jsonOut_(handleAdminUpdateInvite_(body));
     if (action === 'adminDeleteInvite') return jsonOut_(handleAdminDeleteInvite_(body));

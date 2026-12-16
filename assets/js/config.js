@@ -80,6 +80,12 @@ window.AgencyHubConfig = {
         "label_en": "Event / Schedule Reminder"
     },
     {
+        "key": "document_ready",
+        "group": "dev",
+        "label_id": "Dokumen PDF Siap (Drive)",
+        "label_en": "PDF Document Ready (Drive)"
+    },
+    {
         "key": "client_proposal_question",
         "group": "client",
         "label_id": "Klien: Tanya Proposal",
@@ -148,6 +154,10 @@ window.AgencyHubConfig = {
       "event_reminder": {
           "id": "Halo {nama}, pengingat jadwal {proyek} ({nomor}).\nTahap: {tahap}\nTanggal: {batas}\nStatus: {status}\nYang dibutuhkan: mohon konfirmasi {aksi}\nBuka halaman: {portal}\n{berlaku}",
           "en": "Hello {nama}, a schedule reminder for {proyek} ({nomor}).\nStage: {tahap}\nDate: {batas}\nStatus: {status}\nWhat is needed: please confirm {aksi}\nOpen page: {portal}\n{berlaku}"
+      },
+      "document_ready": {
+          "id": "Halo {nama}, dokumen {dokumen} untuk {proyek} sudah siap.\nNomor: {nomor}\nTahap: {tahap}\nStatus: {status}\nYang dibutuhkan: {aksi}\nTotal: {total}\nBatas: {batas}\nDokumen PDF: {drive}\nBuka portal: {portal}\n{berlaku}",
+          "en": "Hello {nama}, the {dokumen} document for {proyek} is ready.\nNumber: {nomor}\nStage: {tahap}\nStatus: {status}\nWhat is needed: {aksi}\nTotal: {total}\nDeadline: {batas}\nPDF document: {drive}\nOpen portal: {portal}\n{berlaku}"
       },
       "client_proposal_question": {
           "id": "Halo {studio}, saya {nama} dari proyek {proyek} ({nomor}).\nStatus proposal: {status}\nSaya ingin bertanya tentang proposalnya:\n",

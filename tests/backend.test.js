@@ -108,6 +108,7 @@ function makeFolder(id, name, registry) {
         sharing: null,
         trashed: false,
         setSharing: (acc, perm) => { fileObj.sharing = { acc, perm }; },
+        addViewer: (email) => { fileObj.viewers = (fileObj.viewers || []).concat(email); },
         setName: (n) => { fileObj.name = n; },
         getName: () => fileObj.name,
         setTrashed: (t) => { fileObj.trashed = Boolean(t); },
@@ -257,13 +258,21 @@ const ctx = {
       return toSignedBytes(Buffer.from(String(s).replace(/\s+/g, ''), 'base64'));
     },
     base64Encode: (bytes) => fromSignedBytes(bytes).toString('base64'),
-    newBlob: (b, m, n) => ({
-      _bytes: b,
-      mimeType: m,
-      name: n,
-      getBytes: () => b,
-      getContentType: () => m
-    })
+    newBlob: (b, m, n) => {
+      const blob = {
+        _bytes: b,
+        mimeType: m,
+        name: n,
+        getBytes: () => b,
+        getContentType: () => blob.mimeType,
+        setName: (nn) => { blob.name = nn; return blob; },
+        getAs: (mime) => {
+          if (mime !== 'application/pdf') throw new Error('unsupported conversion');
+          return ctx.Utilities.newBlob('%PDF-mock', 'application/pdf', String(blob.name || 'doc').replace(/\.html$/i, '.pdf'));
+        }
+      };
+      return blob;
+    }
   }
 };
 
@@ -2912,7 +2921,7 @@ test('76. Developer Mode PWA manifest, service worker, icons, and GitHub Pages w
   assert(!indexHtml.includes('btn-dev-install-pwa'), 'Developer header keeps clean toolbar without PWA icon');
   assert(!indexHtml.includes('btn-dev-logout'), 'Developer header keeps clean toolbar without logout icon');
   assert(swSrc.includes('manifest-dev.webmanifest'), 'sw.js precaches manifest-dev.webmanifest');
-  assert(swSrc.includes('assets/img/logo-192.png?v=20261216r127'), 'sw.js precaches unified favicon');
+  assert(swSrc.includes('assets/img/logo-192.png?v=20261216r128'), 'sw.js precaches unified favicon');
   // r126: one favicon (SA logo) on intake, client, and developer pages.
   const faviconFiles = ['index.html', 'dev/index.html', 'client/index.html',
     'client/nusantara-arch-studio/index.html', 'assets/js/app.js',
@@ -2920,7 +2929,7 @@ test('76. Developer Mode PWA manifest, service worker, icons, and GitHub Pages w
   faviconFiles.forEach((rel) => {
     const src = fs.readFileSync(path.join(rootDir, rel), 'utf8');
     assert(!src.includes('dev-icon'), rel + ' no longer uses the separate developer icon');
-    assert(src.includes('logo-192.png?v=20261216r127'), rel + ' uses the unified cache-busted favicon');
+    assert(src.includes('logo-192.png?v=20261216r128'), rel + ' uses the unified cache-busted favicon');
   });
 
   // r126: root favicon/logo files are generated into _site at deploy time.
@@ -3361,7 +3370,7 @@ test('86. api.js MockDB parity & revision alignment', () => {
   ].forEach(act => {
     assert(apiSrc.includes("action === '" + act + "'"), 'api.js handles mock action: ' + act);
   });
-  assert(apiSrc.includes('2026-12-16-r102'), 'api.js mock backend_rev aligned');
+  assert(apiSrc.includes('2026-12-16-r103'), 'api.js mock backend_rev aligned');
 });
 
 test('87. Frontend getClientBrandDisplayName & formatClientHeaderIdentity read payload.fields.BRAND_NAME (Edelweiss vs Croosfaith Devotion)', () => {
@@ -3786,7 +3795,7 @@ test('92. GAS Backend auto-renames portal-created folder on client_name change w
   assert(backendGs.includes('invoice_label: sanitizeSingleLine_(parsed.invoice_label'), 'normalize preserves invoice label');
   const stylesCss = fs.readFileSync(path.join(ROOT, 'assets/styles.css'), 'utf8');
   assert(stylesCss.includes('background: #14532D;\n  color: #FFFFFF;'), 'workflow step numbers use high-contrast white on dark green');
-  assert(indexHtml.includes('20261216r127'), 'assets bumped to r127');
+  assert(indexHtml.includes('20261216r128'), 'assets bumped to r128');
   // Affordance r121: dropdown berchevron tegas, isian teks bercekungan.
   assert(stylesCss.includes('Affordance kontrol r121'), 'affordance block present');
   assert(stylesCss.includes('select {\n  appearance: none;'), 'select uses custom chevron, not faint native arrow');
@@ -3817,7 +3826,7 @@ test('92. GAS Backend auto-renames portal-created folder on client_name change w
   // invite session + PINV2 storage. Brief forwarding asserted above stays.
   const sha = (x) => crypto.createHash('sha256').update(String(x), 'utf8').digest('hex');
   assert(backendGs.includes('const DEFAULT_CLIENT_SESSION_MAX_HOURS = 12'), 'session hours default 12, editable in settings');
-  assert(backendGs.includes("const BACKEND_REVISION = '2026-12-16-r102'"));
+  assert(backendGs.includes("const BACKEND_REVISION = '2026-12-16-r103'"));
   assert(!backendGs.includes('"category": "Narasumber & Pelatihan"'), 'seed materi category uses new family label');
   assert((backendGs.match(/validateClientPinVersion_\(/g) || []).length >= 10, 'definition + client call sites');
   // Legacy client session (no pin_ver/max_expires_ms) is rejected.
@@ -4092,7 +4101,7 @@ test('92. GAS Backend auto-renames portal-created folder on client_name change w
     const idxSrc = read('index.html');
     const cssSrc = read('assets/styles.css');
     const WA_KEYS = ['lead_response', 'proposal_ready', 'dp_invoice', 'payment_verified',
-      'data_needed', 'progress_milestone', 'completion', 'event_reminder',
+      'data_needed', 'progress_milestone', 'completion', 'event_reminder', 'document_ready',
       'client_proposal_question', 'client_payment_proof', 'client_data_submitted',
       'client_progress_question', 'client_completion_confirmation', 'client_magic_link_request'];
     WA_KEYS.forEach(k => assert(cfgSrc.includes('"' + k + '"'), 'WA template default: ' + k));
@@ -4443,6 +4452,78 @@ test('92. GAS Backend auto-renames portal-created folder on client_name change w
     assert.strictEqual((await MockApi.apiCall('verifyClientPin', { accessToken: 'edelweiss', clientPin: '654321' }, 'POST')).ok, true, 'mock PIN still works');
     passed += 1;
   }
+
+  {
+    // Dokumen PDF Drive backend: folder mapping, versioning, sharing,
+    // metadata, revoke; file lama tidak ditimpa.
+    const docHtml = '<!doctype html><html><head><title>Invoice</title></head><body><article class="print-doc">Invoice demo</article><script>alert(1)</script></body></html>';
+    const genDoc = callPost({ action: 'adminGenerateDocumentPdf', adminToken, projectId: convRes.project_id,
+      kind: 'invoice', title: 'Tagihan / Invoice', docNo: 'INV-TEST-001',
+      filename: 'Invoice-INV-TEST-001-Demo', invoiceNo: 'INV-TEST-001',
+      sharing: 'link_view', html: docHtml });
+    assert.strictEqual(genDoc.ok, true, JSON.stringify(genDoc));
+    assert.strictEqual(genDoc.document.version, 1);
+    assert.strictEqual(genDoc.document.file_name, 'Invoice-INV-TEST-001-Demo-v1.pdf');
+    assert.strictEqual(genDoc.document.folder_name, '03_Invoices_&_Payments');
+    assert.strictEqual(genDoc.document.sharing, 'link_view');
+    const driveFile = registry.files[genDoc.document.drive_file_id];
+    assert(driveFile, 'drive file created');
+    assert.strictEqual(driveFile.parent.name, '03_Invoices_&_Payments', 'invoice folder mapping');
+    assert.strictEqual(driveFile.sharing.acc, 'ANYONE', 'anyone-with-link view');
+    assert.strictEqual(driveFile.sharing.perm, 'VIEW');
+    assert.strictEqual(driveFile.blob.mimeType, 'application/pdf', 'real PDF blob');
+    const genDoc2 = callPost({ action: 'adminGenerateDocumentPdf', adminToken, projectId: convRes.project_id,
+      kind: 'invoice', title: 'Tagihan / Invoice', docNo: 'INV-TEST-001',
+      filename: 'Invoice-INV-TEST-001-Demo', invoiceNo: 'INV-TEST-001',
+      sharing: 'private', html: docHtml });
+    assert.strictEqual(genDoc2.document.version, 2, 'regenerate versions');
+    assert.strictEqual(genDoc2.document.file_name, 'Invoice-INV-TEST-001-Demo-v2.pdf');
+    assert.notStrictEqual(genDoc2.document.drive_file_id, genDoc.document.drive_file_id, 'old file kept');
+    assert.strictEqual(registry.files[genDoc.document.drive_file_id].trashed, false, 'v1 not trashed');
+    const genSla = callPost({ action: 'adminGenerateDocumentPdf', adminToken, projectId: convRes.project_id,
+      kind: 'sla', title: 'SLA', docNo: 'SOW/TEST', filename: 'SLA-SOW-TEST-Demo',
+      sharing: 'link_view', html: docHtml.replace('Invoice demo', 'SLA demo') });
+    assert.strictEqual(genSla.document.folder_name, '01_Brief_&_Proposal', 'sla folder mapping');
+    const genBast = callPost({ action: 'adminGenerateDocumentPdf', adminToken, projectId: convRes.project_id,
+      kind: 'bast', title: 'BAST', docNo: 'BAST/TEST', filename: 'BAST-BAST-TEST-Demo',
+      sharing: 'link_view', html: docHtml.replace('Invoice demo', 'BAST demo') });
+    assert.strictEqual(genBast.document.folder_name, '05_Deliverables_BAST', 'bast folder mapping');
+    const ovDoc = callPost({ action: 'adminGetOverview', adminToken });
+    const projDoc = ovDoc.projects.find(x => x.project_id === convRes.project_id);
+    assert.strictEqual(projDoc.project_config.generated_documents.length, 4, 'metadata in overview');
+    const revokeDoc = callPost({ action: 'adminSetDocumentSharing', adminToken, projectId: convRes.project_id,
+      documentId: genDoc.document.id, sharing: 'private' });
+    assert.strictEqual(revokeDoc.ok, true, JSON.stringify(revokeDoc));
+    assert.strictEqual(revokeDoc.document.sharing, 'private', 'revoke sharing');
+    assert.strictEqual(driveFile.sharing.acc, 'PRIVATE', 'drive sharing revoked');
+    assert.strictEqual(callPost({ action: 'adminGenerateDocumentPdf', projectId: convRes.project_id,
+      kind: 'invoice', html: docHtml }).ok, false, 'generate doc needs admin');
+    assert.strictEqual(callPost({ action: 'adminGenerateDocumentPdf', adminToken, projectId: convRes.project_id,
+      kind: 'bogus', html: docHtml }).ok, false, 'unknown kind rejected');
+    passed += 1;
+  }
+  {
+    // Mock parity dokumen Drive + template document_ready.
+    const mDoc = await MockApi.apiCall('adminGenerateDocumentPdf', { adminToken: aTok,
+      projectId: 'PRJ-M-EDEL', kind: 'proposal', title: 'Proposal & SOW', docNo: 'SOW/MOCK',
+      filename: 'Proposal-SOW-MOCK-Demo', sharing: 'link_view',
+      html: '<article class="print-doc">Proposal</article>' }, 'POST');
+    assert.strictEqual(mDoc.ok, true, JSON.stringify(mDoc));
+    assert.strictEqual(mDoc.document.folder_name, '01_Brief_&_Proposal');
+    assert.strictEqual(mDoc.document.file_name, 'Proposal-SOW-MOCK-Demo-v1.pdf');
+    const mDoc2 = await MockApi.apiCall('adminGenerateDocumentPdf', { adminToken: aTok,
+      projectId: 'PRJ-M-EDEL', kind: 'proposal', title: 'Proposal & SOW', docNo: 'SOW/MOCK',
+      filename: 'Proposal-SOW-MOCK-Demo', sharing: 'link_view',
+      html: '<article class="print-doc">Proposal</article>' }, 'POST');
+    assert.strictEqual(mDoc2.document.version, 2, 'mock versioning');
+    const mRevoke = await MockApi.apiCall('adminSetDocumentSharing', { adminToken: aTok,
+      projectId: 'PRJ-M-EDEL', documentId: mDoc2.document.id, sharing: 'private' }, 'POST');
+    assert.strictEqual(mRevoke.document.sharing, 'private', 'mock revoke');
+    const mOvDoc = await MockApi.apiCall('adminGetOverview', { adminToken: aTok }, 'POST');
+    assert(mOvDoc.settings.WA_TEMPLATES.document_ready.id.includes('{drive}'), 'mock document template');
+    assert(mOvDoc.settings.WA_TEMPLATES.document_ready.id.includes('{dokumen}'), 'mock dokumen placeholder');
+    passed += 1;
+  }
   {
     // Frontend helpers: stage mapping, client turn, WIB expiry, template
     // {berlaku} fill + saved-template fallback, settings clamp.
@@ -4472,6 +4553,72 @@ test('92. GAS Backend auto-renames portal-created folder on client_name change w
     assert.strictEqual(U3.clientNumbers({}).magic_link_validity_days, 2, 'frontend default 2');
     assert.strictEqual(U3.clientNumbers({ MAGIC_LINK_VALIDITY_DAYS: 999 }).magic_link_validity_days, 30, 'frontend clamp 30');
     assert.strictEqual(U3.clientNumbers({ magic_link_validity_days: 0 }).magic_link_validity_days, 2, 'frontend invalid -> default');
+
+    // Document builder: totals, stamp, terbilang, SLA settings, BAST,
+    // warnings, filename, ID/EN, WA drive fallback.
+    const docModel = {
+      agency_name: 'Agency Hub Studio', project_id: 'PRJ-TEST-001',
+      client_name: 'Budi', brand_name: 'Demo Brand', client_email: 'budi@example.com',
+      commercial: { sow_number: 'SOW/TEST/001', package_price: 'Rp 5.000.000',
+        dp_percent: 'DP 50% / Pelunasan 50%', timeline_note: '14 hari kerja',
+        developer_name: 'Sigit', developer_contact: '6281200000000' },
+      project_config: {
+        in_scope: ['Halaman utama'], out_scope: ['Iklan berbayar'],
+        deliverables: [{ code: 'D1', name: 'Website demo' }],
+        shared_deliverables: [{ id: 'S1', name: 'Halaman promo disepakati' }],
+        checklists: { bast: ['Akses diserahkan', 'Masa garansi 30 hari'],
+          uat_design: [{ id: 'U1', label: 'Tampilan utama' }],
+          uat_cases: [{ id: 'C1', label: 'Form terkirim' }] }
+      },
+      milestones: { phases: [{ phase: 'Fase 1', title: 'Desain', status: 'DONE', target_date: '2026-12-20', enabled: true }] },
+      latest_states: {
+        proposal: { payload: { company: 'Demo', picName: 'Budi', picRole: 'Owner', agreed: true,
+          signatureTypedName: 'Budi', signatureMode: 'type', signatureUpdatedAt: '2026-12-16' } },
+        bast: { payload: { receiverName: 'Budi', receiverRole: 'Owner', checks: [true, true],
+          signatureTypedName: 'Budi', signatureMode: 'type' } },
+        uat: { payload: { testerName: 'Budi', design: [{ id: 'U1', status: 'PASS', note: '' }],
+          cases: [{ id: 'C1', status: 'PASS', note: '' }], signatureTypedName: 'Budi', signatureMode: 'type' } }
+      },
+      invoices: [],
+      invoice: { invoice_no: 'INV-TEST-001', title: 'DP Demo', status: 'PAID',
+        issue_date: '2026-12-16', due_date: '2026-12-23', paid_at: '2026-12-16',
+        items: [{ description: 'DP', qty: 1, unit_price: 2500000 }],
+        subtotal: 2500000, discount: 0, tax_pct: 0, grand_total: 2500000 },
+      developer_bank: { bank: 'BCA', account_no: '123', holder_name: 'Sigit' },
+      client_numbers: { sla_response_business_days: 2, sla_review_business_days: 3,
+        proposal_validity_days: 14, client_session_max_hours: 12, magic_link_validity_days: 2 },
+      review_status: {}, assets: [], margin_notes: [], updated_at: '2026-12-16'
+    };
+    const invDoc = U3.buildPrintDocument('invoice', docModel);
+    assert.strictEqual(invDoc.filename, 'Tagihan-Invoice-INV-TEST-001-Demo-Brand');
+    assert(invDoc.html.includes('LUNAS') && invDoc.html.includes('Rp 2.500.000'), 'invoice stamp + total');
+    assert.strictEqual(U3.terbilangId(2500000), 'Dua juta lima ratus ribu rupiah');
+    const kwDoc = U3.buildPrintDocument('kwitansi', docModel);
+    assert(kwDoc.html.includes('Dua juta lima ratus ribu rupiah'), 'kwitansi terbilang');
+    assert.strictEqual(kwDoc.folder, '03_Invoices_&_Payments');
+    const slaDoc = U3.buildPrintDocument('sla', docModel);
+    assert(slaDoc.html.includes('2 hari kerja') && slaDoc.html.includes('3 hari kerja'), 'SLA numbers from settings');
+    assert.strictEqual(slaDoc.folder, '01_Brief_&_Proposal');
+    const bastDoc = U3.buildPrintDocument('bast', docModel);
+    assert(bastDoc.html.includes('Website demo') && bastDoc.html.includes('Halaman promo disepakati'), 'BAST deliverables + shared');
+    assert.strictEqual(bastDoc.warnings.length, 0, 'BAST complete no warnings: ' + bastDoc.warnings.join(','));
+    const propDoc = U3.buildPrintDocument('proposal', docModel);
+    assert(propDoc.html.includes('SOW/TEST/001') && !propDoc.html.includes('harga awal'), 'proposal doc number, no harga awal');
+    const sumDoc = U3.buildPrintDocument('summary', Object.assign({}, docModel, { invoices: [docModel.invoice] }));
+    assert(sumDoc.html.includes('Sudah Dibayar'), 'summary paid total label');
+    const uatDoc = U3.buildPrintDocument('uat', docModel);
+    assert(uatDoc.html.includes('Form terkirim') && uatDoc.warnings.length === 0, 'UAT complete');
+    const emptyDoc = U3.buildPrintDocument('invoice', { project_id: 'PRJ-X' });
+    assert(emptyDoc.warnings.length >= 3, 'missing data warnings');
+    assert(!/undefined|null|NaN|lorem/i.test(emptyDoc.html), 'no undefined/null/NaN/lorem');
+    const enDoc = U3.buildPrintDocument('sla', Object.assign({}, docModel, { en: true }));
+    assert(enDoc.html.includes('Service Level Agreement') && enDoc.html.includes('business day'), 'EN labels');
+    assert(invDoc.standaloneHtml.includes('@page{size:A4'), 'standalone A4 for Drive PDF');
+    const waDocTpl = 'Halo {nama}, dokumen {dokumen}: {drive}\n{berlaku}';
+    const waDocMsg = U3.fillWaTemplate(waDocTpl, { nama: 'Budi', dokumen: 'Invoice', drive: 'https://drive/x', berlaku: 'Link portal berlaku 2 hari.' });
+    assert(waDocMsg.includes('https://drive/x'), 'drive placeholder filled');
+    const waSaved = U3.appendDocumentWaLines('Halo Budi', 'Halo {nama}', 'Dokumen PDF: https://drive/x', 'Link portal berlaku 2 hari.');
+    assert(waSaved.includes('Dokumen PDF: https://drive/x') && waSaved.includes('Link portal berlaku'), 'saved template drive+expiry appended');
     // Source wiring: app parses k + reserved, portal strips + expired UI,
     // dev async WA + access card + settings field.
     const read3 = f => fs.readFileSync(path.join(ROOT, f), 'utf8');
@@ -4488,6 +4635,12 @@ test('92. GAS Backend auto-renames portal-created folder on client_name change w
     assert(idx3.includes('id="adm-magic-link-display"') && idx3.includes('id="btn-revoke-magic-link"'), 'access card magic controls');
     assert(idx3.includes('id="gate-magic-notice"') && idx3.includes('id="btn-magic-request-wa"'), 'gate expired notice markup');
     assert(idx3.includes('id="adm-magic-link-days"'), 'settings validity field');
+    assert(devSrc3.includes('renderDevDocumentActions') && devSrc3.includes('adminGenerateDocumentPdf') && devSrc3.includes('adminSetDocumentSharing'), 'dev document centre wiring');
+    assert(devSrc3.includes('document_ready') && devSrc3.includes('appendDocumentWaLines'), 'dev document WA wiring');
+    assert(portalSrc3.includes('renderClientDocuments') && portalSrc3.includes('openClientDocument'), 'client document list + builder wiring');
+    assert(idx3.includes('id="adm-doc-actions"') && idx3.includes('id="client-doc-list"') && idx3.includes('id="btn-print-sla"'), 'document markup');
+    const css3 = read3('assets/styles.css');
+    assert(css3.includes('size: A4') && css3.includes('body.printing-doc') && css3.includes('.print-doc-table'), 'A4 print CSS');
     passed += 1;
   }
 
