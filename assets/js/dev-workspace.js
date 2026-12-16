@@ -1777,7 +1777,8 @@
       const com = U.resolveStudioCommercial(proj.commercial,
         (ov.settings && ov.settings.AGENCY_NAME) || C.DEFAULT_AGENCY_NAME,
         (ov.settings && ov.settings.AGENCY_WHATSAPP) || '');
-      vars.nomor = com.sow_number || ('SOW/' + proj.project_id);
+      vars.nomor = U.documentNumberFor('proposal', proj.project_id,
+        (ov.settings && ov.settings.DOCUMENT_NUMBER_PREFIX) || 'SA', new Date().toISOString(), '');
       const rev = (proj.review_status && proj.review_status.proposal) || {};
       vars.status = rev.status ? U.translateStatusLabel(rev.status)
         : (isEn() ? 'Ready to review' : 'Siap ditinjau');
@@ -2705,7 +2706,8 @@
           proj.project_config.generated_documents = res.generated_documents || [];
           renderDevDocumentActions(proj);
           U.showToast(t('dev.doc_generated', 'PDF {name} tersimpan di Drive ({folder}).',
-            { name: res.document.file_name, folder: res.document.folder_name }));
+            { name: res.document.file_name, folder: res.document.folder_name }) +
+            (res.placement_warning ? ' ' + res.placement_warning : ''));
         } else {
           U.showToast((res && res.error) ? res.error : t('dev.doc_generate_failed', 'Gagal membuat PDF.'));
         }

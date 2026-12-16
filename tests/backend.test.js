@@ -86,6 +86,9 @@ function makeFolder(id, name, registry) {
     files: [],
     getId: () => f.id,
     getName: () => f.name,
+    getOwner: () => ({ getEmail: () => 'si.sigitadi@gmail.com' }),
+    addFile: (fileObj) => { if (!f.files.includes(fileObj)) f.files.push(fileObj); },
+    removeFile: (fileObj) => { f.files = f.files.filter(x => x.id !== fileObj.id); },
     setName: (n) => { f.name = String(n || ''); },
     getFoldersByName: (n) => {
       const matches = f.children.filter(c => c.name === n);
@@ -114,6 +117,7 @@ function makeFolder(id, name, registry) {
         setTrashed: (t) => { fileObj.trashed = Boolean(t); },
         isTrashed: () => Boolean(fileObj.trashed),
         getId: () => fid,
+        getOwner: () => ({ getEmail: () => 'si.sigitadi@gmail.com' }),
         getUrl: () => 'https://drive.google.com/file/d/' + fid + '/view',
         getBlob: () => fileObj.blob,
         moveTo: (dest) => {
@@ -133,6 +137,8 @@ function makeFolder(id, name, registry) {
 const registry = { nextId: 1, folders: {}, files: {} };
 const rootDrive = makeFolder('1VGmPryh-6vOveD7knxisdwwh2QeiIiaY', 'Agency Hub Portal Root', registry);
 registry.folders[rootDrive.id] = rootDrive;
+const ownerRootDrive = makeFolder('owner-root', 'My Drive (pemilik script)', registry);
+registry.folders[ownerRootDrive.id] = ownerRootDrive;
 
 const sheets = {};
 const ssObj = {
@@ -221,6 +227,9 @@ const ctx = {
     },
     getFoldersByName: () => ({ hasNext: () => false }),
     createFolder: (n) => makeFolder('fld_' + String(registry.nextId++).padStart(7, '0'), n, registry),
+    getRootFolder: () => ownerRootDrive,
+    createFile: (a, b, c) => ownerRootDrive.createFile(
+      typeof a === 'string' ? { name: a, content: b, mimeType: c } : a),
     Access: { ANYONE_WITH_LINK: 'ANYONE', PRIVATE: 'PRIVATE' },
     Permission: { VIEW: 'VIEW', NONE: 'NONE' }
   },
@@ -2921,7 +2930,7 @@ test('76. Developer Mode PWA manifest, service worker, icons, and GitHub Pages w
   assert(!indexHtml.includes('btn-dev-install-pwa'), 'Developer header keeps clean toolbar without PWA icon');
   assert(!indexHtml.includes('btn-dev-logout'), 'Developer header keeps clean toolbar without logout icon');
   assert(swSrc.includes('manifest-dev.webmanifest'), 'sw.js precaches manifest-dev.webmanifest');
-  assert(swSrc.includes('assets/img/logo-192.png?v=20261216r131'), 'sw.js precaches unified favicon');
+  assert(swSrc.includes('assets/img/logo-192.png?v=20261216r132'), 'sw.js precaches unified favicon');
   // r126: one favicon (SA logo) on intake, client, and developer pages.
   const faviconFiles = ['index.html', 'dev/index.html', 'client/index.html',
     'client/nusantara-arch-studio/index.html', 'assets/js/app.js',
@@ -2929,7 +2938,7 @@ test('76. Developer Mode PWA manifest, service worker, icons, and GitHub Pages w
   faviconFiles.forEach((rel) => {
     const src = fs.readFileSync(path.join(rootDir, rel), 'utf8');
     assert(!src.includes('dev-icon'), rel + ' no longer uses the separate developer icon');
-    assert(src.includes('logo-192.png?v=20261216r131'), rel + ' uses the unified cache-busted favicon');
+    assert(src.includes('logo-192.png?v=20261216r132'), rel + ' uses the unified cache-busted favicon');
   });
 
   // r126: root favicon/logo files are generated into _site at deploy time.
@@ -3795,7 +3804,7 @@ test('92. GAS Backend auto-renames portal-created folder on client_name change w
   assert(backendGs.includes('invoice_label: sanitizeSingleLine_(parsed.invoice_label'), 'normalize preserves invoice label');
   const stylesCss = fs.readFileSync(path.join(ROOT, 'assets/styles.css'), 'utf8');
   assert(stylesCss.includes('background: #14532D;\n  color: #FFFFFF;'), 'workflow step numbers use high-contrast white on dark green');
-  assert(indexHtml.includes('20261216r131'), 'assets bumped to r131');
+  assert(indexHtml.includes('20261216r132'), 'assets bumped to r131');
   // Affordance r121: dropdown berchevron tegas, isian teks bercekungan.
   assert(stylesCss.includes('Affordance kontrol r121'), 'affordance block present');
   assert(stylesCss.includes('select {\n  appearance: none;'), 'select uses custom chevron, not faint native arrow');
@@ -3826,9 +3835,11 @@ test('92. GAS Backend auto-renames portal-created folder on client_name change w
   // invite session + PINV2 storage. Brief forwarding asserted above stays.
   const sha = (x) => crypto.createHash('sha256').update(String(x), 'utf8').digest('hex');
   assert(backendGs.includes('const DEFAULT_CLIENT_SESSION_MAX_HOURS = 12'), 'session hours default 12, editable in settings');
-  assert(backendGs.includes("const BACKEND_REVISION = '2026-12-16-r106'"));
+  assert(backendGs.includes("const BACKEND_REVISION = '2026-12-16-r107'"));
   assert(backendGs.includes('function authorizeAgencyHubDriveSharing()'), 'drive sharing auth helper present');
-  assert(backendGs.includes('sharingErrorMessage_(err)'), 'clear sharing-denied message');
+  assert(backendGs.includes('sharingErrorMessage_(err, diag)'), 'clear sharing-denied message with diagnostics');
+  assert(backendGs.includes('DriveApp.createFile(pdfBlob)'), 'PDF created in script owner root before sharing');
+  assert(backendGs.includes('file.moveTo(folder)'), 'PDF moved into project folder after sharing');
   const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'backend/appsscript.json'), 'utf8'));
   ['https://www.googleapis.com/auth/drive','https://www.googleapis.com/auth/spreadsheets','https://www.googleapis.com/auth/script.send_mail','https://www.googleapis.com/auth/script.external_request','https://www.googleapis.com/auth/script.scriptapp','https://www.googleapis.com/auth/userinfo.email']
     .forEach((sc) => assert(manifest.oauthScopes.includes(sc), 'manifest scope ' + sc));
@@ -4621,6 +4632,8 @@ test('92. GAS Backend auto-renames portal-created folder on client_name change w
     assert.strictEqual(bastDoc.warnings.length, 0, 'BAST complete no warnings: ' + bastDoc.warnings.join(','));
     const propDoc = U3.buildPrintDocument('proposal', docModel);
     assert(propDoc.docNo.startsWith('SA/PROP/001/') && !propDoc.html.includes('harga awal'), 'proposal SA number, no harga awal');
+    assert(propDoc.html.includes('Referensi SOW') && propDoc.html.includes('SOW/TEST/001'), 'old SOW number shown as reference only');
+    assert.strictEqual(U3.documentNumberFor('proposal', 'PRJ-202612-003', 'SA', '2026-12-16', ''), 'SA/PROP/003/XII/2026', 'documentNumberFor proposal');
     const sumDoc = U3.buildPrintDocument('summary', Object.assign({}, docModel, { invoices: [docModel.invoice] }));
     assert(sumDoc.html.includes('Sudah Dibayar'), 'summary paid total label');
     const uatDoc = U3.buildPrintDocument('uat', docModel);

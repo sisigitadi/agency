@@ -1164,6 +1164,30 @@
     const words = conv(v).replace(/\s+/g, ' ').trim();
     return words.charAt(0).toUpperCase() + words.slice(1) + ' rupiah';
   }
+  // Nomor dokumen beridentitas pembuat: PREFIX/JENIS/NOMOR/BULAN-ROMAWI/TAHUN.
+  // Invoice yang sudah terbit TIDAK diubah nomornya (rujukan pembayaran).
+  // Nomor SOW lama (com.sow_number) hanya referensi, bukan nomor dokumen.
+  function documentNumberFor(kind, projectId, prefix, dateRaw, invoiceNo) {
+    const kindCode = { proposal: 'PROP', sla: 'SLA', bast: 'BAST', kwitansi: 'KWT', uat: 'UAT', summary: 'RKP' }[kind] || '';
+    if (!kindCode) return '';
+    const cleanPrefix = (docText(prefix) || 'SA').toUpperCase().replace(/[^A-Z0-9-]/g, '').slice(0, 12) || 'SA';
+    const romanMonths = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII'];
+    const seqOf = (raw) => {
+      const groups = String(raw || '').match(/\d+/g) || [];
+      let pick = '';
+      for (let i = 0; i < groups.length; i++) {
+        if (groups[i].length === 6 && groups[i + 1]) { pick = groups[i + 1]; break; }
+      }
+      if (!pick) pick = groups.length ? groups[groups.length - 1] : '';
+      return pick ? String(parseInt(pick, 10)).padStart(3, '0') : '001';
+    };
+    const d = new Date(dateRaw || Date.now());
+    const valid = !isNaN(d.getTime());
+    const roman = romanMonths[valid ? d.getMonth() : new Date().getMonth()];
+    const year = valid ? d.getFullYear() : new Date().getFullYear();
+    const seq = kind === 'kwitansi' ? seqOf(invoiceNo) : seqOf(projectId);
+    return cleanPrefix + '/' + kindCode + '/' + seq + '/' + roman + '/' + year;
+  }
   function buildPrintDocument(kind, model) {
     const m = model || {};
     const en = Boolean(m.en || m.lang === 'en');
@@ -1262,33 +1286,13 @@
     warn(!client, L.warnClient);
     warn(!brand, L.warnBrand);
     const today = docDate(m.generated_at || m.generatedAt || new Date().toISOString(), en);
-    // Penomoran dokumen beridentitas pembuat: PREFIX/JENIS/NOMOR/BULAN-ROMAWI/TAHUN.
-    // Invoice yang sudah terbit TIDAK diubah nomornya (rujukan pembayaran/pencarian).
-    const docPrefix = (docText(m.document_number_prefix || m.documentNumberPrefix) || 'SA')
-      .toUpperCase().replace(/[^A-Z0-9-]/g, '').slice(0, 12) || 'SA';
-    const romanMonths = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII'];
-    const seqOf = (raw) => {
-      const groups = String(raw || '').match(/\d+/g) || [];
-      let pick = '';
-      for (let i = 0; i < groups.length; i++) {
-        if (groups[i].length === 6 && groups[i + 1]) { pick = groups[i + 1]; break; }
-      }
-      if (!pick) pick = groups.length ? groups[groups.length - 1] : '';
-      return pick ? String(parseInt(pick, 10)).padStart(3, '0') : '001';
-    };
     const issueDateRaw = (k === 'kwitansi' && inv && inv.paid_at) || (inv && inv.issue_date) ||
       m.generated_at || m.generatedAt || new Date().toISOString();
-    const issueDate = new Date(issueDateRaw);
-    const issueValid = !isNaN(issueDate.getTime());
-    const roman = romanMonths[issueValid ? issueDate.getMonth() : new Date().getMonth()];
-    const issueYear = issueValid ? issueDate.getFullYear() : new Date().getFullYear();
-    const kindCode = { proposal: 'PROP', sla: 'SLA', bast: 'BAST', kwitansi: 'KWT', uat: 'UAT', summary: 'RKP' }[k] || '';
-    let docNo = projectId || '-';
-    if (kindCode) {
-      const seq = k === 'kwitansi' ? seqOf(inv && inv.invoice_no) : seqOf(projectId);
-      docNo = docPrefix + '/' + kindCode + '/' + seq + '/' + roman + '/' + issueYear;
-    }
+    let docNo = documentNumberFor(k, projectId,
+      m.document_number_prefix || m.documentNumberPrefix, issueDateRaw, inv && inv.invoice_no) || projectId || '-';
     if (k === 'invoice' && inv) docNo = docText(inv.invoice_no) || '-';
+    // Nomor SOW lama tetap ditampilkan sebagai referensi proyek, bukan nomor dokumen.
+    const sowReference = (k === 'proposal' || k === 'sla') ? docText(com.sow_number) : '';
     const esc = escapeHtml;
     const val = (v) => esc(docText(v) || '-');
     const list = (arr) => (Array.isArray(arr) ? arr : []).map(x => docText(typeof x === 'string' ? x : (x && (x.name || x.label || x.title)))).filter(Boolean);
@@ -1592,7 +1596,9 @@
           [L.client, val(client)], [L.brand, val(brand)],
           [L.email, val(m.client_email || m.clientEmail)],
           [L.studio, val(studioName)],
-          [L.contact, val(com.developer_contact || m.agency_whatsapp)]
+          [L.contact, val(com.developer_contact || m.agency_whatsapp)],
+          sowReference && sowReference !== docNo
+            ? [en ? 'SOW Reference' : 'Referensi SOW', val(sowReference)] : null
         ]) + '</section>' + body + signatures + verifyBlock + aboutBlock +
         '<footer class="print-doc-footer"><span>' + esc(docNo) + ' · ' + esc(projectId || '-') + ' · ' +
             esc(L.issuedBy) + ' ' + esc(agency) + ' — Sigit Adi Irianto, S.Kom.</span>' +
@@ -2286,6 +2292,7 @@
     magicExpiryLine,
     appendMagicExpiryLine,
     buildPrintDocument,
+    documentNumberFor,
     buildStandalonePrintHtml,
     openPrintDocumentPreview,
     appendDocumentWaLines,

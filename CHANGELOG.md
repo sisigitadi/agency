@@ -1,5 +1,10 @@
 # Riwayat Perubahan (Changelog)
 
+## Perbaikan Generate PDF Drive: Buat di Root Pemilik, Berbagi, Baru Pindah Folder (2026-12-16, aset r132, backend r107)
+
+- Akar masalah generate PDF ditolak "Akses ditolak: DriveApp." walau otorisasi ulang sudah OK: folder proyek di Drive dimiliki akun lain dan dibagikan ke pemilik script; file yang lahir langsung di folder itu ditolak `setSharing(ANYONE_WITH_LINK)`, sedangkan file di root pemilik script berhasil dibagikan. Backend kini membuat PDF di root Drive pemilik script, menerapkan berbagi, lalu memindahkannya ke folder proyek; bila pindah gagal, dokumen tetap terbit dengan peringatan penempatan yang jelas ke pengembang, dan pesan gagal berbagi menyertakan diagnostik pemilik file/folder/akun efektif (khusus admin).
+- Nomor proposal konsisten `SA/PROP/...` di dokumen dan pesan WhatsApp; nomor SOW lama ditampilkan sebagai "Referensi SOW", bukan nomor dokumen. Nomor invoice terbit tidak berubah.
+
 ## Perbaikan Izin Drive + Identitas Dokumen, QR Verifikasi, Keamanan Pembayaran, Watermark (2026-12-16, aset r131, backend r106)
 
 - Manifest Apps Script (`backend/appsscript.json`) kini menyatakan `oauthScopes` eksplisit: Sheets, Drive penuh (wajib untuk berbagi file PDF siapa-pun-dengan-link; scope sempit `drive.file` tidak cukup), kirim email, permintaan eksternal (Telegram), trigger, dan email pengguna efektif. Blok webapp (Execute as pemilik, akses Anyone) tidak berubah.

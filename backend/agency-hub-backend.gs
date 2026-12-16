@@ -5,7 +5,7 @@
  */
 
 const BACKEND_VERSION = '2.0.0';
-const BACKEND_REVISION = '2026-12-16-r106';
+const BACKEND_REVISION = '2026-12-16-r107';
 // Angka yang tampil ke klien (SLA, masa berlaku proposal, sesi portal,
 // ambang stale) TIDAK paten di kode: nilainya diatur pengembang di
 // Workspace Pengembang -> Pengaturan, tersimpan di sheet Settings, dan
@@ -10544,13 +10544,31 @@ function documentFolderForKind_(tree, kind) {
 // belum mencakup scope Drive penuh (setSharing ANYONE_WITH_LINK / addViewer).
 // Perbaikan sebenarnya: pemilik menjalankan authorizeAgencyHubDriveSharing()
 // sekali di editor Apps Script dan menyetujui izin Drive.
-function sharingErrorMessage_(err) {
+function sharingErrorMessage_(err, diag) {
   const raw = String((err && err.message) || err || '');
+  const diagText = diag ? ' [diagnostik: ' + diag + ']' : '';
   if (/akses ditolak|access denied|permission|authoriz|otorisasi|driveapp/i.test(raw)) {
-    return 'Izin Google Drive untuk berbagi link dokumen belum disetujui pemilik script. ' +
-      'Buka editor Apps Script, jalankan fungsi authorizeAgencyHubDriveSharing, setujui izin Drive, lalu coba lagi. (' + raw + ')';
+    return 'Berbagi link dokumen di Google Drive ditolak. ' +
+      'Pastikan pemilik script sudah menjalankan authorizeAgencyHubDriveSharing di editor Apps Script ' +
+      'dan menyetujui izin Drive, lalu coba lagi. (' + raw + ')' + diagText;
   }
-  return raw;
+  return raw + diagText;
+}
+// Diagnostik admin-saja untuk kegagalan berbagi: siapa pemilik file/folder dan
+// akun efektif script. Folder proyek bisa dimiliki akun lain (dibagikan ke
+// pemilik script); file yang dibuat langsung di folder seperti itu dapat
+// ditolak setSharing-nya walau berbagi file di root pemilik berhasil.
+function driveOwnerDiag_(file, folder) {
+  const ownerOf = function (item) {
+    try {
+      const o = item && item.getOwner && item.getOwner();
+      return o ? o.getEmail() : '-';
+    } catch (e) { return '?'; }
+  };
+  let effective = '-';
+  try { effective = Session.getEffectiveUser().getEmail() || '-'; } catch (e) { }
+  return 'pemilik file=' + ownerOf(file) + ', pemilik folder tujuan=' + ownerOf(folder) +
+    ', akun efektif script=' + effective;
 }
 // Jalankan SEKALI dari editor Apps Script oleh pemilik script untuk menyetujui
 // scope Drive penuh di manifest (oauthScopes). Membuat file uji sementara,
@@ -10638,19 +10656,42 @@ function handleAdminGenerateDocumentPdf_(body) {
       return errOut_('INTERNAL', 'Gagal mengubah dokumen menjadi PDF: ' + err.message);
     }
     pdfBlob.setName(fileName);
-    const file = folder.createFile(pdfBlob);
+    // Buat file di root Drive pemilik script DULU, terapkan berbagi, baru
+    // pindahkan ke folder proyek. Folder proyek dapat dimiliki akun lain
+    // (dibagikan anyone-writer ke pemilik script); file yang lahir langsung
+    // di folder itu ditolak setSharing(ANYONE_WITH_LINK) dengan
+    // "Akses ditolak: DriveApp." walau file di root pemilik berhasil dibagikan
+    // (terbukti live 16 Des 2026: authorizeAgencyHubDriveSharing OK di editor,
+    // generate ke folder proyek tetap ditolak).
+    const file = DriveApp.createFile(pdfBlob);
     let appliedSharing;
     try {
       appliedSharing = applyDocumentSharing_(file, sharing, project.client_email);
     } catch (err) {
+      const diag = driveOwnerDiag_(file, folder);
       try { file.setTrashed(true); } catch (e) { }
-      return errOut_('VALIDATION', sharingErrorMessage_(err));
+      return errOut_('VALIDATION', sharingErrorMessage_(err, diag));
+    }
+    let placementWarning = '';
+    try {
+      file.moveTo(folder);
+    } catch (moveErr) {
+      try {
+        folder.addFile(file);
+        DriveApp.getRootFolder().removeFile(file);
+      } catch (addErr) {
+        // File + link berbagi sudah jadi; jangan gagalkan dokumen hanya
+        // karena penempatan folder. Laporkan apa adanya ke pengembang.
+        placementWarning = 'PDF tersimpan di Drive studio tetapi gagal dipindahkan ke folder proyek (' +
+          String((moveErr && moveErr.message) || moveErr) + '). ' + driveOwnerDiag_(file, folder);
+      }
     }
     const meta = {
       id: 'DOC-' + generateRandomHex_(5).toUpperCase(),
       kind: kind, doc_no: docNo, title: title, file_name: fileName,
       drive_file_id: file.getId(), drive_url: file.getUrl(),
-      folder_name: GENERATED_DOC_FOLDERS[kind], version: version,
+      folder_name: placementWarning ? 'Drive studio (belum di folder proyek)' : GENERATED_DOC_FOLDERS[kind],
+      version: version,
       sharing: appliedSharing, generated_at: nowWib_(), generated_by: 'Sigit',
       invoice_no: invoiceNo, verify_hash: verifyHash,
       status_label: statusLabel, status_label_en: statusLabelEn
@@ -10661,6 +10702,7 @@ function handleAdminGenerateDocumentPdf_(body) {
     return {
       ok: true, backend_version: BACKEND_VERSION, backend_rev: BACKEND_REVISION,
       project_id: projectId, document: meta,
+      placement_warning: placementWarning,
       generated_documents: normalizeGeneratedDocuments_(docs)
     };
   });
