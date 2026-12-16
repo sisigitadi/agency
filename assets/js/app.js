@@ -89,9 +89,9 @@
         el.setAttribute('href', 'manifest-dev.webmanifest');
       }
       const fav = document.getElementById('app-favicon');
-      if (fav) fav.setAttribute('href', 'assets/img/logo-192.png?v=20261216r133');
+      if (fav) fav.setAttribute('href', 'assets/img/logo-192.png?v=20261216r134');
       const aic = document.getElementById('app-apple-icon');
-      if (aic) aic.setAttribute('href', 'assets/img/logo-192.png?v=20261216r133');
+      if (aic) aic.setAttribute('href', 'assets/img/logo-192.png?v=20261216r134');
     } catch (e) { }
   }
 
@@ -185,13 +185,12 @@
     const aboutText = res ? (en ? res.document_about_en : res.document_about_id) : '';
     if (aboutEl) {
       aboutEl.innerHTML = '<div class="print-doc-about"><div class="print-doc-about-title">' +
-        t('Tentang Agency Hub Studio', 'About Agency Hub Studio') + '</div><p>' +
-        esc(aboutText || '').split(/(agency\.sigitadi\.id|sigitadi\.id)/g)
-          .map(part => (part === 'agency.sigitadi.id' || part === 'sigitadi.id')
-            ? '<a href="https://' + part + '">' + part + '</a>' : part).join('') +
+        t('Tentang Agency Hub Portal', 'About Agency Hub Portal') + '</div><p>' +
+        esc(String(aboutText || '')
+          .replace(/\s*(Portofolio|Portfolio):\s*sigitadi\.id\s*[—-]\s*(mulai proyek Anda di|start your project at)\s*agency\.sigitadi\.id\.?/gi, '')
+          .replace(/Agency Hub Studio/g, 'Agency Hub Portal')) +
         '</p><p>' + t('Portofolio', 'Portfolio') + ': <a href="https://sigitadi.id">sigitadi.id</a> · ' +
-        '<a href="https://agency.sigitadi.id">agency.sigitadi.id</a> · ' +
-        '<a href="mailto:x@sigitadi.id">x@sigitadi.id</a></p></div>';
+        '<a href="https://agency.sigitadi.id">agency.sigitadi.id</a></p></div>';
     }
     if (!resultEl) return;
     if (res && res.ok && res.found && res.document) {
@@ -204,7 +203,7 @@
         '<tr><th>' + t('Jenis Dokumen', 'Document Type') + '</th><td>' + esc(d.title || d.kind || '-') + '</td></tr>' +
         '<tr><th>' + t('Tanggal Terbit', 'Issue Date') + '</th><td>' + esc(d.issued_at || '-') + '</td></tr>' +
         '<tr><th>Status</th><td>' + esc(status || '-') + '</td></tr>' +
-        '<tr><th>' + t('Diterbitkan oleh', 'Issued by') + '</th><td>' + esc(res.issuer || 'Agency Hub Studio — Sigit Adi Irianto, S.Kom.') + '</td></tr>' +
+        '<tr><th>' + t('Diterbitkan oleh', 'Issued by') + '</th><td>' + esc('Agency Hub Portal') + '</td></tr>' +
         '</tbody></table>' +
         '<p class="hint">' + t('Halaman ini sengaja tidak menampilkan nominal, nama klien, atau data rekening.',
           'This page intentionally does not show amounts, client names, or bank details.') + '</p>';

@@ -1274,9 +1274,9 @@
     const cfg = m.project_config || m.config || {};
     const com = m.commercial || {};
     const nums = clientNumbers(m.client_numbers || m.settings || {});
-    // Identitas penerbit dokumen resmi selalu Agency Hub Studio, bukan
-    // agency_name portal (di database bisa berisi nama domain).
-    const agency = 'Agency Hub Studio';
+    // Identitas penerbit dokumen resmi selalu Agency Hub Portal, tanpa
+    // nama pribadi dan bukan agency_name portal (bisa berisi nama domain).
+    const agency = 'Agency Hub Portal';
     const client = docText(m.client_name || m.clientName);
     const brand = docText(m.brand_name || m.brandName || cfg.brand_name) || client;
     const projectId = docText(m.project_id || m.projectId);
@@ -1411,12 +1411,15 @@
         ]));
       }
       if (inv && docText(inv.admin_note)) body += section(L.notes, '<p>' + esc(inv.admin_note) + '</p>');
-      const safetyHolder = docText(bank.holder_name) || 'Sigit Adi Irianto';
+      const safetyHolder = docText(bank.holder_name);
       const safetyTpl = docText(en ? (m.payment_safety_en || m.paymentSafetyEn) : (m.payment_safety_id || m.paymentSafetyId)) ||
         (en ? 'Payments must go only to the account in the name of {holder}. If anyone asks you to change the destination account, confirm first at x@sigitadi.id before transferring.'
             : 'Pembayaran hanya ke rekening atas nama {holder}. Bila ada permintaan ganti rekening, konfirmasi dulu ke x@sigitadi.id sebelum transfer.');
+      const safetyText = safetyHolder ? safetyTpl.replace(/\{holder\}/g, safetyHolder)
+        : (en ? 'Payments must go only to the account stated on this document. If anyone asks you to change the destination account, confirm first at x@sigitadi.id before transferring.'
+              : 'Pembayaran hanya ke rekening yang tercantum pada dokumen ini. Bila ada permintaan ganti rekening, konfirmasi dulu ke x@sigitadi.id sebelum transfer.');
       body += '<aside class="print-doc-safety"><div class="print-doc-safety-title">' + esc(L.safetyTitle) + '</div><p>' +
-        esc(safetyTpl.replace(/\{holder\}/g, safetyHolder))
+        esc(safetyText)
           .replace('x@sigitadi.id', '<a href="mailto:x@sigitadi.id">x@sigitadi.id</a>') + '</p></aside>';
     } else if (k === 'sla') {
       warn(!docText(com.developer_contact || m.agency_whatsapp), L.warnStudioContact);
@@ -1501,7 +1504,7 @@
       const assets = Array.isArray(m.assets) ? m.assets : [];
       body += section(L.assets, ul(assets.map(a => docText(a.file_name || a.name))));
     }
-    const studioName = docText(com.developer_name) || agency;
+    const studioName = agency;
     const clientSigName = docText((statePayload(k === 'bast' ? 'bast' : k === 'uat' ? 'uat' : 'proposal').picName) ||
       statePayload('bast').receiverName || statePayload('uat').testerName || client);
     const signatures = (k === 'invoice' || k === 'kwitansi' || k === 'summary') ? '' :
@@ -1513,16 +1516,20 @@
           '<div class="print-doc-note">' + esc(sigLine(k === 'sla' ? 'proposal' : k)) + '</div></div>' +
       '</div>';
     const aboutDefaults = {
-      id: 'Agency Hub Studio membantu UMKM, profesional, dan organisasi membangun website, aplikasi, otomasi AI, dan sistem digital yang rapi dan terukur. Portofolio: sigitadi.id — mulai proyek Anda di agency.sigitadi.id.',
-      en: 'Agency Hub Studio helps small businesses, professionals, and organizations build websites, applications, AI automation, and digital systems that are tidy and measurable. Portfolio: sigitadi.id — start your project at agency.sigitadi.id.'
+      id: 'Agency Hub Portal membantu UMKM, profesional, dan organisasi membangun website, aplikasi, otomasi AI, dan sistem digital yang rapi dan terukur.',
+      en: 'Agency Hub Portal helps small businesses, professionals, and organizations build websites, applications, AI automation, and digital systems that are tidy and measurable.'
     };
     const aboutText = docText(en ? (m.document_about_en || m.documentAboutEn) : (m.document_about_id || m.documentAboutId)) ||
       (en ? aboutDefaults.en : aboutDefaults.id);
-    const linkifyAbout = (text) => esc(text).split(/(agency\.sigitadi\.id|sigitadi\.id)/g)
-      .map(part => (part === 'agency.sigitadi.id' || part === 'sigitadi.id')
-        ? '<a href="https://' + part + '">' + part + '</a>' : part).join('');
+    // Link portofolio hanya sekali di footer: URL di teks tentang (termasuk
+    // teks kustom tersimpan) tidak dirender ulang di blok ini; setting
+    // tersimpan sendiri tidak diubah.
+    const aboutClean = aboutText
+      .replace(/\s*(Portofolio|Portfolio):\s*sigitadi\.id\s*[—-]\s*(mulai proyek Anda di|start your project at)\s*agency\.sigitadi\.id\.?/gi, '')
+      .replace(/Agency Hub Studio/g, 'Agency Hub Portal')
+      .replace(/\s+/g, ' ').trim();
     const aboutBlock = '<aside class="print-doc-about"><div class="print-doc-about-title">' +
-      esc(L.aboutStudio) + ' ' + esc(agency) + '</div><p>' + linkifyAbout(aboutText) + '</p></aside>';
+      esc(L.aboutStudio) + ' ' + esc(agency) + '</div><p>' + esc(aboutClean) + '</p></aside>';
     // Watermark status: tidak pernah LUNAS/FINAL tanpa data pendukung.
     const invStatus = String((inv && inv.status) || '').toUpperCase();
     const proposalAgreed = Boolean(statePayload('proposal').agreed) || sigLine('proposal') !== L.notSigned;
@@ -1583,12 +1590,7 @@
         '<div class="print-doc-watermark" aria-hidden="true">' + esc(watermark) + '</div>' + stamp +
         '<header class="print-doc-head">' +
           '<img class="print-doc-logo" src="assets/img/logo-192.png" alt="" width="56" height="56">' +
-          '<div class="print-doc-head-main"><div class="print-doc-agency">' + esc(agency) + ' — Sigit Adi Irianto, S.Kom.</div>' +
-            '<div class="print-doc-note">' + esc(docText(m.agency_tagline || m.agencyTagline)) + '</div>' +
-            '<div class="print-doc-links">' + esc(L.portfolio) + ': ' +
-              '<a href="https://sigitadi.id">sigitadi.id</a> · ' +
-              '<a href="https://agency.sigitadi.id">agency.sigitadi.id</a> · ' +
-              '<a href="mailto:x@sigitadi.id">x@sigitadi.id</a></div>' +
+          '<div class="print-doc-head-main"><div class="print-doc-agency">' + esc(agency) + '</div>' +
             '<h1>' + esc(title) + '</h1></div>' +
           '<div class="print-doc-head-meta"><div>' + esc(L.docNo) + ': <strong>' + esc(docNo) + '</strong></div>' +
             '<div>' + esc(L.date) + ': ' + esc(today) + '</div>' +
@@ -1603,9 +1605,10 @@
             ? [en ? 'SOW Reference' : 'Referensi SOW', val(sowReference)] : null
         ]) + '</section>' + body + signatures + verifyBlock + aboutBlock +
         '<footer class="print-doc-footer"><span>' + esc(docNo) + ' · ' + esc(projectId || '-') + ' · ' +
-            esc(L.issuedBy) + ' ' + esc(agency) + ' — Sigit Adi Irianto, S.Kom.</span>' +
+            esc(L.issuedBy) + ' ' + esc(agency) + '</span>' +
           '<span>' + esc(L.footer) + ' · ' + esc(L.printDate) + ' ' + esc(today) + ' · ' +
-            esc(L.portfolio) + ': <a href="https://sigitadi.id">sigitadi.id</a></span></footer>' +
+            esc(L.portfolio) + ': <a href="https://sigitadi.id">sigitadi.id</a> · ' +
+            '<a href="https://agency.sigitadi.id">agency.sigitadi.id</a></span></footer>' +
       '</article>';
     return {
       kind: k, title: title, docNo: docNo, filename: filename,

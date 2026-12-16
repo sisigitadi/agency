@@ -233,8 +233,8 @@
       settings: {
         AGENCY_NAME: C.DEFAULT_AGENCY_NAME || 'Agency Hub Studio',
         AGENCY_TAGLINE: C.DEFAULT_AGENCY_TAGLINE || 'Client Request & Project Delivery Portal',
-        DOCUMENT_ABOUT_ID: 'Agency Hub Studio membantu UMKM, profesional, dan organisasi membangun website, aplikasi, otomasi AI, dan sistem digital yang rapi dan terukur. Portofolio: sigitadi.id — mulai proyek Anda di agency.sigitadi.id.',
-        DOCUMENT_ABOUT_EN: 'Agency Hub Studio helps small businesses, professionals, and organizations build websites, applications, AI automation, and digital systems that are tidy and measurable. Portfolio: sigitadi.id — start your project at agency.sigitadi.id.',
+        DOCUMENT_ABOUT_ID: 'Agency Hub Portal membantu UMKM, profesional, dan organisasi membangun website, aplikasi, otomasi AI, dan sistem digital yang rapi dan terukur.',
+        DOCUMENT_ABOUT_EN: 'Agency Hub Portal helps small businesses, professionals, and organizations build websites, applications, AI automation, and digital systems that are tidy and measurable.',
         DOCUMENT_NUMBER_PREFIX: 'SA',
         PAYMENT_SAFETY_ID: 'Pembayaran hanya ke rekening atas nama {holder}. Bila ada permintaan ganti rekening, konfirmasi dulu ke x@sigitadi.id sebelum transfer.',
         PAYMENT_SAFETY_EN: 'Payments must go only to the account in the name of {holder}. If anyone asks you to change the destination account, confirm first at x@sigitadi.id before transferring.',
@@ -2498,7 +2498,7 @@
     if (action === 'verifyDocument') {
       const code = String(payload.code || payload.verify || payload.token || '').trim();
       const base = { ok: true, backend_version: C.APP_VERSION,
-        issuer: (db.settings.AGENCY_NAME || C.DEFAULT_AGENCY_NAME) + ' — Sigit Adi Irianto, S.Kom.',
+        issuer: 'Agency Hub Portal',
         document_about_id: db.settings.DOCUMENT_ABOUT_ID || '',
         document_about_en: db.settings.DOCUMENT_ABOUT_EN || '' };
       if (!/^[A-Za-z0-9]{16,80}$/.test(code)) return Object.assign(base, { found: false });

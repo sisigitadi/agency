@@ -2948,7 +2948,7 @@ test('76. Developer Mode PWA manifest, service worker, icons, and GitHub Pages w
   assert(!indexHtml.includes('btn-dev-install-pwa'), 'Developer header keeps clean toolbar without PWA icon');
   assert(!indexHtml.includes('btn-dev-logout'), 'Developer header keeps clean toolbar without logout icon');
   assert(swSrc.includes('manifest-dev.webmanifest'), 'sw.js precaches manifest-dev.webmanifest');
-  assert(swSrc.includes('assets/img/logo-192.png?v=20261216r133'), 'sw.js precaches unified favicon');
+  assert(swSrc.includes('assets/img/logo-192.png?v=20261216r134'), 'sw.js precaches unified favicon');
   // r126: one favicon (SA logo) on intake, client, and developer pages.
   const faviconFiles = ['index.html', 'dev/index.html', 'client/index.html',
     'client/nusantara-arch-studio/index.html', 'assets/js/app.js',
@@ -2956,7 +2956,7 @@ test('76. Developer Mode PWA manifest, service worker, icons, and GitHub Pages w
   faviconFiles.forEach((rel) => {
     const src = fs.readFileSync(path.join(rootDir, rel), 'utf8');
     assert(!src.includes('dev-icon'), rel + ' no longer uses the separate developer icon');
-    assert(src.includes('logo-192.png?v=20261216r133'), rel + ' uses the unified cache-busted favicon');
+    assert(src.includes('logo-192.png?v=20261216r134'), rel + ' uses the unified cache-busted favicon');
   });
 
   // r126: root favicon/logo files are generated into _site at deploy time.
@@ -3822,7 +3822,7 @@ test('92. GAS Backend auto-renames portal-created folder on client_name change w
   assert(backendGs.includes('invoice_label: sanitizeSingleLine_(parsed.invoice_label'), 'normalize preserves invoice label');
   const stylesCss = fs.readFileSync(path.join(ROOT, 'assets/styles.css'), 'utf8');
   assert(stylesCss.includes('background: #14532D;\n  color: #FFFFFF;'), 'workflow step numbers use high-contrast white on dark green');
-  assert(indexHtml.includes('20261216r133'), 'assets bumped to r131');
+  assert(indexHtml.includes('20261216r134'), 'assets bumped to r131');
   // Affordance r121: dropdown berchevron tegas, isian teks bercekungan.
   assert(stylesCss.includes('Affordance kontrol r121'), 'affordance block present');
   assert(stylesCss.includes('select {\n  appearance: none;'), 'select uses custom chevron, not faint native arrow');
@@ -3853,7 +3853,7 @@ test('92. GAS Backend auto-renames portal-created folder on client_name change w
   // invite session + PINV2 storage. Brief forwarding asserted above stays.
   const sha = (x) => crypto.createHash('sha256').update(String(x), 'utf8').digest('hex');
   assert(backendGs.includes('const DEFAULT_CLIENT_SESSION_MAX_HOURS = 12'), 'session hours default 12, editable in settings');
-  assert(backendGs.includes("const BACKEND_REVISION = '2026-12-16-r108'"));
+  assert(backendGs.includes("const BACKEND_REVISION = '2026-12-16-r109'"));
   assert(backendGs.includes('function authorizeAgencyHubDriveSharing()'), 'drive sharing auth helper present');
   assert(backendGs.includes('sharingErrorMessage_(err, diag)'), 'clear sharing-denied message with diagnostics');
   assert(backendGs.includes('DriveApp.createFile(pdfBlob)'), 'PDF created in script owner root before sharing');
@@ -4662,19 +4662,24 @@ test('92. GAS Backend auto-renames portal-created folder on client_name change w
     const enDoc = U3.buildPrintDocument('sla', Object.assign({}, docModel, { en: true }));
     assert(enDoc.html.includes('Service Level Agreement') && enDoc.html.includes('business day'), 'EN labels');
     assert(invDoc.standaloneHtml.includes('@page{size:A4'), 'standalone A4 for Drive PDF');
-    assert(invDoc.html.includes('Portofolio: <a href="https://sigitadi.id">sigitadi.id</a>'), 'portfolio link in letterhead');
-    assert(invDoc.html.includes('<a href="https://agency.sigitadi.id">agency.sigitadi.id</a>'), 'agency link in letterhead');
-    assert(invDoc.html.includes('<a href="mailto:x@sigitadi.id">x@sigitadi.id</a>'), 'email link in letterhead');
+    assert.strictEqual((invDoc.html.match(/href="https:\/\/sigitadi\.id"/g) || []).length, 1, 'portfolio link exactly once');
+    assert(invDoc.html.includes('Portofolio: <a href="https://sigitadi.id">sigitadi.id</a>'), 'portfolio link in footer');
+    assert(!invDoc.html.split('print-doc-footer')[0].includes('href="https://sigitadi.id"'), 'no portfolio link before footer');
+    assert(invDoc.html.split('print-doc-footer')[1].includes('<a href="https://agency.sigitadi.id">agency.sigitadi.id</a>'), 'agency link in footer');
+    assert(!invDoc.html.split('print-doc-safety')[0].includes('mailto:x@sigitadi.id'), 'no email link repetition in letterhead');
     assert(invDoc.standaloneHtml.includes('href="https://sigitadi.id"'), 'portfolio link survives into Drive PDF html');
     assert(enDoc.html.includes('Portfolio: <a href="https://sigitadi.id">sigitadi.id</a>'), 'EN portfolio label');
     ['proposal','invoice','kwitansi','sla','bast','summary','uat'].forEach(kind2 => {
       const d2 = U3.buildPrintDocument(kind2, docModel);
-      assert(d2.html.includes('print-doc-about') && d2.html.includes('Tentang Agency Hub Studio'), kind2 + ' about block');
-      assert(d2.html.includes('mulai proyek Anda di <a href="https://agency.sigitadi.id">agency.sigitadi.id</a>'), kind2 + ' about agency link');
+      assert(d2.html.includes('print-doc-about') && d2.html.includes('Tentang Agency Hub Portal'), kind2 + ' about block');
+      assert(!d2.html.includes('Sigit Adi Irianto'), kind2 + ' no personal name');
+      assert.strictEqual((d2.html.match(/href="https:\/\/sigitadi\.id"/g) || []).length, 1, kind2 + ' portfolio once');
+      assert(!d2.html.split('print-doc-about')[1].split('print-doc-footer')[0].includes('sigitadi.id'), kind2 + ' about block has no links');
       assert(d2.standaloneHtml.includes('print-doc-about'), kind2 + ' about in Drive PDF html');
     });
     const aboutOverride = U3.buildPrintDocument('invoice', Object.assign({}, docModel, { document_about_id: 'Studio uji untuk calon klien, lihat sigitadi.id ya.' }));
-    assert(aboutOverride.html.includes('Studio uji untuk calon klien, lihat <a href="https://sigitadi.id">sigitadi.id</a> ya.'), 'about setting override + linkify');
+    assert(aboutOverride.html.includes('Studio uji untuk calon klien, lihat sigitadi.id ya.'), 'about custom text preserved');
+    assert.strictEqual((aboutOverride.html.match(/href="https:\/\/sigitadi\.id"/g) || []).length, 1, 'custom about does not repeat portfolio link');
     const dated = Object.assign({}, docModel, { generated_at: '2026-12-16T02:00:00Z' });
     assert.strictEqual(U3.buildPrintDocument('bast', dated).docNo, 'SA/BAST/001/XII/2026', 'BAST SA number roman month');
     assert.strictEqual(U3.buildPrintDocument('sla', dated).docNo, 'SA/SLA/001/XII/2026', 'SLA SA number');
@@ -4698,21 +4703,21 @@ test('92. GAS Backend auto-renames portal-created folder on client_name change w
     assert.strictEqual(propDoc.watermark, 'FINAL', 'agreed proposal FINAL');
     assert.strictEqual(U3.buildPrintDocument('proposal', Object.assign({}, docModel, { latest_states: {} })).watermark, 'DRAFT', 'unsigned proposal DRAFT');
     assert.strictEqual(bastDoc.watermark, 'FINAL', 'signed BAST FINAL');
-    assert(invDoc.html.includes('Agency Hub Studio — Sigit Adi Irianto, S.Kom.'), 'letterhead identity');
+    assert(invDoc.html.includes('<div class="print-doc-agency">Agency Hub Portal</div>'), 'letterhead identity Agency Hub Portal only');
     const domainNamed = U3.buildPrintDocument('proposal', Object.assign({}, docModel, { agency_name: 'sigitadi.id' }));
-    assert(domainNamed.html.includes('Agency Hub Studio — Sigit Adi Irianto, S.Kom.'), 'letterhead ignores domain agency_name');
-    assert(!domainNamed.html.includes('sigitadi.id — Sigit Adi Irianto'), 'no domain letterhead');
-    assert(domainNamed.html.includes('Tentang Agency Hub Studio'), 'about heading Agency Hub Studio');
+    assert(domainNamed.html.includes('<div class="print-doc-agency">Agency Hub Portal</div>'), 'letterhead ignores domain agency_name');
+    assert(!domainNamed.html.includes('Sigit Adi Irianto') && !domainNamed.html.includes('Agency Hub Studio'), 'no personal name or old studio identity');
+    assert(domainNamed.html.includes('Tentang Agency Hub Portal'), 'about heading Agency Hub Portal');
     assert(domainNamed.standaloneHtml.includes('rgba(150,108,52,0.30)'), 'visible watermark in standalone PDF CSS');
     assert(backendGs.includes('CLIENT_DOCS_ROOT_FOLDER_NAME') && backendGs.includes('getClientDocsRootFolder_'), 'standalone client docs root');
     assert(backendGs.includes('folderIsUnderRoot_(existing, root)'), 'legacy project folder not reused');
     assert(backendGs.includes('file.moveTo(DriveApp.getRootFolder())'), 'legacy revoke moves file to owner root first');
-    assert(invDoc.html.includes('Diterbitkan oleh Agency Hub Studio — Sigit Adi Irianto, S.Kom.'), 'footer issued-by');
+    assert(invDoc.html.includes('Diterbitkan oleh Agency Hub Portal'), 'footer issued-by');
     assert(/^[A-Za-z0-9]{24}$/.test(invDoc.verifyToken), 'verify token unguessable length');
     assert(invDoc.verifyUrl === 'https://agency.sigitadi.id/?verify=' + invDoc.verifyToken, 'verify url');
     assert(invDoc.html.includes('print-doc-verify') && invDoc.html.includes(invDoc.verifyUrl), 'verify block + url text');
     assert(invDoc.html.includes('data:image/gif;base64,'), 'QR img embedded offline');
-    assert(enDoc.html.includes('About Agency Hub Studio') && enDoc.html.includes('start your project at <a href="https://agency.sigitadi.id">agency.sigitadi.id</a>'), 'EN about block');
+    assert(enDoc.html.includes('About Agency Hub Portal') && enDoc.html.includes('Agency Hub Portal helps small businesses'), 'EN about block');
     const waDocTpl = 'Halo {nama}, dokumen {dokumen}: {drive}\n{berlaku}';
     const waDocMsg = U3.fillWaTemplate(waDocTpl, { nama: 'Budi', dokumen: 'Invoice', drive: 'https://drive/x', berlaku: 'Link portal berlaku 2 hari.' });
     assert(waDocMsg.includes('https://drive/x'), 'drive placeholder filled');

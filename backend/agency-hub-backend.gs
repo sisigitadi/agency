@@ -5,7 +5,7 @@
  */
 
 const BACKEND_VERSION = '2.0.0';
-const BACKEND_REVISION = '2026-12-16-r108';
+const BACKEND_REVISION = '2026-12-16-r109';
 // Angka yang tampil ke klien (SLA, masa berlaku proposal, sesi portal,
 // ambang stale) TIDAK paten di kode: nilainya diatur pengembang di
 // Workspace Pengembang -> Pengaturan, tersimpan di sheet Settings, dan
@@ -96,8 +96,8 @@ const CLIENT_WA_TEMPLATE_KEYS = ['client_proposal_question', 'client_payment_pro
   'client_completion_confirmation'];
 
 const DEFAULT_AGENCY_NAME = 'Agency Hub Studio';
-const DEFAULT_DOCUMENT_ABOUT_ID = 'Agency Hub Studio membantu UMKM, profesional, dan organisasi membangun website, aplikasi, otomasi AI, dan sistem digital yang rapi dan terukur. Portofolio: sigitadi.id — mulai proyek Anda di agency.sigitadi.id.';
-const DEFAULT_DOCUMENT_ABOUT_EN = 'Agency Hub Studio helps small businesses, professionals, and organizations build websites, applications, AI automation, and digital systems that are tidy and measurable. Portfolio: sigitadi.id — start your project at agency.sigitadi.id.';
+const DEFAULT_DOCUMENT_ABOUT_ID = 'Agency Hub Portal membantu UMKM, profesional, dan organisasi membangun website, aplikasi, otomasi AI, dan sistem digital yang rapi dan terukur.';
+const DEFAULT_DOCUMENT_ABOUT_EN = 'Agency Hub Portal helps small businesses, professionals, and organizations build websites, applications, AI automation, and digital systems that are tidy and measurable.';
 const DEFAULT_PAYMENT_SAFETY_ID = 'Pembayaran hanya ke rekening atas nama {holder}. Bila ada permintaan ganti rekening, konfirmasi dulu ke x@sigitadi.id sebelum transfer.';
 const DEFAULT_PAYMENT_SAFETY_EN = 'Payments must go only to the account in the name of {holder}. If anyone asks you to change the destination account, confirm first at x@sigitadi.id before transferring.';
 function resolveDocumentSettings_(settings) {
@@ -10848,7 +10848,7 @@ function handleVerifyDocument_(body) {
   const about = resolveDocumentAbout_(settings);
   const base = {
     ok: true, backend_version: BACKEND_VERSION, backend_rev: BACKEND_REVISION,
-    issuer: 'Agency Hub Studio \u2014 Sigit Adi Irianto, S.Kom.',
+    issuer: 'Agency Hub Portal',
     document_about_id: about.id, document_about_en: about.en
   };
   if (!/^[A-Za-z0-9]{16,80}$/.test(code)) return Object.assign(base, { found: false });

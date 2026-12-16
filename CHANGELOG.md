@@ -1,5 +1,11 @@
 # Riwayat Perubahan (Changelog)
 
+## Identitas Dokumen Agency Hub Portal (2026-12-16, aset r134, backend r109)
+
+- Dokumen klien tidak lagi memakai nama pribadi: kop, kaki dokumen, blok "Tentang Agency Hub Portal", dan penerbit halaman verifikasi cukup **Agency Hub Portal**. Blok tanda tangan sisi studio juga Agency Hub Portal.
+- Link portofolio sigitadi.id hanya muncul sekali per dokumen, di footer, bersama agency.sigitadi.id; tidak diulang di kop atau blok tentang. Teks deskripsi kustom tersimpan tidak diubah di Pengaturan, hanya URL-nya tidak dirender ulang di blok tentang.
+- Kotak Keamanan Pembayaran tetap menyebut nama pemilik rekening dari data bank sebagai fakta verifikasi transfer; bila nama pemilik kosong, kalimatnya generik tanpa mengarang nama.
+
 ## Folder Arsip Klien Mandiri + Cabut Berbagi + Performa Buka Aplikasi (2026-12-16, aset r133, backend r108)
 
 - Arsip proyek & dokumen klien kini tinggal di satu folder root mandiri **"Agency Hub Studio \u2014 Proyek & Dokumen Klien"** di My Drive pemilik script, di luar folder development Agency Hub Portal, supaya aman bila folder development dibersihkan/dilupakan. Folder dibuat/ditemukan otomatis dan ID-nya disimpan di Pengaturan (Folder Arsip Proyek & Dokumen Klien); pohon 01_Incoming_Requests dan 02_Active_Projects/<proyek>/subfolder dibuat di sana. File lama di pohon lama tidak dihapus/dipindah dan link-nya tetap berlaku; generasi baru masuk root baru. Folder proyek custom yang disetel manual pengembang tetap dihormati.
