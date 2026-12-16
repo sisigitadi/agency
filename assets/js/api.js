@@ -2602,7 +2602,8 @@
         backend_rev: '2026-12-16-r103',
         sync_version: getMockSyncVersion(db, 'admin'),
         spreadsheet_url: ssUrl,
-        root_drive_url: 'https://drive.google.com/drive/folders/' + (clientDocsRootId || rootDriveId),
+        root_drive_url: clientDocsRootId ? 'https://drive.google.com/drive/folders/' + clientDocsRootId : '',
+        dev_drive_url: 'https://drive.google.com/drive/folders/' + rootDriveId,
         client_docs_root_folder_name: 'Agency Hub Studio \u2014 Proyek & Dokumen Klien',
         client_docs_root_folder_id: clientDocsRootId,
         client_docs_root_url: clientDocsRootId ? 'https://drive.google.com/drive/folders/' + clientDocsRootId : '',
@@ -2775,6 +2776,7 @@
         drive_url: 'https://drive.google.com/file/d/' + fileId + '/view?usp=sharing',
         folder_name: folders[kind], version, sharing,
         generated_at: now, generated_by: 'Sigit', invoice_no: invoiceNo,
+        project_name: String(payload.projectName || payload.project_name || '').slice(0, 120),
         verify_hash: /^[A-Za-z0-9]{16,80}$/.test(String(payload.verifyToken || '')) ? sha256Hex(String(payload.verifyToken)) : '',
         status_label: String(payload.statusLabel || '').slice(0, 40),
         status_label_en: String(payload.statusLabelEn || '').slice(0, 40)
@@ -2782,8 +2784,15 @@
       docs.push(meta);
       bumpMockSyncVersion(db, pid);
       saveMockDb(db);
-      return { ok: true, backend_version: C.APP_VERSION, backend_rev: '2026-12-16-r103',
-        project_id: pid, document: meta, generated_documents: docs.slice() };
+      if (!db.settings.CLIENT_DOCS_ROOT_FOLDER_ID) db.settings.CLIENT_DOCS_ROOT_FOLDER_ID = 'mock_client_docs_root';
+      if (!proj.drive_folder_id) proj.drive_folder_id = 'mock_project_folder_' + pid;
+      saveMockDb(db);
+      return { ok: true, backend_version: C.APP_VERSION, backend_rev: '2026-12-16-r110',
+        project_id: pid, document: meta, generated_documents: docs.slice(),
+        project_drive_folder_id: proj.drive_folder_id,
+        client_docs_root_folder_id: db.settings.CLIENT_DOCS_ROOT_FOLDER_ID,
+        client_docs_root_folder_name: 'Agency Hub Studio \u2014 Proyek & Dokumen Klien',
+        client_docs_root_url: 'https://drive.google.com/drive/folders/' + db.settings.CLIENT_DOCS_ROOT_FOLDER_ID };
     }
 
     if (action === 'adminSetDocumentSharing') {
@@ -3788,7 +3797,12 @@
     HubState.isLiveApi = true;
 
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 25000);
+    // Apps Script cold-start + overview bisa >25 dtk; batas per aksi agar
+    // login/overview/generate PDF tidak gagal timeout di cold start.
+    const timeoutMs = { adminLogin: 60000, adminGetOverview: 90000,
+      adminGenerateDocumentPdf: 90000, adminPreviewPortal: 60000,
+      adminSetDocumentSharing: 60000 }[action] || 45000;
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
     try {
       let res;
       if (method === 'GET' && action === 'ping') {

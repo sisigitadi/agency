@@ -2948,7 +2948,7 @@ test('76. Developer Mode PWA manifest, service worker, icons, and GitHub Pages w
   assert(!indexHtml.includes('btn-dev-install-pwa'), 'Developer header keeps clean toolbar without PWA icon');
   assert(!indexHtml.includes('btn-dev-logout'), 'Developer header keeps clean toolbar without logout icon');
   assert(swSrc.includes('manifest-dev.webmanifest'), 'sw.js precaches manifest-dev.webmanifest');
-  assert(swSrc.includes('assets/img/logo-192.png?v=20261216r134'), 'sw.js precaches unified favicon');
+  assert(swSrc.includes('assets/img/logo-192.png?v=20261216r135'), 'sw.js precaches unified favicon');
   // r126: one favicon (SA logo) on intake, client, and developer pages.
   const faviconFiles = ['index.html', 'dev/index.html', 'client/index.html',
     'client/nusantara-arch-studio/index.html', 'assets/js/app.js',
@@ -2956,7 +2956,7 @@ test('76. Developer Mode PWA manifest, service worker, icons, and GitHub Pages w
   faviconFiles.forEach((rel) => {
     const src = fs.readFileSync(path.join(rootDir, rel), 'utf8');
     assert(!src.includes('dev-icon'), rel + ' no longer uses the separate developer icon');
-    assert(src.includes('logo-192.png?v=20261216r134'), rel + ' uses the unified cache-busted favicon');
+    assert(src.includes('logo-192.png?v=20261216r135'), rel + ' uses the unified cache-busted favicon');
   });
 
   // r126: root favicon/logo files are generated into _site at deploy time.
@@ -3822,7 +3822,7 @@ test('92. GAS Backend auto-renames portal-created folder on client_name change w
   assert(backendGs.includes('invoice_label: sanitizeSingleLine_(parsed.invoice_label'), 'normalize preserves invoice label');
   const stylesCss = fs.readFileSync(path.join(ROOT, 'assets/styles.css'), 'utf8');
   assert(stylesCss.includes('background: #14532D;\n  color: #FFFFFF;'), 'workflow step numbers use high-contrast white on dark green');
-  assert(indexHtml.includes('20261216r134'), 'assets bumped to r131');
+  assert(indexHtml.includes('20261216r135'), 'assets bumped to r131');
   // Affordance r121: dropdown berchevron tegas, isian teks bercekungan.
   assert(stylesCss.includes('Affordance kontrol r121'), 'affordance block present');
   assert(stylesCss.includes('select {\n  appearance: none;'), 'select uses custom chevron, not faint native arrow');
@@ -3853,7 +3853,7 @@ test('92. GAS Backend auto-renames portal-created folder on client_name change w
   // invite session + PINV2 storage. Brief forwarding asserted above stays.
   const sha = (x) => crypto.createHash('sha256').update(String(x), 'utf8').digest('hex');
   assert(backendGs.includes('const DEFAULT_CLIENT_SESSION_MAX_HOURS = 12'), 'session hours default 12, editable in settings');
-  assert(backendGs.includes("const BACKEND_REVISION = '2026-12-16-r109'"));
+  assert(backendGs.includes("const BACKEND_REVISION = '2026-12-16-r110'"));
   assert(backendGs.includes('function authorizeAgencyHubDriveSharing()'), 'drive sharing auth helper present');
   assert(backendGs.includes('sharingErrorMessage_(err, diag)'), 'clear sharing-denied message with diagnostics');
   assert(backendGs.includes('DriveApp.createFile(pdfBlob)'), 'PDF created in script owner root before sharing');
@@ -4636,7 +4636,11 @@ test('92. GAS Backend auto-renames portal-created folder on client_name change w
       review_status: {}, assets: [], margin_notes: [], updated_at: '2026-12-16'
     };
     const invDoc = U3.buildPrintDocument('invoice', docModel);
-    assert.strictEqual(invDoc.filename, 'Tagihan-Invoice-INV-TEST-001-Demo-Brand');
+    assert.strictEqual(invDoc.filename, 'Invoice-INV-TEST-001-Demo-Brand', 'filename kind+number+project name');
+    const propFileDoc = U3.buildPrintDocument('proposal', Object.assign({}, docModel, { generated_at: '2026-12-16T02:00:00Z' }));
+    assert.strictEqual(propFileDoc.filename, 'Proposal-SA-PROP-001-XII-2026-Demo-Brand', 'proposal filename kind+number+project');
+    assert(propFileDoc.html.includes('print-doc-project-name') && propFileDoc.html.includes('>Demo Brand</div>'), 'project name prominent in document title');
+    assert.strictEqual(propFileDoc.projectName, 'Demo Brand', 'builder returns projectName');
     assert(invDoc.html.includes('LUNAS') && invDoc.html.includes('Rp 2.500.000'), 'invoice stamp + total');
     assert.strictEqual(U3.terbilangId(2500000), 'Dua juta lima ratus ribu rupiah');
     const kwDoc = U3.buildPrintDocument('kwitansi', docModel);
@@ -4712,6 +4716,10 @@ test('92. GAS Backend auto-renames portal-created folder on client_name change w
     assert(backendGs.includes('CLIENT_DOCS_ROOT_FOLDER_NAME') && backendGs.includes('getClientDocsRootFolder_'), 'standalone client docs root');
     assert(backendGs.includes('folderIsUnderRoot_(existing, root)'), 'legacy project folder not reused');
     assert(backendGs.includes('file.moveTo(DriveApp.getRootFolder())'), 'legacy revoke moves file to owner root first');
+    assert(backendGs.includes('resolveClientDocsRootIdForOverview_'), 'overview resolves archive root id');
+    assert(backendGs.includes('dev_drive_url'), 'overview separates dev folder url');
+    assert(backendGs.includes('client_docs_root_url: docsRootId'), 'generate returns archive root url');
+    assert(backendGs.includes('admin_overview_') && backendGs.includes('CacheService.getScriptCache().put(overviewCacheKey'), 'overview short cache keyed by sync version');
     assert(invDoc.html.includes('Diterbitkan oleh Agency Hub Portal'), 'footer issued-by');
     assert(/^[A-Za-z0-9]{24}$/.test(invDoc.verifyToken), 'verify token unguessable length');
     assert(invDoc.verifyUrl === 'https://agency.sigitadi.id/?verify=' + invDoc.verifyToken, 'verify url');
@@ -4740,6 +4748,12 @@ test('92. GAS Backend auto-renames portal-created folder on client_name change w
     assert(idx3.includes('id="gate-magic-notice"') && idx3.includes('id="btn-magic-request-wa"'), 'gate expired notice markup');
     assert(idx3.includes('id="adm-magic-link-days"'), 'settings validity field');
     assert(devSrc3.includes('renderDevDocumentActions') && devSrc3.includes('adminGenerateDocumentPdf') && devSrc3.includes('adminSetDocumentSharing'), 'dev document centre wiring');
+    assert(devSrc3.includes('renderDocVersionHistory') && devSrc3.includes('generatedDocsFor'), 'per-version history + revoke wiring');
+    assert(devSrc3.includes('client_docs_root_url') && devSrc3.includes('adm-open-dev-drive-link'), 'settings archive link wiring');
+    assert(!devSrc3.includes("adminLogin', { password, includeOverview: true }"), 'login split from overview (cold-start timeout)');
+    const apiSrc3 = read3('assets/js/api.js');
+    assert(apiSrc3.includes('adminGetOverview: 90000') && apiSrc3.includes('adminLogin: 60000'), 'per-action timeouts');
+    assert(devSrc3.includes('Server sedang bangun, mencoba lagi'), 'overview auto-retry on timeout');
     assert(devSrc3.includes('document_ready') && devSrc3.includes('appendDocumentWaLines'), 'dev document WA wiring');
     assert(portalSrc3.includes('renderClientDocuments') && portalSrc3.includes('openClientDocument'), 'client document list + builder wiring');
     assert(idx3.includes('id="adm-doc-actions"') && idx3.includes('id="client-doc-list"') && idx3.includes('id="btn-print-sla"'), 'document markup');

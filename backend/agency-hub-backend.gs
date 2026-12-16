@@ -5,7 +5,7 @@
  */
 
 const BACKEND_VERSION = '2.0.0';
-const BACKEND_REVISION = '2026-12-16-r109';
+const BACKEND_REVISION = '2026-12-16-r110';
 // Angka yang tampil ke klien (SLA, masa berlaku proposal, sesi portal,
 // ambang stale) TIDAK paten di kode: nilainya diatur pengembang di
 // Workspace Pengembang -> Pengaturan, tersimpan di sheet Settings, dan
@@ -4097,6 +4097,7 @@ function normalizeGeneratedDocuments_(raw) {
       generated_at: sanitizeSingleLine_(d.generated_at || '', 40),
       generated_by: sanitizeSingleLine_(d.generated_by || 'Sigit', 80),
       invoice_no: sanitizeSingleLine_(d.invoice_no || '', 60),
+      project_name: sanitizeSingleLine_(d.project_name || '', 120),
       verify_hash: sanitizeSingleLine_(d.verify_hash || '', 80).replace(/[^a-f0-9]/gi, ''),
       status_label: sanitizeSingleLine_(d.status_label || '', 40),
       status_label_en: sanitizeSingleLine_(d.status_label_en || '', 40)
@@ -4789,11 +4790,7 @@ function persistClientDocsRootId_(settings, folderId) {
 // folder development. Idempoten: pakai ID tersimpan, else cari folder
 // bernama sama di root My Drive, else buat baru. File lama di pohon lama
 // tidak dihapus/dipindah; generasi baru masuk ke root ini.
-function getClientDocsRootFolder_(settings) {
-  const storedId = String((settings && settings.CLIENT_DOCS_ROOT_FOLDER_ID) || '').trim();
-  if (storedId) {
-    try { return DriveApp.getFolderById(storedId); } catch (e) { /* buat/cari ulang */ }
-  }
+function findClientDocsRootByName_() {
   const rootId = DriveApp.getRootFolder().getId();
   const it = DriveApp.getFoldersByName(CLIENT_DOCS_ROOT_FOLDER_NAME);
   while (it.hasNext()) {
@@ -4801,14 +4798,38 @@ function getClientDocsRootFolder_(settings) {
     const parents = cand.getParents();
     let inMyDriveRoot = false;
     while (parents.hasNext()) { if (parents.next().getId() === rootId) inMyDriveRoot = true; }
-    if (inMyDriveRoot) {
-      persistClientDocsRootId_(settings, cand.getId());
-      return cand;
-    }
+    if (inMyDriveRoot) return cand;
+  }
+  return null;
+}
+function getClientDocsRootFolder_(settings) {
+  const storedId = String((settings && settings.CLIENT_DOCS_ROOT_FOLDER_ID) || '').trim();
+  if (storedId) {
+    try { return DriveApp.getFolderById(storedId); } catch (e) { /* buat/cari ulang */ }
+  }
+  const found = findClientDocsRootByName_();
+  if (found) {
+    persistClientDocsRootId_(settings, found.getId());
+    return found;
   }
   const created = DriveApp.createFolder(CLIENT_DOCS_ROOT_FOLDER_NAME);
   persistClientDocsRootId_(settings, created.getId());
   return created;
+}
+// Overview: bila ID root arsip belum tercatat tapi foldernya sudah ada di
+// My Drive (dibuat saat generate pertama), temukan + catat agar field
+// Pengaturan dan link Buka Folder Arsip langsung benar. Tidak membuat baru.
+function resolveClientDocsRootIdForOverview_(settings) {
+  let id = String((settings && settings.CLIENT_DOCS_ROOT_FOLDER_ID) || '').trim();
+  if (id) return id;
+  try {
+    const found = findClientDocsRootByName_();
+    if (found) {
+      id = found.getId();
+      persistClientDocsRootId_(settings, id);
+    }
+  } catch (e) { /* overview tetap jalan tanpa root */ }
+  return id;
 }
 
 function folderIsUnderRoot_(folder, rootFolder) {
@@ -7827,6 +7848,25 @@ function handleAdminOverview_(body) {
   if (!verifyAdminToken_(body.adminToken)) {
     return errOut_('AUTH_EXPIRED', 'Sesi pengembang telah berakhir. Silakan masuk ulang.', { authExpired: true });
   }
+  // Cache singkat keyed by sync_version: login + refresh berurutan tidak
+  // membangun overview dari nol; tulisan apa pun menaikkan sync_version
+  // sehingga cache lama tidak terpakai. TTL pendek sebagai pengaman.
+  const overviewCacheKey = 'admin_overview_' + getSyncVersion_('admin') + '_' + BACKEND_REVISION;
+  try {
+    const cached = CacheService.getScriptCache().get(overviewCacheKey);
+    if (cached) {
+      const parsed = JSON.parse(cached);
+      if (parsed && parsed.ok) return parsed;
+    }
+  } catch (e) { /* cache opsional */ }
+  const overview = buildAdminOverview_();
+  try {
+    const raw = JSON.stringify(overview);
+    if (raw.length < 95000) CacheService.getScriptCache().put(overviewCacheKey, raw, 45);
+  } catch (e) { /* payload besar: lewati cache */ }
+  return overview;
+}
+function buildAdminOverview_() {
 
   const ss = getPortalSpreadsheet_();
   const props = PropertiesService.getScriptProperties();
@@ -7971,7 +8011,7 @@ function handleAdminOverview_(body) {
   });
 
   const rootDriveId = String(settings.ROOT_DRIVE_FOLDER_ID || DEFAULT_ROOT_DRIVE_FOLDER_ID).trim() || DEFAULT_ROOT_DRIVE_FOLDER_ID;
-  const clientDocsRootId = String(settings.CLIENT_DOCS_ROOT_FOLDER_ID || '').trim();
+  const clientDocsRootId = resolveClientDocsRootIdForOverview_(settings);
   const developerBankJson = settings.DEVELOPER_BANK_JSON || JSON.stringify(defaultDeveloperBank_());
   const ssUrl = getPortalSpreadsheetUrl_(ss);
   const ssId = (ss && ss.getId) ? String(ss.getId() || DEFAULT_SPREADSHEET_ID) : DEFAULT_SPREADSHEET_ID;
@@ -7982,7 +8022,8 @@ function handleAdminOverview_(body) {
     backend_rev: BACKEND_REVISION,
     sync_version: getSyncVersion_('admin'),
     spreadsheet_url: ssUrl,
-    root_drive_url: 'https://drive.google.com/drive/folders/' + (clientDocsRootId || rootDriveId),
+    root_drive_url: clientDocsRootId ? 'https://drive.google.com/drive/folders/' + clientDocsRootId : '',
+    dev_drive_url: 'https://drive.google.com/drive/folders/' + rootDriveId,
     client_docs_root_folder_name: CLIENT_DOCS_ROOT_FOLDER_NAME,
     client_docs_root_folder_id: clientDocsRootId,
     client_docs_root_url: clientDocsRootId ? 'https://drive.google.com/drive/folders/' + clientDocsRootId : '',
@@ -10761,6 +10802,7 @@ function handleAdminGenerateDocumentPdf_(body) {
   const docNo = sanitizeSingleLine_(body.docNo || body.doc_no || '', 80);
   const title = sanitizeSingleLine_(body.title || kind, 160);
   const invoiceNo = sanitizeSingleLine_(body.invoiceNo || body.invoice_no || '', 60);
+  const projectName = sanitizeSingleLine_(body.projectName || body.project_name || '', 120);
   const verifyTokenRaw = sanitizeSingleLine_(body.verifyToken || body.verify_token || '', 80);
   const verifyHash = /^[A-Za-z0-9]{16,80}$/.test(verifyTokenRaw) ? sha256Hex_(verifyTokenRaw) : '';
   const statusLabel = sanitizeSingleLine_(body.statusLabel || body.status_label || '', 40);
@@ -10822,16 +10864,22 @@ function handleAdminGenerateDocumentPdf_(body) {
       folder_name: placementWarning ? 'Drive studio (belum di folder proyek)' : GENERATED_DOC_FOLDERS[kind],
       version: version,
       sharing: appliedSharing, generated_at: nowWib_(), generated_by: 'Sigit',
-      invoice_no: invoiceNo, verify_hash: verifyHash,
+      invoice_no: invoiceNo, project_name: projectName, verify_hash: verifyHash,
       status_label: statusLabel, status_label_en: statusLabelEn
     };
     docs.push(meta);
     const writeErr = writeGeneratedDocuments_(project, docs);
     if (writeErr) return writeErr;
+    const docsRootId = String(settings.CLIENT_DOCS_ROOT_FOLDER_ID || '').trim() ||
+      (tree.docsRoot ? tree.docsRoot.getId() : '');
     return {
       ok: true, backend_version: BACKEND_VERSION, backend_rev: BACKEND_REVISION,
       project_id: projectId, document: meta,
       placement_warning: placementWarning,
+      project_drive_folder_id: project.drive_folder_id || (tree.root ? tree.root.getId() : ''),
+      client_docs_root_folder_id: docsRootId,
+      client_docs_root_folder_name: CLIENT_DOCS_ROOT_FOLDER_NAME,
+      client_docs_root_url: docsRootId ? 'https://drive.google.com/drive/folders/' + docsRootId : '',
       generated_documents: normalizeGeneratedDocuments_(docs)
     };
   });

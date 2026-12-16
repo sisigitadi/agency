@@ -1584,17 +1584,23 @@
       '<p><a href="' + esc(verifyUrl) + '">' + esc(verifyUrl) + '</a></p>' +
       '<p class="print-doc-note">' + esc(L.docNo) + ': <strong>' + esc(docNo) + '</strong> · ' + esc(L.status) + ': ' + esc(watermark) + '</p></div></aside>';
     const title = L[k];
-    const filename = docSlug(title.split('(')[0]) + '-' + docSlug(docNo) + '-' + docSlug(brand || client || projectId);
+    // Nama file memuat nama proyek secara jelas agar gampang dicari di Drive:
+    // Proposal-SA-PROP-003-XII-2026-<Nama-Proyek>-vN.pdf (versi ditambah backend).
+    const projectName = brand || client || projectId || 'Proyek';
+    const kindFileLabel = { proposal: 'Proposal', invoice: 'Invoice', kwitansi: 'Kwitansi',
+      sla: 'SLA', bast: 'BAST', summary: 'Ringkasan-Progres', uat: 'Persetujuan-UAT' }[k] || 'Dokumen';
+    const filename = (kindFileLabel + '-' + docSlug(docNo) + '-' +
+      docSlug(projectName).slice(0, 48).replace(/-+$/, '')).slice(0, 120).replace(/-+$/, '');
     const html =
       '<article class="print-doc" data-doc-kind="' + esc(k) + '">' +
         '<div class="print-doc-watermark" aria-hidden="true">' + esc(watermark) + '</div>' + stamp +
         '<header class="print-doc-head">' +
           '<img class="print-doc-logo" src="assets/img/logo-192.png" alt="" width="56" height="56">' +
           '<div class="print-doc-head-main"><div class="print-doc-agency">' + esc(agency) + '</div>' +
-            '<h1>' + esc(title) + '</h1></div>' +
+            '<h1>' + esc(title) + '</h1><div class="print-doc-project-name">' + esc(projectName) + '</div></div>' +
           '<div class="print-doc-head-meta"><div>' + esc(L.docNo) + ': <strong>' + esc(docNo) + '</strong></div>' +
             '<div>' + esc(L.date) + ': ' + esc(today) + '</div>' +
-            '<div>' + esc(L.project) + ': ' + esc(projectId || '-') + '</div></div>' +
+            '<div>' + esc(L.project) + ': ' + esc(projectName) + (projectId ? ' (' + esc(projectId) + ')' : '') + '</div></div>' +
         '</header>' +
         '<section class="print-doc-identity">' + kv([
           [L.client, val(client)], [L.brand, val(brand)],
@@ -1611,7 +1617,7 @@
             '<a href="https://agency.sigitadi.id">agency.sigitadi.id</a></span></footer>' +
       '</article>';
     return {
-      kind: k, title: title, docNo: docNo, filename: filename,
+      kind: k, title: title, docNo: docNo, filename: filename, projectName: projectName,
       verifyToken: verifyToken, verifyUrl: verifyUrl,
       statusLabel: statusLabelId, statusLabelEn: statusLabelEn, watermark: watermark,
       folder: PRINT_DOC_FOLDER[k], page: PRINT_DOC_PAGE[k],
@@ -1625,7 +1631,7 @@
       'body{font-family:Arial,Helvetica,sans-serif;color:#1B1712;font-size:11pt;line-height:1.45;margin:0}',
       '.print-doc{position:relative}.print-doc-head{display:flex;gap:14px;border-bottom:2px solid #1B1712;padding-bottom:10px;margin-bottom:14px}',
       '.print-doc-logo{width:56px;height:56px}.print-doc-head-main{flex:1}.print-doc-agency{font-size:18pt;font-weight:700}',
-      '.print-doc h1{font-size:16pt;margin:4px 0 0}.print-doc h2{font-size:12pt;margin:16px 0 7px;break-after:avoid}',
+      '.print-doc h1{font-size:16pt;margin:4px 0 0}.print-doc-project-name{font-size:13pt;font-weight:700;color:#7C4A12;margin-top:2px}.print-doc h2{font-size:12pt;margin:16px 0 7px;break-after:avoid}',
       '.print-doc-head-meta{text-align:right;font-size:9.5pt}.print-doc-note{color:#5A4E42;font-size:9pt}',
       '.print-doc-links{font-size:9.5pt;margin-top:2px}.print-doc a{color:#7C4A12;text-decoration:underline}',
       '.print-doc-about{border-top:1px solid #C8BFB3;margin-top:22px;padding-top:9px;font-size:9.5pt;color:#5A4E42;break-inside:avoid}',

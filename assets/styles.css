@@ -4162,6 +4162,10 @@ input:disabled, select:disabled, textarea:disabled {
 .print-doc-head-main { flex: 1; min-width: 200px; }
 .print-doc-agency { font-size: 22px; font-weight: 800; }
 .print-doc h1 { font-size: 20px; margin: 4px 0 0; }
+.print-doc-project-name { font-size: 17px; font-weight: 800; color: #7C4A12; margin-top: 2px; overflow-wrap: anywhere; }
+.doc-version-history { margin-top: 10px; }
+.doc-version-history summary { cursor: pointer; font-weight: 700; min-height: 44px; display: flex; align-items: center; }
+.doc-version-history .doc-center-row { margin-top: 8px; }
 .print-doc h2 { font-size: 15px; margin: 18px 0 8px; break-after: avoid; }
 .print-doc-head-meta { text-align: right; font-size: 13px; }
 .print-doc-note { color: #5A4E42; font-size: 12px; }

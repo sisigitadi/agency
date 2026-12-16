@@ -946,7 +946,14 @@
     if (!silent && Api.HubState.isDeveloperMode) U.setSyncBadge('sync.loading', 'sync-saving');
 
     try {
-      const res = await Api.apiCall('adminGetOverview', { adminToken: token }, 'POST');
+      let res;
+      try {
+        res = await Api.apiCall('adminGetOverview', { adminToken: token }, 'POST');
+      } catch (firstErr) {
+        if (silent || !/terlalu lama|batas waktu/i.test(String(firstErr && firstErr.message || ''))) throw firstErr;
+        U.showToast(isEn() ? 'Server is waking up, retrying...' : 'Server sedang bangun, mencoba lagi...');
+        res = await Api.apiCall('adminGetOverview', { adminToken: token }, 'POST');
+      }
       if (!silent) setDevLoadingState(false);
 
       if (checkAuthExpiredResponse(res)) return false;
@@ -2141,8 +2148,10 @@
       document.getElementById('adm-root-drive-id').value = s.CLIENT_DOCS_ROOT_FOLDER_ID || ov.client_docs_root_folder_id || '';
       const docsRootHint = document.getElementById('adm-docs-root-hint');
       if (docsRootHint) docsRootHint.textContent = (ov.client_docs_root_folder_name || 'Agency Hub Studio \u2014 Proyek & Dokumen Klien') + ((s.CLIENT_DOCS_ROOT_FOLDER_ID || ov.client_docs_root_folder_id) ? '' : ' (dibuat otomatis di My Drive saat dokumen pertama dibuat)');
-      const driveHref = U.sanitizeHttpUrl(ov.root_drive_url || C.ROOT_DRIVE_FOLDER_URL, false) || C.ROOT_DRIVE_FOLDER_URL;
+      const driveHref = U.sanitizeHttpUrl(ov.client_docs_root_url || ov.root_drive_url || '', false) || '#';
       document.getElementById('adm-open-drive-link').href = driveHref;
+      const devDriveLink = document.getElementById('adm-open-dev-drive-link');
+      if (devDriveLink) devDriveLink.href = U.sanitizeHttpUrl(ov.dev_drive_url || C.ROOT_DRIVE_FOLDER_URL, false) || C.ROOT_DRIVE_FOLDER_URL;
       document.getElementById('adm-public-req-enabled').checked = s.PUBLIC_REQUEST_ENABLED !== false;
       document.getElementById('adm-public-req-passcode').value = '';
       document.getElementById('adm-clear-passcode').checked = false;
@@ -2562,12 +2571,46 @@
       { kind: 'uat', invoice: null, disabled: hasUat ? '' : t('dev.doc_disabled_uat', 'Checklist UAT belum ada untuk layanan ini') }
     ];
   }
-  function latestGeneratedDoc(proj, def) {
-    const docs = ((proj && proj.project_config && proj.project_config.generated_documents) || [])
+  function generatedDocsFor(proj, def) {
+    return ((proj && proj.project_config && proj.project_config.generated_documents) || [])
       .filter(d => d.kind === def.kind &&
         (def.kind !== 'invoice' && def.kind !== 'kwitansi' ||
-          (def.invoice && (d.invoice_no === def.invoice.invoice_no || d.doc_no === def.invoice.invoice_no))));
-    return docs.sort((a, b) => (Number(b.version) || 0) - (Number(a.version) || 0))[0] || null;
+          (def.invoice && (d.invoice_no === def.invoice.invoice_no || d.doc_no === def.invoice.invoice_no))))
+      .slice().sort((a, b) => (Number(b.version) || 0) - (Number(a.version) || 0));
+  }
+  function latestGeneratedDoc(proj, def) {
+    return generatedDocsFor(proj, def)[0] || null;
+  }
+  function renderDocVersionHistory(proj, def) {
+    const docs = generatedDocsFor(proj, def);
+    if (!docs.length) return '';
+    const rows = docs.map(meta => {
+      const shareState = t('dev.doc_share_' + meta.sharing, meta.sharing || '');
+      return '<div class="doc-center-row">' +
+        '<div class="doc-center-main"><span class="badge badge-neutral">v' + U.escapeHtml(meta.version) + '</span>' +
+          '<span class="doc-center-title">' + U.escapeHtml(meta.file_name || meta.doc_no || '') + '</span></div>' +
+        '<div class="doc-center-meta">' + U.escapeHtml(
+          t('dev.doc_version', 'Versi {v} · {when} · {folder}',
+            { v: meta.version, when: meta.generated_at || '-', folder: meta.folder_name || '' }) +
+          ' · ' + t('dev.doc_sharing_state', 'Berbagi: {state}', { state: shareState })) + '</div>' +
+        '<div class="doc-center-actions">' +
+          (meta.drive_url
+            ? '<a class="btn btn-sm" href="' + U.escapeHtml(meta.drive_url) + '" target="_blank" rel="noopener noreferrer">' +
+                U.escapeHtml(t('dev.doc_open_drive', 'Buka di Drive')) + '</a>' +
+              '<button type="button" class="btn btn-sm" data-copy-url="' + U.escapeHtml(meta.drive_url) +
+                '" data-copy-lbl="' + U.escapeHtml(t('dev.doc_copy_link', 'Salin Link Drive')) + '">' +
+                U.escapeHtml(t('dev.doc_copy_link', 'Salin Link Drive')) + '</button>'
+            : '') +
+          (meta.sharing !== 'private'
+            ? '<button type="button" class="btn btn-sm btn-danger" data-doc-revoke="' + U.escapeHtml(meta.id) + '">' +
+                U.escapeHtml(t('dev.doc_revoke', 'Cabut Berbagi')) + '</button>'
+            : '') +
+        '</div></div>';
+    }).join('');
+    return '<details class="doc-version-history"><summary>' +
+      U.escapeHtml(t('dev.doc_history', 'Riwayat versi ({n})', { n: docs.length })) + '</summary>' +
+      '<p class="hint">' + U.escapeHtml(t('dev.doc_history_hint', 'Semua versi tersimpan; cabut berbagi bisa per versi. Portal klien hanya menampilkan versi terbaru.')) + '</p>' +
+      rows + '</details>';
   }
   function buildDevDocumentModel(proj, preview, invoice) {
     const ov = Api.HubState.adminOverview || {};
@@ -2669,7 +2712,7 @@
             ? '<button type="button" class="btn btn-sm btn-danger" data-doc-revoke="' + U.escapeHtml(meta.id) + '">' +
                 U.escapeHtml(t('dev.doc_revoke', 'Cabut Berbagi')) + '</button>'
             : '') +
-        '</div></div>';
+        '</div>' + renderDocVersionHistory(proj, def) + '</div>';
     }).join('') + '</div>';
   }
   function selectedDevProject() {
@@ -2697,7 +2740,7 @@
         const res = await Api.apiCall('adminGenerateDocumentPdf', {
           adminToken: Api.getAdminToken(), projectId: proj.project_id,
           kind: def.kind, title: doc.title, docNo: doc.docNo,
-          filename: doc.filename, invoiceNo: def.invoice ? def.invoice.invoice_no : '',
+          filename: doc.filename, projectName: doc.projectName || '', invoiceNo: def.invoice ? def.invoice.invoice_no : '',
           sharing: sharing, html: doc.standaloneHtml,
           verifyToken: doc.verifyToken || '', statusLabel: doc.statusLabel || '',
           statusLabelEn: doc.statusLabelEn || ''
@@ -2706,6 +2749,24 @@
         if (res && res.ok && res.document) {
           if (!proj.project_config) proj.project_config = {};
           proj.project_config.generated_documents = res.generated_documents || [];
+          if (res.project_drive_folder_id) {
+            proj.drive_folder_id = res.project_drive_folder_id;
+            const admDriveEl = document.getElementById('adm-drive-folder-id');
+            if (admDriveEl) admDriveEl.value = res.project_drive_folder_id;
+            if (typeof updateProjectDriveFolderUI === 'function') updateProjectDriveFolderUI(res.project_drive_folder_id);
+          }
+          if (res.client_docs_root_folder_id) {
+            const ovNow = Api.HubState.adminOverview || {};
+            ovNow.client_docs_root_folder_id = res.client_docs_root_folder_id;
+            ovNow.client_docs_root_url = res.client_docs_root_url || ovNow.client_docs_root_url || '';
+            if (ovNow.settings) ovNow.settings.CLIENT_DOCS_ROOT_FOLDER_ID = res.client_docs_root_folder_id;
+            const rootEl = document.getElementById('adm-root-drive-id');
+            if (rootEl) rootEl.value = res.client_docs_root_folder_id;
+            const hintEl = document.getElementById('adm-docs-root-hint');
+            if (hintEl) hintEl.textContent = res.client_docs_root_folder_name || hintEl.textContent;
+            const openEl = document.getElementById('adm-open-drive-link');
+            if (openEl && res.client_docs_root_url) openEl.href = res.client_docs_root_url;
+          }
           renderDevDocumentActions(proj);
           U.showToast(t('dev.doc_generated', 'PDF {name} tersimpan di Drive ({folder}).',
             { name: res.document.file_name, folder: res.document.folder_name }) +
@@ -4238,7 +4299,7 @@
 
         await U.withButtonLock(document.getElementById('btn-admin-login'), 'Memverifikasi...', async () => {
           try {
-            const res = await Api.apiCall('adminLogin', { password, includeOverview: true }, 'POST');
+            const res = await Api.apiCall('adminLogin', { password }, 'POST');
             if (!res || !res.ok) {
               if (res && res.admin_configured === false) {
                 showAuthModalMode(false);
@@ -4254,19 +4315,13 @@
             }
             Api.setAdminToken(res.adminToken || '');
             if (pwdEl) pwdEl.value = '';
-            if (res.overview && res.overview.ok) {
-              // Overview bundled with login: paint workspace now, no 2nd round-trip.
-              Api.HubState.adminOverview = res.overview;
-              if (res.overview.sync_version) Api.HubState.adminSyncVersion = res.overview.sync_version;
-              lastDevSyncCheckAt = Date.now();
-              enterDeveloperWorkspace();
-              renderDeveloperWorkspace({});
-            } else {
-              enterDeveloperWorkspace();
-              const ok = await loadAdminOverview();
-              if (!ok && !Api.getAdminToken()) {
-                document.getElementById('developer-workspace-view').classList.add('hidden');
-              }
+            // Masuk workspace dulu (skeleton + progres), overview menyusul
+            // dengan timeout panjang + retry: cold-start Apps Script tidak
+            // lagi menggagalkan login sebagai timeout.
+            enterDeveloperWorkspace();
+            const ok = await loadAdminOverview();
+            if (!ok && !Api.getAdminToken()) {
+              document.getElementById('developer-workspace-view').classList.add('hidden');
             }
           } catch (err) {
             U.renderFormErrorSummary('admin-login-err', 'Gagal terhubung ke server: ' + err.message);

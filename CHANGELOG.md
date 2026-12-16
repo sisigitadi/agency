@@ -1,5 +1,12 @@
 # Riwayat Perubahan (Changelog)
 
+## Nama File Dokumen Berisi Nama Proyek + Riwayat Versi + Login Anti-Timeout (2026-12-16, aset r135, backend r110)
+
+- Nama file PDF dokumen klien kini memuat nama proyek secara jelas agar gampang dicari di Drive, pola `Proposal-SA-PROP-003-XII-2026-<Nama-Proyek>-vN.pdf` (Invoice/Kwitansi/SLA/BAST/Ringkasan-Progres/Persetujuan-UAT sama polanya, nama proyek disanitasi dan dibatasi panjangnya, cadangan ID proyek). Nama proyek juga tampil menonjol di judul dokumen. File lama mempertahankan nama lamanya.
+- Pengaturan: field Folder Arsip Proyek & Dokumen Klien kini terisi ID root arsip begitu foldernya ada (overview menemukan + mencatatnya), tombol utama menjadi "Buka Folder Arsip Klien" menuju root arsip, dan folder development lama jadi tautan terpisah berlabel jelas. Hasil generate PDF memperbarui field folder arsip, tautan, dan folder proyek di form tanpa menunggu muat ulang.
+- Kartu Dokumen Klien punya "Riwayat versi" per jenis dokumen: semua versi terdaftar dengan tanggal, folder, nama file, dan status berbagi, masing-masing bisa Buka di Drive, Salin Link, dan Cabut Berbagi per versi (termasuk versi lama di pohon folder lama). Portal klien tetap hanya menampilkan versi terbaru.
+- Login pengembang anti-timeout: login dipisah dari pemuatan overview (workspace + skeleton tampil segera setelah password benar), batas waktu per aksi diperpanjang (login 60 dtk, overview/generate PDF 90 dtk), overview dicoba ulang otomatis sekali bila server lambat dengan pesan progres yang jujur, dan backend meng-cache overview singkat berdasarkan versi sinkronisasi. Cold-start Apps Script tidak lagi menggagalkan login sebagai timeout.
+
 ## Identitas Dokumen Agency Hub Portal (2026-12-16, aset r134, backend r109)
 
 - Dokumen klien tidak lagi memakai nama pribadi: kop, kaki dokumen, blok "Tentang Agency Hub Portal", dan penerbit halaman verifikasi cukup **Agency Hub Portal**. Blok tanda tangan sisi studio juga Agency Hub Portal.
