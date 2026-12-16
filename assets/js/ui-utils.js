@@ -1192,7 +1192,7 @@
       reviewStatus: 'Document Review Status', fieldNotes: 'Field Notes', assets: 'Files & Assets',
       tester: 'Tester', design: 'Design Review', cases: 'Test Cases', result: 'Result',
       page: 'Page', updated: 'Updated', target: 'Target', stage: 'Stage', title: 'Title',
-      footer: 'Generated from Agency Hub project data', printDate: 'Printed',
+      footer: 'Generated from Agency Hub project data', printDate: 'Printed', portfolio: 'Portfolio',
       warnClient: 'client name is empty', warnBrand: 'brand/project name is empty',
       warnSow: 'proposal document number is empty', warnPrice: 'package value is empty',
       warnSchedule: 'payment schedule is empty', warnTimeline: 'timeline is empty',
@@ -1229,7 +1229,7 @@
       reviewStatus: 'Status Peninjauan Dokumen', fieldNotes: 'Catatan Lapangan', assets: 'Berkas & Aset',
       tester: 'Penguji', design: 'Peninjauan Desain', cases: 'Kasus Uji', result: 'Hasil',
       page: 'Halaman', updated: 'Pembaruan', target: 'Target', stage: 'Tahap', title: 'Judul',
-      footer: 'Dibuat dari data proyek Agency Hub', printDate: 'Dicetak',
+      footer: 'Dibuat dari data proyek Agency Hub', printDate: 'Dicetak', portfolio: 'Portofolio',
       warnClient: 'nama klien kosong', warnBrand: 'nama brand/proyek kosong',
       warnSow: 'nomor dokumen proposal kosong', warnPrice: 'nilai paket kosong',
       warnSchedule: 'tahap pembayaran kosong', warnTimeline: 'estimasi pengerjaan kosong',
@@ -1482,6 +1482,10 @@
           '<img class="print-doc-logo" src="assets/img/logo-192.png" alt="" width="56" height="56">' +
           '<div class="print-doc-head-main"><div class="print-doc-agency">' + esc(agency) + '</div>' +
             '<div class="print-doc-note">' + esc(docText(m.agency_tagline || m.agencyTagline)) + '</div>' +
+            '<div class="print-doc-links">' + esc(L.portfolio) + ': ' +
+              '<a href="https://sigitadi.id">sigitadi.id</a> · ' +
+              '<a href="https://agency.sigitadi.id">agency.sigitadi.id</a> · ' +
+              '<a href="mailto:x@sigitadi.id">x@sigitadi.id</a></div>' +
             '<h1>' + esc(title) + '</h1></div>' +
           '<div class="print-doc-head-meta"><div>' + esc(L.docNo) + ': <strong>' + esc(docNo) + '</strong></div>' +
             '<div>' + esc(L.date) + ': ' + esc(today) + '</div>' +
@@ -1494,7 +1498,8 @@
           [L.contact, val(com.developer_contact || m.agency_whatsapp)]
         ]) + '</section>' + body + signatures +
         '<footer class="print-doc-footer"><span>' + esc(docNo) + ' · ' + esc(projectId || '-') + '</span>' +
-          '<span>' + esc(L.footer) + ' · ' + esc(L.printDate) + ' ' + esc(today) + '</span></footer>' +
+          '<span>' + esc(L.footer) + ' · ' + esc(L.printDate) + ' ' + esc(today) + ' · ' +
+            esc(L.portfolio) + ': <a href="https://sigitadi.id">sigitadi.id</a></span></footer>' +
       '</article>';
     return {
       kind: k, title: title, docNo: docNo, filename: filename,
@@ -1511,6 +1516,7 @@
       '.print-doc-logo{width:56px;height:56px}.print-doc-head-main{flex:1}.print-doc-agency{font-size:18pt;font-weight:700}',
       '.print-doc h1{font-size:16pt;margin:4px 0 0}.print-doc h2{font-size:12pt;margin:16px 0 7px;break-after:avoid}',
       '.print-doc-head-meta{text-align:right;font-size:9.5pt}.print-doc-note{color:#5A4E42;font-size:9pt}',
+      '.print-doc-links{font-size:9.5pt;margin-top:2px}.print-doc a{color:#7C4A12;text-decoration:underline}',
       '.print-doc-kv,.print-doc-table{width:100%;border-collapse:collapse;margin:4px 0 10px}',
       '.print-doc-kv th,.print-doc-kv td,.print-doc-table th,.print-doc-table td{border:1px solid #C8BFB3;padding:6px 8px;text-align:left;vertical-align:top}',
       '.print-doc-kv th{width:28%;background:#FAF6EC}.print-doc-table th{background:#EFE6D5}',

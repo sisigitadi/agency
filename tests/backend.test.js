@@ -2921,7 +2921,7 @@ test('76. Developer Mode PWA manifest, service worker, icons, and GitHub Pages w
   assert(!indexHtml.includes('btn-dev-install-pwa'), 'Developer header keeps clean toolbar without PWA icon');
   assert(!indexHtml.includes('btn-dev-logout'), 'Developer header keeps clean toolbar without logout icon');
   assert(swSrc.includes('manifest-dev.webmanifest'), 'sw.js precaches manifest-dev.webmanifest');
-  assert(swSrc.includes('assets/img/logo-192.png?v=20261216r128'), 'sw.js precaches unified favicon');
+  assert(swSrc.includes('assets/img/logo-192.png?v=20261216r129'), 'sw.js precaches unified favicon');
   // r126: one favicon (SA logo) on intake, client, and developer pages.
   const faviconFiles = ['index.html', 'dev/index.html', 'client/index.html',
     'client/nusantara-arch-studio/index.html', 'assets/js/app.js',
@@ -2929,7 +2929,7 @@ test('76. Developer Mode PWA manifest, service worker, icons, and GitHub Pages w
   faviconFiles.forEach((rel) => {
     const src = fs.readFileSync(path.join(rootDir, rel), 'utf8');
     assert(!src.includes('dev-icon'), rel + ' no longer uses the separate developer icon');
-    assert(src.includes('logo-192.png?v=20261216r128'), rel + ' uses the unified cache-busted favicon');
+    assert(src.includes('logo-192.png?v=20261216r129'), rel + ' uses the unified cache-busted favicon');
   });
 
   // r126: root favicon/logo files are generated into _site at deploy time.
@@ -3795,7 +3795,7 @@ test('92. GAS Backend auto-renames portal-created folder on client_name change w
   assert(backendGs.includes('invoice_label: sanitizeSingleLine_(parsed.invoice_label'), 'normalize preserves invoice label');
   const stylesCss = fs.readFileSync(path.join(ROOT, 'assets/styles.css'), 'utf8');
   assert(stylesCss.includes('background: #14532D;\n  color: #FFFFFF;'), 'workflow step numbers use high-contrast white on dark green');
-  assert(indexHtml.includes('20261216r128'), 'assets bumped to r128');
+  assert(indexHtml.includes('20261216r129'), 'assets bumped to r129');
   // Affordance r121: dropdown berchevron tegas, isian teks bercekungan.
   assert(stylesCss.includes('Affordance kontrol r121'), 'affordance block present');
   assert(stylesCss.includes('select {\n  appearance: none;'), 'select uses custom chevron, not faint native arrow');
@@ -3826,7 +3826,14 @@ test('92. GAS Backend auto-renames portal-created folder on client_name change w
   // invite session + PINV2 storage. Brief forwarding asserted above stays.
   const sha = (x) => crypto.createHash('sha256').update(String(x), 'utf8').digest('hex');
   assert(backendGs.includes('const DEFAULT_CLIENT_SESSION_MAX_HOURS = 12'), 'session hours default 12, editable in settings');
-  assert(backendGs.includes("const BACKEND_REVISION = '2026-12-16-r103'"));
+  assert(backendGs.includes("const BACKEND_REVISION = '2026-12-16-r104'"));
+  assert(backendGs.includes('function authorizeAgencyHubDriveSharing()'), 'drive sharing auth helper present');
+  assert(backendGs.includes('sharingErrorMessage_(err)'), 'clear sharing-denied message');
+  const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'backend/appsscript.json'), 'utf8'));
+  ['https://www.googleapis.com/auth/drive','https://www.googleapis.com/auth/spreadsheets','https://www.googleapis.com/auth/script.send_mail','https://www.googleapis.com/auth/script.external_request','https://www.googleapis.com/auth/script.scriptapp','https://www.googleapis.com/auth/userinfo.email']
+    .forEach((sc) => assert(manifest.oauthScopes.includes(sc), 'manifest scope ' + sc));
+  assert.strictEqual(manifest.webapp.executeAs, 'USER_DEPLOYING');
+  assert.strictEqual(manifest.webapp.access, 'ANYONE_ANONYMOUS');
   assert(!backendGs.includes('"category": "Narasumber & Pelatihan"'), 'seed materi category uses new family label');
   assert((backendGs.match(/validateClientPinVersion_\(/g) || []).length >= 10, 'definition + client call sites');
   // Legacy client session (no pin_ver/max_expires_ms) is rejected.
@@ -4614,6 +4621,11 @@ test('92. GAS Backend auto-renames portal-created folder on client_name change w
     const enDoc = U3.buildPrintDocument('sla', Object.assign({}, docModel, { en: true }));
     assert(enDoc.html.includes('Service Level Agreement') && enDoc.html.includes('business day'), 'EN labels');
     assert(invDoc.standaloneHtml.includes('@page{size:A4'), 'standalone A4 for Drive PDF');
+    assert(invDoc.html.includes('Portofolio: <a href="https://sigitadi.id">sigitadi.id</a>'), 'portfolio link in letterhead');
+    assert(invDoc.html.includes('<a href="https://agency.sigitadi.id">agency.sigitadi.id</a>'), 'agency link in letterhead');
+    assert(invDoc.html.includes('<a href="mailto:x@sigitadi.id">x@sigitadi.id</a>'), 'email link in letterhead');
+    assert(invDoc.standaloneHtml.includes('href="https://sigitadi.id"'), 'portfolio link survives into Drive PDF html');
+    assert(enDoc.html.includes('Portfolio: <a href="https://sigitadi.id">sigitadi.id</a>'), 'EN portfolio label');
     const waDocTpl = 'Halo {nama}, dokumen {dokumen}: {drive}\n{berlaku}';
     const waDocMsg = U3.fillWaTemplate(waDocTpl, { nama: 'Budi', dokumen: 'Invoice', drive: 'https://drive/x', berlaku: 'Link portal berlaku 2 hari.' });
     assert(waDocMsg.includes('https://drive/x'), 'drive placeholder filled');

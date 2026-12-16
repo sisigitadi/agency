@@ -1,5 +1,11 @@
 # Riwayat Perubahan (Changelog)
 
+## Perbaikan Izin Drive Dokumen PDF + Link Portofolio (2026-12-16, aset r129, backend r104)
+
+- Manifest Apps Script (`backend/appsscript.json`) kini menyatakan `oauthScopes` eksplisit: Sheets, Drive penuh (wajib untuk berbagi file PDF siapa-pun-dengan-link; scope sempit `drive.file` tidak cukup), kirim email, permintaan eksternal (Telegram), trigger, dan email pengguna efektif. Blok webapp (Execute as pemilik, akses Anyone) tidak berubah.
+- Kop dan kaki dokumen klien kini menampilkan link yang bisa diklik: Portofolio sigitadi.id, agency.sigitadi.id, dan email x@sigitadi.id (teks URL tetap terlihat untuk cetakan kertas), berlaku untuk pratinjau, cetak browser, dan PDF Drive dari builder yang sama.
+- Bila berbagi Drive ditolak karena izin belum disetujui, pesan error kini menjelaskan langkahnya, bukan lagi mentah "Akses ditolak: DriveApp." Pemilik script menjalankan fungsi `authorizeAgencyHubDriveSharing` sekali di editor Apps Script dan menyetujui izin Drive; fungsi itu menguji berbagi link dengan file sementara lalu membuangnya, tanpa menyentuh data proyek/klien.
+
 ## Dokumen Klien PDF ke Drive + Unduh Bebas Arsip (2026-12-16, aset r128, backend r103)
 
 - Workspace Pengembang → Tab Proyek kini punya kartu **Dokumen Klien (PDF ke Drive Proyek)** di bawah tombol WhatsApp proyek: Proposal & SOW, Invoice terbaru, Kwitansi invoice lunas, SLA, BAST, Ringkasan Progres, dan Persetujuan UAT (bila checklist UAT ada). Semua dibuat dari data existing lewat satu builder yang sama untuk pratinjau, cetak browser A4, dan PDF Drive; field kritis kosong diperingatkan sebelum cetak/buat PDF dan tercetak sebagai `-`, tanpa karangan.

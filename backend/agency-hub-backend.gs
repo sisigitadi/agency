@@ -5,7 +5,7 @@
  */
 
 const BACKEND_VERSION = '2.0.0';
-const BACKEND_REVISION = '2026-12-16-r103';
+const BACKEND_REVISION = '2026-12-16-r104';
 // Angka yang tampil ke klien (SLA, masa berlaku proposal, sesi portal,
 // ambang stale) TIDAK paten di kode: nilainya diatur pengembang di
 // Workspace Pengembang -> Pengaturan, tersimpan di sheet Settings, dan
@@ -10497,6 +10497,33 @@ function documentFolderForKind_(tree, kind) {
   if (kind === 'invoice' || kind === 'kwitansi') return tree.invoices;
   return tree.deliverables;
 }
+// Pesan jelas bila berbagi Drive ditolak karena izin OAuth pemilik script
+// belum mencakup scope Drive penuh (setSharing ANYONE_WITH_LINK / addViewer).
+// Perbaikan sebenarnya: pemilik menjalankan authorizeAgencyHubDriveSharing()
+// sekali di editor Apps Script dan menyetujui izin Drive.
+function sharingErrorMessage_(err) {
+  const raw = String((err && err.message) || err || '');
+  if (/akses ditolak|access denied|permission|authoriz|otorisasi|driveapp/i.test(raw)) {
+    return 'Izin Google Drive untuk berbagi link dokumen belum disetujui pemilik script. ' +
+      'Buka editor Apps Script, jalankan fungsi authorizeAgencyHubDriveSharing, setujui izin Drive, lalu coba lagi. (' + raw + ')';
+  }
+  return raw;
+}
+// Jalankan SEKALI dari editor Apps Script oleh pemilik script untuk menyetujui
+// scope Drive penuh di manifest (oauthScopes). Membuat file uji sementara,
+// menguji berbagi siapa-pun-dengan-link, lalu membuangnya ke sampah Drive.
+// Tidak menyentuh data proyek/klien apa pun.
+function authorizeAgencyHubDriveSharing() {
+  const file = DriveApp.createFile('AgencyHub-auth-check-HAPUS-SAYA.txt',
+    'File uji otorisasi Agency Hub. Aman dihapus.', 'text/plain');
+  try {
+    file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+    Logger.log('OK: berbagi link Drive berfungsi. File uji dibuang ke sampah: ' + file.getName());
+  } finally {
+    file.setTrashed(true);
+  }
+  return 'OK';
+}
 function applyDocumentSharing_(file, sharing, clientEmail) {
   const mode = ['link_view', 'private', 'client_email'].indexOf(sharing) >= 0 ? sharing : 'link_view';
   if (mode === 'link_view') {
@@ -10570,7 +10597,7 @@ function handleAdminGenerateDocumentPdf_(body) {
       appliedSharing = applyDocumentSharing_(file, sharing, project.client_email);
     } catch (err) {
       try { file.setTrashed(true); } catch (e) { }
-      return errOut_('VALIDATION', err.message);
+      return errOut_('VALIDATION', sharingErrorMessage_(err));
     }
     const meta = {
       id: 'DOC-' + generateRandomHex_(5).toUpperCase(),
@@ -10613,7 +10640,7 @@ function handleAdminSetDocumentSharing_(body) {
     try { file = DriveApp.getFileById(meta.drive_file_id); }
     catch (err) { return errOut_('NOT_FOUND', 'File dokumen di Drive tidak ditemukan.'); }
     try { meta.sharing = applyDocumentSharing_(file, sharing, project.client_email); }
-    catch (err) { return errOut_('VALIDATION', err.message); }
+    catch (err) { return errOut_('VALIDATION', sharingErrorMessage_(err)); }
     meta.drive_url = file.getUrl();
     const writeErr = writeGeneratedDocuments_(project, docs);
     if (writeErr) return writeErr;
