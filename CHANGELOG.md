@@ -1,5 +1,9 @@
 # Riwayat Perubahan (Changelog)
 
+## Favicon Root (2026-12-16, aset r126)
+
+- File favicon/logo di root situs (`favicon.ico`, `favicon.png`, `favicon.svg`, `logo.png`, `logo.svg`, `apple-touch-icon.png`) kini diterbitkan saat deploy GitHub Pages: workflow menjalankan `scripts/generate-root-icons.py` untuk membuat ikon dari logo SA kanonis ke `_site`, jadi URL root tidak lagi 404. `manifest.json` ditambahkan sejajar `manifest.webmanifest` dengan ikon root, service worker mem-precache file root tersebut, dan semua rujukan aset/ikon dinaikkan ke cache-bust `?v=20261216r126`.
+
 ## Favicon Seragam (2026-12-16, aset r125)
 
 - Favicon dan apple-touch-icon diseragamkan memakai logo SA (`assets/img/logo-192.png`) di semua halaman: intake, portal klien (termasuk halaman klien statis), dan Mode Pengembang (`?developer=1` serta `/dev/`). Ikon pengembang terpisah tidak lagi dipakai runtime; ikon manifest klien/pengembang dan shortcut PWA juga memakai logo yang sama. Semua rujukan ikon diberi cache-bust `?v=20261216r125` dan service worker diperbarui ke r125 agar browser mengambil ikon baru, bukan cache lama.

@@ -2912,16 +2912,25 @@ test('76. Developer Mode PWA manifest, service worker, icons, and GitHub Pages w
   assert(!indexHtml.includes('btn-dev-install-pwa'), 'Developer header keeps clean toolbar without PWA icon');
   assert(!indexHtml.includes('btn-dev-logout'), 'Developer header keeps clean toolbar without logout icon');
   assert(swSrc.includes('manifest-dev.webmanifest'), 'sw.js precaches manifest-dev.webmanifest');
-  assert(swSrc.includes('assets/img/logo-192.png?v=20261216r125'), 'sw.js precaches unified favicon');
-  // r125: one favicon (SA logo) on intake, client, and developer pages.
+  assert(swSrc.includes('assets/img/logo-192.png?v=20261216r126'), 'sw.js precaches unified favicon');
+  // r126: one favicon (SA logo) on intake, client, and developer pages.
   const faviconFiles = ['index.html', 'dev/index.html', 'client/index.html',
     'client/nusantara-arch-studio/index.html', 'assets/js/app.js',
     'manifest.webmanifest', 'manifest-dev.webmanifest', 'sw.js'];
   faviconFiles.forEach((rel) => {
     const src = fs.readFileSync(path.join(rootDir, rel), 'utf8');
     assert(!src.includes('dev-icon'), rel + ' no longer uses the separate developer icon');
-    assert(src.includes('logo-192.png?v=20261216r125'), rel + ' uses the unified cache-busted favicon');
+    assert(src.includes('logo-192.png?v=20261216r126'), rel + ' uses the unified cache-busted favicon');
   });
+
+  // r126: root favicon/logo files are generated into _site at deploy time.
+  ['favicon.ico', 'favicon.png', 'favicon.svg', 'logo.png', 'logo.svg', 'apple-touch-icon.png', 'manifest.json'].forEach((name) => {
+    assert(swSrc.includes("'" + name + "'"), 'sw.js precaches root ' + name);
+  });
+  const clientManifest = JSON.parse(fs.readFileSync(path.join(rootDir, 'manifest.json'), 'utf8'));
+  assert(clientManifest.icons.some((ic) => ic.src === 'favicon.png'), 'manifest.json uses root favicon.png');
+  assert(clientManifest.icons.some((ic) => ic.src === 'logo.png'), 'manifest.json uses root logo.png');
+  assert(fs.existsSync(path.join(rootDir, 'scripts/generate-root-icons.py')), 'root icon generator script exists');
 
   const verMatch = indexHtml.match(/assets\/styles\.css\?v=([A-Za-z0-9]+)/);
   assert(verMatch && swSrc.includes(verMatch[1]), 'sw.js cache version stays synced with index.html asset cache buster');
@@ -3777,7 +3786,7 @@ test('92. GAS Backend auto-renames portal-created folder on client_name change w
   assert(backendGs.includes('invoice_label: sanitizeSingleLine_(parsed.invoice_label'), 'normalize preserves invoice label');
   const stylesCss = fs.readFileSync(path.join(ROOT, 'assets/styles.css'), 'utf8');
   assert(stylesCss.includes('background: #14532D;\n  color: #FFFFFF;'), 'workflow step numbers use high-contrast white on dark green');
-  assert(indexHtml.includes('20261216r125'), 'assets bumped to r125');
+  assert(indexHtml.includes('20261216r126'), 'assets bumped to r126');
   // Affordance r121: dropdown berchevron tegas, isian teks bercekungan.
   assert(stylesCss.includes('Affordance kontrol r121'), 'affordance block present');
   assert(stylesCss.includes('select {\n  appearance: none;'), 'select uses custom chevron, not faint native arrow');

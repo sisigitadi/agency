@@ -85,9 +85,9 @@
         el.setAttribute('href', 'manifest-dev.webmanifest');
       }
       const fav = document.getElementById('app-favicon');
-      if (fav) fav.setAttribute('href', 'assets/img/logo-192.png?v=20261216r125');
+      if (fav) fav.setAttribute('href', 'assets/img/logo-192.png?v=20261216r126');
       const aic = document.getElementById('app-apple-icon');
-      if (aic) aic.setAttribute('href', 'assets/img/logo-192.png?v=20261216r125');
+      if (aic) aic.setAttribute('href', 'assets/img/logo-192.png?v=20261216r126');
     } catch (e) { }
   }
 

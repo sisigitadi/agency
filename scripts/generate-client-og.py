@@ -145,8 +145,8 @@ def write_client_og_html(brand_name, slug, img_filename, out_html_path):
   <meta name="twitter:description" content="{desc}">
   <meta name="twitter:image" content="{img_url}">
   <meta name="twitter:image:alt" content="Logo Agency Hub Studio untuk portal proyek klien {esc_brand}">
-  <link rel="icon" type="image/png" sizes="192x192" href="../../assets/img/logo-192.png?v=20261216r125">
-  <link rel="apple-touch-icon" href="../../assets/img/logo-192.png?v=20261216r125">
+  <link rel="icon" type="image/png" sizes="192x192" href="../../assets/img/logo-192.png?v=20261216r126">
+  <link rel="apple-touch-icon" href="../../assets/img/logo-192.png?v=20261216r126">
   <meta http-equiv="refresh" content="0;url=../../?{slug}">
   <script>
     (function () {{
