@@ -1192,7 +1192,9 @@
       reviewStatus: 'Document Review Status', fieldNotes: 'Field Notes', assets: 'Files & Assets',
       tester: 'Tester', design: 'Design Review', cases: 'Test Cases', result: 'Result',
       page: 'Page', updated: 'Updated', target: 'Target', stage: 'Stage', title: 'Title',
-      footer: 'Generated from Agency Hub project data', printDate: 'Printed', portfolio: 'Portfolio', aboutStudio: 'About',
+      footer: 'Generated from Agency Hub project data', printDate: 'Printed', portfolio: 'Portfolio', aboutStudio: 'About', issuedBy: 'Issued by', verifyTitle: 'Verify Document Authenticity',
+      verifyHint: 'Scan the QR code or open the link below to check this document number, type, issue date, and status. Verification is active once the studio has issued the PDF.',
+      safetyTitle: 'Payment Safety',
       warnClient: 'client name is empty', warnBrand: 'brand/project name is empty',
       warnSow: 'proposal document number is empty', warnPrice: 'package value is empty',
       warnSchedule: 'payment schedule is empty', warnTimeline: 'timeline is empty',
@@ -1229,7 +1231,9 @@
       reviewStatus: 'Status Peninjauan Dokumen', fieldNotes: 'Catatan Lapangan', assets: 'Berkas & Aset',
       tester: 'Penguji', design: 'Peninjauan Desain', cases: 'Kasus Uji', result: 'Hasil',
       page: 'Halaman', updated: 'Pembaruan', target: 'Target', stage: 'Tahap', title: 'Judul',
-      footer: 'Dibuat dari data proyek Agency Hub', printDate: 'Dicetak', portfolio: 'Portofolio', aboutStudio: 'Tentang',
+      footer: 'Dibuat dari data proyek Agency Hub', printDate: 'Dicetak', portfolio: 'Portofolio', aboutStudio: 'Tentang', issuedBy: 'Diterbitkan oleh', verifyTitle: 'Verifikasi Keaslian Dokumen',
+      verifyHint: 'Pindai kode QR atau buka tautan di bawah untuk memeriksa nomor, jenis, tanggal terbit, dan status dokumen ini. Verifikasi aktif setelah PDF diterbitkan studio.',
+      safetyTitle: 'Keamanan Pembayaran',
       warnClient: 'nama klien kosong', warnBrand: 'nama brand/proyek kosong',
       warnSow: 'nomor dokumen proposal kosong', warnPrice: 'nilai paket kosong',
       warnSchedule: 'tahap pembayaran kosong', warnTimeline: 'estimasi pengerjaan kosong',
@@ -1258,12 +1262,33 @@
     warn(!client, L.warnClient);
     warn(!brand, L.warnBrand);
     const today = docDate(m.generated_at || m.generatedAt || new Date().toISOString(), en);
+    // Penomoran dokumen beridentitas pembuat: PREFIX/JENIS/NOMOR/BULAN-ROMAWI/TAHUN.
+    // Invoice yang sudah terbit TIDAK diubah nomornya (rujukan pembayaran/pencarian).
+    const docPrefix = (docText(m.document_number_prefix || m.documentNumberPrefix) || 'SA')
+      .toUpperCase().replace(/[^A-Z0-9-]/g, '').slice(0, 12) || 'SA';
+    const romanMonths = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII'];
+    const seqOf = (raw) => {
+      const groups = String(raw || '').match(/\d+/g) || [];
+      let pick = '';
+      for (let i = 0; i < groups.length; i++) {
+        if (groups[i].length === 6 && groups[i + 1]) { pick = groups[i + 1]; break; }
+      }
+      if (!pick) pick = groups.length ? groups[groups.length - 1] : '';
+      return pick ? String(parseInt(pick, 10)).padStart(3, '0') : '001';
+    };
+    const issueDateRaw = (k === 'kwitansi' && inv && inv.paid_at) || (inv && inv.issue_date) ||
+      m.generated_at || m.generatedAt || new Date().toISOString();
+    const issueDate = new Date(issueDateRaw);
+    const issueValid = !isNaN(issueDate.getTime());
+    const roman = romanMonths[issueValid ? issueDate.getMonth() : new Date().getMonth()];
+    const issueYear = issueValid ? issueDate.getFullYear() : new Date().getFullYear();
+    const kindCode = { proposal: 'PROP', sla: 'SLA', bast: 'BAST', kwitansi: 'KWT', uat: 'UAT', summary: 'RKP' }[k] || '';
     let docNo = projectId || '-';
-    if (k === 'proposal' || k === 'sla') docNo = docText(com.sow_number) || (projectId ? 'SOW/' + projectId : '-');
-    if ((k === 'invoice' || k === 'kwitansi') && inv) docNo = docText(inv.invoice_no) || '-';
-    if (k === 'bast') docNo = projectId ? 'BAST/' + projectId : '-';
-    if (k === 'uat') docNo = projectId ? 'UAT/' + projectId : '-';
-    if (k === 'summary') docNo = projectId ? 'RINGKASAN/' + projectId : '-';
+    if (kindCode) {
+      const seq = k === 'kwitansi' ? seqOf(inv && inv.invoice_no) : seqOf(projectId);
+      docNo = docPrefix + '/' + kindCode + '/' + seq + '/' + roman + '/' + issueYear;
+    }
+    if (k === 'invoice' && inv) docNo = docText(inv.invoice_no) || '-';
     const esc = escapeHtml;
     const val = (v) => esc(docText(v) || '-');
     const list = (arr) => (Array.isArray(arr) ? arr : []).map(x => docText(typeof x === 'string' ? x : (x && (x.name || x.label || x.title)))).filter(Boolean);
@@ -1380,6 +1405,13 @@
         ]));
       }
       if (inv && docText(inv.admin_note)) body += section(L.notes, '<p>' + esc(inv.admin_note) + '</p>');
+      const safetyHolder = docText(bank.holder_name) || 'Sigit Adi Irianto';
+      const safetyTpl = docText(en ? (m.payment_safety_en || m.paymentSafetyEn) : (m.payment_safety_id || m.paymentSafetyId)) ||
+        (en ? 'Payments must go only to the account in the name of {holder}. If anyone asks you to change the destination account, confirm first at x@sigitadi.id before transferring.'
+            : 'Pembayaran hanya ke rekening atas nama {holder}. Bila ada permintaan ganti rekening, konfirmasi dulu ke x@sigitadi.id sebelum transfer.');
+      body += '<aside class="print-doc-safety"><div class="print-doc-safety-title">' + esc(L.safetyTitle) + '</div><p>' +
+        esc(safetyTpl.replace(/\{holder\}/g, safetyHolder))
+          .replace('x@sigitadi.id', '<a href="mailto:x@sigitadi.id">x@sigitadi.id</a>') + '</p></aside>';
     } else if (k === 'sla') {
       warn(!docText(com.developer_contact || m.agency_whatsapp), L.warnStudioContact);
       warn(!deliverables.length && !shared.length, L.warnDeliverables);
@@ -1485,13 +1517,67 @@
         ? '<a href="https://' + part + '">' + part + '</a>' : part).join('');
     const aboutBlock = '<aside class="print-doc-about"><div class="print-doc-about-title">' +
       esc(L.aboutStudio) + ' ' + esc(agency) + '</div><p>' + linkifyAbout(aboutText) + '</p></aside>';
+    // Watermark status: tidak pernah LUNAS/FINAL tanpa data pendukung.
+    const invStatus = String((inv && inv.status) || '').toUpperCase();
+    const proposalAgreed = Boolean(statePayload('proposal').agreed) || sigLine('proposal') !== L.notSigned;
+    let watermarkId = 'DRAFT'; let watermarkEn = 'DRAFT';
+    if (k === 'invoice') {
+      if (invStatus === 'PAID') { watermarkId = 'LUNAS'; watermarkEn = 'PAID'; }
+      else if (invStatus === 'DRAFT' || invStatus === 'VOID') { watermarkId = invStatus; watermarkEn = invStatus; }
+      else { watermarkId = 'BELUM LUNAS'; watermarkEn = 'UNPAID'; }
+    } else if (k === 'kwitansi') {
+      if (invStatus === 'PAID') { watermarkId = 'LUNAS'; watermarkEn = 'PAID'; }
+    } else if (k === 'proposal' || k === 'sla') {
+      if (proposalAgreed) { watermarkId = 'FINAL'; watermarkEn = 'FINAL'; }
+    } else if (k === 'bast') {
+      if (sigLine('bast') !== L.notSigned) { watermarkId = 'FINAL'; watermarkEn = 'FINAL'; }
+    } else if (k === 'uat') {
+      const uatCases = Array.isArray(statePayload('uat').cases) ? statePayload('uat').cases : [];
+      if (sigLine('uat') !== L.notSigned && uatCases.length && uatCases.every(x => String(x.status || '').toUpperCase() === 'PASS')) {
+        watermarkId = 'FINAL'; watermarkEn = 'FINAL';
+      }
+    } else if (k === 'summary') { watermarkId = 'FINAL'; watermarkEn = 'FINAL'; }
+    const watermark = en ? watermarkEn : watermarkId;
+    const statusLabelId = watermarkId;
+    const statusLabelEn = watermarkEn;
+    // Token verifikasi acak (unguessable); backend hanya menyimpan hash-nya
+    // saat PDF diterbitkan, jadi nomor dokumen saja tidak bisa ditebak/dienumerasi.
+    const verifyToken = docText(m.verify_token || m.verifyToken) || (() => {
+      const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789';
+      let out = '';
+      try {
+        const buf = new Uint8Array(24);
+        (global.crypto || window.crypto).getRandomValues(buf);
+        buf.forEach(b => { out += chars[b % chars.length]; });
+      } catch (e) {
+        for (let i = 0; i < 24; i++) out += chars[Math.floor(Math.random() * chars.length)];
+      }
+      return out;
+    })();
+    const verifyUrl = 'https://agency.sigitadi.id/?verify=' + verifyToken;
+    let qrImg = '';
+    try {
+      const qrFn = global.qrcode || (typeof qrcode !== 'undefined' ? qrcode : null);
+      if (qrFn) {
+        const qr = qrFn(0, 'M');
+        qr.addData(verifyUrl);
+        qr.make();
+        qrImg = qr.createImgTag(4, 8).replace('<img ', '<img class="print-doc-qr" width="96" height="96" alt="QR" ');
+      }
+    } catch (e) { qrImg = ''; }
+    const verifyBlock = '<aside class="print-doc-verify">' + qrImg +
+      '<div class="print-doc-verify-main"><div class="print-doc-verify-title">' + esc(L.verifyTitle) + '</div>' +
+      '<p>' + esc(L.verifyHint) + '</p>' +
+      '<p><a href="' + esc(verifyUrl) + '">' + esc(verifyUrl) + '</a></p>' +
+      '<p class="print-doc-note">' + esc(L.docNo) + ': <strong>' + esc(docNo) + '</strong> · ' + esc(L.status) + ': ' + esc(watermark) + '</p></div></aside>';
     const title = L[k];
     const filename = docSlug(title.split('(')[0]) + '-' + docSlug(docNo) + '-' + docSlug(brand || client || projectId);
     const html =
-      '<article class="print-doc" data-doc-kind="' + esc(k) + '">' + stamp +
+      '<article class="print-doc" data-doc-kind="' + esc(k) + '">' +
+        '<div class="print-doc-watermark" aria-hidden="true">' + esc(watermark) + '</div>' + stamp +
         '<header class="print-doc-head">' +
           '<img class="print-doc-logo" src="assets/img/logo-192.png" alt="" width="56" height="56">' +
-          '<div class="print-doc-head-main"><div class="print-doc-agency">' + esc(agency) + '</div>' +
+          '<div class="print-doc-head-main"><div class="print-doc-agency">' + esc(agency) + ' — Sigit Adi Irianto, S.Kom.</div>' +
             '<div class="print-doc-note">' + esc(docText(m.agency_tagline || m.agencyTagline)) + '</div>' +
             '<div class="print-doc-links">' + esc(L.portfolio) + ': ' +
               '<a href="https://sigitadi.id">sigitadi.id</a> · ' +
@@ -1507,13 +1593,16 @@
           [L.email, val(m.client_email || m.clientEmail)],
           [L.studio, val(studioName)],
           [L.contact, val(com.developer_contact || m.agency_whatsapp)]
-        ]) + '</section>' + body + signatures + aboutBlock +
-        '<footer class="print-doc-footer"><span>' + esc(docNo) + ' · ' + esc(projectId || '-') + '</span>' +
+        ]) + '</section>' + body + signatures + verifyBlock + aboutBlock +
+        '<footer class="print-doc-footer"><span>' + esc(docNo) + ' · ' + esc(projectId || '-') + ' · ' +
+            esc(L.issuedBy) + ' ' + esc(agency) + ' — Sigit Adi Irianto, S.Kom.</span>' +
           '<span>' + esc(L.footer) + ' · ' + esc(L.printDate) + ' ' + esc(today) + ' · ' +
             esc(L.portfolio) + ': <a href="https://sigitadi.id">sigitadi.id</a></span></footer>' +
       '</article>';
     return {
       kind: k, title: title, docNo: docNo, filename: filename,
+      verifyToken: verifyToken, verifyUrl: verifyUrl,
+      statusLabel: statusLabelId, statusLabelEn: statusLabelEn, watermark: watermark,
       folder: PRINT_DOC_FOLDER[k], page: PRINT_DOC_PAGE[k],
       warnings: warnings, html: html,
       standaloneHtml: buildStandalonePrintHtml(title, html)
@@ -1530,6 +1619,11 @@
       '.print-doc-links{font-size:9.5pt;margin-top:2px}.print-doc a{color:#7C4A12;text-decoration:underline}',
       '.print-doc-about{border-top:1px solid #C8BFB3;margin-top:22px;padding-top:9px;font-size:9.5pt;color:#5A4E42;break-inside:avoid}',
       '.print-doc-about-title{font-weight:700;color:#1B1712;margin-bottom:3px}.print-doc-about p{margin:0}',
+      '.print-doc-watermark{position:absolute;top:42%;left:0;right:0;text-align:center;font-size:54pt;font-weight:800;letter-spacing:4px;color:#E7DCC8;transform:rotate(-24deg);z-index:0}',
+      '.print-doc-safety{border:1.5px solid #9A3412;background:#FFF7ED;padding:10px 12px;margin:14px 0;break-inside:avoid}',
+      '.print-doc-safety-title{font-weight:800;color:#9A3412;margin-bottom:3px}.print-doc-safety p{margin:0}',
+      '.print-doc-verify{display:flex;gap:14px;border:1px solid #C8BFB3;background:#FAF6EC;padding:12px;margin-top:22px;break-inside:avoid;font-size:9.5pt}',
+      '.print-doc-qr{width:96px;height:96px}.print-doc-verify-title{font-weight:700;margin-bottom:3px}.print-doc-verify p{margin:0 0 4px;overflow-wrap:anywhere}',
       '.print-doc-kv,.print-doc-table{width:100%;border-collapse:collapse;margin:4px 0 10px}',
       '.print-doc-kv th,.print-doc-kv td,.print-doc-table th,.print-doc-table td{border:1px solid #C8BFB3;padding:6px 8px;text-align:left;vertical-align:top}',
       '.print-doc-kv th{width:28%;background:#FAF6EC}.print-doc-table th{background:#EFE6D5}',

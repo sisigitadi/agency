@@ -1,10 +1,14 @@
 # Riwayat Perubahan (Changelog)
 
-## Perbaikan Izin Drive Dokumen PDF + Link Portofolio & Deskripsi Studio (2026-12-16, aset r130, backend r105)
+## Perbaikan Izin Drive + Identitas Dokumen, QR Verifikasi, Keamanan Pembayaran, Watermark (2026-12-16, aset r131, backend r106)
 
 - Manifest Apps Script (`backend/appsscript.json`) kini menyatakan `oauthScopes` eksplisit: Sheets, Drive penuh (wajib untuk berbagi file PDF siapa-pun-dengan-link; scope sempit `drive.file` tidak cukup), kirim email, permintaan eksternal (Telegram), trigger, dan email pengguna efektif. Blok webapp (Execute as pemilik, akses Anyone) tidak berubah.
 - Kop dan kaki dokumen klien kini menampilkan link yang bisa diklik: Portofolio sigitadi.id, agency.sigitadi.id, dan email x@sigitadi.id (teks URL tetap terlihat untuk cetakan kertas), berlaku untuk pratinjau, cetak browser, dan PDF Drive dari builder yang sama.
 - Setiap dokumen klien kini punya blok kecil "Tentang Agency Hub Studio" di dekat kaki dokumen (2–3 baris, ID/EN) agar dokumen yang diteruskan bisa jadi rujukan calon klien baru; teksnya bisa diubah pengembang di Pengaturan (Deskripsi Studio di Dokumen Klien ID/EN, kosong = bawaan) dan URL di dalamnya otomatis jadi link yang bisa diklik.
+- Nomor dokumen kini beridentitas pembuat: SA/JENIS/NOMOR/BULAN-ROMAWI/TAHUN (PROP/SLA/BAST/KWT/UAT/RKP; awalan bisa diubah di Pengaturan), kop "Agency Hub Studio — Sigit Adi Irianto, S.Kom.", kaki dokumen menyebut diterbitkan oleh. Nomor invoice yang sudah terbit tidak berubah agar rujukan pembayaran tetap cocok.
+- Setiap dokumen punya QR + tautan verifikasi keaslian (agency.sigitadi.id/?verify=...) dengan token acak yang hanya disimpan sebagai hash saat PDF diterbitkan; halaman verifikasi publik hanya menampilkan nomor, jenis, tanggal terbit, status, dan penerbit — tanpa nominal, nama klien, atau rekening. Kode tidak dikenal menampilkan pesan dokumen tidak ditemukan.
+- Invoice dan kwitansi punya kotak Keamanan Pembayaran (teks ID/EN bisa diubah di Pengaturan, {holder} dari data bank): pembayaran hanya ke rekening atas nama pemilik, permintaan ganti rekening wajib konfirmasi ke x@sigitadi.id.
+- Watermark diagonal status dokumen: DRAFT/FINAL untuk proposal/SLA/BAST/UAT/ringkasan, LUNAS/BELUM LUNAS untuk invoice, kwitansi hanya LUNAS bila invoice benar-benar lunas.
 - Bila berbagi Drive ditolak karena izin belum disetujui, pesan error kini menjelaskan langkahnya, bukan lagi mentah "Akses ditolak: DriveApp." Pemilik script menjalankan fungsi `authorizeAgencyHubDriveSharing` sekali di editor Apps Script dan menyetujui izin Drive; fungsi itu menguji berbagi link dengan file sementara lalu membuangnya, tanpa menyentuh data proyek/klien.
 
 ## Dokumen Klien PDF ke Drive + Unduh Bebas Arsip (2026-12-16, aset r128, backend r103)

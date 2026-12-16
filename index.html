@@ -32,8 +32,8 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" id="apple-app-title" content="Agency Hub Studio">
-  <link id="app-favicon" rel="icon" type="image/png" sizes="192x192" href="assets/img/logo-192.png?v=20261216r130">
-  <link id="app-apple-icon" rel="apple-touch-icon" href="assets/img/logo-192.png?v=20261216r130">
+  <link id="app-favicon" rel="icon" type="image/png" sizes="192x192" href="assets/img/logo-192.png?v=20261216r131">
+  <link id="app-apple-icon" rel="apple-touch-icon" href="assets/img/logo-192.png?v=20261216r131">
   <script>
     (function () {
       // Light only: ignore/reset any stored dark/system preference from r109-r113.
@@ -65,7 +65,7 @@
   <link
     href="https://fonts.googleapis.com/css2?family=Jost:wght@400;500;600;700&family=Source+Serif+4:opsz,wght@8..60,400;8..60,600&family=IBM+Plex+Mono:wght@400;500&family=Caveat:wght@500;600&display=swap"
     rel="stylesheet">
-  <link rel="stylesheet" href="assets/styles.css?v=20261216r130">
+  <link rel="stylesheet" href="assets/styles.css?v=20261216r131">
 </head>
 
 <body>
@@ -363,6 +363,17 @@
   </div>
 
   <!-- Workspace 1: Portal proyek klien -->
+  <div id="verify-view" class="hidden">
+    <main class="container">
+      <section class="card verify-card">
+        <h1 style="margin:0 0 8px; font-size:22px;" data-i18n="verify.title">Verifikasi Keaslian Dokumen</h1>
+        <p class="card-sub" data-i18n="verify.sub">Agency Hub Studio — Sigit Adi Irianto, S.Kom.</p>
+        <div id="verify-result" role="status"></div>
+        <div id="verify-about"></div>
+      </section>
+    </main>
+  </div>
+
   <div id="client-workspace-view" class="hidden">
     <header class="portal-header">
       <div class="header-inner">
@@ -2526,6 +2537,9 @@
                 type="text" id="adm-agency-tagline"></div>
             <div class="field"><label for="adm-document-about-id" data-i18n="dev.doc_about_id">Deskripsi Studio di Dokumen Klien (ID)</label><textarea id="adm-document-about-id" rows="3" maxlength="400"></textarea><span class="hint" data-i18n="dev.doc_about_hint">Tampil kecil di kaki semua dokumen klien (proposal, invoice, SLA, BAST, dll.) sebagai rujukan calon klien baru. Kosong = teks bawaan.</span></div>
             <div class="field"><label for="adm-document-about-en" data-i18n="dev.doc_about_en">Deskripsi Studio di Dokumen Klien (EN)</label><textarea id="adm-document-about-en" rows="3" maxlength="400"></textarea></div>
+            <div class="field"><label for="adm-document-prefix" data-i18n="dev.doc_prefix">Awalan Nomor Dokumen</label><input type="text" id="adm-document-prefix" maxlength="12" placeholder="SA"><span class="hint" data-i18n="dev.doc_prefix_hint">Format nomor: AWALAN/JENIS/NOMOR/BULAN-ROMAWI/TAHUN, mis. SA/BAST/002/XII/2026. Nomor invoice terbit tidak berubah.</span></div>
+            <div class="field"><label for="adm-payment-safety-id" data-i18n="dev.pay_safety_id">Kotak Keamanan Pembayaran di Invoice (ID)</label><textarea id="adm-payment-safety-id" rows="3" maxlength="400"></textarea><span class="hint" data-i18n="dev.pay_safety_hint">Pakai {holder} untuk nama pemilik rekening dari data bank. Kosong = teks bawaan.</span></div>
+            <div class="field"><label for="adm-payment-safety-en" data-i18n="dev.pay_safety_en">Kotak Keamanan Pembayaran di Invoice (EN)</label><textarea id="adm-payment-safety-en" rows="3" maxlength="400"></textarea></div>
             <div class="field"><label for="adm-agency-wa" data-i18n="dev.set_wa">Nomor WhatsApp Studio</label><input
                 type="tel" id="adm-agency-wa"></div>
             <div class="field col-span-2"><label for="adm-spreadsheet-url" data-i18n="dev.set_sheet_url">Link atau ID
@@ -2964,14 +2978,15 @@
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
   <!-- Critical path only: client portal & developer workspace lazy-load on demand (app.js). -->
-  <script>window.__AGENCY_ASSET_VERSION__ = '20261216r130';</script>
-  <script defer src="assets/js/config.js?v=20261216r130"></script>
-  <script defer src="assets/js/currency.js?v=20261216r130"></script>
-  <script defer src="assets/js/i18n.js?v=20261216r130"></script>
-  <script defer src="assets/js/ui-utils.js?v=20261216r130"></script>
-  <script defer src="assets/js/api.js?v=20261216r130"></script>
-  <script defer src="assets/js/intake.js?v=20261216r130"></script>
-  <script defer src="assets/js/app.js?v=20261216r130"></script>
+  <script>window.__AGENCY_ASSET_VERSION__ = '20261216r131';</script>
+  <script defer src="assets/js/config.js?v=20261216r131"></script>
+  <script defer src="assets/js/currency.js?v=20261216r131"></script>
+  <script defer src="assets/js/i18n.js?v=20261216r131"></script>
+  <script defer src="assets/js/qrcode.js?v=20261216r131"></script>
+  <script defer src="assets/js/ui-utils.js?v=20261216r131"></script>
+  <script defer src="assets/js/api.js?v=20261216r131"></script>
+  <script defer src="assets/js/intake.js?v=20261216r131"></script>
+  <script defer src="assets/js/app.js?v=20261216r131"></script>
 </body>
 
 </html>

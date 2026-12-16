@@ -2182,6 +2182,12 @@
       if (aboutIdEl) aboutIdEl.value = s.DOCUMENT_ABOUT_ID || '';
       const aboutEnEl = document.getElementById('adm-document-about-en');
       if (aboutEnEl) aboutEnEl.value = s.DOCUMENT_ABOUT_EN || '';
+      const prefixEl = document.getElementById('adm-document-prefix');
+      if (prefixEl) prefixEl.value = s.DOCUMENT_NUMBER_PREFIX || 'SA';
+      const safetyIdEl = document.getElementById('adm-payment-safety-id');
+      if (safetyIdEl) safetyIdEl.value = s.PAYMENT_SAFETY_ID || '';
+      const safetyEnEl = document.getElementById('adm-payment-safety-en');
+      if (safetyEnEl) safetyEnEl.value = s.PAYMENT_SAFETY_EN || '';
       renderWaTemplateSettings(s);
 
       const bankDef = getDeveloperBankDefault();
@@ -2573,6 +2579,9 @@
       agency_tagline: p.agency_tagline || s.AGENCY_TAGLINE || '',
       document_about_id: p.document_about_id || s.DOCUMENT_ABOUT_ID || '',
       document_about_en: p.document_about_en || s.DOCUMENT_ABOUT_EN || '',
+      document_number_prefix: p.document_number_prefix || s.DOCUMENT_NUMBER_PREFIX || 'SA',
+      payment_safety_id: p.payment_safety_id || s.PAYMENT_SAFETY_ID || '',
+      payment_safety_en: p.payment_safety_en || s.PAYMENT_SAFETY_EN || '',
       agency_whatsapp: p.agency_whatsapp || s.AGENCY_WHATSAPP || '',
       project_id: proj.project_id,
       client_name: p.client_name || proj.client_name,
@@ -2686,7 +2695,9 @@
           adminToken: Api.getAdminToken(), projectId: proj.project_id,
           kind: def.kind, title: doc.title, docNo: doc.docNo,
           filename: doc.filename, invoiceNo: def.invoice ? def.invoice.invoice_no : '',
-          sharing: sharing, html: doc.standaloneHtml
+          sharing: sharing, html: doc.standaloneHtml,
+          verifyToken: doc.verifyToken || '', statusLabel: doc.statusLabel || '',
+          statusLabelEn: doc.statusLabelEn || ''
         }, 'POST');
         if (checkAuthExpiredResponse(res)) return;
         if (res && res.ok && res.document) {
@@ -6976,6 +6987,9 @@
         MAGIC_LINK_VALIDITY_DAYS: document.getElementById('adm-magic-link-days').value,
         DOCUMENT_ABOUT_ID: (document.getElementById('adm-document-about-id') || {}).value || '',
         DOCUMENT_ABOUT_EN: (document.getElementById('adm-document-about-en') || {}).value || '',
+        DOCUMENT_NUMBER_PREFIX: (document.getElementById('adm-document-prefix') || {}).value || 'SA',
+        PAYMENT_SAFETY_ID: (document.getElementById('adm-payment-safety-id') || {}).value || '',
+        PAYMENT_SAFETY_EN: (document.getElementById('adm-payment-safety-en') || {}).value || '',
         WA_TEMPLATES: collectWaTemplateSettings(),
         DEVELOPER_BANK_JSON: JSON.stringify({
           bank: document.getElementById('adm-bank-name').value.trim(),

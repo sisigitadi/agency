@@ -235,6 +235,9 @@
         AGENCY_TAGLINE: C.DEFAULT_AGENCY_TAGLINE || 'Client Request & Project Delivery Portal',
         DOCUMENT_ABOUT_ID: 'Agency Hub Studio membantu UMKM, profesional, dan organisasi membangun website, aplikasi, otomasi AI, dan sistem digital yang rapi dan terukur. Portofolio: sigitadi.id — mulai proyek Anda di agency.sigitadi.id.',
         DOCUMENT_ABOUT_EN: 'Agency Hub Studio helps small businesses, professionals, and organizations build websites, applications, AI automation, and digital systems that are tidy and measurable. Portfolio: sigitadi.id — start your project at agency.sigitadi.id.',
+        DOCUMENT_NUMBER_PREFIX: 'SA',
+        PAYMENT_SAFETY_ID: 'Pembayaran hanya ke rekening atas nama {holder}. Bila ada permintaan ganti rekening, konfirmasi dulu ke x@sigitadi.id sebelum transfer.',
+        PAYMENT_SAFETY_EN: 'Payments must go only to the account in the name of {holder}. If anyone asks you to change the destination account, confirm first at x@sigitadi.id before transferring.',
         AGENCY_WHATSAPP: '6281234567890',
         ROOT_DRIVE_FOLDER_ID: C.ROOT_DRIVE_FOLDER_ID,
         SPREADSHEET_ID: '1lhNvGJajzoDgKyyUM8AGN9Nsoy60wmiT-lyVogHW3zk',
@@ -914,6 +917,9 @@
       agency_tagline: db.settings.AGENCY_TAGLINE || C.DEFAULT_AGENCY_TAGLINE,
       document_about_id: db.settings.DOCUMENT_ABOUT_ID || '',
       document_about_en: db.settings.DOCUMENT_ABOUT_EN || '',
+      document_number_prefix: db.settings.DOCUMENT_NUMBER_PREFIX || 'SA',
+      payment_safety_id: db.settings.PAYMENT_SAFETY_ID || '',
+      payment_safety_en: db.settings.PAYMENT_SAFETY_EN || '',
       agency_email: resolveMockPrimaryEmail(db.settings),
       agency_whatsapp: canRevealStudioWa ? (db.settings.AGENCY_WHATSAPP || '') : '',
       proposal_agreed_for_contact: canRevealStudioWa,
@@ -2483,6 +2489,30 @@
       };
     }
 
+    if (action === 'verifyDocument') {
+      const code = String(payload.code || payload.verify || payload.token || '').trim();
+      const base = { ok: true, backend_version: C.APP_VERSION,
+        issuer: (db.settings.AGENCY_NAME || C.DEFAULT_AGENCY_NAME) + ' — Sigit Adi Irianto, S.Kom.',
+        document_about_id: db.settings.DOCUMENT_ABOUT_ID || '',
+        document_about_en: db.settings.DOCUMENT_ABOUT_EN || '' };
+      if (!/^[A-Za-z0-9]{16,80}$/.test(code)) return Object.assign(base, { found: false });
+      const targetHash = sha256Hex(code);
+      const allProjects = Object.values(db.projects || {});
+      for (const pr of allProjects) {
+        const docs = (pr.project_config && pr.project_config.generated_documents) || [];
+        const hit = docs.find(d => d.verify_hash && d.verify_hash === targetHash);
+        if (hit) {
+          return Object.assign(base, { found: true, document: {
+            doc_no: hit.doc_no, kind: hit.kind, title: hit.title,
+            status_label: hit.status_label || '', status_label_en: hit.status_label_en || '',
+            issued_at: hit.generated_at, version: hit.version
+          } });
+        }
+      }
+      return Object.assign(base, { found: false });
+    }
+
+
     // All remaining endpoints require a valid adminToken
     const adminSess = verifyMockSession(db, 'admin', payload.adminToken);
     if (!adminSess) {
@@ -2572,6 +2602,9 @@
           AGENCY_TAGLINE: db.settings.AGENCY_TAGLINE || C.DEFAULT_AGENCY_TAGLINE,
           DOCUMENT_ABOUT_ID: db.settings.DOCUMENT_ABOUT_ID || '',
           DOCUMENT_ABOUT_EN: db.settings.DOCUMENT_ABOUT_EN || '',
+          DOCUMENT_NUMBER_PREFIX: db.settings.DOCUMENT_NUMBER_PREFIX || 'SA',
+          PAYMENT_SAFETY_ID: db.settings.PAYMENT_SAFETY_ID || '',
+          PAYMENT_SAFETY_EN: db.settings.PAYMENT_SAFETY_EN || '',
           AGENCY_WHATSAPP: db.settings.AGENCY_WHATSAPP || '',
           ROOT_DRIVE_FOLDER_ID: rootDriveId,
           SPREADSHEET_ID: ssId,
@@ -2729,7 +2762,10 @@
         drive_file_id: fileId,
         drive_url: 'https://drive.google.com/file/d/' + fileId + '/view?usp=sharing',
         folder_name: folders[kind], version, sharing,
-        generated_at: now, generated_by: 'Sigit', invoice_no: invoiceNo
+        generated_at: now, generated_by: 'Sigit', invoice_no: invoiceNo,
+        verify_hash: /^[A-Za-z0-9]{16,80}$/.test(String(payload.verifyToken || '')) ? sha256Hex(String(payload.verifyToken)) : '',
+        status_label: String(payload.statusLabel || '').slice(0, 40),
+        status_label_en: String(payload.statusLabelEn || '').slice(0, 40)
       };
       docs.push(meta);
       bumpMockSyncVersion(db, pid);
@@ -3473,6 +3509,9 @@
       if (s.AGENCY_TAGLINE !== undefined) db.settings.AGENCY_TAGLINE = String(s.AGENCY_TAGLINE).trim();
       if (s.DOCUMENT_ABOUT_ID !== undefined) db.settings.DOCUMENT_ABOUT_ID = String(s.DOCUMENT_ABOUT_ID).trim().slice(0, 400);
       if (s.DOCUMENT_ABOUT_EN !== undefined) db.settings.DOCUMENT_ABOUT_EN = String(s.DOCUMENT_ABOUT_EN).trim().slice(0, 400);
+      if (s.DOCUMENT_NUMBER_PREFIX !== undefined) db.settings.DOCUMENT_NUMBER_PREFIX = String(s.DOCUMENT_NUMBER_PREFIX).trim().toUpperCase().replace(/[^A-Z0-9-]/g, '').slice(0, 12) || 'SA';
+      if (s.PAYMENT_SAFETY_ID !== undefined) db.settings.PAYMENT_SAFETY_ID = String(s.PAYMENT_SAFETY_ID).trim().slice(0, 400);
+      if (s.PAYMENT_SAFETY_EN !== undefined) db.settings.PAYMENT_SAFETY_EN = String(s.PAYMENT_SAFETY_EN).trim().slice(0, 400);
       if (s.AGENCY_WHATSAPP !== undefined) db.settings.AGENCY_WHATSAPP = String(s.AGENCY_WHATSAPP).trim();
       if (s.AGENCY_WHATSAPP !== undefined || s.AGENCY_NAME !== undefined) {
         const nextWa = String(db.settings.AGENCY_WHATSAPP || '').trim();

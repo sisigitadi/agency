@@ -85,9 +85,9 @@
         el.setAttribute('href', 'manifest-dev.webmanifest');
       }
       const fav = document.getElementById('app-favicon');
-      if (fav) fav.setAttribute('href', 'assets/img/logo-192.png?v=20261216r130');
+      if (fav) fav.setAttribute('href', 'assets/img/logo-192.png?v=20261216r131');
       const aic = document.getElementById('app-apple-icon');
-      if (aic) aic.setAttribute('href', 'assets/img/logo-192.png?v=20261216r130');
+      if (aic) aic.setAttribute('href', 'assets/img/logo-192.png?v=20261216r131');
     } catch (e) { }
   }
 
@@ -147,7 +147,7 @@
 
   const RESERVED_QUERY_KEYS = new Set([
     'developer', 'admin', 'mode', 'invite', 'p', 'project', 'client',
-    'page', 'lang', 'api', 'pin', 'k', 'fbclid', 'gclid', 'utm_source', 'utm_medium', 'utm_campaign'
+    'page', 'lang', 'api', 'pin', 'k', 'verify', 'fbclid', 'gclid', 'utm_source', 'utm_medium', 'utm_campaign'
   ]);
 
   function extractClientSlugFromSearch(qs) {
@@ -161,6 +161,56 @@
       }
     }
     return '';
+  }
+
+  async function loadVerifyView(code) {
+    const en = I18n && typeof I18n.getLang === 'function' && I18n.getLang() === 'en';
+    const t = (id, enText) => (en ? enText : id);
+    ['intake-request-view', 'client-workspace-view', 'developer-workspace-view'].forEach(id => {
+      const el = document.getElementById(id);
+      if (el) el.classList.add('hidden');
+    });
+    const view = document.getElementById('verify-view');
+    if (view) view.classList.remove('hidden');
+    const resultEl = document.getElementById('verify-result');
+    const aboutEl = document.getElementById('verify-about');
+    if (resultEl) resultEl.innerHTML = '<p class="hint">' + t('Memeriksa dokumen...', 'Checking document...') + '</p>';
+    let res = null;
+    try { res = await Api.apiCall('verifyDocument', { code: code }, 'POST'); } catch (e) { res = null; }
+    const esc = U.escapeHtml;
+    const aboutText = res ? (en ? res.document_about_en : res.document_about_id) : '';
+    if (aboutEl) {
+      aboutEl.innerHTML = '<div class="print-doc-about"><div class="print-doc-about-title">' +
+        t('Tentang Agency Hub Studio', 'About Agency Hub Studio') + '</div><p>' +
+        esc(aboutText || '').split(/(agency\.sigitadi\.id|sigitadi\.id)/g)
+          .map(part => (part === 'agency.sigitadi.id' || part === 'sigitadi.id')
+            ? '<a href="https://' + part + '">' + part + '</a>' : part).join('') +
+        '</p><p>' + t('Portofolio', 'Portfolio') + ': <a href="https://sigitadi.id">sigitadi.id</a> · ' +
+        '<a href="https://agency.sigitadi.id">agency.sigitadi.id</a> · ' +
+        '<a href="mailto:x@sigitadi.id">x@sigitadi.id</a></p></div>';
+    }
+    if (!resultEl) return;
+    if (res && res.ok && res.found && res.document) {
+      const d = res.document;
+      const status = en ? (d.status_label_en || d.status_label) : d.status_label;
+      resultEl.innerHTML =
+        '<div class="alert alert-ok"><strong>' + t('Dokumen terverifikasi', 'Document verified') + '</strong></div>' +
+        '<table class="print-doc-kv"><tbody>' +
+        '<tr><th>' + t('Nomor Dokumen', 'Document Number') + '</th><td><strong>' + esc(d.doc_no || '-') + '</strong></td></tr>' +
+        '<tr><th>' + t('Jenis Dokumen', 'Document Type') + '</th><td>' + esc(d.title || d.kind || '-') + '</td></tr>' +
+        '<tr><th>' + t('Tanggal Terbit', 'Issue Date') + '</th><td>' + esc(d.issued_at || '-') + '</td></tr>' +
+        '<tr><th>Status</th><td>' + esc(status || '-') + '</td></tr>' +
+        '<tr><th>' + t('Diterbitkan oleh', 'Issued by') + '</th><td>' + esc(res.issuer || 'Agency Hub Studio — Sigit Adi Irianto, S.Kom.') + '</td></tr>' +
+        '</tbody></table>' +
+        '<p class="hint">' + t('Halaman ini sengaja tidak menampilkan nominal, nama klien, atau data rekening.',
+          'This page intentionally does not show amounts, client names, or bank details.') + '</p>';
+    } else {
+      resultEl.innerHTML = '<div class="alert alert-warn"><strong>' +
+        t('Dokumen tidak ditemukan', 'Document not found') + '</strong><p>' +
+        t('Kode verifikasi ini tidak cocok dengan dokumen yang pernah diterbitkan studio. Bila Anda menerima dokumen ini dari pihak lain, hubungi ',
+          'This verification code does not match any document issued by the studio. If you received this document from someone else, contact ') +
+        '<a href="mailto:x@sigitadi.id">x@sigitadi.id</a>.</p></div>';
+    }
   }
 
   function routeApp(useReturnRoute) {
@@ -193,6 +243,8 @@
       Api.HubState.activeDevTab = tabParam;
     }
 
+    const verifyParam = (qs.get('verify') || '').trim();
+    if (verifyParam) { loadVerifyView(verifyParam); return; }
     const portalLookupKey = pParam || clientSlugParam;
     if (portalLookupKey && !inviteParam) {
       if (U && typeof U.updateModeOgMeta === 'function') {

@@ -5,7 +5,7 @@
  */
 
 const BACKEND_VERSION = '2.0.0';
-const BACKEND_REVISION = '2026-12-16-r105';
+const BACKEND_REVISION = '2026-12-16-r106';
 // Angka yang tampil ke klien (SLA, masa berlaku proposal, sesi portal,
 // ambang stale) TIDAK paten di kode: nilainya diatur pengembang di
 // Workspace Pengembang -> Pengaturan, tersimpan di sheet Settings, dan
@@ -98,6 +98,17 @@ const CLIENT_WA_TEMPLATE_KEYS = ['client_proposal_question', 'client_payment_pro
 const DEFAULT_AGENCY_NAME = 'Agency Hub Studio';
 const DEFAULT_DOCUMENT_ABOUT_ID = 'Agency Hub Studio membantu UMKM, profesional, dan organisasi membangun website, aplikasi, otomasi AI, dan sistem digital yang rapi dan terukur. Portofolio: sigitadi.id — mulai proyek Anda di agency.sigitadi.id.';
 const DEFAULT_DOCUMENT_ABOUT_EN = 'Agency Hub Studio helps small businesses, professionals, and organizations build websites, applications, AI automation, and digital systems that are tidy and measurable. Portfolio: sigitadi.id — start your project at agency.sigitadi.id.';
+const DEFAULT_PAYMENT_SAFETY_ID = 'Pembayaran hanya ke rekening atas nama {holder}. Bila ada permintaan ganti rekening, konfirmasi dulu ke x@sigitadi.id sebelum transfer.';
+const DEFAULT_PAYMENT_SAFETY_EN = 'Payments must go only to the account in the name of {holder}. If anyone asks you to change the destination account, confirm first at x@sigitadi.id before transferring.';
+function resolveDocumentSettings_(settings) {
+  const s = settings || {};
+  const prefix = sanitizeSingleLine_(s.DOCUMENT_NUMBER_PREFIX || '', 12).toUpperCase().replace(/[^A-Z0-9-]/g, '') || 'SA';
+  return {
+    document_number_prefix: prefix,
+    payment_safety_id: sanitizeSingleLine_(s.PAYMENT_SAFETY_ID || '', 400) || DEFAULT_PAYMENT_SAFETY_ID,
+    payment_safety_en: sanitizeSingleLine_(s.PAYMENT_SAFETY_EN || '', 400) || DEFAULT_PAYMENT_SAFETY_EN
+  };
+}
 function resolveDocumentAbout_(settings) {
   const s = settings || {};
   return {
@@ -4060,7 +4071,10 @@ function normalizeGeneratedDocuments_(raw) {
       sharing: sharing,
       generated_at: sanitizeSingleLine_(d.generated_at || '', 40),
       generated_by: sanitizeSingleLine_(d.generated_by || 'Sigit', 80),
-      invoice_no: sanitizeSingleLine_(d.invoice_no || '', 60)
+      invoice_no: sanitizeSingleLine_(d.invoice_no || '', 60),
+      verify_hash: sanitizeSingleLine_(d.verify_hash || '', 80).replace(/[^a-f0-9]/gi, ''),
+      status_label: sanitizeSingleLine_(d.status_label || '', 40),
+      status_label_en: sanitizeSingleLine_(d.status_label_en || '', 40)
     });
   });
   return out.filter(function (d) { return d.drive_file_id || d.id; });
@@ -4219,7 +4233,10 @@ function initializePortalSpreadsheet_(ss) {
     ['DEVELOPER_BANK_JSON', JSON.stringify(defaultDeveloperBank_()), 'Rekening bank tujuan & QRIS default untuk Invoice Builder'],
     ['WA_TEMPLATES_JSON', JSON.stringify(DEFAULT_WA_TEMPLATES), 'Template pesan WhatsApp ID/EN (diatur di Workspace Pengembang > Pengaturan)'],
     ['DOCUMENT_ABOUT_ID', DEFAULT_DOCUMENT_ABOUT_ID, 'Deskripsi singkat studio di kaki dokumen klien (Bahasa Indonesia)'],
-    ['DOCUMENT_ABOUT_EN', DEFAULT_DOCUMENT_ABOUT_EN, 'Deskripsi singkat studio di kaki dokumen klien (English)']
+    ['DOCUMENT_ABOUT_EN', DEFAULT_DOCUMENT_ABOUT_EN, 'Deskripsi singkat studio di kaki dokumen klien (English)'],
+    ['DOCUMENT_NUMBER_PREFIX', 'SA', 'Awalan nomor dokumen klien (PREFIX/JENIS/NOMOR/BULAN-ROMAWI/TAHUN)'],
+    ['PAYMENT_SAFETY_ID', DEFAULT_PAYMENT_SAFETY_ID, 'Kotak keamanan pembayaran di invoice (ID, {holder} = pemilik rekening)'],
+    ['PAYMENT_SAFETY_EN', DEFAULT_PAYMENT_SAFETY_EN, 'Kotak keamanan pembayaran di invoice (EN, {holder} = account holder)']
   ];
 
   const sCol = getHeaderColMap_(settingsSheet, HEADERS_SETTINGS);
@@ -5495,6 +5512,9 @@ function handleGetRequestConfig_(body) {
     agency_tagline: agencyTagline,
     document_about_id: resolveDocumentAbout_(settings).id,
     document_about_en: resolveDocumentAbout_(settings).en,
+    document_number_prefix: resolveDocumentSettings_(settings).document_number_prefix,
+    payment_safety_id: resolveDocumentSettings_(settings).payment_safety_id,
+    payment_safety_en: resolveDocumentSettings_(settings).payment_safety_en,
     agency_email: resolvePrimaryStudioEmail_(settings),
     agency_whatsapp: '',
     public_request_enabled: true,
@@ -7884,6 +7904,9 @@ function handleAdminOverview_(body) {
       WA_TEMPLATES: resolveWaTemplates_(settings.WA_TEMPLATES_JSON),
       DOCUMENT_ABOUT_ID: resolveDocumentAbout_(settings).id,
       DOCUMENT_ABOUT_EN: resolveDocumentAbout_(settings).en,
+      DOCUMENT_NUMBER_PREFIX: resolveDocumentSettings_(settings).document_number_prefix,
+      PAYMENT_SAFETY_ID: resolveDocumentSettings_(settings).payment_safety_id,
+      PAYMENT_SAFETY_EN: resolveDocumentSettings_(settings).payment_safety_en,
       DEVELOPER_BANK_JSON: developerBankJson,
       developer_bank: parseJsonSafe_(developerBankJson, defaultDeveloperBank_())
     },
@@ -10010,6 +10033,9 @@ function handleAdminSaveSettings_(body) {
   if (s.AGENCY_TAGLINE !== undefined) updates.AGENCY_TAGLINE = sanitizeSingleLine_(s.AGENCY_TAGLINE, 120);
   if (s.DOCUMENT_ABOUT_ID !== undefined) updates.DOCUMENT_ABOUT_ID = sanitizeSingleLine_(s.DOCUMENT_ABOUT_ID, 400);
   if (s.DOCUMENT_ABOUT_EN !== undefined) updates.DOCUMENT_ABOUT_EN = sanitizeSingleLine_(s.DOCUMENT_ABOUT_EN, 400);
+  if (s.DOCUMENT_NUMBER_PREFIX !== undefined) updates.DOCUMENT_NUMBER_PREFIX = resolveDocumentSettings_({ DOCUMENT_NUMBER_PREFIX: s.DOCUMENT_NUMBER_PREFIX }).document_number_prefix;
+  if (s.PAYMENT_SAFETY_ID !== undefined) updates.PAYMENT_SAFETY_ID = sanitizeSingleLine_(s.PAYMENT_SAFETY_ID, 400);
+  if (s.PAYMENT_SAFETY_EN !== undefined) updates.PAYMENT_SAFETY_EN = sanitizeSingleLine_(s.PAYMENT_SAFETY_EN, 400);
   if (s.AGENCY_WHATSAPP !== undefined) updates.AGENCY_WHATSAPP = sanitizeSingleLine_(s.AGENCY_WHATSAPP, 32);
   if (s.ROOT_DRIVE_FOLDER_ID !== undefined) {
     const rawDrive = String(s.ROOT_DRIVE_FOLDER_ID || '').trim();
@@ -10588,6 +10614,10 @@ function handleAdminGenerateDocumentPdf_(body) {
   const docNo = sanitizeSingleLine_(body.docNo || body.doc_no || '', 80);
   const title = sanitizeSingleLine_(body.title || kind, 160);
   const invoiceNo = sanitizeSingleLine_(body.invoiceNo || body.invoice_no || '', 60);
+  const verifyTokenRaw = sanitizeSingleLine_(body.verifyToken || body.verify_token || '', 80);
+  const verifyHash = /^[A-Za-z0-9]{16,80}$/.test(verifyTokenRaw) ? sha256Hex_(verifyTokenRaw) : '';
+  const statusLabel = sanitizeSingleLine_(body.statusLabel || body.status_label || '', 40);
+  const statusLabelEn = sanitizeSingleLine_(body.statusLabelEn || body.status_label_en || '', 40);
 
   const res = withScriptLock_(function () {
     const project = findProjectRow_(projectId);
@@ -10622,7 +10652,8 @@ function handleAdminGenerateDocumentPdf_(body) {
       drive_file_id: file.getId(), drive_url: file.getUrl(),
       folder_name: GENERATED_DOC_FOLDERS[kind], version: version,
       sharing: appliedSharing, generated_at: nowWib_(), generated_by: 'Sigit',
-      invoice_no: invoiceNo
+      invoice_no: invoiceNo, verify_hash: verifyHash,
+      status_label: statusLabel, status_label_en: statusLabelEn
     };
     docs.push(meta);
     const writeErr = writeGeneratedDocuments_(project, docs);
@@ -10636,6 +10667,47 @@ function handleAdminGenerateDocumentPdf_(body) {
   if (res && res.ok) res.sync_version = bumpSyncVersion_(projectId);
   return res;
 }
+// Verifikasi publik keaslian dokumen: hanya cocok untuk token acak yang
+// hash-nya tercatat saat PDF diterbitkan. Nomor dokumen saja tidak cukup,
+// jadi dokumen tidak bisa dienumerasi/ditebak. Respons sengaja minim:
+// tanpa nominal, nama/kontak klien, rekening, PIN, atau internal proyek.
+function handleVerifyDocument_(body) {
+  const code = sanitizeSingleLine_((body && (body.code || body.verify || body.token)) || '', 80);
+  const settings = getSettingsMap_();
+  const about = resolveDocumentAbout_(settings);
+  const base = {
+    ok: true, backend_version: BACKEND_VERSION, backend_rev: BACKEND_REVISION,
+    issuer: sanitizeAgencyName_(settings.AGENCY_NAME) + ' — Sigit Adi Irianto, S.Kom.',
+    document_about_id: about.id, document_about_en: about.en
+  };
+  if (!/^[A-Za-z0-9]{16,80}$/.test(code)) return Object.assign(base, { found: false });
+  const targetHash = sha256Hex_(code);
+  const ss = getPortalSpreadsheet_();
+  const sheet = ss.getSheetByName(PORTAL_SHEETS.PROJECTS);
+  if (!sheet || sheet.getLastRow() <= 1) return Object.assign(base, { found: false });
+  const col = getHeaderColMap_(sheet, HEADERS_PROJECTS);
+  const cfgIdx = colIdx_(col, 'project_config_json', COL_AH_PROJECTS.PROJECT_CONFIG_JSON);
+  const rows = sheet.getDataRange().getValues();
+  for (let i = 1; i < rows.length; i++) {
+    const cfg = parseJsonSafe_(asString_(rows[i][cfgIdx]), null);
+    const docs = normalizeGeneratedDocuments_(cfg && cfg.generated_documents);
+    for (let j = 0; j < docs.length; j++) {
+      const d = docs[j];
+      if (d.verify_hash && constantTimeEqual_(d.verify_hash, targetHash)) {
+        return Object.assign(base, {
+          found: true,
+          document: {
+            doc_no: d.doc_no, kind: d.kind, title: d.title,
+            status_label: d.status_label, status_label_en: d.status_label_en,
+            issued_at: d.generated_at, version: d.version
+          }
+        });
+      }
+    }
+  }
+  return Object.assign(base, { found: false });
+}
+
 function handleAdminSetDocumentSharing_(body) {
   if (!verifyAdminToken_(body.adminToken)) {
     return errOut_('AUTH_EXPIRED', 'Sesi pengembang telah berakhir. Silakan masuk ulang.', { authExpired: true });
@@ -10944,6 +11016,7 @@ function doPost(e) {
     if (action === 'adminGenerateMagicLink') return jsonOut_(handleAdminGenerateMagicLink_(body));
     if (action === 'adminRevokeMagicLink') return jsonOut_(handleAdminRevokeMagicLink_(body));
     if (action === 'adminRestoreMagicLink') return jsonOut_(handleAdminRestoreMagicLink_(body));
+    if (action === 'verifyDocument') return jsonOut_(handleVerifyDocument_(body));
     if (action === 'adminGenerateDocumentPdf') return jsonOut_(handleAdminGenerateDocumentPdf_(body));
     if (action === 'adminSetDocumentSharing') return jsonOut_(handleAdminSetDocumentSharing_(body));
     if (action === 'adminCreateInvite') return jsonOut_(handleAdminCreateInvite_(body));
