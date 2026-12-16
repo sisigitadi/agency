@@ -2138,7 +2138,9 @@
       document.getElementById('adm-agency-wa').value = s.AGENCY_WHATSAPP || '';
       const sheetInput = document.getElementById('adm-spreadsheet-url');
       if (sheetInput) sheetInput.value = ov.spreadsheet_url || s.SPREADSHEET_URL || s.SPREADSHEET_ID || '';
-      document.getElementById('adm-root-drive-id').value = s.ROOT_DRIVE_FOLDER_ID || C.ROOT_DRIVE_FOLDER_ID;
+      document.getElementById('adm-root-drive-id').value = s.CLIENT_DOCS_ROOT_FOLDER_ID || ov.client_docs_root_folder_id || '';
+      const docsRootHint = document.getElementById('adm-docs-root-hint');
+      if (docsRootHint) docsRootHint.textContent = (ov.client_docs_root_folder_name || 'Agency Hub Studio \u2014 Proyek & Dokumen Klien') + ((s.CLIENT_DOCS_ROOT_FOLDER_ID || ov.client_docs_root_folder_id) ? '' : ' (dibuat otomatis di My Drive saat dokumen pertama dibuat)');
       const driveHref = U.sanitizeHttpUrl(ov.root_drive_url || C.ROOT_DRIVE_FOLDER_URL, false) || C.ROOT_DRIVE_FOLDER_URL;
       document.getElementById('adm-open-drive-link').href = driveHref;
       document.getElementById('adm-public-req-enabled').checked = s.PUBLIC_REQUEST_ENABLED !== false;
@@ -4236,7 +4238,7 @@
 
         await U.withButtonLock(document.getElementById('btn-admin-login'), 'Memverifikasi...', async () => {
           try {
-            const res = await Api.apiCall('adminLogin', { password }, 'POST');
+            const res = await Api.apiCall('adminLogin', { password, includeOverview: true }, 'POST');
             if (!res || !res.ok) {
               if (res && res.admin_configured === false) {
                 showAuthModalMode(false);
@@ -4252,8 +4254,20 @@
             }
             Api.setAdminToken(res.adminToken || '');
             if (pwdEl) pwdEl.value = '';
-            const ok = await loadAdminOverview();
-            if (ok) enterDeveloperWorkspace();
+            if (res.overview && res.overview.ok) {
+              // Overview bundled with login: paint workspace now, no 2nd round-trip.
+              Api.HubState.adminOverview = res.overview;
+              if (res.overview.sync_version) Api.HubState.adminSyncVersion = res.overview.sync_version;
+              lastDevSyncCheckAt = Date.now();
+              enterDeveloperWorkspace();
+              renderDeveloperWorkspace({});
+            } else {
+              enterDeveloperWorkspace();
+              const ok = await loadAdminOverview();
+              if (!ok && !Api.getAdminToken()) {
+                document.getElementById('developer-workspace-view').classList.add('hidden');
+              }
+            }
           } catch (err) {
             U.renderFormErrorSummary('admin-login-err', 'Gagal terhubung ke server: ' + err.message);
           }
@@ -6969,7 +6983,7 @@
         AGENCY_TAGLINE: document.getElementById('adm-agency-tagline').value.trim(),
         AGENCY_WHATSAPP: document.getElementById('adm-agency-wa').value.trim(),
         SPREADSHEET_URL: document.getElementById('adm-spreadsheet-url') ? document.getElementById('adm-spreadsheet-url').value.trim() : '',
-        ROOT_DRIVE_FOLDER_ID: document.getElementById('adm-root-drive-id').value.trim() || C.ROOT_DRIVE_FOLDER_ID,
+        CLIENT_DOCS_ROOT_FOLDER_ID: document.getElementById('adm-root-drive-id').value.trim(),
         PUBLIC_REQUEST_ENABLED: document.getElementById('adm-public-req-enabled').checked,
         CLEAR_PUBLIC_PASSCODE: clearPasscode,
         ADMIN_EMAIL: document.getElementById('adm-admin-email').value.trim(),

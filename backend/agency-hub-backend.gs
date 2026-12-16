@@ -5,7 +5,7 @@
  */
 
 const BACKEND_VERSION = '2.0.0';
-const BACKEND_REVISION = '2026-12-16-r107';
+const BACKEND_REVISION = '2026-12-16-r108';
 // Angka yang tampil ke klien (SLA, masa berlaku proposal, sesi portal,
 // ambang stale) TIDAK paten di kode: nilainya diatur pengembang di
 // Workspace Pengembang -> Pengaturan, tersimpan di sheet Settings, dan
@@ -117,6 +117,12 @@ function resolveDocumentAbout_(settings) {
   };
 }
 const DEFAULT_ROOT_DRIVE_FOLDER_ID = '1VGmPryh-6vOveD7knxisdwwh2QeiIiaY';
+// Root arsip proyek & dokumen klien: folder mandiri di My Drive pemilik
+// script, DI LUAR folder development "Agency Hub Portal", supaya arsip
+// invoice/BAST klien aman bila folder development dibersihkan/dilupakan
+// (instruksi Sigit 16 Des 2026). ID-nya disimpan di setting
+// CLIENT_DOCS_ROOT_FOLDER_ID setelah pertama kali dibuat/ditemukan.
+const CLIENT_DOCS_ROOT_FOLDER_NAME = 'Agency Hub Studio \u2014 Proyek & Dokumen Klien';
 const DEFAULT_SPREADSHEET_ID = '1lhNvGJajzoDgKyyUM8AGN9Nsoy60wmiT-lyVogHW3zk';
 const DEFAULT_SPREADSHEET_URL = 'https://docs.google.com/spreadsheets/d/1lhNvGJajzoDgKyyUM8AGN9Nsoy60wmiT-lyVogHW3zk/edit?gid=0#gid=0';
 
@@ -442,15 +448,27 @@ function extractGoogleResourceId_(raw, kind) {
   return null;
 }
 
+// Per-execution memo: one Apps Script request = one spreadsheet handle.
+// Overview alone called openById ~9 times through its helpers; each is a
+// Sheets round-trip. Safe: the handle is identical within one execution.
+let __portalSpreadsheetMemo_ = null;
 function getPortalSpreadsheet_() {
   const props = PropertiesService.getScriptProperties();
   const targetId = String(props.getProperty(PROP_KEYS.TARGET_SPREADSHEET_ID) || '').trim();
-  if (targetId) {
-    return SpreadsheetApp.openById(targetId);
+  // Keyed by target id: adminSaveSettings can switch the target spreadsheet,
+  // and a stale handle must never survive that switch.
+  if (__portalSpreadsheetMemo_ && __portalSpreadsheetMemo_.key === targetId) {
+    return __portalSpreadsheetMemo_.ss;
   }
-  const active = SpreadsheetApp.getActiveSpreadsheet();
-  if (active) return active;
-  return SpreadsheetApp.openById(DEFAULT_SPREADSHEET_ID);
+  let ss;
+  if (targetId) {
+    ss = SpreadsheetApp.openById(targetId);
+  } else {
+    ss = SpreadsheetApp.getActiveSpreadsheet() || SpreadsheetApp.openById(DEFAULT_SPREADSHEET_ID);
+  }
+  __portalSpreadsheetMemo_ = { key: targetId, ss: ss };
+  __headerColMapMemo_ = {};
+  return ss;
 }
 
 function getPortalSpreadsheetUrl_(ss) {
@@ -1243,6 +1261,7 @@ function bumpSyncVersion_(projectIdOpt) {
  * Non-destructive sheet schema assurer: inserts missing columns only on the right.
  */
 function ensureSheet_(ss, name, headers) {
+  __headerColMapMemo_ = {};
   let sheet = ss.getSheetByName(name);
   if (!sheet) {
     sheet = ss.insertSheet(name);
@@ -1283,7 +1302,12 @@ function ensureSheet_(ss, name, headers) {
   return sheet;
 }
 
+// Per-execution memo keyed by sheet name: header row reads repeat for every
+// helper in one request. ensureSheet_ clears it when it may add columns.
+let __headerColMapMemo_ = {};
 function getHeaderColMap_(sheet, expectedHeaders) {
+  const memoKey = sheet.getName() + '|' + (expectedHeaders ? expectedHeaders.length : 0);
+  if (__headerColMapMemo_[memoKey]) return __headerColMapMemo_[memoKey];
   const lastCol = sheet.getLastColumn();
   const map = {};
   if (lastCol > 0 && sheet.getLastRow() > 0) {
@@ -1299,6 +1323,7 @@ function getHeaderColMap_(sheet, expectedHeaders) {
       if (map[h] === undefined) map[h] = j;
     }
   }
+  __headerColMapMemo_[memoKey] = map;
   return map;
 }
 
@@ -4091,6 +4116,7 @@ function normalizeProjectConfig_(rawJson, fallbackBlueprint) {
       margin_notes: [],
       shared_deliverables: [],
       generated_documents: [],
+      drive_folder_custom: false,
       is_archived: false,
       archived_at: ''
     });
@@ -4183,6 +4209,7 @@ function normalizeProjectConfig_(rawJson, fallbackBlueprint) {
     custom_data_blocks: customDataBlocks,
     brand_name: sanitizeSingleLine_(parsed.brand_name || '', 120),
     brand_clarified_for: sanitizeSingleLine_(parsed.brand_clarified_for || '', 120),
+    drive_folder_custom: Boolean(parsed.drive_folder_custom),
     slug_aliases: slugAliases,
     margin_notes: Array.isArray(parsed.margin_notes) ? parsed.margin_notes : [],
     shared_deliverables: normalizeSharedDeliverables_(parsed.shared_deliverables),
@@ -4212,7 +4239,8 @@ function initializePortalSpreadsheet_(ss) {
     ['AGENCY_NAME', DEFAULT_AGENCY_NAME, 'Nama agensi pada header portal, invoice & email'],
     ['AGENCY_TAGLINE', 'Client Request & Project Delivery Portal', 'Subjudul agensi pada halaman permintaan awal'],
     ['AGENCY_WHATSAPP', '6281234567890', 'Nomor WhatsApp resmi pengembang untuk tombol konfirmasi prospek/klien'],
-    ['ROOT_DRIVE_FOLDER_ID', DEFAULT_ROOT_DRIVE_FOLDER_ID, 'ID Folder Root Google Drive tempat seluruh folder permintaan dan proyek disimpan'],
+    ['ROOT_DRIVE_FOLDER_ID', DEFAULT_ROOT_DRIVE_FOLDER_ID, 'ID folder root lama (development Agency Hub Portal); arsip klien kini di CLIENT_DOCS_ROOT_FOLDER_ID'],
+    ['CLIENT_DOCS_ROOT_FOLDER_ID', '', 'ID folder root arsip proyek & dokumen klien (Agency Hub Studio \u2014 Proyek & Dokumen Klien), di luar folder development; kosong = dibuat/ditemukan otomatis'],
     ['PUBLIC_REQUEST_ENABLED', 'TRUE', 'Aktifkan link umum (?mode=request) untuk menerima permintaan proyek baru'],
     ['PUBLIC_REQUEST_PASSCODE', MASK_PROP_MARKER, 'Hash passcode disimpan di ScriptProperties'],
     ['EMAIL_ENABLED', 'TRUE', 'Aktifkan notifikasi email otomatis saat permintaan/dokumen masuk'],
@@ -4387,7 +4415,7 @@ function setupAgencyHubDatabase() {
     const settingsMap = getSettingsMap_();
     let driveStatus = 'OK';
     try {
-      const rootFolder = getRootDriveFolder_(settingsMap);
+      const rootFolder = getClientDocsRootFolder_(settingsMap);
       getOrCreateFolderByName_(rootFolder, '01_Incoming_Requests');
       getOrCreateFolderByName_(rootFolder, '02_Active_Projects');
     } catch (err) {
@@ -4735,12 +4763,64 @@ function nextMonthlySeqId_(sheet, colIndex, prefixBase) {
 }
 
 function getRootDriveFolder_(settings) {
+  // Folder root LAMA (development Agency Hub Portal). Hanya untuk rujukan
+  // file lama; pohon permintaan/proyek baru tidak lagi dibuat di sini.
   const folderId = String((settings && settings.ROOT_DRIVE_FOLDER_ID) || DEFAULT_ROOT_DRIVE_FOLDER_ID).trim() || DEFAULT_ROOT_DRIVE_FOLDER_ID;
   try {
     return DriveApp.getFolderById(folderId);
   } catch (err) {
     return getOrCreateFolderByName_(DriveApp, 'Agency Hub Portal');
   }
+}
+
+function persistClientDocsRootId_(settings, folderId) {
+  if (settings) settings.CLIENT_DOCS_ROOT_FOLDER_ID = folderId;
+  try {
+    const ss = getPortalSpreadsheet_();
+    const sheet = ss.getSheetByName(PORTAL_SHEETS.SETTINGS);
+    if (sheet) {
+      setSettingValuesBatch_(sheet, { CLIENT_DOCS_ROOT_FOLDER_ID: folderId });
+      SpreadsheetApp.flush();
+    }
+  } catch (e) { /* folder tetap dipakai walau pencatatan ID gagal */ }
+}
+
+// Root arsip klien yang berdiri sendiri di My Drive pemilik script, di luar
+// folder development. Idempoten: pakai ID tersimpan, else cari folder
+// bernama sama di root My Drive, else buat baru. File lama di pohon lama
+// tidak dihapus/dipindah; generasi baru masuk ke root ini.
+function getClientDocsRootFolder_(settings) {
+  const storedId = String((settings && settings.CLIENT_DOCS_ROOT_FOLDER_ID) || '').trim();
+  if (storedId) {
+    try { return DriveApp.getFolderById(storedId); } catch (e) { /* buat/cari ulang */ }
+  }
+  const rootId = DriveApp.getRootFolder().getId();
+  const it = DriveApp.getFoldersByName(CLIENT_DOCS_ROOT_FOLDER_NAME);
+  while (it.hasNext()) {
+    const cand = it.next();
+    const parents = cand.getParents();
+    let inMyDriveRoot = false;
+    while (parents.hasNext()) { if (parents.next().getId() === rootId) inMyDriveRoot = true; }
+    if (inMyDriveRoot) {
+      persistClientDocsRootId_(settings, cand.getId());
+      return cand;
+    }
+  }
+  const created = DriveApp.createFolder(CLIENT_DOCS_ROOT_FOLDER_NAME);
+  persistClientDocsRootId_(settings, created.getId());
+  return created;
+}
+
+function folderIsUnderRoot_(folder, rootFolder) {
+  if (!folder || !rootFolder) return false;
+  const rootId = rootFolder.getId();
+  let cur = folder;
+  for (let depth = 0; depth < 8 && cur; depth++) {
+    if (cur.getId() === rootId) return true;
+    const parents = cur.getParents();
+    cur = parents.hasNext() ? parents.next() : null;
+  }
+  return false;
 }
 
 function getOrCreateFolderByName_(parent, name) {
@@ -4750,20 +4830,31 @@ function getOrCreateFolderByName_(parent, name) {
 }
 
 function getOrCreateRequestDriveFolder_(settings, label) {
-  const root = getRootDriveFolder_(settings);
+  const root = getClientDocsRootFolder_(settings);
   const incomingRoot = getOrCreateFolderByName_(root, '01_Incoming_Requests');
   const subName = sanitizeFolderLabel_(label || ('REQ_' + Utilities.formatDate(new Date(), 'Asia/Jakarta', 'yyyyMMdd')));
   return getOrCreateFolderByName_(incomingRoot, subName);
 }
 
 function getOrCreateProjectDriveTree_(settings, project) {
-  const root = getRootDriveFolder_(settings);
+  const root = getClientDocsRootFolder_(settings);
   const activeRoot = getOrCreateFolderByName_(root, '02_Active_Projects');
   let projectFolder = null;
 
   if (project && project.drive_folder_id) {
     try {
-      projectFolder = DriveApp.getFolderById(project.drive_folder_id);
+      const existing = DriveApp.getFolderById(project.drive_folder_id);
+      // Folder proyek lama di pohon development/akun lain tidak dipakai lagi:
+      // buat folder baru di root arsip klien dan perbarui drive_folder_id.
+      // File lama di folder lama tetap utuh dan link-nya tetap berlaku.
+      let isCustom = Boolean(project.project_config && project.project_config.drive_folder_custom);
+      if (!isCustom && !project.project_config && project.project_id) {
+        try {
+          const freshRow = findProjectRow_(project.project_id);
+          isCustom = Boolean(freshRow && freshRow.project_config && freshRow.project_config.drive_folder_custom);
+        } catch (e) { /* anggap bukan custom */ }
+      }
+      if (isCustom || folderIsUnderRoot_(existing, root)) projectFolder = existing;
     } catch (e) {
       projectFolder = null;
     }
@@ -4773,7 +4864,7 @@ function getOrCreateProjectDriveTree_(settings, project) {
     projectFolder = getOrCreateFolderByName_(activeRoot, label);
     if (project && project.project_id) {
       const folderId = projectFolder.getId();
-      withScriptLock_(function () {
+      const persist = function () {
         const fresh = findProjectRow_(project.project_id);
         if (fresh && fresh.rowIndex) {
           const ss = getPortalSpreadsheet_();
@@ -4784,13 +4875,17 @@ function getOrCreateProjectDriveTree_(settings, project) {
             SpreadsheetApp.flush();
           }
         }
-      });
+      };
+      // Pemanggil sering sudah memegang script lock; LockService tidak
+      // reentrant, jadi coba langsung dulu, baru lewat lock bila perlu.
+      try { persist(); } catch (e) { withScriptLock_(persist); }
       project.drive_folder_id = folderId;
     }
   }
 
   return {
     root: projectFolder,
+    docsRoot: root,
     brief: getOrCreateFolderByName_(projectFolder, '01_Brief_&_Proposal'),
     assets: getOrCreateFolderByName_(projectFolder, '02_Client_Assets'),
     invoices: getOrCreateFolderByName_(projectFolder, '03_Invoices_&_Payments'),
@@ -5201,7 +5296,11 @@ function handleAdminSetupPassword_(body) {
 }
 
 function handleAdminLogin_(body) {
-  return withScriptLock_(function () {
+  // Auth check under the script lock; the optional overview payload is built
+  // AFTER the lock is released so a slow overview never blocks other writes.
+  // includeOverview saves the frontend a second Apps Script round-trip
+  // (measured ~3s each) between password submit and workspace paint.
+  const loginRes = withScriptLock_(function () {
     const props = PropertiesService.getScriptProperties();
     const expectedHash = props.getProperty(PROP_KEYS.ADMIN_PASS_HASH);
     const salt = props.getProperty(PROP_KEYS.ADMIN_PASS_SALT);
@@ -5243,6 +5342,13 @@ function handleAdminLogin_(body) {
       expires_in: ADMIN_SESSION_TTL_SEC
     };
   });
+  if (loginRes && loginRes.ok && body.includeOverview) {
+    try {
+      const ov = handleAdminOverview_({ adminToken: loginRes.adminToken });
+      if (ov && ov.ok) loginRes.overview = ov;
+    } catch (e) { /* frontend falls back to adminGetOverview */ }
+  }
+  return loginRes;
 }
 
 function handleAdminLogout_(body) {
@@ -7865,6 +7971,7 @@ function handleAdminOverview_(body) {
   });
 
   const rootDriveId = String(settings.ROOT_DRIVE_FOLDER_ID || DEFAULT_ROOT_DRIVE_FOLDER_ID).trim() || DEFAULT_ROOT_DRIVE_FOLDER_ID;
+  const clientDocsRootId = String(settings.CLIENT_DOCS_ROOT_FOLDER_ID || '').trim();
   const developerBankJson = settings.DEVELOPER_BANK_JSON || JSON.stringify(defaultDeveloperBank_());
   const ssUrl = getPortalSpreadsheetUrl_(ss);
   const ssId = (ss && ss.getId) ? String(ss.getId() || DEFAULT_SPREADSHEET_ID) : DEFAULT_SPREADSHEET_ID;
@@ -7875,13 +7982,18 @@ function handleAdminOverview_(body) {
     backend_rev: BACKEND_REVISION,
     sync_version: getSyncVersion_('admin'),
     spreadsheet_url: ssUrl,
-    root_drive_url: 'https://drive.google.com/drive/folders/' + rootDriveId,
+    root_drive_url: 'https://drive.google.com/drive/folders/' + (clientDocsRootId || rootDriveId),
+    client_docs_root_folder_name: CLIENT_DOCS_ROOT_FOLDER_NAME,
+    client_docs_root_folder_id: clientDocsRootId,
+    client_docs_root_url: clientDocsRootId ? 'https://drive.google.com/drive/folders/' + clientDocsRootId : '',
     resolved_admin_email: resolveAdminEmail_(settings),
     settings: {
       AGENCY_NAME: sanitizeAgencyName_(settings.AGENCY_NAME),
       AGENCY_TAGLINE: sanitizeSingleLine_(settings.AGENCY_TAGLINE || 'Client Request & Project Delivery Portal', 120),
       AGENCY_WHATSAPP: sanitizeSingleLine_(settings.AGENCY_WHATSAPP || '', 32),
       ROOT_DRIVE_FOLDER_ID: rootDriveId,
+      CLIENT_DOCS_ROOT_FOLDER_ID: clientDocsRootId,
+      CLIENT_DOCS_ROOT_FOLDER_NAME: CLIENT_DOCS_ROOT_FOLDER_NAME,
       SPREADSHEET_ID: ssId,
       SPREADSHEET_URL: ssUrl,
       PUBLIC_REQUEST_ENABLED: asBool_(settings.PUBLIC_REQUEST_ENABLED, true),
@@ -8699,6 +8811,11 @@ function handleAdminSaveProject_(body) {
     const driveFolderId = explicitDriveFolderAction
       ? explicitDriveFolderAction.id
       : (existing ? existing.drive_folder_id : '');
+    if (explicitDriveFolderAction) {
+      projectConfig.drive_folder_custom = explicitDriveFolderAction.mode === 'set';
+    } else if (existing && existing.project_config) {
+      projectConfig.drive_folder_custom = Boolean(existing.project_config.drive_folder_custom);
+    }
     const sourceRequestId = p.source_request_id !== undefined ? String(p.source_request_id) : (existing ? existing.source_request_id : '');
     const isActive = p.is_portal_active !== undefined
       ? asBool_(p.is_portal_active, true)
@@ -10049,6 +10166,18 @@ function handleAdminSaveSettings_(body) {
       updates.ROOT_DRIVE_FOLDER_ID = parsedDriveId;
     }
   }
+  if (s.CLIENT_DOCS_ROOT_FOLDER_ID !== undefined) {
+    const rawDocs = String(s.CLIENT_DOCS_ROOT_FOLDER_ID || '').trim();
+    if (!rawDocs) {
+      updates.CLIENT_DOCS_ROOT_FOLDER_ID = '';
+    } else {
+      const parsedDocsId = extractGoogleResourceId_(rawDocs, 'folder');
+      if (!parsedDocsId) {
+        return errOut_('VALIDATION', 'Format link atau ID Folder Arsip Dokumen Klien tidak valid.');
+      }
+      updates.CLIENT_DOCS_ROOT_FOLDER_ID = parsedDocsId;
+    }
+  }
   let targetSheetAction = null;
   if (s.SPREADSHEET_URL !== undefined || s.SPREADSHEET_ID !== undefined) {
     const rawSheet = String((s.SPREADSHEET_URL !== undefined ? s.SPREADSHEET_URL : s.SPREADSHEET_ID) || '').trim();
@@ -10719,7 +10848,7 @@ function handleVerifyDocument_(body) {
   const about = resolveDocumentAbout_(settings);
   const base = {
     ok: true, backend_version: BACKEND_VERSION, backend_rev: BACKEND_REVISION,
-    issuer: sanitizeAgencyName_(settings.AGENCY_NAME) + ' — Sigit Adi Irianto, S.Kom.',
+    issuer: 'Agency Hub Studio \u2014 Sigit Adi Irianto, S.Kom.',
     document_about_id: about.id, document_about_en: about.en
   };
   if (!/^[A-Za-z0-9]{16,80}$/.test(code)) return Object.assign(base, { found: false });
@@ -10771,7 +10900,23 @@ function handleAdminSetDocumentSharing_(body) {
     try { file = DriveApp.getFileById(meta.drive_file_id); }
     catch (err) { return errOut_('NOT_FOUND', 'File dokumen di Drive tidak ditemukan.'); }
     try { meta.sharing = applyDocumentSharing_(file, sharing, project.client_email); }
-    catch (err) { return errOut_('VALIDATION', sharingErrorMessage_(err)); }
+    catch (err) {
+      // File lama bisa hidup di pohon folder development milik akun lain;
+      // setSharing di sana ditolak. Pindahkan dulu file ke root Drive
+      // pemilik script, terapkan berbagi, lalu tempatkan di folder proyek
+      // pada root arsip klien yang baru.
+      try {
+        const settings = getSettingsMap_();
+        const tree = getOrCreateProjectDriveTree_(settings, project);
+        const dest = documentFolderForKind_(tree, meta.kind);
+        file.moveTo(DriveApp.getRootFolder());
+        meta.sharing = applyDocumentSharing_(file, sharing, project.client_email);
+        try { file.moveTo(dest); meta.folder_name = GENERATED_DOC_FOLDERS[meta.kind] || meta.folder_name; }
+        catch (moveErr) { meta.folder_name = 'Drive studio (belum di folder proyek)'; }
+      } catch (err2) {
+        return errOut_('VALIDATION', sharingErrorMessage_(err2, driveOwnerDiag_(file, null)));
+      }
+    }
     meta.drive_url = file.getUrl();
     const writeErr = writeGeneratedDocuments_(project, docs);
     if (writeErr) return writeErr;

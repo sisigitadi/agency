@@ -1,5 +1,12 @@
 # Riwayat Perubahan (Changelog)
 
+## Folder Arsip Klien Mandiri + Cabut Berbagi + Performa Buka Aplikasi (2026-12-16, aset r133, backend r108)
+
+- Arsip proyek & dokumen klien kini tinggal di satu folder root mandiri **"Agency Hub Studio \u2014 Proyek & Dokumen Klien"** di My Drive pemilik script, di luar folder development Agency Hub Portal, supaya aman bila folder development dibersihkan/dilupakan. Folder dibuat/ditemukan otomatis dan ID-nya disimpan di Pengaturan (Folder Arsip Proyek & Dokumen Klien); pohon 01_Incoming_Requests dan 02_Active_Projects/<proyek>/subfolder dibuat di sana. File lama di pohon lama tidak dihapus/dipindah dan link-nya tetap berlaku; generasi baru masuk root baru. Folder proyek custom yang disetel manual pengembang tetap dihormati.
+- Cabut Berbagi kini bekerja juga untuk file lama di pohon folder akun lain: file dipindahkan dulu ke root Drive pemilik script, berbagi diterapkan, lalu ditempatkan di folder proyek pada root arsip baru.
+- Kop dokumen resmi selalu "Agency Hub Studio \u2014 Sigit Adi Irianto, S.Kom." dan blok "Tentang Agency Hub Studio" (sebelumnya mengikuti nama portal di database yang berisi nama domain); penerbit di halaman verifikasi sama. Watermark FINAL/DRAFT diperkuat agar benar-benar terlihat di pratinjau dan PDF Drive.
+- Performa buka aplikasi: login pengembang kini membawa data workspace dalam satu panggilan (sebelumnya login lalu overview berurutan, terukur ~8\u201312 detik sampai workspace tampil), modul klien/pengembang dimuat paralel, form calon klien tidak lagi boot di mode pengembang, dan pembacaan spreadsheet/header dimemoisasi per eksekusi. Audit terukur: PERF-AUDIT-2026-12-16.md.
+
 ## Perbaikan Generate PDF Drive: Buat di Root Pemilik, Berbagi, Baru Pindah Folder (2026-12-16, aset r132, backend r107)
 
 - Akar masalah generate PDF ditolak "Akses ditolak: DriveApp." walau otorisasi ulang sudah OK: folder proyek di Drive dimiliki akun lain dan dibagikan ke pemilik script; file yang lahir langsung di folder itu ditolak `setSharing(ANYONE_WITH_LINK)`, sedangkan file di root pemilik script berhasil dibagikan. Backend kini membuat PDF di root Drive pemilik script, menerapkan berbagi, lalu memindahkannya ke folder proyek; bila pindah gagal, dokumen tetap terbit dengan peringatan penempatan yang jelas ke pengembang, dan pesan gagal berbagi menyertakan diagnostik pemilik file/folder/akun efektif (khusus admin).

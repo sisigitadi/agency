@@ -1274,7 +1274,9 @@
     const cfg = m.project_config || m.config || {};
     const com = m.commercial || {};
     const nums = clientNumbers(m.client_numbers || m.settings || {});
-    const agency = docText(m.agency_name || m.agencyName) || 'Agency Hub Studio';
+    // Identitas penerbit dokumen resmi selalu Agency Hub Studio, bukan
+    // agency_name portal (di database bisa berisi nama domain).
+    const agency = 'Agency Hub Studio';
     const client = docText(m.client_name || m.clientName);
     const brand = docText(m.brand_name || m.brandName || cfg.brand_name) || client;
     const projectId = docText(m.project_id || m.projectId);
@@ -1625,7 +1627,7 @@
       '.print-doc-links{font-size:9.5pt;margin-top:2px}.print-doc a{color:#7C4A12;text-decoration:underline}',
       '.print-doc-about{border-top:1px solid #C8BFB3;margin-top:22px;padding-top:9px;font-size:9.5pt;color:#5A4E42;break-inside:avoid}',
       '.print-doc-about-title{font-weight:700;color:#1B1712;margin-bottom:3px}.print-doc-about p{margin:0}',
-      '.print-doc-watermark{position:absolute;top:42%;left:0;right:0;text-align:center;font-size:54pt;font-weight:800;letter-spacing:4px;color:#E7DCC8;transform:rotate(-24deg);z-index:0}',
+      '.print-doc-watermark{position:absolute;top:42%;left:0;right:0;text-align:center;font-size:58pt;font-weight:800;letter-spacing:6px;color:rgba(150,108,52,0.30);transform:rotate(-24deg);z-index:0}',
       '.print-doc-safety{border:1.5px solid #9A3412;background:#FFF7ED;padding:10px 12px;margin:14px 0;break-inside:avoid}',
       '.print-doc-safety-title{font-weight:800;color:#9A3412;margin-bottom:3px}.print-doc-safety p{margin:0}',
       '.print-doc-verify{display:flex;gap:14px;border:1px solid #C8BFB3;background:#FAF6EC;padding:12px;margin-top:22px;break-inside:avoid;font-size:9.5pt}',

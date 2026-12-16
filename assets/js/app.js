@@ -46,8 +46,12 @@
   }
   async function ensureDev() {
     // Developer preview renders the client portal, so both modules are needed.
-    await ensureClient();
-    if (!global.AgencyHubDev) await loadScriptOnce(assetUrl('assets/js/dev-workspace.js'));
+    // Load in parallel: sequential lazy loads added a full download+parse
+    // round before the password modal could even appear.
+    await Promise.all([
+      ensureClient(),
+      global.AgencyHubDev ? Promise.resolve() : loadScriptOnce(assetUrl('assets/js/dev-workspace.js'))
+    ]);
     if (!devBound) { devBound = true; global.AgencyHubDev.bindDevEvents(); }
     return global.AgencyHubDev;
   }
@@ -85,9 +89,9 @@
         el.setAttribute('href', 'manifest-dev.webmanifest');
       }
       const fav = document.getElementById('app-favicon');
-      if (fav) fav.setAttribute('href', 'assets/img/logo-192.png?v=20261216r132');
+      if (fav) fav.setAttribute('href', 'assets/img/logo-192.png?v=20261216r133');
       const aic = document.getElementById('app-apple-icon');
-      if (aic) aic.setAttribute('href', 'assets/img/logo-192.png?v=20261216r132');
+      if (aic) aic.setAttribute('href', 'assets/img/logo-192.png?v=20261216r133');
     } catch (e) { }
   }
 
@@ -258,8 +262,11 @@
       loadPortalLazy({ legacyProjectId: legacyProjectParam.toUpperCase(), pageKey: pageParam });
     } else {
       Api.HubState.returnRoute = { type: 'intake', inviteToken: inviteParam, pin: pinParam };
-      global.AgencyHubIntake.loadIntakeView(inviteParam, pinParam);
+      if (!isDevMode) global.AgencyHubIntake.loadIntakeView(inviteParam, pinParam);
     }
+    // Dev mode: skip intake boot entirely. It fired a getRequestConfig Apps
+    // Script call (~3-4s execution) competing with dev module loading, for a
+    // form hidden behind the developer login modal.
 
     if (isDevMode) {
       ensureDev().then(d => d.openDevLoginModal()).catch(err => {

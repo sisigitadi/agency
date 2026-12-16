@@ -86,6 +86,12 @@ function makeFolder(id, name, registry) {
     files: [],
     getId: () => f.id,
     getName: () => f.name,
+    parent: null,
+    getParents: () => {
+      const ps = f.parent ? [f.parent] : [];
+      let idx = 0;
+      return { hasNext: () => idx < ps.length, next: () => ps[idx++] };
+    },
     getOwner: () => ({ getEmail: () => 'si.sigitadi@gmail.com' }),
     addFile: (fileObj) => { if (!f.files.includes(fileObj)) f.files.push(fileObj); },
     removeFile: (fileObj) => { f.files = f.files.filter(x => x.id !== fileObj.id); },
@@ -97,6 +103,7 @@ function makeFolder(id, name, registry) {
     },
     createFolder: (n) => {
       const child = makeFolder('fld_' + String(registry.nextId++).padStart(7, '0'), n, registry);
+      child.parent = f;
       f.children.push(child);
       registry.folders[child.id] = child;
       return child;
@@ -225,8 +232,12 @@ const ctx = {
       if (!registry.files[id]) throw new Error('File not found: ' + id);
       return registry.files[id];
     },
-    getFoldersByName: () => ({ hasNext: () => false }),
-    createFolder: (n) => makeFolder('fld_' + String(registry.nextId++).padStart(7, '0'), n, registry),
+    getFoldersByName: (n) => {
+      const matches = Object.values(registry.folders).filter(f => f.name === n);
+      let idx = 0;
+      return { hasNext: () => idx < matches.length, next: () => matches[idx++] };
+    },
+    createFolder: (n) => ownerRootDrive.createFolder(n),
     getRootFolder: () => ownerRootDrive,
     createFile: (a, b, c) => ownerRootDrive.createFile(
       typeof a === 'string' ? { name: a, content: b, mimeType: c } : a),
@@ -321,10 +332,15 @@ test('02. Blueprints seeded & ROOT_DRIVE_FOLDER_ID present', () => {
   assert.strictEqual(sRow[1], '1VGmPryh-6vOveD7knxisdwwh2QeiIiaY');
 });
 
-test('03. Drive root subfolders created', () => {
-  const names = rootDrive.children.map(c => c.name);
+test('03. Client docs root outside development folder with subfolders', () => {
+  const docsRoot = ownerRootDrive.children.find(c => c.name.includes('Proyek & Dokumen Klien'));
+  assert(docsRoot, 'standalone client docs root created in owner My Drive');
+  const names = docsRoot.children.map(c => c.name);
   assert(names.includes('01_Incoming_Requests'));
   assert(names.includes('02_Active_Projects'));
+  assert.strictEqual(rootDrive.children.length, 0, 'development folder untouched');
+  const idRow = sheets.Settings._data.find(r => r[0] === 'CLIENT_DOCS_ROOT_FOLDER_ID');
+  assert(idRow && idRow[1] === docsRoot.id, 'client docs root id persisted in settings');
 });
 
 test('04. ping returns v2.0.0 on GET & POST', () => {
@@ -392,7 +408,9 @@ test('10. adminLogin triggers 15-min lockout after 5 failures & onOpen resets lo
   assert.strictEqual(blocked.locked, true);
 
   ctx.resetAdminLoginLockout();
-  const ok = callPost({ action: 'adminLogin', password: 'StudioKuat!2026' });
+  const ok = callPost({ action: 'adminLogin', password: 'StudioKuat!2026', includeOverview: true });
+  assert(ok.overview && ok.overview.ok, 'adminLogin includeOverview must bundle overview payload');
+  assert(Array.isArray(ok.overview.projects), 'bundled overview must carry projects');
   assert.strictEqual(ok.ok, true);
   adminToken = ok.adminToken;
 });
@@ -2930,7 +2948,7 @@ test('76. Developer Mode PWA manifest, service worker, icons, and GitHub Pages w
   assert(!indexHtml.includes('btn-dev-install-pwa'), 'Developer header keeps clean toolbar without PWA icon');
   assert(!indexHtml.includes('btn-dev-logout'), 'Developer header keeps clean toolbar without logout icon');
   assert(swSrc.includes('manifest-dev.webmanifest'), 'sw.js precaches manifest-dev.webmanifest');
-  assert(swSrc.includes('assets/img/logo-192.png?v=20261216r132'), 'sw.js precaches unified favicon');
+  assert(swSrc.includes('assets/img/logo-192.png?v=20261216r133'), 'sw.js precaches unified favicon');
   // r126: one favicon (SA logo) on intake, client, and developer pages.
   const faviconFiles = ['index.html', 'dev/index.html', 'client/index.html',
     'client/nusantara-arch-studio/index.html', 'assets/js/app.js',
@@ -2938,7 +2956,7 @@ test('76. Developer Mode PWA manifest, service worker, icons, and GitHub Pages w
   faviconFiles.forEach((rel) => {
     const src = fs.readFileSync(path.join(rootDir, rel), 'utf8');
     assert(!src.includes('dev-icon'), rel + ' no longer uses the separate developer icon');
-    assert(src.includes('logo-192.png?v=20261216r132'), rel + ' uses the unified cache-busted favicon');
+    assert(src.includes('logo-192.png?v=20261216r133'), rel + ' uses the unified cache-busted favicon');
   });
 
   // r126: root favicon/logo files are generated into _site at deploy time.
@@ -3804,7 +3822,7 @@ test('92. GAS Backend auto-renames portal-created folder on client_name change w
   assert(backendGs.includes('invoice_label: sanitizeSingleLine_(parsed.invoice_label'), 'normalize preserves invoice label');
   const stylesCss = fs.readFileSync(path.join(ROOT, 'assets/styles.css'), 'utf8');
   assert(stylesCss.includes('background: #14532D;\n  color: #FFFFFF;'), 'workflow step numbers use high-contrast white on dark green');
-  assert(indexHtml.includes('20261216r132'), 'assets bumped to r131');
+  assert(indexHtml.includes('20261216r133'), 'assets bumped to r131');
   // Affordance r121: dropdown berchevron tegas, isian teks bercekungan.
   assert(stylesCss.includes('Affordance kontrol r121'), 'affordance block present');
   assert(stylesCss.includes('select {\n  appearance: none;'), 'select uses custom chevron, not faint native arrow');
@@ -3835,7 +3853,7 @@ test('92. GAS Backend auto-renames portal-created folder on client_name change w
   // invite session + PINV2 storage. Brief forwarding asserted above stays.
   const sha = (x) => crypto.createHash('sha256').update(String(x), 'utf8').digest('hex');
   assert(backendGs.includes('const DEFAULT_CLIENT_SESSION_MAX_HOURS = 12'), 'session hours default 12, editable in settings');
-  assert(backendGs.includes("const BACKEND_REVISION = '2026-12-16-r107'"));
+  assert(backendGs.includes("const BACKEND_REVISION = '2026-12-16-r108'"));
   assert(backendGs.includes('function authorizeAgencyHubDriveSharing()'), 'drive sharing auth helper present');
   assert(backendGs.includes('sharingErrorMessage_(err, diag)'), 'clear sharing-denied message with diagnostics');
   assert(backendGs.includes('DriveApp.createFile(pdfBlob)'), 'PDF created in script owner root before sharing');
@@ -4681,6 +4699,14 @@ test('92. GAS Backend auto-renames portal-created folder on client_name change w
     assert.strictEqual(U3.buildPrintDocument('proposal', Object.assign({}, docModel, { latest_states: {} })).watermark, 'DRAFT', 'unsigned proposal DRAFT');
     assert.strictEqual(bastDoc.watermark, 'FINAL', 'signed BAST FINAL');
     assert(invDoc.html.includes('Agency Hub Studio — Sigit Adi Irianto, S.Kom.'), 'letterhead identity');
+    const domainNamed = U3.buildPrintDocument('proposal', Object.assign({}, docModel, { agency_name: 'sigitadi.id' }));
+    assert(domainNamed.html.includes('Agency Hub Studio — Sigit Adi Irianto, S.Kom.'), 'letterhead ignores domain agency_name');
+    assert(!domainNamed.html.includes('sigitadi.id — Sigit Adi Irianto'), 'no domain letterhead');
+    assert(domainNamed.html.includes('Tentang Agency Hub Studio'), 'about heading Agency Hub Studio');
+    assert(domainNamed.standaloneHtml.includes('rgba(150,108,52,0.30)'), 'visible watermark in standalone PDF CSS');
+    assert(backendGs.includes('CLIENT_DOCS_ROOT_FOLDER_NAME') && backendGs.includes('getClientDocsRootFolder_'), 'standalone client docs root');
+    assert(backendGs.includes('folderIsUnderRoot_(existing, root)'), 'legacy project folder not reused');
+    assert(backendGs.includes('file.moveTo(DriveApp.getRootFolder())'), 'legacy revoke moves file to owner root first');
     assert(invDoc.html.includes('Diterbitkan oleh Agency Hub Studio — Sigit Adi Irianto, S.Kom.'), 'footer issued-by');
     assert(/^[A-Za-z0-9]{24}$/.test(invDoc.verifyToken), 'verify token unguessable length');
     assert(invDoc.verifyUrl === 'https://agency.sigitadi.id/?verify=' + invDoc.verifyToken, 'verify url');

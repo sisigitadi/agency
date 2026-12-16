@@ -240,6 +240,7 @@
         PAYMENT_SAFETY_EN: 'Payments must go only to the account in the name of {holder}. If anyone asks you to change the destination account, confirm first at x@sigitadi.id before transferring.',
         AGENCY_WHATSAPP: '6281234567890',
         ROOT_DRIVE_FOLDER_ID: C.ROOT_DRIVE_FOLDER_ID,
+        CLIENT_DOCS_ROOT_FOLDER_ID: '',
         SPREADSHEET_ID: '1lhNvGJajzoDgKyyUM8AGN9Nsoy60wmiT-lyVogHW3zk',
         SPREADSHEET_URL: 'https://docs.google.com/spreadsheets/d/1lhNvGJajzoDgKyyUM8AGN9Nsoy60wmiT-lyVogHW3zk/edit?gid=0#gid=0',
         PUBLIC_REQUEST_ENABLED: true,
@@ -1506,7 +1507,12 @@
       clearMockLockout(db, 'lock_admin');
       const adminToken = issueMockSession(db, 'admin', {});
       saveMockDb(db);
-      return { ok: true, backend_version: C.APP_VERSION, adminToken, expires_in: 1800 };
+      const loginRes = { ok: true, backend_version: C.APP_VERSION, adminToken, expires_in: 1800 };
+      if (payload.includeOverview) {
+        const ov = mockApiHandler('adminGetOverview', { adminToken });
+        if (ov && ov.ok) loginRes.overview = ov;
+      }
+      return loginRes;
     }
 
     if (action === 'adminLogout') {
@@ -2542,6 +2548,7 @@
 
     if (action === 'adminGetOverview') {
       const rootDriveId = String(db.settings.ROOT_DRIVE_FOLDER_ID || C.ROOT_DRIVE_FOLDER_ID).trim() || C.ROOT_DRIVE_FOLDER_ID;
+      const clientDocsRootId = String(db.settings.CLIENT_DOCS_ROOT_FOLDER_ID || '').trim();
       const defaultSsId = '1lhNvGJajzoDgKyyUM8AGN9Nsoy60wmiT-lyVogHW3zk';
       const ssId = String(db.settings.SPREADSHEET_ID || defaultSsId).trim() || defaultSsId;
       const ssUrl = String(db.settings.SPREADSHEET_URL || ('https://docs.google.com/spreadsheets/d/' + ssId + '/edit?gid=0#gid=0')).trim();
@@ -2595,7 +2602,10 @@
         backend_rev: '2026-12-16-r103',
         sync_version: getMockSyncVersion(db, 'admin'),
         spreadsheet_url: ssUrl,
-        root_drive_url: 'https://drive.google.com/drive/folders/' + rootDriveId,
+        root_drive_url: 'https://drive.google.com/drive/folders/' + (clientDocsRootId || rootDriveId),
+        client_docs_root_folder_name: 'Agency Hub Studio \u2014 Proyek & Dokumen Klien',
+        client_docs_root_folder_id: clientDocsRootId,
+        client_docs_root_url: clientDocsRootId ? 'https://drive.google.com/drive/folders/' + clientDocsRootId : '',
         resolved_admin_email: db.settings.ADMIN_EMAIL || 'mode-lokal@example.com',
         settings: {
           AGENCY_NAME: db.settings.AGENCY_NAME || C.DEFAULT_AGENCY_NAME,
@@ -2607,6 +2617,8 @@
           PAYMENT_SAFETY_EN: db.settings.PAYMENT_SAFETY_EN || '',
           AGENCY_WHATSAPP: db.settings.AGENCY_WHATSAPP || '',
           ROOT_DRIVE_FOLDER_ID: rootDriveId,
+          CLIENT_DOCS_ROOT_FOLDER_ID: clientDocsRootId,
+          CLIENT_DOCS_ROOT_FOLDER_NAME: 'Agency Hub Studio \u2014 Proyek & Dokumen Klien',
           SPREADSHEET_ID: ssId,
           SPREADSHEET_URL: ssUrl,
           PUBLIC_REQUEST_ENABLED: db.settings.PUBLIC_REQUEST_ENABLED !== false,
@@ -3543,6 +3555,17 @@
           const dId = mF ? mF[1] : (/^[a-zA-Z0-9_-]{10,}$/.test(rawD) ? rawD : '');
           if (!dId) return mockErr('VALIDATION', 'Format link atau ID Folder Google Drive tidak valid.');
           db.settings.ROOT_DRIVE_FOLDER_ID = dId;
+        }
+      }
+      if (s.CLIENT_DOCS_ROOT_FOLDER_ID !== undefined) {
+        const rawDocs = String(s.CLIENT_DOCS_ROOT_FOLDER_ID || '').trim();
+        if (!rawDocs) {
+          db.settings.CLIENT_DOCS_ROOT_FOLDER_ID = '';
+        } else {
+          const mD = rawDocs.match(/\/folders\/([a-zA-Z0-9_-]{10,})/) || rawDocs.match(/[?&]id=([a-zA-Z0-9_-]{10,})/);
+          const docsId = mD ? mD[1] : (/^[a-zA-Z0-9_-]{10,}$/.test(rawDocs) ? rawDocs : '');
+          if (!docsId) return mockErr('VALIDATION', 'Format link atau ID Folder Arsip Dokumen Klien tidak valid.');
+          db.settings.CLIENT_DOCS_ROOT_FOLDER_ID = docsId;
         }
       }
       if (s.SPREADSHEET_URL !== undefined || s.SPREADSHEET_ID !== undefined) {

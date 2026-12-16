@@ -4170,7 +4170,7 @@ input:disabled, select:disabled, textarea:disabled {
 .print-doc-about { border-top: 1px solid #C8BFB3; margin-top: 26px; padding-top: 10px; font-size: 13px; color: #5A4E42; break-inside: avoid; }
 .print-doc-about-title { font-weight: 700; color: #1B1712; margin-bottom: 3px; }
 .print-doc-about p { margin: 0; }
-.print-doc-watermark { position: absolute; top: 42%; left: 0; right: 0; text-align: center; font-size: 72px; font-weight: 800; letter-spacing: 4px; color: #EFE5D0; transform: rotate(-24deg); z-index: 0; pointer-events: none; }
+.print-doc-watermark { position: absolute; top: 42%; left: 0; right: 0; text-align: center; font-size: 76px; font-weight: 800; letter-spacing: 6px; color: rgba(150,108,52,0.30); transform: rotate(-24deg); z-index: 0; pointer-events: none; }
 .print-doc > *:not(.print-doc-watermark) { position: relative; z-index: 1; }
 .print-doc-safety { border: 1.5px solid #9A3412; background: #FFF7ED; padding: 12px 14px; margin: 16px 0; break-inside: avoid; }
 .print-doc-safety-title { font-weight: 800; color: #9A3412; margin-bottom: 3px; }
