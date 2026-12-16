@@ -293,6 +293,11 @@ window.AgencyHubConfig = {
     'ai-trainer': 'AI_TRAINER_LLM',
     'integrasi-ai': 'INTEGRASI_AI',
     'pembuatan-web-app': 'WEB_APP_MVP',
+    'pembuatan-aplikasi-web': 'WEB_APP_MVP',
+    'aplikasi-web': 'WEB_APP_MVP',
+    'pembuatan-website': 'COMPANY_PROFILE',
+    'website': 'COMPANY_PROFILE',
+    'chatbot': 'CHATBOT_WHATSAPP_AI',
     'konsultan-wazuh-siem': 'KONSULTAN_WAZUH_SIEM',
     'pelatihan-prompt-engineering': 'PELATIHAN_PROMPT_ENGINEERING',
     'chatbot-whatsapp-ai': 'CHATBOT_WHATSAPP_AI',
@@ -306,9 +311,10 @@ window.AgencyHubConfig = {
     'dashboard-data': 'DASHBOARD_DATA_BI'
   },
 
-  // Paket web generasi awal: tetap ada untuk proyek lama & pilihan internal,
+  // Paket web generasi awal selain Pembuatan Website (COMPANY_PROFILE,
+  // kini layanan publik): tetap ada untuk proyek lama & pilihan internal,
   // disembunyikan dari intake publik agar pilihan tidak membingungkan.
-  INTERNAL_BLUEPRINT_IDS: ['COMPANY_PROFILE', 'LANDING_PAGE', 'ECOMMERCE_STORE', 'SAAS_PORTAL_APP', 'BOOKING_CLINIC_JASA', 'PORTFOLIO_CREATIVE'],
+  INTERNAL_BLUEPRINT_IDS: ['LANDING_PAGE', 'ECOMMERCE_STORE', 'SAAS_PORTAL_APP', 'BOOKING_CLINIC_JASA', 'PORTFOLIO_CREATIVE'],
 
   // Kustomisasi per jenis penawaran: keluarga, workflow, intake, invoice, menu aktif.
   BLUEPRINT_CUSTOMIZATION: {
@@ -1011,8 +1017,8 @@ window.AgencyHubConfig = {
     }
   },
   "CHATBOT_WHATSAPP_AI": {
-    "family": "web",
-    "family_label": "Aplikasi Web & Chatbot",
+    "family": "ai_data",
+    "family_label": "AI & Data",
     "invoice_model": "dp",
     "invoice_label": "DP 50% / pelunasan 50%",
     "stages": [
@@ -1086,9 +1092,48 @@ window.AgencyHubConfig = {
       "golive": "Go-Live Nomor"
     }
   },
+  "COMPANY_PROFILE": {
+    "family": "web",
+    "family_label": "Website & Aplikasi",
+    "invoice_model": "dp",
+    "invoice_label": "DP 50% / pelunasan 50%",
+    "stages": [
+      { "title": "Pengajuan & Discovery", "page_key": "kickoff", "termin_badge": "" },
+      { "title": "Proposal & Kesepakatan", "page_key": "proposal", "termin_badge": "" },
+      { "title": "DP Pembuatan Website", "page_key": "invoice", "termin_badge": "DP 50%" },
+      { "title": "Data, Materi & Halaman Website", "page_key": "data", "termin_badge": "" },
+      { "title": "Desain & Pembuatan Website", "page_key": "", "termin_badge": "" },
+      { "title": "Review Klien & Revisi", "page_key": "revisi", "termin_badge": "" },
+      { "title": "Uji Tampilan & Konten", "page_key": "uat", "termin_badge": "" },
+      { "title": "Pelunasan & Peluncuran Website", "page_key": "golive", "termin_badge": "Pelunasan" },
+      { "title": "Serah Terima & Garansi", "page_key": "bast", "termin_badge": "" }
+    ],
+    "intake_fields": [
+      "Jenis website: profil, landing page, portofolio, toko online, atau jasa/booking",
+      "Halaman yang dibutuhkan",
+      "Materi & aset yang sudah ada",
+      "Tujuan pemasaran website",
+      "Domain/hosting"
+    ],
+    "routing_question": "Hasil akhir yang disebut klien?",
+    "routing_options": [
+      "Website profil/landing/portofolio",
+      "Toko online/katalog",
+      "Aplikasi web (sistem/dashboard)"
+    ],
+    "active_pages": {
+      "kickoff": true, "proposal": true, "invoice": true, "data": true,
+      "revisi": true, "uat": true, "golive": true, "bast": true
+    },
+    "page_labels": {
+      "data": "Data & Materi Website",
+      "uat": "Uji Website",
+      "golive": "Peluncuran Website"
+    }
+  },
   "WEB_APP_MVP": {
     "family": "web",
-    "family_label": "Aplikasi Web & Chatbot",
+    "family_label": "Website & Aplikasi",
     "invoice_model": "dp",
     "invoice_label": "DP 50% / pelunasan 50%",
     "stages": [
@@ -1139,14 +1184,15 @@ window.AgencyHubConfig = {
       }
     ],
     "intake_fields": [
-      "Tujuan aplikasi & pengguna",
-      "Fitur inti MVP",
-      "Domain/hosting",
-      "Materi & aset"
+      "Siapa pengguna & peran aksesnya",
+      "Data apa yang diolah",
+      "Proses/alur kerja yang mau dirapikan",
+      "Pilihan paket: MVP, Standar, atau Lengkap",
+      "Domain/hosting"
     ],
     "routing_question": "Hasil akhir yang disebut klien?",
     "routing_options": [
-      "Aplikasi web/MVP baru",
+      "Aplikasi web baru (sistem/dashboard)",
       "Dashboard data saja",
       "Integrasi AI ke sistem existing"
     ],
@@ -1446,13 +1492,14 @@ window.AgencyHubConfig = {
   DEFAULT_BLUEPRINTS: [
     {
       blueprint_id: 'COMPANY_PROFILE',
-      name: 'Website Profil Perusahaan & Bisnis',
-      category: 'Profil Usaha',
+      name: 'Pembuatan Website',
+      category: 'Website & Aplikasi',
       default_price: 'Ditentukan Setelah Discovery Brief',
       default_dp_percent: 'DP 50% / Pelunasan 50%',
       default_timeline: 'Menyesuaikan Hasil Discovery Brief',
       scope: {
         in_scope: [
+          'Jenis website ditentukan saat discovery: profil perusahaan, landing page promosi, portofolio, toko online/katalog, atau website jasa dengan pemesanan jadwal',
           'Desain website rapi dan otomatis menyesuaikan layar komputer, tablet, dan ponsel',
           'Halaman utama (Beranda), Tentang Perusahaan, Daftar Layanan/Produk, Galeri Hasil Kerja, Tanya Jawab, dan Kontak',
           'Formulir hubungi kami, tombol langsung ke WhatsApp admin, dan peta lokasi Google Maps',
@@ -1504,7 +1551,7 @@ window.AgencyHubConfig = {
     {
       blueprint_id: 'LANDING_PAGE',
       name: 'Halaman Promosi & Penawaran Produk (Landing Page)',
-      category: 'Promosi',
+      category: 'Website & Aplikasi',
       default_price: 'Ditentukan Setelah Discovery Brief',
       default_dp_percent: 'DP 50% / Pelunasan 50%',
       default_timeline: 'Menyesuaikan Hasil Discovery Brief',
@@ -1553,7 +1600,7 @@ window.AgencyHubConfig = {
     {
       blueprint_id: 'ECOMMERCE_STORE',
       name: 'Toko Online & Katalog Produk (E-Commerce)',
-      category: 'Toko Online',
+      category: 'Website & Aplikasi',
       default_price: 'Ditentukan Setelah Discovery Brief',
       default_dp_percent: 'DP 50% / Pelunasan 50%',
       default_timeline: 'Menyesuaikan Hasil Discovery Brief',
@@ -1611,7 +1658,7 @@ window.AgencyHubConfig = {
     {
       blueprint_id: 'SAAS_PORTAL_APP',
       name: 'Aplikasi Web Bisnis & Portal Layanan Khusus',
-      category: 'Aplikasi Web',
+      category: 'Website & Aplikasi',
       default_price: 'Ditentukan Setelah Discovery Brief',
       default_dp_percent: 'DP 40% / Termin 30% / Pelunasan 30%',
       default_timeline: 'Menyesuaikan Hasil Discovery Brief',
@@ -1658,7 +1705,7 @@ window.AgencyHubConfig = {
     {
       blueprint_id: 'BOOKING_CLINIC_JASA',
       name: 'Website Usaha Jasa & Pemesanan Jadwal (Booking)',
-      category: 'Jasa & Jadwal',
+      category: 'Website & Aplikasi',
       default_price: 'Ditentukan Setelah Discovery Brief',
       default_dp_percent: 'DP 50% / Pelunasan 50%',
       default_timeline: 'Menyesuaikan Hasil Discovery Brief',
@@ -1701,7 +1748,7 @@ window.AgencyHubConfig = {
     {
       blueprint_id: 'PORTFOLIO_CREATIVE',
       name: 'Website Portofolio Karya & Studio Kreatif',
-      category: 'Portofolio',
+      category: 'Website & Aplikasi',
       default_price: 'Ditentukan Setelah Discovery Brief',
       default_dp_percent: 'DP 50% / Pelunasan 50%',
       default_timeline: 'Menyesuaikan Hasil Discovery Brief',
@@ -1975,14 +2022,15 @@ window.AgencyHubConfig = {
     },
     {
           blueprint_id: "WEB_APP_MVP",
-          name: "Pembuatan Web App & MVP",
-          category: "Aplikasi Web & Chatbot",
+          name: "Pembuatan Aplikasi Web",
+          category: "Website & Aplikasi",
           default_price: "Ditentukan Setelah Discovery Brief",
           default_dp_percent: "DP 50% / Pelunasan 50%",
           default_timeline: "Menyesuaikan Hasil Discovery Brief",
           scope: {
                 in_scope: [
-                      "Pembuatan aplikasi web/MVP sesuai ruang lingkup discovery",
+                      "Pembuatan aplikasi web (sistem dengan login, peran pengguna, data, dashboard, laporan, dan alur persetujuan) sesuai ruang lingkup discovery",
+                      "Pilihan tingkat ruang lingkup: Paket MVP (versi pertama ramping untuk menguji ide), Paket Standar, atau Paket Lengkap; tingkat dipilih saat discovery",
                       "Desain responsif dan fitur inti tervalidasi",
                       "Panduan penggunaan dan serah terima akses"
                 ],
@@ -1992,7 +2040,7 @@ window.AgencyHubConfig = {
                 deliverables: [
                       {
                             code: "WA-01",
-                            name: "Web app/MVP versi pratinjau"
+                            name: "Aplikasi web versi pratinjau"
                       },
                       {
                             code: "WA-02",
@@ -2150,7 +2198,7 @@ window.AgencyHubConfig = {
     {
           blueprint_id: "CHATBOT_WHATSAPP_AI",
           name: "Chatbot WhatsApp AI untuk UMKM",
-          category: "Aplikasi Web & Chatbot",
+          category: "AI & Data",
           default_price: "Ditentukan Setelah Discovery Brief",
           default_dp_percent: "DP 50% / Pelunasan 50%",
           default_timeline: "Menyesuaikan Hasil Discovery Brief",
@@ -2758,11 +2806,28 @@ window.AgencyHubConfig = {
     }
   ],
 
+  // Label lama tersimpan (sheet/project_config) -> label taksonomi sekarang.
+  LEGACY_SERVICE_NAMES: {
+    'Website Profil Perusahaan & Bisnis': 'Pembuatan Website',
+    'Pembuatan Web App & MVP': 'Pembuatan Aplikasi Web'
+  },
+  resolveServiceName: function (name) {
+    return this.LEGACY_SERVICE_NAMES[String(name || '').trim()] || name;
+  },
+  resolveFamilyLabel: function (blueprintId, storedLabel) {
+    var label = String(storedLabel || '').trim();
+    if (label === 'Aplikasi Web & Chatbot') {
+      return String(blueprintId || '').toUpperCase() === 'CHATBOT_WHATSAPP_AI' ? 'AI & Data' : 'Website & Aplikasi';
+    }
+    if (label) return label;
+    var cust = this.getBlueprintCustomization(blueprintId);
+    return (cust && cust.family_label) || '';
+  },
   getBlueprintCustomization: function (blueprintId) {
     if (this.BLUEPRINT_CUSTOMIZATION[blueprintId]) return this.BLUEPRINT_CUSTOMIZATION[blueprintId];
     var internal = (this.INTERNAL_BLUEPRINT_IDS || []).indexOf(blueprintId) !== -1;
     return {
-      family: internal ? 'web' : 'generic', family_label: internal ? 'Aplikasi Web & Chatbot' : 'Kustom',
+      family: internal ? 'web' : 'generic', family_label: internal ? 'Website & Aplikasi' : 'Kustom',
       invoice_model: 'standard', invoice_label: 'DP 50% / pelunasan 50%',
       stages: [
         { title: 'Pengajuan & Diskusi Kebutuhan', page_key: 'kickoff', termin_badge: '' },

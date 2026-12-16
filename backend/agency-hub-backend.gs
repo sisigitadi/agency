@@ -5,7 +5,7 @@
  */
 
 const BACKEND_VERSION = '2.0.0';
-const BACKEND_REVISION = '2026-12-16-r110';
+const BACKEND_REVISION = '2026-12-16-r111';
 // Angka yang tampil ke klien (SLA, masa berlaku proposal, sesi portal,
 // ambang stale) TIDAK paten di kode: nilainya diatur pengembang di
 // Workspace Pengembang -> Pengaturan, tersimpan di sheet Settings, dan
@@ -2165,8 +2165,8 @@ const BLUEPRINT_CUSTOMIZATION_ = {
     }
   },
   "CHATBOT_WHATSAPP_AI": {
-    "family": "web",
-    "family_label": "Aplikasi Web & Chatbot",
+    "family": "ai_data",
+    "family_label": "AI & Data",
     "invoice_model": "dp",
     "invoice_label": "DP 50% / pelunasan 50%",
     "stages": [
@@ -2240,9 +2240,48 @@ const BLUEPRINT_CUSTOMIZATION_ = {
       "golive": "Go-Live Nomor"
     }
   },
+  "COMPANY_PROFILE": {
+    "family": "web",
+    "family_label": "Website & Aplikasi",
+    "invoice_model": "dp",
+    "invoice_label": "DP 50% / pelunasan 50%",
+    "stages": [
+      { "title": "Pengajuan & Discovery", "page_key": "kickoff", "termin_badge": "" },
+      { "title": "Proposal & Kesepakatan", "page_key": "proposal", "termin_badge": "" },
+      { "title": "DP Pembuatan Website", "page_key": "invoice", "termin_badge": "DP 50%" },
+      { "title": "Data, Materi & Halaman Website", "page_key": "data", "termin_badge": "" },
+      { "title": "Desain & Pembuatan Website", "page_key": "", "termin_badge": "" },
+      { "title": "Review Klien & Revisi", "page_key": "revisi", "termin_badge": "" },
+      { "title": "Uji Tampilan & Konten", "page_key": "uat", "termin_badge": "" },
+      { "title": "Pelunasan & Peluncuran Website", "page_key": "golive", "termin_badge": "Pelunasan" },
+      { "title": "Serah Terima & Garansi", "page_key": "bast", "termin_badge": "" }
+    ],
+    "intake_fields": [
+      "Jenis website: profil, landing page, portofolio, toko online, atau jasa/booking",
+      "Halaman yang dibutuhkan",
+      "Materi & aset yang sudah ada",
+      "Tujuan pemasaran website",
+      "Domain/hosting"
+    ],
+    "routing_question": "Hasil akhir yang disebut klien?",
+    "routing_options": [
+      "Website profil/landing/portofolio",
+      "Toko online/katalog",
+      "Aplikasi web (sistem/dashboard)"
+    ],
+    "active_pages": {
+      "kickoff": true, "proposal": true, "invoice": true, "data": true,
+      "revisi": true, "uat": true, "golive": true, "bast": true
+    },
+    "page_labels": {
+      "data": "Data & Materi Website",
+      "uat": "Uji Website",
+      "golive": "Peluncuran Website"
+    }
+  },
   "WEB_APP_MVP": {
     "family": "web",
-    "family_label": "Aplikasi Web & Chatbot",
+    "family_label": "Website & Aplikasi",
     "invoice_model": "dp",
     "invoice_label": "DP 50% / pelunasan 50%",
     "stages": [
@@ -2293,14 +2332,15 @@ const BLUEPRINT_CUSTOMIZATION_ = {
       }
     ],
     "intake_fields": [
-      "Tujuan aplikasi & pengguna",
-      "Fitur inti MVP",
-      "Domain/hosting",
-      "Materi & aset"
+      "Siapa pengguna & peran aksesnya",
+      "Data apa yang diolah",
+      "Proses/alur kerja yang mau dirapikan",
+      "Pilihan paket: MVP, Standar, atau Lengkap",
+      "Domain/hosting"
     ],
     "routing_question": "Hasil akhir yang disebut klien?",
     "routing_options": [
-      "Aplikasi web/MVP baru",
+      "Aplikasi web baru (sistem/dashboard)",
       "Dashboard data saja",
       "Integrasi AI ke sistem existing"
     ],
@@ -2667,13 +2707,14 @@ function getDefaultBlueprintsSeed_() {
   return [
     {
       blueprint_id: 'COMPANY_PROFILE',
-      name: 'Website Profil Perusahaan & Bisnis',
-      category: 'Profil Usaha',
+      name: 'Pembuatan Website',
+      category: 'Website & Aplikasi',
       default_price: 'Ditentukan Setelah Discovery Brief',
       default_dp_percent: 'DP 50% / Pelunasan 50%',
       default_timeline: 'Menyesuaikan Hasil Discovery Brief',
       scope: {
         in_scope: [
+          'Jenis website ditentukan saat discovery: profil perusahaan, landing page promosi, portofolio, toko online/katalog, atau website jasa dengan pemesanan jadwal',
           'Desain website rapi dan otomatis menyesuaikan layar komputer, tablet, dan ponsel',
           'Halaman utama (Beranda), Tentang Perusahaan, Daftar Layanan/Produk, Galeri Hasil Kerja, Tanya Jawab, dan Kontak',
           'Formulir hubungi kami, tombol langsung ke WhatsApp admin, dan peta lokasi Google Maps',
@@ -2726,7 +2767,7 @@ function getDefaultBlueprintsSeed_() {
     {
       blueprint_id: 'LANDING_PAGE',
       name: 'Halaman Promosi & Penawaran Produk (Landing Page)',
-      category: 'Promosi',
+      category: 'Website & Aplikasi',
       default_price: 'Ditentukan Setelah Discovery Brief',
       default_dp_percent: 'DP 50% / Pelunasan 50%',
       default_timeline: 'Menyesuaikan Hasil Discovery Brief',
@@ -2776,7 +2817,7 @@ function getDefaultBlueprintsSeed_() {
     {
       blueprint_id: 'ECOMMERCE_STORE',
       name: 'Toko Online & Katalog Produk (E-Commerce)',
-      category: 'Toko Online',
+      category: 'Website & Aplikasi',
       default_price: 'Ditentukan Setelah Discovery Brief',
       default_dp_percent: 'DP 50% / Pelunasan 50%',
       default_timeline: 'Menyesuaikan Hasil Discovery Brief',
@@ -2835,7 +2876,7 @@ function getDefaultBlueprintsSeed_() {
     {
       blueprint_id: 'SAAS_PORTAL_APP',
       name: 'Aplikasi Web Bisnis & Portal Layanan Khusus',
-      category: 'Aplikasi Web',
+      category: 'Website & Aplikasi',
       default_price: 'Ditentukan Setelah Discovery Brief',
       default_dp_percent: 'DP 40% / Termin 30% / Pelunasan 30%',
       default_timeline: 'Menyesuaikan Hasil Discovery Brief',
@@ -2883,7 +2924,7 @@ function getDefaultBlueprintsSeed_() {
     {
       blueprint_id: 'BOOKING_CLINIC_JASA',
       name: 'Website Usaha Jasa & Pemesanan Jadwal (Booking)',
-      category: 'Jasa & Jadwal',
+      category: 'Website & Aplikasi',
       default_price: 'Ditentukan Setelah Discovery Brief',
       default_dp_percent: 'DP 50% / Pelunasan 50%',
       default_timeline: 'Menyesuaikan Hasil Discovery Brief',
@@ -2927,7 +2968,7 @@ function getDefaultBlueprintsSeed_() {
     {
       blueprint_id: 'PORTFOLIO_CREATIVE',
       name: 'Website Portofolio Karya & Studio Kreatif',
-      category: 'Portofolio',
+      category: 'Website & Aplikasi',
       default_price: 'Ditentukan Setelah Discovery Brief',
       default_dp_percent: 'DP 50% / Pelunasan 50%',
       default_timeline: 'Menyesuaikan Hasil Discovery Brief',
@@ -3206,14 +3247,15 @@ function getDefaultBlueprintsSeed_() {
     },
     {
           blueprint_id: "WEB_APP_MVP",
-          name: "Pembuatan Web App & MVP",
-          category: "Aplikasi Web & Chatbot",
+          name: "Pembuatan Aplikasi Web",
+          category: "Website & Aplikasi",
           default_price: "Ditentukan Setelah Discovery Brief",
           default_dp_percent: "DP 50% / Pelunasan 50%",
           default_timeline: "Menyesuaikan Hasil Discovery Brief",
           scope: {
                 in_scope: [
-                      "Pembuatan aplikasi web/MVP sesuai ruang lingkup discovery",
+                      "Pembuatan aplikasi web (sistem dengan login, peran pengguna, data, dashboard, laporan, dan alur persetujuan) sesuai ruang lingkup discovery",
+                      "Pilihan tingkat ruang lingkup: Paket MVP (versi pertama ramping untuk menguji ide), Paket Standar, atau Paket Lengkap; tingkat dipilih saat discovery",
                       "Desain responsif dan fitur inti tervalidasi",
                       "Panduan penggunaan dan serah terima akses"
                 ],
@@ -3223,7 +3265,7 @@ function getDefaultBlueprintsSeed_() {
                 deliverables: [
                       {
                             code: "WA-01",
-                            name: "Web app/MVP versi pratinjau"
+                            name: "Aplikasi web versi pratinjau"
                       },
                       {
                             code: "WA-02",
@@ -3384,7 +3426,7 @@ function getDefaultBlueprintsSeed_() {
     {
           blueprint_id: "CHATBOT_WHATSAPP_AI",
           name: "Chatbot WhatsApp AI untuk UMKM",
-          category: "Aplikasi Web & Chatbot",
+          category: "AI & Data",
           default_price: "Ditentukan Setelah Discovery Brief",
           default_dp_percent: "DP 50% / Pelunasan 50%",
           default_timeline: "Menyesuaikan Hasil Discovery Brief",
@@ -4183,7 +4225,7 @@ function normalizeProjectConfig_(rawJson, fallbackBlueprint) {
   }
   return {
     family: asString_(parsed.family || fallback.family || ''),
-    family_label: sanitizeSingleLine_(parsed.family_label || fallback.family_label || '', 80),
+    family_label: sanitizeSingleLine_((parsed.family_label === 'Aplikasi Web & Chatbot' ? fallback.family_label : parsed.family_label) || fallback.family_label || '', 80),
     invoice_model: asString_(parsed.invoice_model || fallback.invoice_model || ''),
     invoice_label: sanitizeSingleLine_(parsed.invoice_label || fallback.invoice_label || '', 120),
     workflow_stages: Array.isArray(parsed.workflow_stages) ? parsed.workflow_stages : fallback.workflow_stages,
@@ -4463,11 +4505,15 @@ function getAllBlueprints_() {
     const r = rows[i];
     const id = asString_(r[colIdx_(col, 'blueprint_id', COL_AH_BLUEPRINTS.BLUEPRINT_ID)]).trim();
     if (!id) continue;
+    const bpIdNorm = normalizeBlueprintId_(id);
+    const rawBpName = asString_(r[colIdx_(col, 'name', COL_AH_BLUEPRINTS.NAME)]) || id;
+    const rawBpCat = asString_(r[colIdx_(col, 'category', COL_AH_BLUEPRINTS.CATEGORY)]) || 'Custom';
+    const canonBp = defaults.find(function (d) { return d.blueprint_id === bpIdNorm; });
     list.push({
       rowIndex: i + 1,
-      blueprint_id: normalizeBlueprintId_(id),
-      name: asString_(r[colIdx_(col, 'name', COL_AH_BLUEPRINTS.NAME)]) || id,
-      category: asString_(r[colIdx_(col, 'category', COL_AH_BLUEPRINTS.CATEGORY)]) || 'Custom',
+      blueprint_id: bpIdNorm,
+      name: (rawBpName === 'Website Profil Perusahaan & Bisnis' || rawBpName === 'Pembuatan Web App & MVP') && canonBp ? canonBp.name : rawBpName,
+      category: rawBpCat === 'Aplikasi Web & Chatbot' && canonBp ? canonBp.category : rawBpCat,
       default_price: asString_(r[colIdx_(col, 'default_price', COL_AH_BLUEPRINTS.DEFAULT_PRICE)]) || 'Ditentukan Setelah Discovery Brief',
       default_dp_percent: asString_(r[colIdx_(col, 'default_dp_percent', COL_AH_BLUEPRINTS.DEFAULT_DP_PERCENT)]) || 'DP 50% / Pelunasan 50%',
       default_timeline: asString_(r[colIdx_(col, 'default_timeline', COL_AH_BLUEPRINTS.DEFAULT_TIMELINE)]) || 'Menyesuaikan Hasil Discovery Brief',

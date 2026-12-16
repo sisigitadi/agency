@@ -1376,7 +1376,8 @@
     }
     if (famBadgeEl) {
       const badges = [];
-      if (pcfg.family_label) badges.push('<span class="badge badge-accent">' + U.escapeHtml(tl(pcfg.family_label)) + '</span>');
+      const famLbl = (window.AgencyHubConfig && AgencyHubConfig.resolveFamilyLabel) ? AgencyHubConfig.resolveFamilyLabel((data && data.blueprint_id) || pcfg.blueprint_id || '', pcfg.family_label) : pcfg.family_label;
+      if (famLbl) badges.push('<span class="badge badge-accent">' + U.escapeHtml(tl(famLbl)) + '</span>');
       if (pcfg.invoice_label) badges.push('<span class="badge">' + U.escapeHtml((isEn() ? 'Billing: ' : 'Pembayaran: ') + tl(pcfg.invoice_label)) + '</span>');
       famBadgeEl.innerHTML = badges.join('');
       famBadgeEl.classList.toggle('hidden', !badges.length);

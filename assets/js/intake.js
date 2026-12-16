@@ -84,8 +84,14 @@
     'Jam operasional': 'Setiap hari 08.00–21.00 WIB',
     'Eskalasi ke manusia': 'Kalau komplain/refund, teruskan ke admin',
     'Bahasa': 'Bahasa Indonesia santai',
-    'Tujuan aplikasi & pengguna': 'Aplikasi booking untuk pelanggan salon',
-    'Fitur inti MVP': 'Pilih layanan, jadwal, dan pembayaran',
+    'Siapa pengguna & peran aksesnya': 'Admin, staf, dan pelanggan dengan hak akses berbeda',
+    'Data apa yang diolah': 'Data pesanan, jadwal, dan pembayaran pelanggan',
+    'Proses/alur kerja yang mau dirapikan': 'Pemesanan jadwal sampai persetujuan admin',
+    'Pilihan paket: MVP, Standar, atau Lengkap': 'Paket MVP dulu untuk uji ide',
+    'Jenis website: profil, landing page, portofolio, toko online, atau jasa/booking': 'Website profil perusahaan',
+    'Halaman yang dibutuhkan': 'Beranda, Tentang, Layanan, Galeri, Kontak',
+    'Materi & aset yang sudah ada': 'Logo dan foto layanan sudah siap',
+    'Tujuan pemasaran website': 'Calon klien percaya lalu chat WhatsApp',
     'Domain/hosting': 'Sudah punya domain, belum ada hosting',
     'Materi & aset': 'Logo dan foto layanan sudah siap',
     'URL website': 'kliniksaya.id',
@@ -159,8 +165,14 @@
     "Jam operasional": "Daily 08:00–21:00 WIB",
     "Eskalasi ke manusia": "Complaints/refunds go to a human admin",
     "Bahasa": "Casual Indonesian",
-    "Tujuan aplikasi & pengguna": "Booking app for salon customers",
-    "Fitur inti MVP": "Pick a service, schedule, and pay",
+    "Siapa pengguna & peran aksesnya": "Admin, staff, and customers with different access rights",
+    "Data apa yang diolah": "Customer orders, schedules, and payments",
+    "Proses/alur kerja yang mau dirapikan": "Booking through to admin approval",
+    "Pilihan paket: MVP, Standar, atau Lengkap": "MVP package first to test the idea",
+    "Jenis website: profil, landing page, portofolio, toko online, atau jasa/booking": "Company profile website",
+    "Halaman yang dibutuhkan": "Home, About, Services, Gallery, Contact",
+    "Materi & aset yang sudah ada": "Logo and service photos ready",
+    "Tujuan pemasaran website": "Prospects trust us, then chat on WhatsApp",
     "Domain/hosting": "Domain ready, no hosting yet",
     "Materi & aset": "Logo and service photos ready",
     "URL website": "myclinic.id",
@@ -212,10 +224,10 @@
       faktorEn: 'task/data volume, integration and API complexity, language & output format, dataset/rubric needs, and schedule/shifts'
     },
     web: {
-      cocok: ['Butuh website/aplikasi/chatbot yang jelas tujuan dan penggunanya', 'Materi dasar (logo, teks, foto) siap atau bisa disiapkan bertahap'],
+      cocok: ['Butuh website untuk tampil/ditemukan, atau aplikasi web untuk menjalankan proses, dengan tujuan dan pengguna yang jelas', 'Materi dasar (logo, teks, foto) siap atau bisa disiapkan bertahap'],
       bukan: ['Ingin meniru persis website kompetitor termasuk isinya', 'Butuh aplikasi skala besar multi-tim dalam hitungan hari'],
       faktor: 'jumlah halaman/fitur, integrasi (pembayaran, API, WhatsApp), bahasa, kesiapan materi dari Anda, dan tenggat waktu',
-      cocokEn: ['You need a website/app/chatbot with a clear purpose and users', 'Basic materials (logo, copy, photos) are ready or can be prepared in stages'],
+      cocokEn: ['You need a website to be seen/found, or a web application to run a process, with a clear purpose and users', 'Basic materials (logo, copy, photos) are ready or can be prepared in stages'],
       bukanEn: ['Copying a competitor\'s website exactly, including its content', 'A large multi-team application within a few days'],
       faktorEn: 'number of pages/features, integrations (payments, APIs, WhatsApp), languages, readiness of your materials, and deadline'
     },
@@ -442,7 +454,7 @@
       const def = defaultsById[bp.blueprint_id] || {};
       const cust = C.getBlueprintCustomization ? C.getBlueprintCustomization(bp.blueprint_id) : null;
       return Object.assign({}, def, bp, {
-        name: bp.name || def.name || bp.blueprint_id,
+        name: (C.resolveServiceName ? C.resolveServiceName(bp.name) : bp.name) || def.name || bp.blueprint_id,
         category: (cust && cust.family_label) || bp.category || def.category || 'Lainnya'
       });
     };

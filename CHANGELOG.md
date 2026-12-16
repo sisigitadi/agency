@@ -1,5 +1,12 @@
 # Riwayat Perubahan (Changelog)
 
+## Taksonomi Layanan: Website vs Aplikasi, Chatbot ke AI & Data (2026-12-16, aset r137, backend r111)
+
+- Kategori campur "Aplikasi Web & Chatbot" dibubarkan. Keluarga baru **Website & Aplikasi** berisi dua layanan berbeda: **Pembuatan Website** (profil perusahaan, landing page, portofolio, toko online/katalog, website jasa/booking; intake soal jenis website, halaman, materi, tujuan pemasaran) dan **Pembuatan Aplikasi Web** (sistem login/peran/data/dashboard/laporan/alur persetujuan; intake soal pengguna, data, proses). Kata MVP turun dari nama layanan menjadi pilihan tingkat ruang lingkup Paket MVP/Standar/Lengkap.
+- **Chatbot WhatsApp AI untuk UMKM** pindah ke keluarga **AI & Data** bersama Integrasi AI, Otomasi Workflow AI, AI Trainer, Evaluasi LLM, dan Dashboard Data.
+- Blueprint ID lama tetap (COMPANY_PROFILE kini layanan publik Pembuatan Website; WEB_APP_MVP dan CHATBOT_WHATSAPP_AI tidak berganti ID) sehingga proyek/lead lama tetap jalan; label lama tersimpan diterjemahkan ke taksonomi baru saat ditampilkan. Paket web generasi awal lain tetap internal.
+- Slug preselect lama ?layanan=pembuatan-web-app tetap mendarat di Pembuatan Aplikasi Web; alias baru pembuatan-website, pembuatan-aplikasi-web, dan chatbot ditambahkan.
+
 ## Revisi Dokumen: Tanda Tangan, Footer, Redaksi Legal (2026-12-16, aset r136)
 
 - Urusan tanda tangan dan penanggung jawab kini memakai nama lengkap plus gelar **Sigit Adi Irianto, S.Kom.** dengan label Penanggung Jawab, Agency Hub Portal; branding dokumen tetap Agency Hub Portal dan link portofolio tetap sekali di footer. Blok tanda tangan proposal/SLA/BAST/UAT berlabel Pihak Pertama (Penyedia Jasa) dan Pihak Kedua (Klien) dengan nama, jabatan/organisasi klien dari data, status tanda tangan elektronik yang jujur, dan baris tanggal. Invoice memuat baris Diterbitkan oleh, kwitansi blok Penerima, ringkasan blok Disiapkan oleh.

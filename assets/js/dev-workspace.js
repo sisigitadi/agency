@@ -2957,7 +2957,7 @@
     if (famInvEl) {
       const pc = proj.project_config || {};
       const cust = (C.getBlueprintCustomization && C.getBlueprintCustomization(proj.blueprint_id)) || {};
-      const famLbl = pc.family_label || cust.family_label || '';
+      const famLbl = (C.resolveFamilyLabel ? C.resolveFamilyLabel(proj.blueprint_id, pc.family_label) : (pc.family_label || cust.family_label || ''));
       const invLbl = pc.invoice_label || cust.invoice_label || '';
       famInvEl.innerHTML =
         (famLbl ? '<span class="badge badge-accent">' + U.escapeHtml(tl(famLbl)) + '</span>' : '') +

@@ -2787,7 +2787,7 @@
       if (!db.settings.CLIENT_DOCS_ROOT_FOLDER_ID) db.settings.CLIENT_DOCS_ROOT_FOLDER_ID = 'mock_client_docs_root';
       if (!proj.drive_folder_id) proj.drive_folder_id = 'mock_project_folder_' + pid;
       saveMockDb(db);
-      return { ok: true, backend_version: C.APP_VERSION, backend_rev: '2026-12-16-r110',
+      return { ok: true, backend_version: C.APP_VERSION, backend_rev: '2026-12-16-r111',
         project_id: pid, document: meta, generated_documents: docs.slice(),
         project_drive_folder_id: proj.drive_folder_id,
         client_docs_root_folder_id: db.settings.CLIENT_DOCS_ROOT_FOLDER_ID,

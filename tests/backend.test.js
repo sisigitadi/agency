@@ -1083,7 +1083,7 @@ test('45b. Setup seed updates existing blueprint categories to new labels only',
   bpById('NARASUMBER_AI_CYBER')[2] = 'Narasumber & Pelatihan';
   bpById('MATERI_PRESENTASI')[2] = 'Narasumber & Pelatihan';
   bpById('AUDIT_KEAMANAN_WEBSITE')[2] = 'Cybersecurity';
-  bpById('CHATBOT_WHATSAPP_AI')[2] = 'AI & Data';
+  bpById('CHATBOT_WHATSAPP_AI')[2] = 'Aplikasi Web & Chatbot';
   bpById('AI_TRAINER_LLM')[2] = '';
   bpById('NARASUMBER_AI_CYBER')[1] = 'Nama Kustom Admin';
   bpById('NARASUMBER_AI_CYBER')[3] = 'Rp9.999.999';
@@ -1096,7 +1096,7 @@ test('45b. Setup seed updates existing blueprint categories to new labels only',
   assert.strictEqual(bpById('NARASUMBER_AI_CYBER')[2], 'Acara & Pelatihan');
   assert.strictEqual(bpById('MATERI_PRESENTASI')[2], 'Acara & Pelatihan');
   assert.strictEqual(bpById('AUDIT_KEAMANAN_WEBSITE')[2], 'Keamanan Siber');
-  assert.strictEqual(bpById('CHATBOT_WHATSAPP_AI')[2], 'Aplikasi Web & Chatbot');
+  assert.strictEqual(bpById('CHATBOT_WHATSAPP_AI')[2], 'AI & Data', 'chatbot category follows AI & Data taxonomy');
   assert.strictEqual(bpById('AI_TRAINER_LLM')[2], 'AI & Data');
   assert.strictEqual(bpById('NARASUMBER_AI_CYBER')[1], 'Nama Kustom Admin', 'admin-edited name preserved');
   assert.strictEqual(bpById('NARASUMBER_AI_CYBER')[3], 'Rp9.999.999', 'admin-edited price preserved');
@@ -2948,7 +2948,7 @@ test('76. Developer Mode PWA manifest, service worker, icons, and GitHub Pages w
   assert(!indexHtml.includes('btn-dev-install-pwa'), 'Developer header keeps clean toolbar without PWA icon');
   assert(!indexHtml.includes('btn-dev-logout'), 'Developer header keeps clean toolbar without logout icon');
   assert(swSrc.includes('manifest-dev.webmanifest'), 'sw.js precaches manifest-dev.webmanifest');
-  assert(swSrc.includes('assets/img/logo-192.png?v=20261216r136'), 'sw.js precaches unified favicon');
+  assert(swSrc.includes('assets/img/logo-192.png?v=20261216r137'), 'sw.js precaches unified favicon');
   // r126: one favicon (SA logo) on intake, client, and developer pages.
   const faviconFiles = ['index.html', 'dev/index.html', 'client/index.html',
     'client/nusantara-arch-studio/index.html', 'assets/js/app.js',
@@ -2956,7 +2956,7 @@ test('76. Developer Mode PWA manifest, service worker, icons, and GitHub Pages w
   faviconFiles.forEach((rel) => {
     const src = fs.readFileSync(path.join(rootDir, rel), 'utf8');
     assert(!src.includes('dev-icon'), rel + ' no longer uses the separate developer icon');
-    assert(src.includes('logo-192.png?v=20261216r136'), rel + ' uses the unified cache-busted favicon');
+    assert(src.includes('logo-192.png?v=20261216r137'), rel + ' uses the unified cache-busted favicon');
   });
 
   // r126: root favicon/logo files are generated into _site at deploy time.
@@ -3785,7 +3785,10 @@ test('92. GAS Backend auto-renames portal-created folder on client_name change w
   const configJs = fs.readFileSync(path.join(ROOT, 'assets/js/config.js'), 'utf8');
   const backendGs = fs.readFileSync(path.join(ROOT, 'backend/agency-hub-backend.gs'), 'utf8');
   [configJs, backendGs].forEach((src) => {
-    assert(src.includes('name: "Chatbot WhatsApp AI untuk UMKM",\n          category: "Aplikasi Web & Chatbot"') || src.includes('category: "Aplikasi Web & Chatbot"'), 'chatbot category matches web/chatbot family');
+    assert(src.includes('name: "Chatbot WhatsApp AI untuk UMKM",\n          category: "AI & Data"'), 'chatbot category is AI & Data');
+    assert(!src.includes('category: "Aplikasi Web & Chatbot"') && !src.includes('"family_label": "Aplikasi Web & Chatbot"'), 'old mixed family label only in legacy resolvers');
+    assert(src.includes('"Pembuatan Aplikasi Web"') || src.includes("'Pembuatan Aplikasi Web'"), 'aplikasi web service named without MVP');
+    assert(!src.includes('name: "Pembuatan Web App & MVP"'), 'MVP no longer in service name (legacy resolver excepted)');
     assert(!src.includes('category: "Cybersecurity"'), 'no stale English cybersecurity category');
     assert(!src.includes('category: "Narasumber & Pelatihan"'), 'no stale narasumber category');
   });
@@ -3801,6 +3804,16 @@ test('92. GAS Backend auto-renames portal-created folder on client_name change w
   assert(intakeJs.includes('Pilih jenis layanan terlebih dahulu'), 'submit requires choosing a service');
   // Direct slug load and dropdown switch render the same expanded panel.
   assert(intakeJs.includes('family-panel-expanded'), 'family panel renders expanded on every path');
+  // Taxonomy 16 Dec: Website vs Aplikasi distinct, chatbot in AI & Data.
+  assert(configJs.includes("'pembuatan-website': 'COMPANY_PROFILE'"), 'website slug alias');
+  assert(configJs.includes("'pembuatan-aplikasi-web': 'WEB_APP_MVP'"), 'aplikasi slug alias');
+  assert(configJs.includes("'chatbot': 'CHATBOT_WHATSAPP_AI'"), 'chatbot slug alias');
+  assert(configJs.includes("'pembuatan-web-app': 'WEB_APP_MVP'"), 'old web-app slug still lands on aplikasi');
+  assert(configJs.includes("name: 'Pembuatan Website'"), 'website service public name');
+  assert(!/INTERNAL_BLUEPRINT_IDS: \[[^\]]*'COMPANY_PROFILE'/.test(configJs), 'website service is public, not internal');
+  assert(configJs.includes('Paket MVP (versi pertama ramping'), 'MVP is a package level');
+  assert(configJs.includes('"family_label": "Website & Aplikasi"'), 'website & aplikasi family label');
+  assert(backendGs.includes('"family": "ai_data"'), 'backend chatbot family ai_data present');
   assert(intakeJs.includes("panel.dataset.expanded = 'true'"), 'expanded panel state is explicit');
   passed += 1;
 
@@ -3822,7 +3835,7 @@ test('92. GAS Backend auto-renames portal-created folder on client_name change w
   assert(backendGs.includes('invoice_label: sanitizeSingleLine_(parsed.invoice_label'), 'normalize preserves invoice label');
   const stylesCss = fs.readFileSync(path.join(ROOT, 'assets/styles.css'), 'utf8');
   assert(stylesCss.includes('background: #14532D;\n  color: #FFFFFF;'), 'workflow step numbers use high-contrast white on dark green');
-  assert(indexHtml.includes('20261216r136'), 'assets bumped to r131');
+  assert(indexHtml.includes('20261216r137'), 'assets bumped to r131');
   // Affordance r121: dropdown berchevron tegas, isian teks bercekungan.
   assert(stylesCss.includes('Affordance kontrol r121'), 'affordance block present');
   assert(stylesCss.includes('select {\n  appearance: none;'), 'select uses custom chevron, not faint native arrow');
@@ -3853,7 +3866,7 @@ test('92. GAS Backend auto-renames portal-created folder on client_name change w
   // invite session + PINV2 storage. Brief forwarding asserted above stays.
   const sha = (x) => crypto.createHash('sha256').update(String(x), 'utf8').digest('hex');
   assert(backendGs.includes('const DEFAULT_CLIENT_SESSION_MAX_HOURS = 12'), 'session hours default 12, editable in settings');
-  assert(backendGs.includes("const BACKEND_REVISION = '2026-12-16-r110'"));
+  assert(backendGs.includes("const BACKEND_REVISION = '2026-12-16-r111'"));
   assert(backendGs.includes('function authorizeAgencyHubDriveSharing()'), 'drive sharing auth helper present');
   assert(backendGs.includes('sharingErrorMessage_(err, diag)'), 'clear sharing-denied message with diagnostics');
   assert(backendGs.includes('DriveApp.createFile(pdfBlob)'), 'PDF created in script owner root before sharing');
