@@ -1,3 +1,8 @@
+## Perbaikan demo ?demo=1 (2026-12-17, aset r141, backend tidak berubah)
+
+- Undo demo benar-benar mengurungkan perubahan bisnis terakhir (request contoh hilang, hitungan turun): snapshot hanya untuk perubahan bisnis, snapshot sesi/sync basi dilewati; tombol panduan tetap merespons di halaman sukses.
+- Bilah panduan demo solid (tidak tembus pandang) saat dipin dan digulir.
+
 ## Perbaikan demo ?demo=1 (2026-12-17, aset r140, backend tidak berubah)
 
 - Konfirmasi Urungkan/Ulang dari Awal kini modal dalam halaman (bukan window.confirm).

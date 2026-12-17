@@ -483,14 +483,29 @@
     }
   }
 
+  // Signature bisnis demo: sesi/login/sync bukan perubahan yang diurungkan.
+  // Tanpa ini snapshot Undo tertimpa save kecil setelah submit, sehingga
+  // Urungkan hanya mundur satu langkah tak terlihat dan request tetap ada.
+  function demoBusinessSignature(db) {
+    if (!db || typeof db !== 'object') return '';
+    var copy = {};
+    ['leads', 'projects', 'invoices', 'submissions', 'invites', 'assets', 'settings', 'blueprints', 'latestStates'].forEach(function (k) {
+      copy[k] = db[k];
+    });
+    try { return JSON.stringify(copy); } catch (e) { return ''; }
+  }
+  window.__AGENCY_DEMO_SIGNATURE__ = demoBusinessSignature;
+
   function saveMockDb(db) {
     if (window.__AGENCY_DEMO__ && !window.__AGENCY_DEMO_RESTORING__) {
       try {
         var prev = localStorage.getItem(C.LOCAL_MOCK_KEY);
-        if (prev) {
+        var prevDb = prev ? JSON.parse(prev) : buildSeedMockDb();
+        if (demoBusinessSignature(prevDb) !== demoBusinessSignature(db)) {
           var stack = JSON.parse(localStorage.getItem('agency_hub_demo_undo_v1') || '[]');
           if (!Array.isArray(stack)) stack = [];
-          if (stack[stack.length - 1] !== prev) stack.push(prev);
+          var snapshot = prev || JSON.stringify(prevDb);
+          if (stack[stack.length - 1] !== snapshot) stack.push(snapshot);
           localStorage.setItem('agency_hub_demo_undo_v1', JSON.stringify(stack.slice(-20)));
         }
       } catch (e) { }

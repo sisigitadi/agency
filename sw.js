@@ -5,7 +5,7 @@
  * while deployments still refresh in the background. API POST bypasses SW.
  */
 
-const SW_CACHE_NAME = 'agency-hub-shell-v20261217r140';
+const SW_CACHE_NAME = 'agency-hub-shell-v20261217r141';
 const SHELL_PRECACHE = [
   './',
   'index.html',
@@ -18,19 +18,19 @@ const SHELL_PRECACHE = [
   'logo.svg',
   'apple-touch-icon.png',
   'manifest-dev.webmanifest',
-  'assets/styles.css?v=20261217r140',
-  'assets/js/config.js?v=20261217r140',
-  'assets/js/currency.js?v=20261217r140',
-  'assets/js/qrcode.js?v=20261217r140',
-  'assets/js/i18n.js?v=20261217r140',
-  'assets/js/ui-utils.js?v=20261217r140',
-  'assets/js/api.js?v=20261217r140',
-  'assets/js/intake.js?v=20261217r140',
-  'assets/js/app.js?v=20261217r140',
-  'assets/js/demo-guide.js?v=20261217r140',
-  'assets/demo-guide.css?v=20261217r140',
-  'assets/img/logo-192.png?v=20261217r140',
-  'assets/img/logo-512.png?v=20261217r140'
+  'assets/styles.css?v=20261217r141',
+  'assets/js/config.js?v=20261217r141',
+  'assets/js/currency.js?v=20261217r141',
+  'assets/js/qrcode.js?v=20261217r141',
+  'assets/js/i18n.js?v=20261217r141',
+  'assets/js/ui-utils.js?v=20261217r141',
+  'assets/js/api.js?v=20261217r141',
+  'assets/js/intake.js?v=20261217r141',
+  'assets/js/app.js?v=20261217r141',
+  'assets/js/demo-guide.js?v=20261217r141',
+  'assets/demo-guide.css?v=20261217r141',
+  'assets/img/logo-192.png?v=20261217r141',
+  'assets/img/logo-512.png?v=20261217r141'
 ];
 
 self.addEventListener('install', (event) => {

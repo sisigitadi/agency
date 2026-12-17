@@ -86,6 +86,43 @@
     document.documentElement.style.setProperty('--demo-guide-h', root.offsetHeight + 'px');
   }
 
+  function onReset() {
+    askConfirm('Ulang dari Awal?', 'Semua perubahan contoh di browser ini dihapus dan demo kembali ke data awal.', 'Ya, Ulang dari Awal', function () {
+      localStorage.removeItem(DB_KEY);
+      localStorage.removeItem(UNDO_KEY);
+      clearSessions();
+      window.location.href = '?demo=1';
+    });
+  }
+  function onUndo() {
+    var stack = [];
+    try { stack = JSON.parse(localStorage.getItem(UNDO_KEY) || '[]'); } catch (e) { }
+    if (!stack.length) {
+      askConfirm('Belum Ada Perubahan', 'Belum ada perubahan contoh yang bisa diurungkan.', 'Mengerti', function () {});
+      return;
+    }
+    askConfirm('Urungkan Perubahan Terakhir?', 'Demo kembali ke keadaan sebelum perubahan contoh terakhir.', 'Ya, Urungkan', function () {
+      // Lewati snapshot basi (sesi/sync saja) dari tumpukan lama: ambil
+      // snapshot pertama yang tanda bisnisnya beda dari keadaan sekarang,
+      // supaya request contoh benar-benar hilang dan hitungan turun.
+      var sig = window.__AGENCY_DEMO_SIGNATURE__;
+      var current = null;
+      try { current = JSON.parse(localStorage.getItem(DB_KEY) || 'null'); } catch (e) { }
+      var currentSig = sig ? sig(current) : null;
+      var prev = null;
+      while (stack.length) {
+        var candidate = stack.pop();
+        var candidateDb = null;
+        try { candidateDb = JSON.parse(candidate); } catch (e) { }
+        if (!sig || sig(candidateDb) !== currentSig) { prev = candidate; break; }
+      }
+      localStorage.setItem(UNDO_KEY, JSON.stringify(stack));
+      if (prev) localStorage.setItem(DB_KEY, prev);
+      clearSessions();
+      window.location.href = roleLink(role);
+    });
+  }
+
   function render() {
     var root = document.getElementById('demo-guide-root');
     if (!root) return;
@@ -113,30 +150,15 @@
     syncGuideHeight();
     if (window.ResizeObserver) new ResizeObserver(syncGuideHeight).observe(root);
     window.addEventListener('resize', syncGuideHeight);
-    document.getElementById('demo-reset').addEventListener('click', function () {
-      askConfirm('Ulang dari Awal?', 'Semua perubahan contoh di browser ini dihapus dan demo kembali ke data awal.', 'Ya, Ulang dari Awal', function () {
-        localStorage.removeItem(DB_KEY);
-        localStorage.removeItem(UNDO_KEY);
-        clearSessions();
-        window.location.href = '?demo=1';
-      });
-    });
-    document.getElementById('demo-undo').addEventListener('click', function () {
-      var stack = [];
-      try { stack = JSON.parse(localStorage.getItem(UNDO_KEY) || '[]'); } catch (e) { }
-      if (!stack.length) {
-        askConfirm('Belum Ada Perubahan', 'Belum ada perubahan contoh yang bisa diurungkan.', 'Mengerti', function () {});
-        return;
-      }
-      askConfirm('Urungkan Perubahan Terakhir?', 'Demo kembali ke keadaan sebelum perubahan contoh terakhir.', 'Ya, Urungkan', function () {
-        var prev = stack.pop();
-        localStorage.setItem(UNDO_KEY, JSON.stringify(stack));
-        localStorage.setItem(DB_KEY, prev);
-        clearSessions();
-        window.location.reload();
-      });
-    });
   }
+
+  // Cadangan delegasi: tombol panduan tetap merespons walau tampilan
+  // berganti (mis. halaman sukses) setelah render awal.
+  document.addEventListener('click', function (e) {
+    var btn = e.target.closest && e.target.closest('#demo-undo, #demo-reset');
+    if (!btn) return;
+    if (btn.id === 'demo-undo') onUndo(); else onReset();
+  });
 
   // Tautan keluar (WhatsApp/email/Drive) tidak dibuka dari demo.
   document.addEventListener('click', function (e) {

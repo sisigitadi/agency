@@ -2,7 +2,7 @@
    (--demo-guide-h) agar sub-banner tidak terpotong / menimpa header portal. */
 :root { --demo-guide-h: 0px; }
 body.demo-guide-on { padding-top: 0; }
-#demo-guide-root { position: sticky; top: 0; z-index: 4000; }
+#demo-guide-root { position: sticky; top: 0; z-index: 4000; background: #14532D; box-shadow: 0 3px 0 #1B1712; }
 .demo-guide {
   background: #14532D; color: #FFFDF5; border-bottom: 3px solid #1B1712;
   padding: 10px 14px; font-family: inherit;
@@ -25,12 +25,12 @@ body.demo-guide-on { padding-top: 0; }
 .demo-confirm button:focus-visible {
   outline: 3px solid #F2C14E; outline-offset: 2px;
 }
-.demo-guide-note { margin: 8px 0 0; font-size: 12.5px; line-height: 1.45; opacity: .92; }
+.demo-guide-note { margin: 8px 0 0; font-size: 12.5px; line-height: 1.45; opacity: 1; background: #14532D; }
 body.demo-guide-on .portal-header,
 body.demo-guide-on .nav-strip { top: var(--demo-guide-h) !important; }
 body.demo-guide-on { scroll-padding-top: calc(var(--demo-guide-h) + 76px); }
 .demo-confirm-backdrop {
-  position: fixed; inset: 0; z-index: 5000; display: flex;
+  position: fixed; inset: 0; z-index: 10000; display: flex;
   align-items: center; justify-content: center; padding: 16px;
   background: rgba(27, 23, 18, .55);
 }
