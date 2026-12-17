@@ -1,0 +1,33 @@
+/* Bilah panduan demo publik: menempel di atas portal asli tanpa mengubahnya. */
+body.demo-guide-on { padding-top: 118px; }
+#demo-guide-root { position: fixed; inset: 0 0 auto 0; z-index: 4000; }
+.demo-guide {
+  background: #14532D; color: #FFFDF5; border-bottom: 3px solid #1B1712;
+  padding: 10px 14px; font-family: inherit;
+}
+.demo-guide-main { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: baseline; }
+.demo-guide-main strong { font-size: 17px; letter-spacing: .02em; }
+.demo-guide-badge {
+  background: #FFFDF5; color: #14532D; font-weight: 700; font-size: 12px;
+  padding: 2px 8px; border: 1.5px solid #1B1712;
+}
+.demo-guide-step { font-size: 14px; }
+.demo-guide-roles { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.demo-guide-roles a, .demo-guide-roles button {
+  background: #FFFDF5; color: #1B1712; border: 2px solid #1B1712;
+  padding: 8px 12px; min-height: 44px; display: inline-flex; align-items: center;
+  font: inherit; font-weight: 700; font-size: 14px; text-decoration: none; cursor: pointer;
+}
+.demo-guide-roles a.is-active { background: #F2C14E; }
+.demo-guide-roles a:focus-visible, .demo-guide-roles button:focus-visible {
+  outline: 3px solid #F2C14E; outline-offset: 2px;
+}
+.demo-guide-note { margin: 8px 0 0; font-size: 12.5px; opacity: .92; }
+@media (max-width: 639px) {
+  body.demo-guide-on { padding-top: 178px; }
+  .demo-guide-step { flex-basis: 100%; }
+  .demo-guide-roles a, .demo-guide-roles button { flex: 1 1 auto; justify-content: center; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .demo-guide * { transition: none !important; animation: none !important; }
+}

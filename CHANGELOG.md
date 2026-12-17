@@ -1,5 +1,10 @@
 # Riwayat Perubahan (Changelog)
 
+## Demo Portal Asli ?demo=1 (2026-12-17, aset r139, backend tidak berubah)
+
+- Demo dibangun ulang memakai portal asli persis (intake, portal klien, workspace pengembang) dengan API dipaksa mock lokal dan jaringan diblokir gerbang demo; data contoh fiktif hanya di localStorage pengunjung (`agency_hub_demo_db_v1`).
+- Bilah panduan peran calon klien/pengembang/klien, langkah berikutnya, login demo otomatis, Urungkan, Ulang dari Awal dengan konfirmasi; tautan keluar WhatsApp/email/Drive dinonaktifkan di demo.
+
 ## Demo Publik Terisolasi ?demo=1 (2026-12-17, aset r138, backend tidak berubah)
 
 - URL demo publik `https://agency.sigitadi.id/?demo=1`: satu halaman dengan pergantian peran Calon Klien / Pengembang / Klien dan alur terpandu permintaan -> proposal & invoice DP -> persetujuan -> data klien -> progres pengerjaan -> serah terima -> selesai. Data contoh fiktif, konfirmasi sebelum setiap perubahan status, pemberitahuan dengan tombol Urungkan, dan Atur Ulang Demo dengan konfirmasi.

@@ -16,7 +16,7 @@ Aplikasi portal agensi mandiri tanpa build step (*zero-cost serverless*) untuk m
 - `dev/` & `client/` : Halaman entri statis ber-metadata Open Graph untuk Mode Pengembang (`/dev/`), Mode Klien (`/client/`), dan sub-halaman OG per-klien (`/client/<slug>/` yang dapat digenerasi melalui `scripts/generate-client-og.py`)
 - `backend/agency-hub-backend.gs` : Google Apps Script `v2.0.0` dengan 9 tab Google Sheets, Drive privat, sesi token `CacheService`, dan hash password/PIN
 - `tests/backend.test.js` : Suite pengujian otomatis Node VM (`103` kasus uji backend & paritas MockDB)
-- `assets/js/demo.js` + `assets/demo.css` + `tests/demo.test.js` : Demo publik terisolasi `?demo=1` (data fiktif, hanya `localStorage` peramban pengunjung, tanpa backend/token/data klien) beserta uji isolasinya
+- `assets/js/demo-guide.js` + `assets/demo-guide.css` + `tests/demo.test.js` : Demo publik `?demo=1`: portal asli persis dengan API mock lokal terisolasi (data fiktif, hanya `localStorage` peramban pengunjung, tanpa backend/data klien) beserta uji isolasinya
 - `.github/workflows/deploy-pages.yml` : Workflow CI & publikasi statis otomatis ke GitHub Pages (mempublikasikan `index.html`, `manifest.webmanifest`, `manifest-dev.webmanifest`, `sw.js`, `CNAME`, `assets/`, `dev/`, dan `client/`)
 
 ---

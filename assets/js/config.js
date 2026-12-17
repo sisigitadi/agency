@@ -2859,3 +2859,11 @@ window.AgencyHubConfig = {
     return { kickoff: true, proposal: true, revisi: false, data: true, invoice: true, uat: false, golive: false, bast: false };
   }
 };
+
+// Demo publik: tidak ada backend/drive asli, database contoh terpisah.
+if (window.__AGENCY_DEMO__) {
+  window.AgencyHubConfig.DEFAULT_PORTAL_API_URL = '';
+  window.AgencyHubConfig.ROOT_DRIVE_FOLDER_ID = '';
+  window.AgencyHubConfig.ROOT_DRIVE_FOLDER_URL = '';
+  window.AgencyHubConfig.LOCAL_MOCK_KEY = 'agency_hub_demo_db_v1';
+}

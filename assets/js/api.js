@@ -218,7 +218,12 @@
     const demoSalt = 'demo_salt_prj_001';
     const demoPinHash = hashSecretIterative('123456', demoSalt, 200);
     return {
-      auth: {
+      auth: window.__AGENCY_DEMO__ ? {
+        configured: true,
+        salt: 'demo_salt_admin',
+        hash: hashSecretIterative('demo-agency-2026', 'demo_salt_admin', 200),
+        iters: 200
+      } : {
         configured: false,
         salt: '',
         hash: '',
@@ -243,10 +248,10 @@
         PAYMENT_SAFETY_ID: 'Pembayaran hanya ke rekening atas nama {holder}. Bila ada permintaan ganti rekening, konfirmasi dulu ke x@sigitadi.id sebelum transfer.',
         PAYMENT_SAFETY_EN: 'Payments must go only to the account in the name of {holder}. If anyone asks you to change the destination account, confirm first at x@sigitadi.id before transferring.',
         AGENCY_WHATSAPP: '6281234567890',
-        ROOT_DRIVE_FOLDER_ID: C.ROOT_DRIVE_FOLDER_ID,
+        ROOT_DRIVE_FOLDER_ID: window.__AGENCY_DEMO__ ? '' : C.ROOT_DRIVE_FOLDER_ID,
         CLIENT_DOCS_ROOT_FOLDER_ID: '',
-        SPREADSHEET_ID: '1lhNvGJajzoDgKyyUM8AGN9Nsoy60wmiT-lyVogHW3zk',
-        SPREADSHEET_URL: 'https://docs.google.com/spreadsheets/d/1lhNvGJajzoDgKyyUM8AGN9Nsoy60wmiT-lyVogHW3zk/edit?gid=0#gid=0',
+        SPREADSHEET_ID: window.__AGENCY_DEMO__ ? '' : '1lhNvGJajzoDgKyyUM8AGN9Nsoy60wmiT-lyVogHW3zk',
+        SPREADSHEET_URL: window.__AGENCY_DEMO__ ? '' : 'https://docs.google.com/spreadsheets/d/1lhNvGJajzoDgKyyUM8AGN9Nsoy60wmiT-lyVogHW3zk/edit?gid=0#gid=0',
         PUBLIC_REQUEST_ENABLED: true,
         PUBLIC_REQUEST_PASSCODE_SALT: '',
         PUBLIC_REQUEST_PASSCODE_HASH: '',
@@ -479,6 +484,17 @@
   }
 
   function saveMockDb(db) {
+    if (window.__AGENCY_DEMO__ && !window.__AGENCY_DEMO_RESTORING__) {
+      try {
+        var prev = localStorage.getItem(C.LOCAL_MOCK_KEY);
+        if (prev) {
+          var stack = JSON.parse(localStorage.getItem('agency_hub_demo_undo_v1') || '[]');
+          if (!Array.isArray(stack)) stack = [];
+          if (stack[stack.length - 1] !== prev) stack.push(prev);
+          localStorage.setItem('agency_hub_demo_undo_v1', JSON.stringify(stack.slice(-20)));
+        }
+      } catch (e) { }
+    }
     localStorage.setItem(C.LOCAL_MOCK_KEY, JSON.stringify(db));
   }
 
