@@ -1,6 +1,12 @@
+## Perbaikan demo ?demo=1 (2026-12-17, aset r140, backend tidak berubah)
+
+- Konfirmasi Urungkan/Ulang dari Awal kini modal dalam halaman (bukan window.confirm).
+- Bilah panduan sticky dalam aliran dengan tinggi terukur; sub-banner tidak terpotong/menimpa header.
+- Submit layanan default: kategori/family_label kanonis dari blueprint terpilih; draft & cache config demo terpisah dari portal asli.
+
 # Riwayat Perubahan (Changelog)
 
-## Demo Portal Asli ?demo=1 (2026-12-17, aset r139, backend tidak berubah)
+## Demo Portal Asli ?demo=1 (2026-12-17, aset r140, backend tidak berubah)
 
 - Demo dibangun ulang memakai portal asli persis (intake, portal klien, workspace pengembang) dengan API dipaksa mock lokal dan jaringan diblokir gerbang demo; data contoh fiktif hanya di localStorage pengunjung (`agency_hub_demo_db_v1`).
 - Bilah panduan peran calon klien/pengembang/klien, langkah berikutnya, login demo otomatis, Urungkan, Ulang dari Awal dengan konfirmasi; tautan keluar WhatsApp/email/Drive dinonaktifkan di demo.

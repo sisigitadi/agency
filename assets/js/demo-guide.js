@@ -53,6 +53,39 @@
     } catch (e) { }
   }
 
+
+  var lastFocus = null;
+  function closeConfirm() {
+    var m = document.getElementById('demo-confirm');
+    if (m) m.remove();
+    if (lastFocus && lastFocus.focus) lastFocus.focus();
+  }
+  function askConfirm(title, message, okLabel, onOk) {
+    closeConfirm();
+    lastFocus = document.activeElement;
+    var wrap = document.createElement('div');
+    wrap.id = 'demo-confirm';
+    wrap.className = 'demo-confirm-backdrop';
+    wrap.innerHTML = '<div class="demo-confirm" role="alertdialog" aria-modal="true" aria-labelledby="demo-confirm-title" aria-describedby="demo-confirm-msg">' +
+      '<h2 id="demo-confirm-title"></h2><p id="demo-confirm-msg"></p>' +
+      '<div class="demo-confirm-actions"><button type="button" id="demo-confirm-cancel">Batal</button>' +
+      '<button type="button" id="demo-confirm-ok" class="is-primary"></button></div></div>';
+    wrap.querySelector('#demo-confirm-title').textContent = title;
+    wrap.querySelector('#demo-confirm-msg').textContent = message;
+    wrap.querySelector('#demo-confirm-ok').textContent = okLabel;
+    document.body.appendChild(wrap);
+    wrap.querySelector('#demo-confirm-cancel').addEventListener('click', closeConfirm);
+    wrap.querySelector('#demo-confirm-ok').addEventListener('click', function () { closeConfirm(); onOk(); });
+    wrap.addEventListener('click', function (e) { if (e.target === wrap) closeConfirm(); });
+    wrap.addEventListener('keydown', function (e) { if (e.key === 'Escape') closeConfirm(); });
+    wrap.querySelector('#demo-confirm-cancel').focus();
+  }
+  function syncGuideHeight() {
+    var root = document.getElementById('demo-guide-root');
+    if (!root) return;
+    document.documentElement.style.setProperty('--demo-guide-h', root.offsetHeight + 'px');
+  }
+
   function render() {
     var root = document.getElementById('demo-guide-root');
     if (!root) return;
@@ -77,23 +110,31 @@
       'Tidak ada data yang dikirim ke server.</p>' +
       '</div>';
     document.body.classList.add('demo-guide-on');
+    syncGuideHeight();
+    if (window.ResizeObserver) new ResizeObserver(syncGuideHeight).observe(root);
+    window.addEventListener('resize', syncGuideHeight);
     document.getElementById('demo-reset').addEventListener('click', function () {
-      if (!window.confirm('Ulang demo dari awal? Semua perubahan contoh di browser ini dihapus.')) return;
-      localStorage.removeItem(DB_KEY);
-      localStorage.removeItem(UNDO_KEY);
-      clearSessions();
-      window.location.href = '?demo=1';
+      askConfirm('Ulang dari Awal?', 'Semua perubahan contoh di browser ini dihapus dan demo kembali ke data awal.', 'Ya, Ulang dari Awal', function () {
+        localStorage.removeItem(DB_KEY);
+        localStorage.removeItem(UNDO_KEY);
+        clearSessions();
+        window.location.href = '?demo=1';
+      });
     });
     document.getElementById('demo-undo').addEventListener('click', function () {
       var stack = [];
       try { stack = JSON.parse(localStorage.getItem(UNDO_KEY) || '[]'); } catch (e) { }
-      if (!stack.length) { window.alert('Belum ada perubahan yang bisa diurungkan.'); return; }
-      if (!window.confirm('Urungkan perubahan contoh terakhir?')) return;
-      var prev = stack.pop();
-      localStorage.setItem(UNDO_KEY, JSON.stringify(stack));
-      localStorage.setItem(DB_KEY, prev);
-      clearSessions();
-      window.location.reload();
+      if (!stack.length) {
+        askConfirm('Belum Ada Perubahan', 'Belum ada perubahan contoh yang bisa diurungkan.', 'Mengerti', function () {});
+        return;
+      }
+      askConfirm('Urungkan Perubahan Terakhir?', 'Demo kembali ke keadaan sebelum perubahan contoh terakhir.', 'Ya, Urungkan', function () {
+        var prev = stack.pop();
+        localStorage.setItem(UNDO_KEY, JSON.stringify(stack));
+        localStorage.setItem(DB_KEY, prev);
+        clearSessions();
+        window.location.reload();
+      });
     });
   }
 
@@ -104,7 +145,7 @@
     var href = a.getAttribute('href') || '';
     if (/^(https?:\/\/wa\.me|mailto:|https?:\/\/drive\.google|https?:\/\/docs\.google)/i.test(href)) {
       e.preventDefault();
-      window.alert('Di demo, tautan keluar dinonaktifkan. Di portal asli tombol ini membuka WhatsApp/email/dokumen.');
+      askConfirm('Tautan Keluar Dinonaktifkan', 'Di demo, tautan keluar dinonaktifkan. Di portal asli tombol ini membuka WhatsApp/email/dokumen.', 'Mengerti', function () {});
     }
   }, true);
 

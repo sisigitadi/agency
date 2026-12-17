@@ -1831,6 +1831,19 @@
 
       const reqId = nextMockSeq(db.leads, 'request_id', 'REQ');
       const bp = (db.blueprints || []).find(b => b.blueprint_id === payload.blueprintId) || db.blueprints[0];
+      const bpCust = C.getBlueprintCustomization ? C.getBlueprintCustomization(bp.blueprint_id) : null;
+      const canonicalCategory = (bpCust && bpCust.family_label) || bp.category || '';
+      const submittedType = String(payload.projectType || '').trim();
+      const knownOtherService = (db.blueprints || []).some(b => b.blueprint_id !== bp.blueprint_id &&
+        (submittedType === b.name || submittedType === b.category));
+      const canonicalType = (bp.blueprint_id === 'CUSTOM_BLANK' && submittedType)
+        ? submittedType
+        : ((!submittedType || knownOtherService) ? (bp.name || canonicalCategory || 'Custom') : submittedType);
+      const leadPayload = Object.assign({}, payload.payload || {}, {
+        family: (bpCust && bpCust.family) || (payload.payload && payload.payload.family) || '',
+        family_label: canonicalCategory,
+        category: canonicalCategory
+      });
       db.leads.unshift({
         request_id: reqId,
         invite_code: inv ? inv.invite_code : '',
@@ -1838,12 +1851,13 @@
         company_name: String(payload.companyName || '').trim(),
         client_email: String(payload.clientEmail || '').trim(),
         client_wa: clientWa,
-        project_type: String(payload.projectType || (bp ? bp.category : 'Custom')).trim(),
+        project_type: canonicalType,
+        category: canonicalCategory,
         blueprint_id: String(payload.blueprintId || (bp ? bp.blueprint_id : 'CUSTOM_BLANK')).trim(),
         budget_range: String(payload.budgetRange || '').trim(),
         target_deadline: String(payload.targetDeadline || '').trim(),
         brief_summary: String(payload.briefSummary || '').trim(),
-        payload: payload.payload || {},
+        payload: leadPayload,
         attachments: safeAtts,
         drive_folder_id: 'mock_req_' + reqId,
         status: 'NEW',

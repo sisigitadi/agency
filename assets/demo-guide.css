@@ -1,6 +1,8 @@
-/* Bilah panduan demo publik: menempel di atas portal asli tanpa mengubahnya. */
-body.demo-guide-on { padding-top: 118px; }
-#demo-guide-root { position: fixed; inset: 0 0 auto 0; z-index: 4000; }
+/* Bilah panduan demo publik: sticky dalam aliran halaman, tinggi terukur
+   (--demo-guide-h) agar sub-banner tidak terpotong / menimpa header portal. */
+:root { --demo-guide-h: 0px; }
+body.demo-guide-on { padding-top: 0; }
+#demo-guide-root { position: sticky; top: 0; z-index: 4000; }
 .demo-guide {
   background: #14532D; color: #FFFDF5; border-bottom: 3px solid #1B1712;
   padding: 10px 14px; font-family: inherit;
@@ -19,15 +21,36 @@ body.demo-guide-on { padding-top: 118px; }
   font: inherit; font-weight: 700; font-size: 14px; text-decoration: none; cursor: pointer;
 }
 .demo-guide-roles a.is-active { background: #F2C14E; }
-.demo-guide-roles a:focus-visible, .demo-guide-roles button:focus-visible {
+.demo-guide-roles a:focus-visible, .demo-guide-roles button:focus-visible,
+.demo-confirm button:focus-visible {
   outline: 3px solid #F2C14E; outline-offset: 2px;
 }
-.demo-guide-note { margin: 8px 0 0; font-size: 12.5px; opacity: .92; }
+.demo-guide-note { margin: 8px 0 0; font-size: 12.5px; line-height: 1.45; opacity: .92; }
+body.demo-guide-on .portal-header,
+body.demo-guide-on .nav-strip { top: var(--demo-guide-h) !important; }
+body.demo-guide-on { scroll-padding-top: calc(var(--demo-guide-h) + 76px); }
+.demo-confirm-backdrop {
+  position: fixed; inset: 0; z-index: 5000; display: flex;
+  align-items: center; justify-content: center; padding: 16px;
+  background: rgba(27, 23, 18, .55);
+}
+.demo-confirm {
+  background: #FFFDF5; color: #1B1712; border: 3px solid #1B1712;
+  box-shadow: 6px 6px 0 #1B1712; max-width: 420px; width: 100%; padding: 18px;
+}
+.demo-confirm h2 { margin: 0 0 8px; font-size: 19px; }
+.demo-confirm p { margin: 0 0 16px; line-height: 1.5; }
+.demo-confirm-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
+.demo-confirm button {
+  background: #FFFDF5; color: #1B1712; border: 2px solid #1B1712;
+  padding: 8px 14px; min-height: 44px; font: inherit; font-weight: 700; cursor: pointer;
+}
+.demo-confirm button.is-primary { background: #14532D; color: #FFFDF5; }
 @media (max-width: 639px) {
-  body.demo-guide-on { padding-top: 178px; }
   .demo-guide-step { flex-basis: 100%; }
   .demo-guide-roles a, .demo-guide-roles button { flex: 1 1 auto; justify-content: center; }
+  .demo-confirm-actions button { flex: 1 1 auto; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .demo-guide * { transition: none !important; animation: none !important; }
+  .demo-guide *, .demo-confirm * { transition: none !important; animation: none !important; }
 }

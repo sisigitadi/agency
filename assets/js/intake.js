@@ -379,7 +379,7 @@
   }
 
   function getIntakeDraftKey() {
-    return DRAFT_PREFIX + (Api.HubState.inviteToken || Api.HubState.inviteCode || 'PUBLIC');
+    return DRAFT_PREFIX + (window.__AGENCY_DEMO__ ? 'DEMO_' : '') + (Api.HubState.inviteToken || Api.HubState.inviteCode || 'PUBLIC');
   }
 
   function showIntakeFormError(msg) {
@@ -611,6 +611,8 @@
     const extraType = document.getElementById('req-project-type').value.trim();
     const budgetEl = document.getElementById('req-budget-range');
     const canonicalBp = (C.DEFAULT_BLUEPRINTS || []).find(b => b.blueprint_id === bpId);
+    const canonicalCust = C.getBlueprintCustomization ? C.getBlueprintCustomization(bpId) : null;
+    const serviceCategory = (canonicalCust && canonicalCust.family_label) || (canonicalBp && canonicalBp.category) || '';
     const resolvedType = (bpId === 'CUSTOM_BLANK' && customServiceName)
       ? customServiceName
       : (extraType || customServiceName || (canonicalBp && canonicalBp.name) || optText);
@@ -620,6 +622,7 @@
       clientEmail: document.getElementById('req-client-email').value.trim(),
       clientWa: document.getElementById('req-client-wa').value.trim(),
       blueprintId: bpId,
+      serviceCategory,
       customServiceName,
       projectType: resolvedType,
       extraTitle: extraType,
@@ -748,6 +751,7 @@
   let configReadyPromise = null;
   let configReadyOk = false;
   function readCachedConfig() {
+    if (window.__AGENCY_DEMO__) return null; // demo tidak membaca cache portal asli
     try {
       const raw = localStorage.getItem(CONFIG_CACHE_KEY);
       if (!raw) return null;
@@ -757,6 +761,7 @@
     } catch (e) { return null; }
   }
   function cachePublicConfig(res) {
+    if (window.__AGENCY_DEMO__) return; // demo tidak menulis cache portal asli
     try {
       const slim = {
         ok: true,
@@ -1263,6 +1268,8 @@
                 reference_urls: f.referenceUrls,
                 existing_domain: f.existingDomain,
                 family: (C.getBlueprintCustomization(f.blueprintId) || {}).family || '',
+                family_label: f.serviceCategory || '',
+                category: f.serviceCategory || '',
                 routing_question: (C.getBlueprintCustomization(f.blueprintId) || {}).routing_question || '',
                 routing_answer: f.routingAnswer || '',
                 brief_answers: f.briefAnswers || {},

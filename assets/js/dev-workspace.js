@@ -4139,7 +4139,7 @@
       (isCustomReq ? '<div class="alert alert-info" style="margin-bottom:10px;"><strong>Permintaan Layanan Kustom:</strong> Calon klien menuliskan layanan ini secara mandiri. Anda dapat menyimpannya sebagai template baru di Tab 6 bila diperlukan.</div>' : '') +
       '<div class="grid-2" style="margin-bottom:12px;">' +
         '<div class="card-subtle" style="margin:0;"><strong>Nama:</strong> ' + U.escapeHtml(lead.client_name) + '<br><strong>Perusahaan:</strong> ' + U.escapeHtml(lead.company_name || '-') + '<br><strong>WA / Email:</strong> ' + U.escapeHtml(lead.client_wa) + ' / ' + U.escapeHtml(lead.client_email || '-') + '</div>' +
-        '<div class="card-subtle" style="margin:0;"><strong>Layanan:</strong> ' + U.escapeHtml(lead.project_type) + ' (<code>' + U.escapeHtml(lead.blueprint_id) + '</code>)<br><strong>Target:</strong> ' + U.escapeHtml(U.formatDateDisplay(lead.target_deadline, 'Diskusi Discovery Brief')) + '</div>' +
+        '<div class="card-subtle" style="margin:0;"><strong>Layanan:</strong> ' + U.escapeHtml(lead.project_type) + ' (<code>' + U.escapeHtml(lead.blueprint_id) + '</code>)' + ((lead.category || p.family_label || p.category) ? ' <span class="badge badge-accent">' + U.escapeHtml(tl(lead.category || p.family_label || p.category)) + '</span>' : '') + '<br><strong>Target:</strong> ' + U.escapeHtml(U.formatDateDisplay(lead.target_deadline, 'Diskusi Discovery Brief')) + '</div>' +
       '</div>' +
       '<div class="card-subtle"><strong>Tujuan &amp; Ringkasan Brief:</strong><div style="white-space:pre-wrap; margin-top:6px;">' + U.escapeHtml(lead.brief_summary) + '</div>' +
         (p.goals ? '<div class="hint" style="margin-top:6px;">Tujuan Bisnis: ' + U.escapeHtml(p.goals) + '</div>' : '') +
