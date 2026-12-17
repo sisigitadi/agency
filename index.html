@@ -32,15 +32,60 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" id="apple-app-title" content="Agency Hub Studio">
-  <link id="app-favicon" rel="icon" type="image/png" sizes="192x192" href="assets/img/logo-192.png?v=20261216r137">
-  <link id="app-apple-icon" rel="apple-touch-icon" href="assets/img/logo-192.png?v=20261216r137">
-  <script>
+  <link id="app-favicon" rel="icon" type="image/png" sizes="192x192" href="assets/img/logo-192.png?v=20261217r138">
+  <link id="app-apple-icon" rel="apple-touch-icon" href="assets/img/logo-192.png?v=20261217r138">
+  <script id="agency-demo-gate">
     (function () {
-      // Light only: ignore/reset any stored dark/system preference from r109-r113.
-      try { localStorage.removeItem('agency-display-mode'); } catch (e) { }
+      // Gerbang demo: berjalan paling awal, sebelum modul aplikasi apa pun.
+      // Pada ?demo=1 portal asli tidak dimuat sama sekali (lihat loader di
+      // akhir body): tanpa API, token, PIN, atau data klien. Sebagai lapis
+      // kedua, seluruh fetch/XHR/beacon/WebSocket/EventSource diblokir dan
+      // dicatat, karena demo memang tidak membutuhkan jaringan.
+      var qs = new URLSearchParams(window.location.search);
+      var isDemo = qs.get('demo') === '1';
+      window.__AGENCY_DEMO__ = isDemo;
       document.documentElement.setAttribute('data-theme', 'light');
       document.documentElement.removeAttribute('data-theme-pref');
-      var qs = new URLSearchParams(window.location.search);
+      if (isDemo) {
+        document.documentElement.classList.add('demo-mode');
+        document.title = 'Demo Agency Hub Studio | Coba Alur Proyek Klien';
+        var blocked = [];
+        window.__AGENCY_DEMO_NETWORK_BLOCKED__ = blocked;
+        function block(kind, target) {
+          blocked.push({ kind: kind, target: String(target || '') });
+        }
+        window.fetch = function (input) {
+          block('fetch', input && input.url ? input.url : input);
+          return Promise.reject(new Error('Demo terisolasi: jaringan dinonaktifkan.'));
+        };
+        if (window.XMLHttpRequest) {
+          var XhrProto = window.XMLHttpRequest.prototype;
+          var origOpen = XhrProto.open;
+          XhrProto.open = function (method, url) {
+            block('xhr', url);
+            this.__agencyDemoBlocked = true;
+            return origOpen.apply(this, arguments);
+          };
+          XhrProto.send = function () {
+            block('xhr-send', '');
+            throw new Error('Demo terisolasi: jaringan dinonaktifkan.');
+          };
+        }
+        if (window.navigator && typeof window.navigator.sendBeacon === 'function') {
+          window.navigator.sendBeacon = function (url) { block('beacon', url); return false; };
+        }
+        ['WebSocket', 'EventSource'].forEach(function (name) {
+          if (window[name]) {
+            window[name] = function (url) {
+              block(name.toLowerCase(), url);
+              throw new Error('Demo terisolasi: jaringan dinonaktifkan.');
+            };
+          }
+        });
+        return;
+      }
+      // Light only: ignore/reset any stored dark/system preference from r109-r113.
+      try { localStorage.removeItem('agency-display-mode'); } catch (e) { }
       var m = (qs.get('mode') || '').trim().toLowerCase();
       var isDev = qs.has('developer') || qs.get('admin') === '1' || m === 'dev' || m === 'developer';
       var ml = document.createElement('link');
@@ -48,6 +93,14 @@
       ml.rel = 'manifest';
       ml.href = isDev ? 'manifest-dev.webmanifest' : 'manifest.webmanifest';
       document.head.appendChild(ml);
+      // Preconnect backend hanya untuk portal asli, tidak pernah untuk demo.
+      ['dns-prefetch', 'preconnect'].forEach(function (rel) {
+        var pc = document.createElement('link');
+        pc.rel = rel;
+        pc.href = 'https://script.google.com';
+        if (rel === 'preconnect') pc.crossOrigin = 'anonymous';
+        document.head.appendChild(pc);
+      });
       if (isDev) {
         document.title = 'Agency Hub Developer | Mode Pengembang';
         var ap = document.getElementById('apple-app-title');
@@ -60,15 +113,17 @@
   </noscript>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="dns-prefetch" href="https://script.google.com">
-  <link rel="preconnect" href="https://script.google.com" crossorigin>
   <link
     href="https://fonts.googleapis.com/css2?family=Jost:wght@400;500;600;700&family=Source+Serif+4:opsz,wght@8..60,400;8..60,600&family=IBM+Plex+Mono:wght@400;500&family=Caveat:wght@500;600&display=swap"
     rel="stylesheet">
-  <link rel="stylesheet" href="assets/styles.css?v=20261216r137">
+  <link rel="stylesheet" href="assets/styles.css?v=20261217r138">
+  <link rel="stylesheet" href="assets/demo.css?v=20261217r138">
 </head>
 
 <body>
+
+  <!-- Demo publik (?demo=1): diisi assets/js/demo.js; portal asli disembunyikan CSS html.demo-mode -->
+  <div id="demo-root" hidden></div>
 
   <!-- Bilah kembali mode pratinjau pengembang -->
   <div id="dev-preview-return-bar" class="dev-preview-bar hidden no-print">
@@ -358,6 +413,8 @@
         <a href="https://sigitadi.id/" target="_blank" rel="noopener noreferrer">sigitadi.id</a><sup
           class="footer-copy">&copy;</sup>
         <span>2026</span>
+        <span aria-hidden="true">·</span>
+        <a href="?demo=1" data-i18n="intake.demo_link">Coba demo alur proyek</a>
       </span>
     </footer>
   </div>
@@ -2979,16 +3036,26 @@
   <div id="dev-print-invoice-host" aria-hidden="true"></div>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
-  <!-- Critical path only: client portal & developer workspace lazy-load on demand (app.js). -->
-  <script>window.__AGENCY_ASSET_VERSION__ = '20261216r137';</script>
-  <script defer src="assets/js/config.js?v=20261216r137"></script>
-  <script defer src="assets/js/currency.js?v=20261216r137"></script>
-  <script defer src="assets/js/i18n.js?v=20261216r137"></script>
-  <script defer src="assets/js/qrcode.js?v=20261216r137"></script>
-  <script defer src="assets/js/ui-utils.js?v=20261216r137"></script>
-  <script defer src="assets/js/api.js?v=20261216r137"></script>
-  <script defer src="assets/js/intake.js?v=20261216r137"></script>
-  <script defer src="assets/js/app.js?v=20261216r137"></script>
+  <!-- Loader modul: pada ?demo=1 hanya demo.js yang dimuat (tanpa config/api/
+       intake/app, jadi tanpa URL backend, token, atau data asli). Portal asli
+       memuat urutan modul yang sama seperti sebelumnya; async=false menjaga
+       urutan eksekusi, dan app.js siap bila DOMContentLoaded sudah lewat. -->
+  <script id="agency-script-loader">
+    window.__AGENCY_ASSET_VERSION__ = '20261217r138';
+    (function () {
+      var files = window.__AGENCY_DEMO__
+        ? ['assets/js/demo.js']
+        : ['assets/js/config.js', 'assets/js/currency.js', 'assets/js/i18n.js',
+           'assets/js/qrcode.js', 'assets/js/ui-utils.js', 'assets/js/api.js',
+           'assets/js/intake.js', 'assets/js/app.js'];
+      files.forEach(function (src) {
+        var el = document.createElement('script');
+        el.src = src + '?v=' + window.__AGENCY_ASSET_VERSION__;
+        el.async = false;
+        document.body.appendChild(el);
+      });
+    })();
+  </script>
 </body>
 
 </html>

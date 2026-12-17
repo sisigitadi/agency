@@ -109,7 +109,11 @@
   }
 
   function isForcedMockMode() {
-    const qsApi = new URLSearchParams(window.location.search).get('api');
+    const qs = new URLSearchParams(window.location.search);
+    // Demo publik tidak pernah memuat modul ini; bila pun termuat, paksa
+    // mode lokal agar tidak ada panggilan ke backend asli.
+    if (window.__AGENCY_DEMO__ || qs.get('demo') === '1') return true;
+    const qsApi = qs.get('api');
     return Boolean(qsApi && qsApi.trim().toLowerCase() === 'mock');
   }
 

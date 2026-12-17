@@ -1,5 +1,12 @@
 # Riwayat Perubahan (Changelog)
 
+## Demo Publik Terisolasi ?demo=1 (2026-12-17, aset r138, backend tidak berubah)
+
+- URL demo publik `https://agency.sigitadi.id/?demo=1`: satu halaman dengan pergantian peran Calon Klien / Pengembang / Klien dan alur terpandu permintaan -> proposal & invoice DP -> persetujuan -> data klien -> progres pengerjaan -> serah terima -> selesai. Data contoh fiktif, konfirmasi sebelum setiap perubahan status, pemberitahuan dengan tombol Urungkan, dan Atur Ulang Demo dengan konfirmasi.
+- Isolasi penuh dari portal asli: gerbang demo di awal `index.html` berjalan sebelum modul aplikasi apa pun; loader hanya memuat `assets/js/demo.js` pada mode demo (tanpa config/api/intake/app, jadi tanpa URL backend, token, PIN, atau data klien), tanpa manifest dan tanpa preconnect ke Apps Script. Sebagai lapis kedua, fetch/XHR/beacon/WebSocket/EventSource diblokir dan dicatat selama demo. Seluruh perubahan hanya tersimpan di `localStorage` peramban pengunjung pada kunci `agency_hub_demo_v1`.
+- Portal asli tidak berubah perilakunya: tanpa `?demo=1`, loader memuat urutan modul yang sama seperti sebelumnya (`async=false` menjaga urutan; `app.js` kini juga siap bila `DOMContentLoaded` sudah lewat). Pertahanan tambahan: `demo` menjadi kunci query terlarang untuk slug klien, service worker tidak didaftarkan pada demo, dan `api.js` memaksa mode lokal bila entah bagaimana termuat pada demo.
+- Uji baru `tests/demo.test.js` (10 kasus, dijalankan CI lewat `tests/backend.test.js`): alur lengkap, penolakan aksi di luar tahap, seed fiktif, larangan jaringan/token/kunci asli di `demo.js`, simulasi gerbang+loader membuktikan demo hanya memuat `demo.js` dan seluruh jalur jaringan diblokir, serta urutan modul portal asli tetap utuh.
+
 ## Taksonomi Layanan: Website vs Aplikasi, Chatbot ke AI & Data (2026-12-16, aset r137, backend r111)
 
 - Kategori campur "Aplikasi Web & Chatbot" dibubarkan. Keluarga baru **Website & Aplikasi** berisi dua layanan berbeda: **Pembuatan Website** (profil perusahaan, landing page, portofolio, toko online/katalog, website jasa/booking; intake soal jenis website, halaman, materi, tujuan pemasaran) dan **Pembuatan Aplikasi Web** (sistem login/peran/data/dashboard/laporan/alur persetujuan; intake soal pengguna, data, proses). Kata MVP turun dari nama layanan menjadi pilihan tingkat ruang lingkup Paket MVP/Standar/Lengkap.

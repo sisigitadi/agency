@@ -16,6 +16,7 @@ Aplikasi portal agensi mandiri tanpa build step (*zero-cost serverless*) untuk m
 - `dev/` & `client/` : Halaman entri statis ber-metadata Open Graph untuk Mode Pengembang (`/dev/`), Mode Klien (`/client/`), dan sub-halaman OG per-klien (`/client/<slug>/` yang dapat digenerasi melalui `scripts/generate-client-og.py`)
 - `backend/agency-hub-backend.gs` : Google Apps Script `v2.0.0` dengan 9 tab Google Sheets, Drive privat, sesi token `CacheService`, dan hash password/PIN
 - `tests/backend.test.js` : Suite pengujian otomatis Node VM (`103` kasus uji backend & paritas MockDB)
+- `assets/js/demo.js` + `assets/demo.css` + `tests/demo.test.js` : Demo publik terisolasi `?demo=1` (data fiktif, hanya `localStorage` peramban pengunjung, tanpa backend/token/data klien) beserta uji isolasinya
 - `.github/workflows/deploy-pages.yml` : Workflow CI & publikasi statis otomatis ke GitHub Pages (mempublikasikan `index.html`, `manifest.webmanifest`, `manifest-dev.webmanifest`, `sw.js`, `CNAME`, `assets/`, `dev/`, dan `client/`)
 
 ---
@@ -40,6 +41,7 @@ Aplikasi portal agensi mandiri tanpa build step (*zero-cost serverless*) untuk m
 
 ## Alur Akses, Pengujian Lokal & Keamanan
 
+- **Demo Publik**: `/?demo=1` — coba alur lengkap dengan pergantian peran Calon Klien / Pengembang / Klien memakai data contoh fiktif. Demo tidak terhubung ke backend, database, email, atau WhatsApp; perubahan hanya tersimpan di `localStorage` peramban pengunjung (kunci `agency_hub_demo_v1`) dan bisa diatur ulang dari halaman demo.
 - **Halaman Permintaan Proyek Umum (Stage 0)**: `/` (atau `?mode=request`; rute `?new` telah dihapus)
 - **Link Undangan Privat Prospek**: `?invite=<invite_token>&pin=<invite_pin>` (token acak satu kali pakai + PIN 6 digit)
 - **Portal Klien Proyek**: `?<slug-nama-klien-brand>` (atau `?client` / `?p=<access_token>`) dengan PIN klien diisi manual di gerbang PIN; halaman pratinjau Open Graph tersedia di `/client/` dan `/client/<slug-nama-klien-brand>/`
@@ -48,4 +50,5 @@ Aplikasi portal agensi mandiri tanpa build step (*zero-cost serverless*) untuk m
   - Jika lupa password, terkunci setelah 5 kali percobaan gagal (lockout 15 menit), atau salah mengarahkan target Sheet, buka Google Sheet database dan gunakan menu **Agency Hub Portal > Reset Lockout Login Admin**, **Reset Password Admin**, atau **Reset Target Spreadsheet ke Sheet Aktif**.
 - **Pengujian Lokal**:
   - Suite backend: `node tests/backend.test.js`
+  - Suite demo & isolasi jaringan: `node tests/demo.test.js`
   - Server statis lokal (mode simulasi mock): jalankan `node serve.js` lalu buka `http://127.0.0.1:3457/?api=mock`

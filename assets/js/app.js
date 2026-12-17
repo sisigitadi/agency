@@ -89,9 +89,9 @@
         el.setAttribute('href', 'manifest-dev.webmanifest');
       }
       const fav = document.getElementById('app-favicon');
-      if (fav) fav.setAttribute('href', 'assets/img/logo-192.png?v=20261216r137');
+      if (fav) fav.setAttribute('href', 'assets/img/logo-192.png?v=20261217r138');
       const aic = document.getElementById('app-apple-icon');
-      if (aic) aic.setAttribute('href', 'assets/img/logo-192.png?v=20261216r137');
+      if (aic) aic.setAttribute('href', 'assets/img/logo-192.png?v=20261217r138');
     } catch (e) { }
   }
 
@@ -124,6 +124,7 @@
   }
 
   function registerServiceWorker() {
+    if (global.__AGENCY_DEMO__) return;
     try {
       if (!('serviceWorker' in navigator)) return;
       const proto = window.location.protocol;
@@ -151,7 +152,7 @@
 
   const RESERVED_QUERY_KEYS = new Set([
     'developer', 'admin', 'mode', 'invite', 'p', 'project', 'client',
-    'page', 'lang', 'api', 'pin', 'k', 'verify', 'fbclid', 'gclid', 'utm_source', 'utm_medium', 'utm_campaign'
+    'page', 'lang', 'api', 'pin', 'k', 'verify', 'demo', 'fbclid', 'gclid', 'utm_source', 'utm_medium', 'utm_campaign'
   ]);
 
   function extractClientSlugFromSearch(qs) {
@@ -274,7 +275,10 @@
     }
   }
 
-  document.addEventListener('DOMContentLoaded', () => {
+  // Modul dimuat loader dinamis (index.html): DOMContentLoaded bisa sudah
+  // lewat saat app.js dieksekusi, jadi jalankan inisialisasi segera bila
+  // dokumen sudah siap, selain itu tunggu DOMContentLoaded seperti semula.
+  function initApp() {
     if (global.AgencyHubCurrency && typeof global.AgencyHubCurrency.bindCurrencySwitcher === 'function') {
       global.AgencyHubCurrency.bindCurrencySwitcher();
     }
@@ -390,7 +394,12 @@
       }
     });
     refreshDevPwaInstallUi();
-  });
+  }
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', initApp);
+  } else {
+    initApp();
+  }
 
   global.AgencyHubApp = {
     routeApp,

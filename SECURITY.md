@@ -16,6 +16,12 @@
   - Seluruh payload non-ping dikirim via `POST` (`text/plain;charset=utf-8`), tanpa kredensial/PIN di URL query.
   - Sanitasi URL ketat (`https:`/`http:` atau data URL PNG/JPEG/WEBP khusus kanvas tanda tangan), pencegahan formula/CSV injection pada sel Google Sheets, validasi magic bytes upload sebelum decode Base64 penuh, serta pembatas ukuran sel (`< 48.000` karakter) dan throttling submit Stage 0.
 
-## 2. Pelaporan Kerentanan
+## 2. Demo Publik Terisolasi (`?demo=1`)
+
+- Demo publik di `https://agency.sigitadi.id/?demo=1` memakai data contoh fiktif dan **tidak pernah** menghubungi backend Apps Script, database, email, atau WhatsApp. Gerbang demo di awal `index.html` memastikan loader hanya memuat `assets/js/demo.js` pada mode demo — modul portal asli (`config.js`, `api.js`, `intake.js`, `app.js`) tidak dimuat, sehingga URL backend, token sesi, PIN, dan data klien asli tidak tersentuh. Manifest dan preconnect ke `script.google.com` juga tidak diterbitkan pada mode demo.
+- Sebagai lapis kedua, selama demo seluruh `fetch`, `XMLHttpRequest`, `navigator.sendBeacon`, `WebSocket`, dan `EventSource` diblokir dan dicatat di `window.__AGENCY_DEMO_NETWORK_BLOCKED__`. Perubahan demo hanya disimpan di `localStorage` peramban pengunjung pada kunci khusus `agency_hub_demo_v1`; mengatur ulang demo menghapusnya.
+- Isolasi ini dibuktikan otomatis oleh `tests/demo.test.js` (dijalankan CI sebelum publikasi): simulasi gerbang+loader, pemblokiran jalur jaringan, dan larangan token/kunci penyimpanan asli di kode demo.
+
+## 3. Pelaporan Kerentanan
 
 Jangan membuka issue publik untuk celah keamanan yang masih aktif. Silakan hubungi pengelola repositori secara langsung melalui kontak resmi di profil GitHub `https://github.com/sisigitadi` dengan rincian langkah reproduksi dan dampaknya.

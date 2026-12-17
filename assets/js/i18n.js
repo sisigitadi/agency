@@ -122,6 +122,7 @@
       'intake.success_desc_dyn': 'Permintaan Anda beserta lampirannya sudah kami terima dan tercatat. Kami akan merespons maks. {days} hari kerja ke email yang Anda isi.',
       'intake.pdp_notice': 'Demi perlindungan data pribadi (PDP), seluruh komunikasi awal dilakukan melalui email resmi studio. Nomor WhatsApp pengembang akan terbuka setelah Proposal & Kesepakatan Kerja disetujui.',
       'intake.email_confirm': '(Opsional) Kirim Email Tambahan ke Studio',
+      'intake.demo_link': 'Coba demo alur proyek',
       'intake.email_confirm_hint': 'Email tambahan di atas tidak wajib — permintaan Anda sudah tercatat. Gunakan hanya bila ingin menambahkan info yang belum sempat ditulis.',
       'intake.new_another': 'Ajukan Permintaan Lain',
 
@@ -1039,6 +1040,7 @@
       'intake.success_desc_dyn': 'Your request and attachments have been received and recorded. We will respond within {days} business day(s) to the email you entered.',
       'intake.pdp_notice': 'For personal data protection (PDP), all initial communication uses the studio official email. Developer WhatsApp contact unlocks after the Proposal & Work Agreement is approved.',
       'intake.email_confirm': '(Optional) Send an Extra Email to the Studio',
+      'intake.demo_link': 'Try the project-flow demo',
       'intake.email_confirm_hint': 'The extra email above is optional — your request is already recorded. Use it only to add information you did not include.',
       'intake.new_another': 'Submit Another Request',
 
