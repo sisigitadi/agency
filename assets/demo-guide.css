@@ -65,3 +65,17 @@ body.demo-guide-on { scroll-padding-top: calc(var(--demo-guide-h) + 76px); }
   .demo-guide-note { background: Canvas; color: CanvasText !important; }
   .demo-guide-note { border-left-color: Highlight; }
 }
+
+/* Transisi peran demo: formulir calon klien tidak sempat tampil saat
+   membuka mode Pengembang/Klien; sebagai gantinya status memuat jelas. */
+html.demo-mode[data-demo-role="pengembang"] #intake-request-view,
+html.demo-mode[data-demo-role="klien"] #intake-request-view { display: none; }
+html.demo-mode[data-demo-role="pengembang"]:not(:has(#developer-workspace-view:not(.hidden))) body::before,
+html.demo-mode[data-demo-role="klien"]:not(:has(#client-workspace-view:not(.hidden))) body::before {
+  content: "Memuat tampilan demo…";
+  display: block; padding: 48px 16px; text-align: center;
+  font-size: 16px; font-weight: 700; color: #1B1712;
+}
+.demo-guide-roles a.is-switching { background: #F2C14E; pointer-events: none; }
+body.demo-switching .demo-guide-roles a:not(.is-switching) { opacity: .55; pointer-events: none; }
+body.demo-guide-on .client-mode-pill { cursor: default; user-select: none; }

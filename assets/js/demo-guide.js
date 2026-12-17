@@ -147,9 +147,48 @@
       'Tidak ada data yang dikirim ke server.</p>' +
       '</div>';
     document.body.classList.add('demo-guide-on');
+    labelModeBadges();
     syncGuideHeight();
     if (window.ResizeObserver) new ResizeObserver(syncGuideHeight).observe(root);
     window.addEventListener('resize', syncGuideHeight);
+  }
+
+  // Beralih peran terasa merespons seketika: tautan yang diklik berubah
+  // jadi status memuat sebelum halaman peran berikutnya termuat, jadi
+  // tidak terlihat seperti klik yang tidak terjadi apa-apa.
+  document.addEventListener('click', function (e) {
+    var a = e.target.closest && e.target.closest('.demo-guide-roles a[href]');
+    if (!a || a.classList.contains('is-active')) return;
+    var label = a.textContent.replace(/^\d+ · /, '');
+    a.classList.add('is-switching');
+    a.setAttribute('aria-busy', 'true');
+    a.textContent = 'Beralih ke ' + label + '…';
+    document.body.classList.add('demo-switching');
+  });
+
+  // Pratinjau sebagai Klien di demo: data contoh sudah ada, jadi bila
+  // belum ada proyek dipilih, pilihkan proyek contoh pertama lalu biarkan
+  // alur pratinjau asli berjalan (portal klien hanya-baca + bilah kembali).
+  document.addEventListener('click', function (e) {
+    var btn = e.target.closest && e.target.closest('#btn-dev-preview-client');
+    if (!btn) return;
+    var sel = document.getElementById('adm-project-select');
+    if (sel && !sel.value) {
+      var first = Array.prototype.find.call(sel.options, function (o) { return o.value; });
+      if (first) {
+        sel.value = first.value;
+        sel.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+    }
+  }, true);
+
+  // Badge MODE KLIEN/PENGEMBANG adalah label, bukan tombol: beri
+  // keterangan agar tidak terasa seperti tombol mati saat diklik.
+  function labelModeBadges() {
+    document.querySelectorAll('.client-mode-pill').forEach(function (el) {
+      el.setAttribute('title', 'Label mode saat ini. Ganti peran lewat bilah demo di atas.');
+      el.setAttribute('aria-label', 'Mode Klien (label mode saat ini)');
+    });
   }
 
   // Cadangan delegasi: tombol panduan tetap merespons walau tampilan
