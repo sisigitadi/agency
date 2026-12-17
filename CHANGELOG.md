@@ -1,3 +1,7 @@
+## Perbaikan demo ?demo=1 (2026-12-17, aset r144, backend tidak berubah)
+
+- Indikator "Memuat tampilan demo…" tidak lagi tertinggal di atas halaman setelah workspace tampil, termasuk pratinjau sebagai klien dari mode Pengembang: status memuat kini hilang begitu workspace pengembang ATAU klien terlihat, di semua peran dan setelah reload.
+
 ## Perbaikan demo ?demo=1 (2026-12-17, aset r142, backend tidak berubah)
 
 - Sub-banner panduan demo kini teks putih tegas di atas hijau sangat gelap (kontras tinggi, tidak lagi mewarisi warna teks gelap), ukuran/berat huruf dinaikkan dan tetap terbaca di HP maupun desktop, termasuk mode kontras paksa perangkat.

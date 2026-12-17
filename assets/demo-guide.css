@@ -67,11 +67,14 @@ body.demo-guide-on { scroll-padding-top: calc(var(--demo-guide-h) + 76px); }
 }
 
 /* Transisi peran demo: formulir calon klien tidak sempat tampil saat
-   membuka mode Pengembang/Klien; sebagai gantinya status memuat jelas. */
+   membuka mode Pengembang/Klien; sebagai gantinya status memuat jelas.
+   Status memuat hilang begitu workspace MANA PUN tampil, termasuk
+   pratinjau sebagai klien dari mode Pengembang (workspace pengembang
+   disembunyikan, workspace klien yang tampil) dan sebaliknya. */
 html.demo-mode[data-demo-role="pengembang"] #intake-request-view,
 html.demo-mode[data-demo-role="klien"] #intake-request-view { display: none; }
-html.demo-mode[data-demo-role="pengembang"]:not(:has(#developer-workspace-view:not(.hidden))) body::before,
-html.demo-mode[data-demo-role="klien"]:not(:has(#client-workspace-view:not(.hidden))) body::before {
+html.demo-mode[data-demo-role="pengembang"]:not(:has(#developer-workspace-view:not(.hidden), #client-workspace-view:not(.hidden))) body::before,
+html.demo-mode[data-demo-role="klien"]:not(:has(#client-workspace-view:not(.hidden), #developer-workspace-view:not(.hidden))) body::before {
   content: "Memuat tampilan demo…";
   display: block; padding: 48px 16px; text-align: center;
   font-size: 16px; font-weight: 700; color: #1B1712;
