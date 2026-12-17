@@ -4,10 +4,11 @@
 body.demo-guide-on { padding-top: 0; }
 #demo-guide-root { position: sticky; top: 0; z-index: 4000; background: #14532D; box-shadow: 0 3px 0 #1B1712; }
 .demo-guide {
-  background: #14532D; color: #FFFDF5; border-bottom: 3px solid #1B1712;
+  background: #14532D; color: #FFFFFF; border-bottom: 3px solid #1B1712;
   padding: 10px 14px; font-family: inherit;
 }
-.demo-guide-main { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: baseline; }
+.demo-guide-main { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: baseline; color: #FFFFFF; }
+.demo-guide-main strong, .demo-guide-step { color: #FFFFFF; }
 .demo-guide-main strong { font-size: 17px; letter-spacing: .02em; }
 .demo-guide-badge {
   background: #FFFDF5; color: #14532D; font-weight: 700; font-size: 12px;
@@ -25,7 +26,11 @@ body.demo-guide-on { padding-top: 0; }
 .demo-confirm button:focus-visible {
   outline: 3px solid #F2C14E; outline-offset: 2px;
 }
-.demo-guide-note { margin: 8px 0 0; font-size: 12.5px; line-height: 1.45; opacity: 1; background: #14532D; }
+.demo-guide-note {
+  margin: 8px 0 0; padding: 8px 10px; background: #0B3D20; color: #FFFFFF !important;
+  border-left: 4px solid #F2C14E; font-size: 13.5px; font-weight: 600;
+  line-height: 1.55; opacity: 1; overflow-wrap: anywhere;
+}
 body.demo-guide-on .portal-header,
 body.demo-guide-on .nav-strip { top: var(--demo-guide-h) !important; }
 body.demo-guide-on { scroll-padding-top: calc(var(--demo-guide-h) + 76px); }
@@ -48,9 +53,15 @@ body.demo-guide-on { scroll-padding-top: calc(var(--demo-guide-h) + 76px); }
 .demo-confirm button.is-primary { background: #14532D; color: #FFFDF5; }
 @media (max-width: 639px) {
   .demo-guide-step { flex-basis: 100%; }
+  .demo-guide-note { font-size: 13px; padding: 8px; }
   .demo-guide-roles a, .demo-guide-roles button { flex: 1 1 auto; justify-content: center; }
   .demo-confirm-actions button { flex: 1 1 auto; }
 }
 @media (prefers-reduced-motion: reduce) {
   .demo-guide *, .demo-confirm * { transition: none !important; animation: none !important; }
+}
+@media (forced-colors: active) {
+  .demo-guide, .demo-guide-main, .demo-guide-main strong, .demo-guide-step,
+  .demo-guide-note { background: Canvas; color: CanvasText !important; }
+  .demo-guide-note { border-left-color: Highlight; }
 }

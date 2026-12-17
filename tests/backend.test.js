@@ -2948,7 +2948,7 @@ test('76. Developer Mode PWA manifest, service worker, icons, and GitHub Pages w
   assert(!indexHtml.includes('btn-dev-install-pwa'), 'Developer header keeps clean toolbar without PWA icon');
   assert(!indexHtml.includes('btn-dev-logout'), 'Developer header keeps clean toolbar without logout icon');
   assert(swSrc.includes('manifest-dev.webmanifest'), 'sw.js precaches manifest-dev.webmanifest');
-  assert(swSrc.includes('assets/img/logo-192.png?v=20261217r141'), 'sw.js precaches unified favicon');
+  assert(swSrc.includes('assets/img/logo-192.png?v=20261217r142'), 'sw.js precaches unified favicon');
   // r126: one favicon (SA logo) on intake, client, and developer pages.
   const faviconFiles = ['index.html', 'dev/index.html', 'client/index.html',
     'client/nusantara-arch-studio/index.html', 'assets/js/app.js',
@@ -2956,7 +2956,7 @@ test('76. Developer Mode PWA manifest, service worker, icons, and GitHub Pages w
   faviconFiles.forEach((rel) => {
     const src = fs.readFileSync(path.join(rootDir, rel), 'utf8');
     assert(!src.includes('dev-icon'), rel + ' no longer uses the separate developer icon');
-    assert(src.includes('logo-192.png?v=20261217r141'), rel + ' uses the unified cache-busted favicon');
+    assert(src.includes('logo-192.png?v=20261217r142'), rel + ' uses the unified cache-busted favicon');
   });
 
   // r126: root favicon/logo files are generated into _site at deploy time.
@@ -3835,7 +3835,7 @@ test('92. GAS Backend auto-renames portal-created folder on client_name change w
   assert(backendGs.includes('invoice_label: sanitizeSingleLine_(parsed.invoice_label'), 'normalize preserves invoice label');
   const stylesCss = fs.readFileSync(path.join(ROOT, 'assets/styles.css'), 'utf8');
   assert(stylesCss.includes('background: #14532D;\n  color: #FFFFFF;'), 'workflow step numbers use high-contrast white on dark green');
-  assert(indexHtml.includes('20261217r141'), 'assets bumped to r138');
+  assert(indexHtml.includes('20261217r142'), 'assets bumped to r138');
   // Affordance r121: dropdown berchevron tegas, isian teks bercekungan.
   assert(stylesCss.includes('Affordance kontrol r121'), 'affordance block present');
   assert(stylesCss.includes('select {\n  appearance: none;'), 'select uses custom chevron, not faint native arrow');

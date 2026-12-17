@@ -1,3 +1,7 @@
+## Perbaikan demo ?demo=1 (2026-12-17, aset r142, backend tidak berubah)
+
+- Sub-banner panduan demo kini teks putih tegas di atas hijau sangat gelap (kontras tinggi, tidak lagi mewarisi warna teks gelap), ukuran/berat huruf dinaikkan dan tetap terbaca di HP maupun desktop, termasuk mode kontras paksa perangkat.
+
 ## Perbaikan demo ?demo=1 (2026-12-17, aset r141, backend tidak berubah)
 
 - Undo demo benar-benar mengurungkan perubahan bisnis terakhir (request contoh hilang, hitungan turun): snapshot hanya untuk perubahan bisnis, snapshot sesi/sync basi dilewati; tombol panduan tetap merespons di halaman sukses.
