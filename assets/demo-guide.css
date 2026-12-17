@@ -1,31 +1,39 @@
-/* Bilah panduan demo publik: sticky dalam aliran halaman, tinggi terukur
-   (--demo-guide-h) agar sub-banner tidak terpotong / menimpa header portal. */
+/* Bilah panduan demo publik: ringkas satu baris, sticky, tinggi terukur
+   (--demo-guide-h). Langkah + catatan ada di panel lipat yang tertutup
+   secara bawaan, jadi bilah tidak menutupi teks yang di-scroll. */
 :root { --demo-guide-h: 0px; }
 body.demo-guide-on { padding-top: 0; }
 #demo-guide-root { position: sticky; top: 0; z-index: 4000; background: #14532D; box-shadow: 0 3px 0 #1B1712; }
-.demo-guide {
-  background: #14532D; color: #FFFFFF; border-bottom: 3px solid #1B1712;
-  padding: 10px 14px; font-family: inherit;
+.demo-guide { background: #14532D; color: #FFFFFF; border-bottom: 3px solid #1B1712; font-family: inherit; position: relative; }
+.demo-guide-bar {
+  display: flex; align-items: center; gap: 8px; padding: 5px 10px;
+  overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch;
 }
-.demo-guide-main { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: baseline; color: #FFFFFF; }
-.demo-guide-main strong, .demo-guide-step { color: #FFFFFF; }
-.demo-guide-main strong { font-size: 17px; letter-spacing: .02em; }
-.demo-guide-badge {
-  background: #FFFDF5; color: #14532D; font-weight: 700; font-size: 12px;
-  padding: 2px 8px; border: 1.5px solid #1B1712;
-}
-.demo-guide-step { font-size: 14px; }
-.demo-guide-roles { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.demo-guide-bar::-webkit-scrollbar { display: none; }
+.demo-guide-bar > strong { color: #FFFFFF; font-size: 15px; letter-spacing: .02em; flex: 0 0 auto; }
+.demo-guide-roles { display: flex; flex-wrap: nowrap; gap: 6px; align-items: center; }
 .demo-guide-roles a, .demo-guide-roles button {
   background: #FFFDF5; color: #1B1712; border: 2px solid #1B1712;
-  padding: 8px 12px; min-height: 44px; display: inline-flex; align-items: center;
-  font: inherit; font-weight: 700; font-size: 14px; text-decoration: none; cursor: pointer;
+  padding: 4px 10px; min-height: 44px; display: inline-flex; align-items: center;
+  font: inherit; font-weight: 700; font-size: 13.5px; text-decoration: none; cursor: pointer;
+  white-space: nowrap; flex: 0 0 auto;
 }
 .demo-guide-roles a.is-active { background: #F2C14E; }
 .demo-guide-roles a:focus-visible, .demo-guide-roles button:focus-visible,
 .demo-confirm button:focus-visible {
   outline: 3px solid #F2C14E; outline-offset: 2px;
 }
+.demo-guide-panel {
+  position: absolute; top: 100%; left: 0; right: 0; z-index: 4001;
+  background: #0B3D20; color: #FFFFFF; padding: 12px 14px;
+  border-bottom: 3px solid #1B1712; box-shadow: 0 6px 0 rgba(27,23,18,.35);
+  max-height: 60vh; overflow-y: auto;
+}
+.demo-guide-badge {
+  background: #FFFDF5; color: #14532D; font-weight: 700; font-size: 12px;
+  padding: 2px 8px; border: 1.5px solid #1B1712; display: inline-block;
+}
+.demo-guide-step { color: #FFFFFF; font-size: 14px; line-height: 1.55; margin: 10px 0 0; }
 .demo-guide-note {
   margin: 8px 0 0; padding: 8px 10px; background: #0B3D20; color: #FFFFFF !important;
   border-left: 4px solid #F2C14E; font-size: 13.5px; font-weight: 600;
@@ -52,16 +60,17 @@ body.demo-guide-on { scroll-padding-top: calc(var(--demo-guide-h) + 76px); }
 }
 .demo-confirm button.is-primary { background: #14532D; color: #FFFDF5; }
 @media (max-width: 639px) {
-  .demo-guide-step { flex-basis: 100%; }
+  .demo-guide-bar { padding: 4px 8px; gap: 6px; }
+  .demo-guide-bar > strong { font-size: 14px; }
+  .demo-guide-roles a, .demo-guide-roles button { font-size: 13px; padding: 4px 8px; }
   .demo-guide-note { font-size: 13px; padding: 8px; }
-  .demo-guide-roles a, .demo-guide-roles button { flex: 1 1 auto; justify-content: center; }
   .demo-confirm-actions button { flex: 1 1 auto; }
 }
 @media (prefers-reduced-motion: reduce) {
   .demo-guide *, .demo-confirm * { transition: none !important; animation: none !important; }
 }
 @media (forced-colors: active) {
-  .demo-guide, .demo-guide-main, .demo-guide-main strong, .demo-guide-step,
+  .demo-guide, .demo-guide-bar > strong, .demo-guide-step, .demo-guide-panel,
   .demo-guide-note { background: Canvas; color: CanvasText !important; }
   .demo-guide-note { border-left-color: Highlight; }
 }

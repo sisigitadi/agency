@@ -18,4 +18,7 @@ test('badge mode label jelas + pratinjau klien demo pilih proyek contoh',()=>{co
 
 test('indikator memuat demo hilang saat workspace mana pun tampil',()=>{const c=read('assets/demo-guide.css');assert.ok(c.includes('data-demo-role="pengembang"]:not(:has(#developer-workspace-view:not(.hidden), #client-workspace-view:not(.hidden)))'));assert.ok(c.includes('data-demo-role="klien"]:not(:has(#client-workspace-view:not(.hidden), #developer-workspace-view:not(.hidden)))'));});
 
+
+test('bilah demo ringkas panel lipat + login observer + cache peran hangat',()=>{const g=read('assets/js/demo-guide.js');const c=read('assets/demo-guide.css');assert.ok(g.includes('demo-guide-panel'));assert.ok(g.includes('aria-expanded'));assert.ok(g.includes('MutationObserver'));assert.ok(!g.includes('}, 300);'));assert.ok(g.includes('warmRoleCache'));assert.ok(g.includes('requestIdleCallback'));assert.ok(c.includes('.demo-guide-bar'));assert.ok(c.includes('position: absolute; top: 100%'));assert.ok(c.includes('overflow-x: auto'));});
+
 console.log('\n'+n+' demo tests passed');

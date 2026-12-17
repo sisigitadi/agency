@@ -130,28 +130,47 @@
     var roles = [['calon', '1 · Calon Klien'], ['pengembang', '2 · Pengembang'], ['klien', '3 · Klien']];
     root.innerHTML =
       '<div class="demo-guide" role="region" aria-label="Panduan demo Agency Hub">' +
-      '<div class="demo-guide-main">' +
-      '<strong>Demo Agency Hub</strong>' +
-      '<span class="demo-guide-badge">Data contoh fiktif · hanya di browser Anda</span>' +
-      '<span class="demo-guide-step">' + stepText() + '</span>' +
-      '</div>' +
+      '<div class="demo-guide-bar">' +
+      '<strong>Demo</strong>' +
       '<nav class="demo-guide-roles" aria-label="Ganti peran demo">' +
       roles.map(function (r) {
         return '<a href="' + roleLink(r[0]) + '"' + (r[0] === role ? ' aria-current="page" class="is-active"' : '') + '>' + r[1] + '</a>';
       }).join('') +
       '<button type="button" id="demo-undo">Urungkan</button>' +
       '<button type="button" id="demo-reset">Ulang dari Awal</button>' +
-      '</div>' +
+      '<button type="button" id="demo-guide-toggle" aria-expanded="false" aria-controls="demo-guide-panel">Panduan</button>' +
+      '</nav></div>' +
+      '<div class="demo-guide-panel" id="demo-guide-panel" hidden>' +
+      '<span class="demo-guide-badge">Data contoh fiktif · hanya di browser Anda</span>' +
+      '<p class="demo-guide-step">' + stepText() + '</p>' +
       '<p class="demo-guide-note">Tampilan dan alur sama persis dengan portal asli. ' +
       'Login demo otomatis (kata sandi pengembang: demo-agency-2026 · PIN klien: 123456). ' +
       'Tidak ada data yang dikirim ke server.</p>' +
-      '</div>';
+      '</div></div>';
     document.body.classList.add('demo-guide-on');
     labelModeBadges();
     syncGuideHeight();
     if (window.ResizeObserver) new ResizeObserver(syncGuideHeight).observe(root);
     window.addEventListener('resize', syncGuideHeight);
   }
+
+  // Panel panduan tertutup secara bawaan: bilah ringkas satu baris tidak
+  // menutupi teks yang di-scroll; panel hanya tampil saat dibuka pengguna.
+  document.addEventListener('click', function (e) {
+    var t = e.target.closest && e.target.closest('#demo-guide-toggle');
+    if (!t) return;
+    var panel = document.getElementById('demo-guide-panel');
+    if (!panel) return;
+    var open = panel.hidden;
+    panel.hidden = !open;
+    t.setAttribute('aria-expanded', open ? 'true' : 'false');
+  });
+  document.addEventListener('keydown', function (e) {
+    if (e.key !== 'Escape') return;
+    var panel = document.getElementById('demo-guide-panel');
+    var t = document.getElementById('demo-guide-toggle');
+    if (panel && !panel.hidden) { panel.hidden = true; if (t) t.setAttribute('aria-expanded', 'false'); }
+  });
 
   // Beralih peran terasa merespons seketika: tautan yang diklik berubah
   // jadi status memuat sebelum halaman peran berikutnya termuat, jadi
@@ -210,19 +229,20 @@
     }
   }, true);
 
-  // Login demo otomatis memakai kredensial contoh yang tertulis di bilah.
-  var tries = 0;
-  var timer = setInterval(function () {
-    tries += 1;
-    if (tries > 60) { clearInterval(timer); return; }
+  // Login demo otomatis memakai kredensial contoh yang tertulis di panel.
+  // MutationObserver bereaksi seketika saat gerbang login tampil, tanpa
+  // jeda polling yang membuat pindah peran terasa lambat.
+  var loginDone = false;
+  function tryAutoLogin() {
+    if (loginDone) return true;
     var devInput = document.getElementById('admin-pin-input');
     var devModal = document.getElementById('dev-login-modal');
     if (role === 'pengembang' && devInput && devModal && devModal.classList.contains('open')) {
       devInput.value = 'demo-agency-2026';
       var form = document.getElementById('form-dev-login');
       if (form) form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
-      clearInterval(timer);
-      return;
+      loginDone = true;
+      return true;
     }
     var pinInput = document.getElementById('input-client-pin');
     var pinGate = document.getElementById('gate-client-pin');
@@ -230,9 +250,36 @@
       pinInput.value = '123456';
       var pinForm = document.getElementById('form-client-pin');
       if (pinForm) pinForm.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
-      clearInterval(timer);
+      loginDone = true;
+      return true;
     }
-  }, 300);
+    return false;
+  }
+  if (!tryAutoLogin() && window.MutationObserver) {
+    var loginObserver = new MutationObserver(function () {
+      if (tryAutoLogin()) loginObserver.disconnect();
+    });
+    loginObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['class'], subtree: true });
+    setTimeout(function () { loginObserver.disconnect(); }, 20000);
+  }
+
+  // Hangatkan cache modul peran lain saat browser senggang, supaya pindah
+  // peran tidak menunggu unduhan modul pengembang/klien (~650 KB) lagi.
+  function warmRoleCache() {
+    var v = window.__AGENCY_ASSET_VERSION__ || '';
+    ['assets/js/client-portal.js', 'assets/js/dev-workspace.js'].forEach(function (src) {
+      var l = document.createElement('link');
+      l.rel = 'prefetch'; l.as = 'script'; l.href = src + '?v=' + v;
+      document.head.appendChild(l);
+    });
+    ['?demo=1', '?demo=1&developer=1', '?demo=1&p=' + CLIENT_TOKEN].forEach(function (href) {
+      var l = document.createElement('link');
+      l.rel = 'prefetch'; l.as = 'document'; l.href = href;
+      document.head.appendChild(l);
+    });
+  }
+  if (window.requestIdleCallback) requestIdleCallback(warmRoleCache, { timeout: 3000 });
+  else window.addEventListener('load', function () { setTimeout(warmRoleCache, 800); });
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', render);
   else render();
