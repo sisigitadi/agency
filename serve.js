@@ -18,14 +18,25 @@ const MIME = {
 };
 
 http.createServer((req, res) => {
-  const urlPath = decodeURIComponent((req.url || '/').split('?')[0]);
+  let urlPath = '/';
+  try {
+    urlPath = decodeURIComponent((req.url || '/').split('?')[0]);
+  } catch (e) {
+    res.writeHead(400, { 'Content-Type': 'text/plain; charset=utf-8', 'X-Content-Type-Options': 'nosniff' });
+    res.end('Bad Request');
+    return;
+  }
   const rel = urlPath === '/' ? 'index.html' : urlPath.replace(/^\/+/, '');
   let filePath = path.resolve(ROOT, rel);
   if ((filePath !== ROOT && !filePath.startsWith(ROOT + path.sep)) || !fs.existsSync(filePath) || fs.statSync(filePath).isDirectory()) {
     filePath = path.join(ROOT, 'index.html');
   }
   const ext = path.extname(filePath).toLowerCase();
-  res.writeHead(200, { 'Content-Type': MIME[ext] || 'application/octet-stream' });
+  res.writeHead(200, {
+    'Content-Type': MIME[ext] || 'application/octet-stream',
+    'X-Content-Type-Options': 'nosniff',
+    'Referrer-Policy': 'no-referrer'
+  });
   fs.createReadStream(filePath).pipe(res);
 }).listen(PORT, '127.0.0.1', () => {
   console.log('Agency Hub Portal local server running at http://127.0.0.1:' + PORT);

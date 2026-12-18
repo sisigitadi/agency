@@ -2,11 +2,18 @@
 
 **Status Saat Ini:** **Tidak ada revisi tertunda.**
 
-Seluruh item revisi hingga **`R-112`** (`backend r112` / aset `r146`) sudah diterapkan, diverifikasi (`ALL_114_BACKEND_TESTS: PASSED`, `14 demo tests passed`, `node --check` seluruh JS/SW/`serve.js`, dan bebas em dash), serta backend GAS sudah dideploy via `clasp` ke **Version `@45`** (`BACKEND_REVISION: 2026-12-18-r112`).
+Seluruh item revisi hingga **`R-113`** (`backend r113` / aset `r147`) sudah diterapkan, diverifikasi (`ALL_116_BACKEND_TESTS: PASSED`, `14 demo tests passed`, `node --check` seluruh JS/SW/`serve.js`, dan bebas em dash), serta backend GAS sudah dideploy via `clasp` ke **Version `@46`** (`BACKEND_REVISION: 2026-12-18-r113`).
 
 ---
 
-## Ringkasan Log Eksekusi Terbaru (`R-112` / `r146`)
+## Ringkasan Log Eksekusi Terbaru (`R-113` / `r147`)
+
+- **`R-113` / `r147` (Hardening Menyeluruh Hasil Security Review `SEC-01` s.d. `SEC-21` & Deploy GAS `@46`)**:
+  - **Backend GAS (`backend/agency-hub-backend.gs`, `BACKEND_REVISION: 2026-12-18-r113`, dideploy via `clasp` ke Version `@46`)**: Penutupan bypass lockout/oracle PIN undangan (`verifyInvitePinWithLockoutInLock_`), pencabutan explicit Drive viewers (`revokeExplicitDriveViewers_`), batas panjang kredensial sebelum lock/hash (`SEC-03`), rate limit upload Stage 0 (`SEC-04`) + purge `req_att_` pasca-submit (`SEC-06`), lockout kanonik `lock_magic_<project_id>` (`SEC-05`), dead-session purge pada `validateClientPinVersion_` (`SEC-16`), `PIN_PEPPER` (`PEP1:` / `PINV2:pep1_`) + pengikatan versi passcode `int_sess_` (`SEC-12`), filter `generated_documents` di `buildPortalPayload_` (`SEC-07`), sanitasi `drive_url` (`SEC-08`) & HTML PDF multi-pass + trash PDF saat proyek dihapus (`SEC-13`), throttle `verifyDocument` & miss `getPortalMeta` + hapus `updated_at` pre-auth (`SEC-15`, `SEC-17`), blokir `kickoff`/`invoice` di `saveSubmission`, kirim email klien hanya ke email terdaftar proyek (`SEC-11`), guard `active_pages.data`/`revisi` & `DRAFT` proof (`SEC-18`), serta hapus `Logger.log` token setup (`SEC-21`).
+  - **Frontend, Isolasi Demo, & Infrastruktur (`index.html`, `dev/index.html`, `client/*.html`, `assets/js/*.js`, `sw.js`, `serve.js`, `.github/workflows/deploy-pages.yml`)**: Menambahkan `<meta name="referrer" content="no-referrer">`, meta Content-Security-Policy, migrasi 7 `onsubmit` inline ke listener delegasi, strip instan `?pin=`/`?k=`, pembersihan `DEV_SESSION_PINS_KEY` + `DEV_SESSION_MAGIC_KEY` + `agency_hub_portal_cache_v1_*`, isolasi `LOCAL_API_URL_KEY` & prefix `sessionStorage` demo + penguncian prioritas `DEFAULT_PORTAL_API_URL`, sanitasi `drive_url`/`client_docs_root_url`, hardening `serve.js`, penghapusan aset mati `assets/js/demo.js` & `assets/demo.css`, pembuangan `@latest` jsDelivr di `currency.js`, pin `pillow>=11.0,<12` di CI, dan cache-busting seragam `20261218r147`.
+  - **Pengujian & Dokumentasi (`tests/backend.test.js`, `SECURITY.md`, `CHANGELOG.md`, `DEPLOYMENT.md`, `README.md`, `prd.md`, `revisi.md`, `RetroBOT.md`, `CLASP.md`)**: Penambahan regresi lengkap `SEC-01` s.d. `SEC-21` (`ALL_116_BACKEND_TESTS: PASSED`, `14 demo tests passed`) dan pembaruan seluruh dokumen repositori.
+
+## Ringkasan Log Eksekusi Sebelumnya (`R-112` / `r146`)
 
 - **`R-112` / `r146` (Hardening Audit QA di Atas `origin/main` `r111`/`r145` & Deploy GAS `@45`)**:
   - **Backend GAS (`backend/agency-hub-backend.gs`, `BACKEND_REVISION: 2026-12-18-r112`, dideploy via `clasp` ke Version `@45`)**: Kanonisasi `lockKey` di `handleVerifyClientPin_` menjadi `'lock_prj_' + project.project_id` (`QA-01`), serta penambahan `upload_owner_token` (`PUBTOK:...`) + penegakan `FORBIDDEN` untuk mengikat kepemilikan lampiran Stage 0 publik pada `req_att_<fileId>` (`QA-06`). (Catatan: `QA-03` batas 15 MB + timeout dinamis, `QA-02` `inviteSessionToken` + `lock_inv_`, dan `QA-04` guard arsip sisi GAS sudah diterapkan pada `r111`).

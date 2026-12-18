@@ -450,6 +450,14 @@
     } catch (e) { }
   }
 
+  function clearClientPortalCaches() {
+    try {
+      Object.keys(sessionStorage).filter(k => k.indexOf('agency_hub_portal_cache_v1_') === 0).forEach(k => {
+        sessionStorage.removeItem(k);
+      });
+    } catch (e) { }
+  }
+
   function getClientDraftKey(projectId, pageKey) {
     return 'agency_hub_draft_' + (projectId || Api.HubState.projectId) + '_' + pageKey;
   }
@@ -2814,8 +2822,8 @@
       const lbl = getPageLabel(p.key, data);
       const shortLbl = getPageShortLabel(p.key, data);
       const isInvoiceNav = p.key === 'invoice' || (p.isCustom && isCustomInvoiceStage(p));
-      const ctrlId = (p.isCustom && !isInvoiceNav) ? 'page-custom-stage' : ('page-' + (isInvoiceNav ? 'invoice' : p.key));
-      return '<button type="button" role="tab" tabindex="' + (isActive ? '0' : '-1') + '" aria-selected="' + (isActive ? 'true' : 'false') + '" aria-controls="' + ctrlId + '" class="nav-tab' + (isActive ? ' active' : '') + '" data-nav-page="' + p.key + '">' +
+      const ctrlId = (p.isCustom && !isInvoiceNav) ? 'page-custom-stage' : ('page-' + (isInvoiceNav ? 'invoice' : U.escapeHtml(p.key)));
+      return '<button type="button" role="tab" tabindex="' + (isActive ? '0' : '-1') + '" aria-selected="' + (isActive ? 'true' : 'false') + '" aria-controls="' + ctrlId + '" class="nav-tab' + (isActive ? ' active' : '') + '" data-nav-page="' + U.escapeHtml(p.key) + '">' +
         '<span class="tab-dot ' + dotCls + '" aria-hidden="true"></span>' +
         '<span class="nav-tab-short">' + U.escapeHtml(shortLbl) + '</span>' +
         '<span class="nav-tab-full">' + U.escapeHtml(lbl) + '</span>' +
@@ -3031,6 +3039,7 @@
       if (statusRes && statusRes.authExpired) {
         stopClientAutoSync();
         Api.setClientToken(Api.HubState.accessToken, '');
+        clearClientPortalCaches();
         U.showToast(statusRes.error || 'Sesi portal berakhir. Masukkan kembali PIN proyek.');
         await loadPortal();
         return;
@@ -3045,6 +3054,7 @@
       if (stateRes && stateRes.authExpired) {
         stopClientAutoSync();
         Api.setClientToken(Api.HubState.accessToken, '');
+        clearClientPortalCaches();
         U.showToast(stateRes.error || 'Sesi portal berakhir. Masukkan kembali PIN proyek.');
         await loadPortal();
         return;
@@ -3862,11 +3872,12 @@
       return;
     }
     wrap.innerHTML = rows.map(doc => {
-      const canDownload = doc.drive_url && doc.sharing !== 'private';
+      const safeDocUrl = U.sanitizeHttpUrl(doc.drive_url || '');
+      const canDownload = Boolean(safeDocUrl && doc.sharing !== 'private');
       return '<div class="client-doc-row"><div><strong>' + U.escapeHtml(doc.title || doc.kind) + '</strong>' +
         '<div class="hint">' + U.escapeHtml([doc.doc_no, doc.file_name, doc.generated_at].filter(Boolean).join(' · ')) + '</div></div>' +
         (canDownload
-          ? '<a class="btn btn-sm btn-primary" href="' + U.escapeHtml(doc.drive_url) + '" target="_blank" rel="noopener noreferrer">' +
+          ? '<a class="btn btn-sm btn-primary" href="' + U.escapeHtml(safeDocUrl) + '" target="_blank" rel="noopener noreferrer">' +
               U.escapeHtml(t('doc.download_pdf', 'Unduh PDF')) + '</a>'
           : '<span class="badge badge-neutral">' + U.escapeHtml(t('doc.private_note', 'Akses unduh dokumen ini sedang ditutup studio.')) + '</span>') +
         '</div>';
@@ -4027,7 +4038,7 @@
         e.preventDefault();
         const pageKey = tabs[nextIdx].getAttribute('data-nav-page');
         switchPortalPage(pageKey);
-        const updatedTab = portalTabs.querySelector('[data-nav-page="' + pageKey + '"]');
+        const updatedTab = U.findByAttrValue(portalTabs, 'data-nav-page', pageKey);
         if (updatedTab) updatedTab.focus();
       }
     });

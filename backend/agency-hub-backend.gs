@@ -5,7 +5,7 @@
  */
 
 const BACKEND_VERSION = '2.0.0';
-const BACKEND_REVISION = '2026-12-18-r112';
+const BACKEND_REVISION = '2026-12-18-r113';
 // Angka yang tampil ke klien (SLA, masa berlaku proposal, sesi portal,
 // ambang stale) TIDAK paten di kode: nilainya diatur pengembang di
 // Workspace Pengembang -> Pengaturan, tersimpan di sheet Settings, dan
@@ -142,6 +142,13 @@ const LOCKOUT_TTL_SEC = 900;
 const MAX_CELL_CHARS = 48000;
 const MAX_POST_RAW_CHARS = 22 * 1024 * 1024;
 const SIGNATURE_INLINE_LIMIT = 40000;
+const MAX_PASSWORD_CHARS = 128;
+const MAX_PIN_CHARS = 32;
+const MAX_PASSCODE_CHARS = 128;
+const UPLOAD_RATE_GLOBAL_MAX = 25;
+const UPLOAD_RATE_OWNER_MAX = 10;
+const VERIFY_DOC_RATE_MAX = 60;
+const META_MISS_RATE_MAX = 60;
 
 const PORTAL_SHEETS = {
   SETTINGS: 'Settings',
@@ -372,6 +379,7 @@ const PROP_KEYS = {
   PASSCODE_SALT: 'PUBLIC_REQUEST_PASSCODE_SALT',
   PASSCODE_HASH: 'PUBLIC_REQUEST_PASSCODE_HASH',
   PASSCODE_ITERS: 'PUBLIC_REQUEST_PASSCODE_ITERS',
+  PIN_PEPPER: 'PIN_PEPPER',
   TARGET_SPREADSHEET_ID: 'TARGET_SPREADSHEET_ID'
 };
 
@@ -517,9 +525,6 @@ function resetAdminPassword() {
   rotateAdminSessionEpoch_(props);
   clearAuthFailures_('lock_admin_setup');
   const setupToken = issueAdminSetupToken_(props);
-  try {
-    Logger.log('Token setup admin sekali pakai: ' + setupToken);
-  } catch (e) {}
   try {
     const ui = SpreadsheetApp.getUi();
     if (ui && ui.alert) {
@@ -926,7 +931,7 @@ function generateRandomHex_(byteLen) {
   const targetChars = (byteLen || 16) * 2;
   let round = 0;
   while (raw.length < targetChars) {
-    const seed = Utilities.getUuid() + ':' + Date.now() + ':' + Math.random() + ':' + (round++);
+    const seed = Utilities.getUuid() + ':' + Utilities.getUuid() + ':' + Date.now() + ':' + Math.random() + ':' + (round++);
     raw += sha256Hex_(seed);
   }
   return raw.slice(0, targetChars);
@@ -934,13 +939,47 @@ function generateRandomHex_(byteLen) {
 
 function generatePinCode_(len) {
   const size = len || 6;
-  const hex = generateRandomHex_(size);
   let pin = '';
-  for (let i = 0; i < size; i++) {
-    const n = parseInt(hex.slice(i * 2, i * 2 + 2), 16) % 10;
-    pin += String(n);
+  let round = 0;
+  while (pin.length < size && round < 16) {
+    const hex = generateRandomHex_(Math.max(size, 8));
+    for (let i = 0; i < hex.length - 1 && pin.length < size; i += 2) {
+      const byteVal = parseInt(hex.slice(i, i + 2), 16);
+      // Rejection sampling untuk menghindari bias modulo 256 % 10
+      if (byteVal < 250) {
+        pin += String(byteVal % 10);
+      }
+    }
+    round++;
   }
   return pin;
+}
+
+function getOrCreatePinPepper_() {
+  const props = PropertiesService.getScriptProperties();
+  let pepper = String(props.getProperty(PROP_KEYS.PIN_PEPPER) || '').trim();
+  if (!pepper) {
+    pepper = generateRandomHex_(32);
+    props.setProperty(PROP_KEYS.PIN_PEPPER, pepper);
+  }
+  return pepper;
+}
+
+function hashPinWithPepper_(pin, saltHex, iterations) {
+  const iters = Math.max(100, Number(iterations) || HASH_ITERATIONS);
+  return 'PEP1:' + hashSecretIterative_(String(pin) + ':' + getOrCreatePinPepper_(), saltHex, iters);
+}
+
+function verifyPinWithPepper_(pin, saltHex, expectedHash, iterations) {
+  const cand = String(pin || '');
+  const expected = String(expectedHash || '').trim();
+  if (!cand || cand.length > MAX_PIN_CHARS || !expected) return false;
+  const iters = Math.max(100, Number(iterations) || HASH_ITERATIONS);
+  if (expected.indexOf('PEP1:') === 0) {
+    const actual = 'PEP1:' + hashSecretIterative_(cand + ':' + getOrCreatePinPepper_(), saltHex, iters);
+    return constantTimeEqual_(actual, expected);
+  }
+  return constantTimeEqual_(hashSecretIterative_(cand, saltHex, iters), expected);
 }
 
 function hashSecretIterative_(secret, saltHex, iterations) {
@@ -1196,6 +1235,7 @@ function verifyClientToken_(clientToken, skipTouch) {
     const remSec = Math.max(1, Math.min(CLIENT_SESSION_TTL_SEC, Math.floor((rec.max_expires_ms - now) / 1000)));
     cache.put(key, JSON.stringify(rec), remSec);
   }
+  rec._cache_key = key;
   return rec;
 }
 
@@ -1205,7 +1245,16 @@ function verifyIntakeToken_(intakeToken) {
   const cache = CacheService.getScriptCache();
   const key = 'int_sess_' + sha256Hex_(token);
   const rec = parseJsonSafe_(cache.get(key), null);
-  return Boolean(rec && rec.created_at_ms);
+  if (!rec || !rec.created_at_ms) return false;
+  const expectedPassHash = String(PropertiesService.getScriptProperties().getProperty(PROP_KEYS.PASSCODE_HASH) || '').trim();
+  if (expectedPassHash) {
+    const expectedVer = sha256Hex_(expectedPassHash).slice(0, 16);
+    if (!rec.passcode_ver || !constantTimeEqual_(String(rec.passcode_ver), expectedVer)) {
+      cache.remove(key);
+      return false;
+    }
+  }
+  return true;
 }
 
 function readOrInitSyncVersion_(cacheKey) {
@@ -1403,8 +1452,8 @@ function isValidIsoDateTime_(val) {
 function hashInvitePinRecord_(plainPin) {
   const clean = String(plainPin || '').trim();
   if (!clean) return '';
-  const salt = generateRandomHex_(16);
-  const hash = hashSecretIterative_(clean, salt, HASH_ITERATIONS);
+  const salt = 'pep1_' + generateRandomHex_(14);
+  const hash = hashSecretIterative_(clean + ':' + getOrCreatePinPepper_(), salt, HASH_ITERATIONS);
   return 'PINV2:' + salt + ':' + HASH_ITERATIONS + ':' + hash;
 }
 
@@ -1412,14 +1461,15 @@ function verifyInvitePinValue_(storedVal, candidatePin) {
   const stored = String(storedVal || '').trim();
   if (!stored) return true;
   const cand = String(candidatePin || '').trim();
-  if (!cand) return false;
+  if (!cand || cand.length > MAX_PIN_CHARS) return false;
   if (stored.indexOf('PINV2:') === 0) {
     const parts = stored.split(':');
     if (parts.length !== 4) return false;
     const salt = parts[1];
     const iters = Math.max(1, Number(parts[2]) || HASH_ITERATIONS);
     const expected = parts[3];
-    return constantTimeEqual_(hashSecretIterative_(cand, salt, iters), expected);
+    const secretInput = salt.indexOf('pep1_') === 0 ? (cand + ':' + getOrCreatePinPepper_()) : cand;
+    return constantTimeEqual_(hashSecretIterative_(secretInput, salt, iters), expected);
   }
   return constantTimeEqual_(stored, cand);
 }
@@ -1435,24 +1485,49 @@ function issueInviteSession_(invite) {
     created_at_ms: nowMs,
     max_expires_ms: nowMs + INVITE_SESSION_MAX_MS
   };
-  cache.put('invsess_' + token, JSON.stringify(payload), INVITE_SESSION_TTL_SEC);
+  cache.put('invsess_' + sha256Hex_(token), JSON.stringify(payload), INVITE_SESSION_TTL_SEC);
   return token;
 }
 
 function verifyInviteSession_(inviteSessionToken, expectedInvite) {
   const t = String(inviteSessionToken || '').trim();
   if (!t || !expectedInvite) return false;
-  const raw = CacheService.getScriptCache().get('invsess_' + t);
+  const raw = CacheService.getScriptCache().get('invsess_' + sha256Hex_(t));
   if (!raw) return false;
   const rec = parseJsonSafe_(raw, null);
   if (!rec || !rec.invite_code || !rec.invite_token) return false;
   if (!rec.max_expires_ms || Date.now() >= Number(rec.max_expires_ms)) return false;
   if (rec.created_at_ms && (rec.created_at_ms > Date.now() || (rec.max_expires_ms - rec.created_at_ms) > INVITE_SESSION_MAX_MS)) return false;
-  if (rec.pin_ver) {
+  if (expectedInvite.has_invite_pin) {
     const expectedPinVer = expectedInvite.invite_pin_hash ? sha256Hex_(expectedInvite.invite_pin_hash).slice(0, 16) : '';
-    if (!expectedPinVer || !constantTimeEqual_(String(rec.pin_ver), expectedPinVer)) return false;
+    if (!rec.pin_ver || !expectedPinVer || !constantTimeEqual_(String(rec.pin_ver), expectedPinVer)) return false;
   }
   return rec.invite_code === expectedInvite.invite_code && constantTimeEqual_(rec.invite_token, expectedInvite.invite_token);
+}
+
+function verifyInvitePinWithLockoutInLock_(invite, candidatePin) {
+  const lockKey = 'lock_inv_' + invite.invite_code;
+  const lockState = checkLockout_(lockKey);
+  if (lockState.locked) {
+    return {
+      ok: false,
+      locked: true,
+      retry_after_sec: lockState.retry_after_sec
+    };
+  }
+  const cand = String(candidatePin || '').trim();
+  if (!cand) {
+    return { ok: false, missing: true, remaining_attempts: LOCKOUT_MAX_FAILS };
+  }
+  if (cand.length > MAX_PIN_CHARS || !verifyInvitePinValue_(invite.invite_pin_hash, cand)) {
+    const fail = recordAuthFailure_(lockKey);
+    if (fail.locked) {
+      return { ok: false, locked: true, retry_after_sec: fail.retry_after_sec };
+    }
+    return { ok: false, pinInvalid: true, remaining_attempts: fail.remaining_attempts };
+  }
+  clearAuthFailures_(lockKey);
+  return { ok: true };
 }
 
 function defaultDeveloperBank_() {
@@ -4125,6 +4200,7 @@ function normalizeGeneratedDocuments_(raw) {
     if (GENERATED_DOC_KINDS.indexOf(kind) < 0) return;
     const sharing = ['link_view', 'private', 'client_email'].indexOf(asString_(d.sharing).trim()) >= 0
       ? asString_(d.sharing).trim() : 'private';
+    const normalizedUrl = sanitizeHttpUrl_(d.drive_url || '', false);
     out.push({
       id: sanitizeSingleLine_(d.id || '', 64),
       kind: kind,
@@ -4132,7 +4208,7 @@ function normalizeGeneratedDocuments_(raw) {
       title: sanitizeSingleLine_(d.title || '', 160),
       file_name: sanitizeSingleLine_(d.file_name || '', 180),
       drive_file_id: sanitizeSingleLine_(d.drive_file_id || '', 120).replace(/[^A-Za-z0-9_-]/g, ''),
-      drive_url: sanitizeSingleLine_(d.drive_url || '', 500),
+      drive_url: normalizedUrl,
       folder_name: sanitizeSingleLine_(d.folder_name || GENERATED_DOC_FOLDERS[kind], 80),
       version: Math.max(1, Math.round(asNumber_(d.version, 1))),
       sharing: sharing,
@@ -4422,7 +4498,7 @@ function initializePortalSpreadsheet_(ss) {
     if (!existingHash) {
       const pinToHash = oldPin.length >= 6 ? oldPin : generatePinCode_(6);
       const salt = generateRandomHex_(16);
-      const hash = hashSecretIterative_(pinToHash, salt, HASH_ITERATIONS);
+      const hash = hashPinWithPepper_(pinToHash, salt, HASH_ITERATIONS);
       projSheet.getRange(i + 1, pSaltCol).setValue(salt);
       projSheet.getRange(i + 1, pHashCol).setValue(hash);
     }
@@ -4444,9 +4520,6 @@ function setupAgencyHubDatabase() {
     let setupToken = '';
     if (!props.getProperty(PROP_KEYS.ADMIN_PASS_HASH)) {
       setupToken = issueAdminSetupToken_(props);
-      try {
-        Logger.log('Token setup admin sekali pakai: ' + setupToken);
-      } catch (e) {}
       try {
         const ui = SpreadsheetApp.getUi();
         if (ui && ui.alert) {
@@ -4995,7 +5068,12 @@ function resolveAdminEmail_(settings) {
   }
 }
 
-function resolvePrimaryStudioEmail_(settings) {
+function resolvePrimaryStudioEmail_(settings, allowEffectiveFallback) {
+  const custom = normalizeAdminEmailList_(settings && settings.ADMIN_EMAIL);
+  if (custom.ok && custom.value) {
+    return String(custom.value).split(/[,;]+/)[0].trim();
+  }
+  if (!allowEffectiveFallback) return '';
   const resolved = resolveAdminEmail_(settings);
   if (!resolved) return '';
   return String(resolved).split(/[,;]+/)[0].trim();
@@ -5058,7 +5136,8 @@ function sendTelegramText_(settings, text) {
     return resp.getResponseCode() === 200 ? 'SENT' : ('HTTP_' + resp.getResponseCode());
   } catch (err) {
     const safeMsg = String(err && err.message ? err.message : err).replace(/bot[0-9]+:[A-Za-z0-9_-]+/gi, 'bot[REDACTED]');
-    return 'ERROR: ' + safeMsg;
+    try { Logger.log('sendTelegramText error: ' + safeMsg); } catch (e) {}
+    return 'ERROR_TELEGRAM';
   }
 }
 
@@ -5142,7 +5221,8 @@ function sendLeadEmails_(settings, lead) {
     if (clientCopySent) return 'SENT_CLIENT_COPY_ONLY';
     return recipient ? 'NO_CLIENT_EMAIL' : 'NO_ADMIN_EMAIL';
   } catch (err) {
-    return 'ERROR: ' + err.message;
+    try { Logger.log('sendLeadEmails error: ' + (err && err.message ? err.message : err)); } catch (e) {}
+    return 'ERROR_SEND';
   }
 }
 
@@ -5185,7 +5265,8 @@ function sendSubmissionEmails_(settings, info) {
     if (clientCopySent) return 'SENT_CLIENT_COPY_ONLY';
     return recipient ? 'NO_CLIENT_EMAIL' : 'NO_ADMIN_EMAIL';
   } catch (err) {
-    return 'ERROR: ' + err.message;
+    try { Logger.log('sendSubmissionEmails error: ' + (err && err.message ? err.message : err)); } catch (e) {}
+    return 'ERROR_SEND';
   }
 }
 
@@ -5255,7 +5336,8 @@ function sendInvoiceReceiptToClient_(settings, project, inv) {
     });
     return 'SENT';
   } catch (err) {
-    return 'ERROR: ' + err.message;
+    try { Logger.log('sendInvoiceReceipt error: ' + (err && err.message ? err.message : err)); } catch (e) {}
+    return 'ERROR_SEND';
   }
 }
 
@@ -5276,6 +5358,10 @@ function handleGetAuthStatus_() {
 }
 
 function handleAdminSetupPassword_(body) {
+  const prePassword = String((body && body.password) || '');
+  if (prePassword.length > MAX_PASSWORD_CHARS) {
+    return errOut_('VALIDATION', 'Password maksimal ' + MAX_PASSWORD_CHARS + ' karakter.');
+  }
   return withScriptLock_(function () {
     const props = PropertiesService.getScriptProperties();
     if (props.getProperty(PROP_KEYS.ADMIN_PASS_HASH)) {
@@ -5363,6 +5449,10 @@ function handleAdminSetupPassword_(body) {
 }
 
 function handleAdminLogin_(body) {
+  const prePassword = String((body && body.password) || '');
+  if (prePassword.length > MAX_PASSWORD_CHARS) {
+    return errOut_('VALIDATION', 'Password maksimal ' + MAX_PASSWORD_CHARS + ' karakter.');
+  }
   // Auth check under the script lock; the optional overview payload is built
   // AFTER the lock is released so a slow overview never blocks other writes.
   // includeOverview saves the frontend a second Apps Script round-trip
@@ -5430,6 +5520,11 @@ function handleAdminChangePassword_(body) {
   if (!verifyAdminToken_(body.adminToken)) {
     return errOut_('AUTH_EXPIRED', 'Sesi pengembang telah berakhir. Silakan masuk ulang.', { authExpired: true });
   }
+  const preCur = String((body && body.currentPassword) || '');
+  const preNext = String((body && body.newPassword) || '');
+  if (preCur.length > MAX_PASSWORD_CHARS || preNext.length > MAX_PASSWORD_CHARS) {
+    return errOut_('VALIDATION', 'Password maksimal ' + MAX_PASSWORD_CHARS + ' karakter.');
+  }
   return withScriptLock_(function () {
     const props = PropertiesService.getScriptProperties();
     const expectedHash = props.getProperty(PROP_KEYS.ADMIN_PASS_HASH);
@@ -5476,15 +5571,21 @@ function isPasscodeActive_() {
 }
 
 function handleVerifyRequestPasscode_(body) {
+  const preProvided = String((body && body.passcode) || '').trim();
+  if (preProvided.length > MAX_PASSCODE_CHARS) {
+    return errOut_('VALIDATION', 'Kode akses maksimal ' + MAX_PASSCODE_CHARS + ' karakter.');
+  }
   return withScriptLock_(function () {
+    const settings = getSettingsMap_();
+    if (!asBool_(settings.PUBLIC_REQUEST_ENABLED, true)) {
+      return errOut_('VALIDATION', 'Formulir permintaan proyek umum sedang dinonaktifkan.');
+    }
     const props = PropertiesService.getScriptProperties();
     const expectedHash = props.getProperty(PROP_KEYS.PASSCODE_HASH);
     const salt = props.getProperty(PROP_KEYS.PASSCODE_SALT);
     const iters = Number(props.getProperty(PROP_KEYS.PASSCODE_ITERS)) || HASH_ITERATIONS;
     if (!expectedHash || !salt) {
-      const tok = generateRandomHex_(24);
-      CacheService.getScriptCache().put('int_sess_' + sha256Hex_(tok), JSON.stringify({ created_at_ms: Date.now() }), INTAKE_SESSION_TTL_SEC);
-      return { ok: true, backend_version: BACKEND_VERSION, intakeToken: tok, expires_in: INTAKE_SESSION_TTL_SEC };
+      return errOut_('VALIDATION', 'Kode akses formulir belum diaktifkan.');
     }
 
     const lockState = checkLockout_('lock_passcode');
@@ -5495,7 +5596,7 @@ function handleVerifyRequestPasscode_(body) {
       });
     }
 
-    const provided = String(body.passcode || '').trim();
+    const provided = preProvided;
     const actualHash = hashSecretIterative_(provided, salt, iters);
     if (!constantTimeEqual_(actualHash, expectedHash)) {
       const fail = recordAuthFailure_('lock_passcode');
@@ -5512,7 +5613,11 @@ function handleVerifyRequestPasscode_(body) {
 
     clearAuthFailures_('lock_passcode');
     const intakeToken = generateRandomHex_(24);
-    CacheService.getScriptCache().put('int_sess_' + sha256Hex_(intakeToken), JSON.stringify({ created_at_ms: Date.now() }), INTAKE_SESSION_TTL_SEC);
+    const passVer = sha256Hex_(expectedHash).slice(0, 16);
+    CacheService.getScriptCache().put('int_sess_' + sha256Hex_(intakeToken), JSON.stringify({
+      created_at_ms: Date.now(),
+      passcode_ver: passVer
+    }), INTAKE_SESSION_TTL_SEC);
     return {
       ok: true,
       backend_version: BACKEND_VERSION,
@@ -5544,28 +5649,16 @@ function handleGetRequestConfig_(body) {
     if (invite.has_invite_pin) {
       const sessOk = verifyInviteSession_(inviteSessionToken, invite);
       if (!sessOk) {
-        const lockKey = 'lock_inv_' + invite.invite_code;
-        const lockState = checkLockout_(lockKey);
-        if (lockState.locked) {
-          return errOut_('LOCKED', 'Terlalu banyak percobaan PIN undangan gagal. Coba lagi dalam ' + Math.ceil(lockState.retry_after_sec / 60) + ' menit.', {
-            locked: true,
-            requires_invite_pin: true,
-            retry_after_sec: lockState.retry_after_sec
-          });
-        }
-        const candidatePin = String((body && (body.invitePin || body.pin)) || '').trim();
-        if (!candidatePin || !verifyInvitePinValue_(invite.invite_pin_hash, candidatePin)) {
-          let rem = 5;
-          if (candidatePin) {
-            const fail = recordAuthFailure_(lockKey);
-            if (fail.locked) {
-              return errOut_('LOCKED', 'Terlalu banyak percobaan PIN undangan salah. Coba lagi nanti.', {
-                locked: true,
-                requires_invite_pin: true,
-                retry_after_sec: fail.retry_after_sec
-              });
-            }
-            rem = fail.remaining_attempts;
+        const pinCheck = withScriptLock_(function () {
+          return verifyInvitePinWithLockoutInLock_(invite, body && (body.invitePin || body.pin));
+        });
+        if (!pinCheck.ok) {
+          if (pinCheck.locked) {
+            return errOut_('LOCKED', 'Terlalu banyak percobaan PIN undangan gagal. Coba lagi dalam ' + Math.ceil(pinCheck.retry_after_sec / 60) + ' menit.', {
+              locked: true,
+              requires_invite_pin: true,
+              retry_after_sec: pinCheck.retry_after_sec
+            });
           }
           return {
             ok: true,
@@ -5577,15 +5670,14 @@ function handleGetRequestConfig_(body) {
             requires_passcode: false,
             requires_invite_pin: true,
             invite_pin_verified: false,
-            pinInvalid: Boolean(candidatePin),
-            remaining_attempts: rem,
+            pinInvalid: Boolean(pinCheck.pinInvalid),
+            remaining_attempts: pinCheck.remaining_attempts,
             max_upload_mb: maxUploadMb,
             client_numbers: getClientNumbers_(settings),
             blueprints: [],
             invite: null
           };
         }
-        clearAuthFailures_(lockKey);
       }
     }
     if (!inviteSessionToken || !verifyInviteSession_(inviteSessionToken, invite)) {
@@ -5713,10 +5805,35 @@ function verifyRequestAttachmentCaller_(body, settings) {
     }
     if (invite.has_invite_pin) {
       const invSessOk = verifyInviteSession_(body && body.inviteSessionToken, invite);
-      const pinArg = String((body && (body.invitePin || body.pin)) || '').trim();
-      const pinOk = pinArg ? verifyInvitePinValue_(invite.invite_pin_hash, pinArg) : false;
-      if (!invSessOk && !pinOk) {
-        return { ok: false, err: errOut_('AUTH_EXPIRED', 'PIN undangan belum terverifikasi.', { authExpired: true, requires_invite_pin: true }) };
+      if (!invSessOk) {
+        const pinArg = String((body && (body.invitePin || body.pin)) || '').trim();
+        if (!pinArg) {
+          return { ok: false, err: errOut_('AUTH_EXPIRED', 'PIN undangan belum terverifikasi.', { authExpired: true, requires_invite_pin: true }) };
+        }
+        const pinCheck = withScriptLock_(function () {
+          return verifyInvitePinWithLockoutInLock_(invite, pinArg);
+        });
+        if (!pinCheck.ok) {
+          if (pinCheck.locked) {
+            return {
+              ok: false,
+              err: errOut_('LOCKED', 'Terlalu banyak percobaan PIN undangan gagal. Coba lagi dalam ' + Math.ceil(pinCheck.retry_after_sec / 60) + ' menit.', {
+                locked: true,
+                requires_invite_pin: true,
+                retry_after_sec: pinCheck.retry_after_sec
+              })
+            };
+          }
+          return {
+            ok: false,
+            err: errOut_('AUTH_EXPIRED', 'PIN undangan tidak sesuai.', {
+              authExpired: true,
+              requires_invite_pin: true,
+              pinInvalid: true,
+              remaining_attempts: pinCheck.remaining_attempts
+            })
+          };
+        }
       }
     }
   } else {
@@ -5742,11 +5859,57 @@ function verifyRequestAttachmentCaller_(body, settings) {
   return { ok: true, invite: invite, ownerKey: ownerKey, uploadOwnerToken: uploadOwnerToken };
 }
 
+function checkStage0UploadThrottle_(ownerKey, isInvited) {
+  const cache = CacheService.getScriptCache();
+  const now = Date.now();
+  if (!isInvited) {
+    const gRec = parseJsonSafe_(cache.get('throttle_att_global'), null);
+    if (gRec && (now - gRec.window_start_ms) < 10 * 60 * 1000 && gRec.count >= UPLOAD_RATE_GLOBAL_MAX) {
+      return 'Terlalu banyak unggahan lampiran sementara. Silakan tunggu beberapa menit.';
+    }
+  }
+  if (ownerKey) {
+    const oKey = 'throttle_att_owner_' + sha256Hex_(ownerKey).slice(0, 24);
+    const oRec = parseJsonSafe_(cache.get(oKey), null);
+    if (oRec && (now - oRec.window_start_ms) < 60 * 60 * 1000 && oRec.count >= UPLOAD_RATE_OWNER_MAX) {
+      return 'Jumlah unggahan lampiran pada sesi ini sudah mencapai batas (' + UPLOAD_RATE_OWNER_MAX + ' berkas).';
+    }
+  }
+  return '';
+}
+
+function recordStage0UploadThrottle_(ownerKey, isInvited) {
+  const cache = CacheService.getScriptCache();
+  const now = Date.now();
+  if (!isInvited) {
+    let gRec = parseJsonSafe_(cache.get('throttle_att_global'), null);
+    if (!gRec || (now - gRec.window_start_ms) >= 10 * 60 * 1000) {
+      gRec = { window_start_ms: now, count: 0 };
+    }
+    gRec.count += 1;
+    cache.put('throttle_att_global', JSON.stringify(gRec), 600);
+  }
+  if (ownerKey) {
+    const oKey = 'throttle_att_owner_' + sha256Hex_(ownerKey).slice(0, 24);
+    let oRec = parseJsonSafe_(cache.get(oKey), null);
+    if (!oRec || (now - oRec.window_start_ms) >= 60 * 60 * 1000) {
+      oRec = { window_start_ms: now, count: 0 };
+    }
+    oRec.count += 1;
+    cache.put(oKey, JSON.stringify(oRec), 3600);
+  }
+}
+
 function handleUploadRequestAttachment_(body) {
   const settings = getSettingsMap_();
   const auth = verifyRequestAttachmentCaller_(body, settings);
   if (!auth.ok) return auth.err;
   const invite = auth.invite;
+  const preThrottleKey = auth.ownerKey || ('OPEN:' + sanitizeSingleLine_(body.clientName || body.clientEmail || 'anon', 64));
+  const uploadThrottleErr = checkStage0UploadThrottle_(preThrottleKey, Boolean(invite));
+  if (uploadThrottleErr) {
+    return errOut_('RATE_LIMITED', uploadThrottleErr);
+  }
   const maxMb = getClampedMaxUploadMb_(settings);
 
   let mimeType = String(body.mimeType || body.mime_type || '').trim().toLowerCase();
@@ -5814,6 +5977,7 @@ function handleUploadRequestAttachment_(body) {
     owner_key: finalOwnerKey,
     uploaded_at: uploadedAt
   }), INTAKE_SESSION_TTL_SEC);
+  recordStage0UploadThrottle_(preThrottleKey, Boolean(invite));
 
   return {
     ok: true,
@@ -5970,11 +6134,6 @@ function handleSubmitProjectRequest_(body) {
   if (sizeErr) return errOut_('VALIDATION', sizeErr);
 
   const lockOutcome = withScriptLock_(function () {
-    const throttleErr = checkStage0Throttle_(clientEmail);
-    if (throttleErr) {
-      return errOut_('RATE_LIMITED', throttleErr);
-    }
-
     let invite = null;
     if (inviteToken) {
       invite = findInviteByToken_(inviteToken);
@@ -5986,13 +6145,34 @@ function handleSubmitProjectRequest_(body) {
       }
       if (invite.has_invite_pin) {
         const invSessOk = verifyInviteSession_(body.inviteSessionToken, invite);
-        const pinArg = String(body.invitePin || body.pin || '').trim();
-        const pinOk = pinArg ? verifyInvitePinValue_(invite.invite_pin_hash, pinArg) : false;
-        if (!invSessOk && !pinOk) {
-          return errOut_('AUTH_EXPIRED', 'PIN undangan belum terverifikasi.', { authExpired: true, requires_invite_pin: true });
+        if (!invSessOk) {
+          const pinArg = String(body.invitePin || body.pin || '').trim();
+          if (!pinArg) {
+            return errOut_('AUTH_EXPIRED', 'PIN undangan belum terverifikasi.', { authExpired: true, requires_invite_pin: true });
+          }
+          const pinCheck = verifyInvitePinWithLockoutInLock_(invite, pinArg);
+          if (!pinCheck.ok) {
+            if (pinCheck.locked) {
+              return errOut_('LOCKED', 'Terlalu banyak percobaan PIN undangan gagal. Coba lagi dalam ' + Math.ceil(pinCheck.retry_after_sec / 60) + ' menit.', {
+                locked: true,
+                requires_invite_pin: true,
+                retry_after_sec: pinCheck.retry_after_sec
+              });
+            }
+            return errOut_('AUTH_EXPIRED', 'PIN undangan tidak sesuai.', {
+              authExpired: true,
+              requires_invite_pin: true,
+              pinInvalid: true,
+              remaining_attempts: pinCheck.remaining_attempts
+            });
+          }
         }
       }
     } else {
+      const throttleErr = checkStage0Throttle_(clientEmail);
+      if (throttleErr) {
+        return errOut_('RATE_LIMITED', throttleErr);
+      }
       if (!enabled) return errOut_('VALIDATION', 'Formulir permintaan proyek umum sedang dinonaktifkan.');
       if (passcodeRequired && !verifyIntakeToken_(intakeToken)) {
         return errOut_('AUTH_EXPIRED', 'Sesi kode akses tidak valid atau berakhir.', { authExpired: true, requiresPasscode: true });
@@ -6082,8 +6262,15 @@ function handleSubmitProjectRequest_(body) {
       invSheet.getRange(invite.rowIndex, colIdx_(invCol, 'used_at', COL_AH_INVITES.USED_AT) + 1).setValue(now);
     }
 
-    recordStage0Throttle_(clientEmail);
+    if (!invite) {
+      recordStage0Throttle_(clientEmail);
+    }
     SpreadsheetApp.flush();
+    for (let j = 0; j < verifiedAtts.length; j++) {
+      if (verifiedAtts[j] && verifiedAtts[j].drive_file_id) {
+        cache.remove('req_att_' + verifiedAtts[j].drive_file_id);
+      }
+    }
     return {
       ok: true,
       request_id: requestId,
@@ -6454,8 +6641,9 @@ function validateClientPinVersion_(sess, project, clientToken) {
     ok = Boolean(rec && rec.hash && !rec.revoked_at_ms && sess.magic_ver &&
       constantTimeEqual_(String(sess.magic_ver), magicLinkVer_(rec)));
   }
-  if (!ok && clientToken) {
-    CacheService.getScriptCache().remove('cli_sess_' + sha256Hex_(String(clientToken).trim()));
+  if (!ok) {
+    const cKey = clientToken ? ('cli_sess_' + sha256Hex_(String(clientToken).trim())) : (sess && sess._cache_key ? String(sess._cache_key) : '');
+    if (cKey) CacheService.getScriptCache().remove(cKey);
   }
   return ok;
 }
@@ -6465,9 +6653,23 @@ function handleGetPortalMeta_(body) {
   const agencyName = sanitizeAgencyName_(settings.AGENCY_NAME);
   const agencyTagline = sanitizeSingleLine_(settings.AGENCY_TAGLINE || 'Client Request & Project Delivery Portal', 120);
   const accessToken = String(body.accessToken || '').trim();
+  const cache = CacheService.getScriptCache();
+  const nowMs = Date.now();
+  const missRec = parseJsonSafe_(cache.get('throttle_meta_nf'), null);
+  if (missRec && (nowMs - missRec.window_start_ms) < 10 * 60 * 1000 && missRec.count >= META_MISS_RATE_MAX) {
+    return errOut_('RATE_LIMITED', 'Terlalu banyak pencarian portal gagal. Coba kembali beberapa menit lagi.');
+  }
   const project = findProjectByAccessToken_(accessToken);
+  const disabledBySlugOptOut = Boolean(project && project.project_config && project.project_config.disable_slug_lookup &&
+    !(project.access_token && constantTimeEqual_(project.access_token, accessToken)));
 
-  if (!project) {
+  if (!project || disabledBySlugOptOut) {
+    let nextMiss = missRec;
+    if (!nextMiss || (nowMs - nextMiss.window_start_ms) >= 10 * 60 * 1000) {
+      nextMiss = { window_start_ms: nowMs, count: 0 };
+    }
+    nextMiss.count += 1;
+    cache.put('throttle_meta_nf', JSON.stringify(nextMiss), 600);
     return errOut_('NOT_FOUND', 'Link portal proyek tidak ditemukan atau sudah tidak berlaku.', { notFound: true, agency_name: agencyName });
   }
   if (!project.is_portal_active) {
@@ -6480,7 +6682,6 @@ function handleGetPortalMeta_(body) {
     project_id: project.project_id,
     client_name: project.client_name,
     brand_name: (project.project_config && project.project_config.brand_name) || '',
-    updated_at: project.updated_at || '',
     agency_name: agencyName,
     agency_tagline: agencyTagline,
     client_numbers: getClientNumbers_(settings)
@@ -6488,6 +6689,10 @@ function handleGetPortalMeta_(body) {
 }
 
 function handleVerifyClientPin_(body) {
+  const prePin = String((body && (body.clientPin || body.pin)) || '').trim();
+  if (prePin.length > MAX_PIN_CHARS) {
+    return errOut_('VALIDATION', 'PIN maksimal ' + MAX_PIN_CHARS + ' karakter.');
+  }
   let unlockedSettings = null;
   let unlockedProject = null;
   const authRes = withScriptLock_(function () {
@@ -6512,12 +6717,11 @@ function handleVerifyClientPin_(body) {
       });
     }
 
-    const providedPin = String(body.clientPin || body.pin || '').trim();
+    const providedPin = prePin;
     if (!project.access_pin_hash || !project.access_pin_salt) {
       return errOut_('VALIDATION', 'PIN proyek belum disetel. Hubungi studio pengembang untuk reset PIN.');
     }
-    const actualHash = hashSecretIterative_(providedPin, project.access_pin_salt, HASH_ITERATIONS);
-    if (!constantTimeEqual_(actualHash, project.access_pin_hash)) {
+    if (!verifyPinWithPepper_(providedPin, project.access_pin_salt, project.access_pin_hash, HASH_ITERATIONS)) {
       const fail = recordAuthFailure_(lockKey);
       if (fail.locked) {
         return errOut_('LOCKED', 'Terlalu banyak percobaan salah. Portal dikunci 15 menit.', {
@@ -6575,7 +6779,7 @@ function handleVerifyMagicLink_(body) {
       return errOut_('PORTAL_DISABLED', 'Portal proyek ini sedang dinonaktifkan oleh pengembang.', { portalDisabled: true, agency_name: agencyName });
     }
 
-    const lockKey = 'lock_magic_' + sha256Hex_(accessToken).slice(0, 24);
+    const lockKey = 'lock_magic_' + project.project_id;
     const lockState = checkLockout_(lockKey);
     if (lockState.locked) {
       return errOut_('LOCKED', 'Terlalu banyak percobaan link salah. Coba lagi dalam ' + Math.ceil(lockState.retry_after_sec / 60) + ' menit.', {
@@ -6710,6 +6914,38 @@ function buildPortalPayload_(settings, project, requestedPage, isPreview) {
     dataBrandVal ? 'data' : (propBrandVal ? 'proposal' : '')
   );
 
+  if (!isPreview && workProject.project_config && Array.isArray(workProject.project_config.generated_documents)) {
+    const latestByKey = {};
+    workProject.project_config.generated_documents.forEach(function (d) {
+      if (!d || typeof d !== 'object') return;
+      const k = String(d.kind || '') + '|' + String(d.invoice_no || d.doc_no || '');
+      if (!latestByKey[k] || (Number(d.version) || 0) >= (Number(latestByKey[k].version) || 0)) {
+        latestByKey[k] = d;
+      }
+    });
+    workProject.project_config.generated_documents = Object.keys(latestByKey).map(function (k) {
+      const d = latestByKey[k];
+      const isPrivate = d.sharing === 'private';
+      return {
+        id: d.id,
+        kind: d.kind,
+        doc_no: d.doc_no,
+        title: d.title,
+        file_name: d.file_name,
+        drive_url: isPrivate ? '' : sanitizeHttpUrl_(d.drive_url || '', false),
+        folder_name: d.folder_name,
+        version: d.version,
+        sharing: d.sharing,
+        generated_at: d.generated_at,
+        generated_by: d.generated_by,
+        invoice_no: d.invoice_no,
+        project_name: d.project_name,
+        status_label: d.status_label,
+        status_label_en: d.status_label_en
+      };
+    });
+  }
+
   return {
     ok: true,
     backend_version: BACKEND_VERSION,
@@ -6842,7 +7078,7 @@ function handleSaveSubmission_(body) {
 
   const pageKey = String(body.pageKey || body.page_key || '').trim().toLowerCase();
   const mode = String(body.mode || 'SUBMIT').toUpperCase() === 'DRAFT' ? 'DRAFT' : 'SUBMIT';
-  if (VALID_PAGES.indexOf(pageKey) === -1) {
+  if (VALID_PAGES.indexOf(pageKey) === -1 || pageKey === 'kickoff' || pageKey === 'invoice') {
     return errOut_('VALIDATION', 'Halaman tidak valid.');
   }
   if (body.payload !== undefined && body.payload !== null && (typeof body.payload !== 'object' || Array.isArray(body.payload))) {
@@ -6887,11 +7123,18 @@ function handleSaveSubmission_(body) {
     }
     const sigMime = sigMatch[1].toLowerCase() === 'image/jpg' ? 'image/jpeg' : sigMatch[1].toLowerCase();
     const sigB64 = sigMatch[2];
+    const sigMaxBytes = Math.min(5, getClampedMaxUploadMb_(settings)) * 1024 * 1024;
+    if (Math.ceil(sigB64.length * 3 / 4) > sigMaxBytes + 4) {
+      return errOut_('VALIDATION', 'Ukuran gambar tanda tangan melebihi batas maksimum.');
+    }
     let sigBytes;
     try {
       sigBytes = Utilities.base64Decode(sigB64);
     } catch (e) {
       return errOut_('VALIDATION', 'Gagal membaca data tanda tangan.');
+    }
+    if (sigBytes.length > sigMaxBytes) {
+      return errOut_('VALIDATION', 'Ukuran gambar tanda tangan melebihi batas maksimum.');
     }
     if (!verifyMagicBytes_(sigBytes, sigMime)) {
       return errOut_('VALIDATION', 'Data biner tanda tangan tidak valid.');
@@ -6922,6 +7165,15 @@ function handleSaveSubmission_(body) {
     }
   }
 
+  const signatureName = sanitizeSingleLine_(body.signatureName || (payloadObj && payloadObj.signatureTypedName) || '', 120);
+  if (pageKey === 'proposal' && mode === 'SUBMIT') {
+    if (payloadObj.agreed !== true) {
+      return errOut_('VALIDATION', 'Centang persetujuan Proposal & Syarat Ketentuan sebelum mengirim final.');
+    }
+    if (!pendingSigInfo && !sigStoredInDrive && !signatureName) {
+      return errOut_('VALIDATION', 'Tanda tangan atau nama penandatangan wajib dilengkapi sebelum persetujuan final.');
+    }
+  }
   let payloadJson = JSON.stringify(payloadObj);
 
   // Allocate sequential ID under micro-lock, do Drive I/O outside lock if needed, then write atomically
@@ -6932,6 +7184,9 @@ function handleSaveSubmission_(body) {
     if (!validateClientPinVersion_(sess, p)) return errOut_('AUTH_EXPIRED', 'PIN portal telah diperbarui.', { authExpired: true });
     if (p.project_config && p.project_config.is_archived) {
       return errOut_('VALIDATION', 'Proyek ini sudah berstatus Arsip Selesai (hanya-baca).');
+    }
+    if (p.active_pages[pageKey] !== true) {
+      return errOut_('VALIDATION', 'Halaman ini sedang dinonaktifkan oleh pengembang.');
     }
     const ss = getPortalSpreadsheet_();
     const subSheet = ensureSheet_(ss, PORTAL_SHEETS.SUBMISSIONS, HEADERS_SUBMISSIONS);
@@ -6958,9 +7213,10 @@ function handleSaveSubmission_(body) {
   if (cellErr) return errOut_('VALIDATION', cellErr);
 
   const clientName = sanitizeSingleLine_(body.clientName || preProject.client_name || '', 120);
-  const clientEmail = sanitizeSingleLine_(body.clientEmail || preProject.client_email || '', 120);
+  const registeredClientEmail = sanitizeSingleLine_(preProject.client_email || '', 120);
+  const submittedClientEmail = sanitizeSingleLine_(body.clientEmail || preProject.client_email || '', 120);
+  const clientEmail = submittedClientEmail;
   const summaryText = String(body.summaryText || '').trim().slice(0, 8000);
-  const signatureName = sanitizeSingleLine_(body.signatureName || (payloadObj && payloadObj.signatureTypedName) || '', 120);
 
   const writeRes = withScriptLock_(function () {
     const project = findProjectByAccessToken_(sess.access_token);
@@ -7062,7 +7318,7 @@ function handleSaveSubmission_(body) {
     pageKey: pageKey,
     mode: mode,
     clientName: clientName,
-    clientEmail: clientEmail,
+    clientEmail: registeredClientEmail,
     summaryText: summaryText,
     timestamp: timestamp
   };
@@ -7494,6 +7750,9 @@ function handleUpdateClientAsset_(body) {
         if (!isAdmin && (curCat === 'deliverable' || curCat === 'payment_proof')) {
           return errOut_('VALIDATION', 'Berkas ini hanya dapat diubah oleh pengembang.');
         }
+        if (!isAdmin && (!project.active_pages || project.active_pages.data !== true)) {
+          return errOut_('VALIDATION', 'Halaman pengumpulan data & aset sedang dinonaktifkan.');
+        }
         const nextCat = hasCat ? targetCategory : curCat;
         const mime = asString_(r[mimeIdx]).trim();
         const curName = asString_(r[nameIdx]).trim();
@@ -7566,6 +7825,9 @@ function handleDeleteClientAsset_(body) {
         const curCat = (asString_(rows[i][catIdx]).trim().toLowerCase() || 'general');
         if (!isAdmin && (curCat === 'deliverable' || curCat === 'payment_proof')) {
           return errOut_('VALIDATION', 'Berkas ini hanya dapat dihapus oleh pengembang.');
+        }
+        if (!isAdmin && (!project.active_pages || project.active_pages.data !== true)) {
+          return errOut_('VALIDATION', 'Halaman pengumpulan data & aset sedang dinonaktifkan.');
         }
         const driveFileId = asString_(rows[i][driveIdx]).trim();
         sheet.deleteRow(i + 1);
@@ -7774,7 +8036,7 @@ function handleDeleteInvoicePaymentProof_(body) {
     if (targetRow === -1 || !currentInv) {
       return errOut_('NOT_FOUND', 'Invoice tidak ditemukan pada proyek ini.');
     }
-    if (currentInv.status === 'PAID' || currentInv.status === 'VOID') {
+    if (currentInv.status === 'DRAFT' || currentInv.status === 'PAID' || currentInv.status === 'VOID') {
       return errOut_('VALIDATION', 'Bukti bayar untuk invoice berstatus ' + currentInv.status + ' tidak dapat dihapus.');
     }
 
@@ -8189,8 +8451,8 @@ function handleAdminResetClientPin_(body) {
   if (!projectId) return errOut_('VALIDATION', 'Kode proyek wajib diisi.');
 
   const customPin = body.newPin !== undefined ? String(body.newPin || '').trim() : '';
-  if (customPin && customPin.length < 6) {
-    return errOut_('VALIDATION', 'PIN klien minimal 6 karakter.');
+  if (customPin && (customPin.length < 6 || customPin.length > MAX_PIN_CHARS)) {
+    return errOut_('VALIDATION', 'PIN klien harus 6 hingga ' + MAX_PIN_CHARS + ' karakter.');
   }
 
   return withScriptLock_(function () {
@@ -8199,7 +8461,7 @@ function handleAdminResetClientPin_(body) {
 
     const rawPin = customPin || generatePinCode_(6);
     const salt = generateRandomHex_(16);
-    const hash = hashSecretIterative_(rawPin, salt, HASH_ITERATIONS);
+    const hash = hashPinWithPepper_(rawPin, salt, HASH_ITERATIONS);
     const now = nowWib_();
 
     const ss = getPortalSpreadsheet_();
@@ -8647,7 +8909,7 @@ function handleAdminConvertLeadToProject_(body) {
 
     const rawPin = customPin || generatePinCode_(6);
     const pinSalt = generateRandomHex_(16);
-    const pinHash = hashSecretIterative_(rawPin, pinSalt, HASH_ITERATIONS);
+    const pinHash = hashPinWithPepper_(rawPin, pinSalt, HASH_ITERATIONS);
     const accessToken = generateRandomHex_(16);
 
     const commercialJson = JSON.stringify(commercial);
@@ -8944,14 +9206,17 @@ function handleAdminSaveProject_(body) {
     let generatedPin = '';
 
     if (providedPin) {
+      if (providedPin.length > MAX_PIN_CHARS) {
+        return errOut_('VALIDATION', 'PIN klien maksimal ' + MAX_PIN_CHARS + ' karakter.');
+      }
       pinSalt = generateRandomHex_(16);
-      pinHash = hashSecretIterative_(providedPin, pinSalt, HASH_ITERATIONS);
+      pinHash = hashPinWithPepper_(providedPin, pinSalt, HASH_ITERATIONS);
       clearAuthFailures_('lock_prj_' + projectId);
       if (accessToken) clearAuthFailures_('lock_prj_' + sha256Hex_(accessToken).slice(0, 24));
     } else if (!pinHash) {
       generatedPin = generatePinCode_(6);
       pinSalt = generateRandomHex_(16);
-      pinHash = hashSecretIterative_(generatedPin, pinSalt, HASH_ITERATIONS);
+      pinHash = hashPinWithPepper_(generatedPin, pinSalt, HASH_ITERATIONS);
     }
 
     let slugWarning = '';
@@ -10360,6 +10625,9 @@ function handleAdminSaveSettings_(body) {
       props.deleteProperty(PROP_KEYS.PASSCODE_ITERS);
     } else if (s.PUBLIC_REQUEST_PASSCODE !== undefined && String(s.PUBLIC_REQUEST_PASSCODE).trim()) {
       const pCode = String(s.PUBLIC_REQUEST_PASSCODE).trim();
+      if (pCode.length > MAX_PASSCODE_CHARS) {
+        return errOut_('VALIDATION', 'Kode akses publik maksimal ' + MAX_PASSCODE_CHARS + ' karakter.');
+      }
       const pSalt = generateRandomHex_(16);
       const pHash = hashSecretIterative_(pCode, pSalt, HASH_ITERATIONS);
       props.setProperty(PROP_KEYS.PASSCODE_SALT, pSalt);
@@ -10628,6 +10896,9 @@ function loadSharedDeliverableProject_(actor) {
   if (project.project_config && project.project_config.is_archived) {
     return { error: errOut_('VALIDATION', 'Proyek ini sudah berstatus Arsip Selesai (hanya-baca). Hubungi studio untuk membuka kembali.') };
   }
+  if (actor.role === 'client' && (!project.active_pages || project.active_pages.revisi !== true)) {
+    return { error: errOut_('VALIDATION', 'Halaman permintaan perubahan sedang dinonaktifkan oleh pengembang.') };
+  }
   return { project: project };
 }
 
@@ -10670,7 +10941,8 @@ function notifySharedDeliverableChange_(project, actorRole, verb, item) {
     MailApp.sendEmail({ to: String(project.client_email).trim(), subject: subject, body: bodyTxt });
     return 'SENT_CLIENT';
   } catch (err) {
-    return 'ERROR: ' + err.message;
+    try { Logger.log('notifySharedDeliverableChange error: ' + (err && err.message ? err.message : err)); } catch (e) {}
+    return 'ERROR_SEND';
   }
 }
 
@@ -10763,12 +11035,26 @@ function handleDeleteSharedDeliverable_(body) {
 function sanitizeDocumentHtml_(raw) {
   let html = String(raw || '');
   if (html.length > 900000) return '';
-  html = html.replace(/<script[\s\S]*?<\/script>/gi, '')
-    .replace(/<iframe[\s\S]*?<\/iframe>/gi, '')
-    .replace(/<object[\s\S]*?<\/object>/gi, '')
-    .replace(/<embed[^>]*>/gi, '')
-    .replace(/\son\w+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, '')
-    .replace(/(href|src)\s*=\s*("javascript:[^"]*"|'javascript:[^']*')/gi, '$1="#"');
+  let prev = '';
+  let pass = 0;
+  while (html !== prev && pass < 4) {
+    prev = html;
+    pass++;
+    html = html
+      .replace(/<script[\s\S]*?(?:<\/script>|$)/gi, '')
+      .replace(/<iframe[\s\S]*?(?:<\/iframe>|$)/gi, '')
+      .replace(/<object[\s\S]*?(?:<\/object>|$)/gi, '')
+      .replace(/<embed[^>]*>/gi, '')
+      .replace(/<svg[\s\S]*?(?:<\/svg>|$)/gi, '')
+      .replace(/<base[^>]*>/gi, '')
+      .replace(/<link[^>]*>/gi, '')
+      .replace(/<meta[^>]*>/gi, '')
+      .replace(/@import[^;}\n]+[;}\n]?/gi, '')
+      .replace(/url\(\s*(['"]?)\s*(?:https?:|javascript:|data:text)[^)]*\)/gi, 'none')
+      .replace(/\son[a-z0-9_]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '')
+      .replace(/(href|src)\s*=\s*(?:"\s*(?:javascript:|vbscript:|data:text\/html)[^"]*"|'\s*(?:javascript:|vbscript:|data:text\/html)[^']*')/gi, '$1="#"')
+      .replace(/(src)\s*=\s*(?:"\s*https?:\/\/[^"]*"|'\s*https?:\/\/[^']*')/gi, '$1=""');
+  }
   // Logo relatif tidak bisa dimuat konverter PDF; kop tetap teks studio.
   html = html.replace(/<img[^>]*class="print-doc-logo"[^>]*>/gi, '');
   return html;
@@ -10823,17 +11109,34 @@ function authorizeAgencyHubDriveSharing() {
   }
   return 'OK';
 }
+function revokeExplicitDriveViewers_(file, keepEmail) {
+  if (!file || typeof file.getViewers !== 'function' || typeof file.removeViewer !== 'function') return;
+  const keepLower = String(keepEmail || '').trim().toLowerCase();
+  try {
+    const viewers = file.getViewers() || [];
+    for (let i = 0; i < viewers.length; i++) {
+      const v = viewers[i];
+      const vEmail = String((v && typeof v.getEmail === 'function') ? v.getEmail() : (v || '')).trim().toLowerCase();
+      if (!keepLower || vEmail !== keepLower) {
+        try { file.removeViewer(v); } catch (e) {}
+      }
+    }
+  } catch (e) {}
+}
+
 function applyDocumentSharing_(file, sharing, clientEmail) {
   const mode = ['link_view', 'private', 'client_email'].indexOf(sharing) >= 0 ? sharing : 'link_view';
   if (mode === 'link_view') {
     file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
-  } else {
+  } else if (mode === 'client_email') {
+    const email = String(clientEmail || '').trim();
+    if (!isValidEmail_(email)) throw new Error('Email klien belum valid untuk berbagi dokumen.');
     file.setSharing(DriveApp.Access.PRIVATE, DriveApp.Permission.NONE);
-    if (mode === 'client_email') {
-      const email = String(clientEmail || '').trim();
-      if (!isValidEmail_(email)) throw new Error('Email klien belum valid untuk berbagi dokumen.');
-      file.addViewer(email);
-    }
+    revokeExplicitDriveViewers_(file, email);
+    file.addViewer(email);
+  } else {
+    revokeExplicitDriveViewers_(file, '');
+    file.setSharing(DriveApp.Access.PRIVATE, DriveApp.Permission.NONE);
   }
   return mode;
 }
@@ -10937,7 +11240,13 @@ function handleAdminGenerateDocumentPdf_(body) {
     };
     docs.push(meta);
     const writeErr = writeGeneratedDocuments_(project, docs);
-    if (writeErr) return writeErr;
+    if (writeErr) {
+      try {
+        applyDocumentSharing_(file, 'private', '');
+        file.setTrashed(true);
+      } catch (e) {}
+      return writeErr;
+    }
     const docsRootId = String(settings.CLIENT_DOCS_ROOT_FOLDER_ID || '').trim() ||
       (tree.docsRoot ? tree.docsRoot.getId() : '');
     return {
@@ -10960,6 +11269,19 @@ function handleAdminGenerateDocumentPdf_(body) {
 // tanpa nominal, nama/kontak klien, rekening, PIN, atau internal proyek.
 function handleVerifyDocument_(body) {
   const code = sanitizeSingleLine_((body && (body.code || body.verify || body.token)) || '', 80);
+  const cache = CacheService.getScriptCache();
+  const nowMs = Date.now();
+  const vRec = parseJsonSafe_(cache.get('throttle_verify_doc'), null);
+  if (vRec && (nowMs - vRec.window_start_ms) < 60 * 1000 && vRec.count >= VERIFY_DOC_RATE_MAX) {
+    return errOut_('RATE_LIMITED', 'Terlalu banyak permintaan verifikasi dokumen. Coba lagi sebentar.');
+  }
+  let nextV = vRec;
+  if (!nextV || (nowMs - nextV.window_start_ms) >= 60 * 1000) {
+    nextV = { window_start_ms: nowMs, count: 0 };
+  }
+  nextV.count += 1;
+  cache.put('throttle_verify_doc', JSON.stringify(nextV), 60);
+
   const settings = getSettingsMap_();
   const about = resolveDocumentAbout_(settings);
   const base = {
@@ -11099,6 +11421,10 @@ function handleAdminDeleteProject_(body) {
     const existing = findProjectRow_(projectId);
     if (!existing) return errOut_('NOT_FOUND', 'Proyek ' + projectId + ' tidak ditemukan.');
 
+    const docDriveFileIds = normalizeGeneratedDocuments_(existing.project_config && existing.project_config.generated_documents)
+      .map(function (d) { return d.drive_file_id; })
+      .filter(Boolean);
+
     const ss = getPortalSpreadsheet_();
     const prjSheet = ss.getSheetByName(PORTAL_SHEETS.PROJECTS);
     prjSheet.deleteRow(existing.rowIndex);
@@ -11144,10 +11470,20 @@ function handleAdminDeleteProject_(body) {
     }
 
     SpreadsheetApp.flush();
-    return { ok: true, backend_version: BACKEND_VERSION, deleted_project_id: projectId };
+    return { ok: true, backend_version: BACKEND_VERSION, deleted_project_id: projectId, docDriveFileIds: docDriveFileIds };
   });
 
   if (res && res.ok) {
+    const docIds = Array.isArray(res.docDriveFileIds) ? res.docDriveFileIds : [];
+    delete res.docDriveFileIds;
+    for (let i = 0; i < docIds.length; i++) {
+      try {
+        const f = DriveApp.getFileById(docIds[i]);
+        revokeExplicitDriveViewers_(f, '');
+        f.setSharing(DriveApp.Access.PRIVATE, DriveApp.Permission.NONE);
+        f.setTrashed(true);
+      } catch (e) {}
+    }
     res.sync_version = bumpSyncVersion_(projectId);
   }
   return res;

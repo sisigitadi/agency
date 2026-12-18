@@ -124,6 +124,7 @@ def write_client_og_html(brand_name, slug, img_filename, out_html_path):
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="referrer" content="no-referrer">
   <meta name="theme-color" content="#C49A6C">
   <title>{title}</title>
   <meta name="description" content="{desc}">
@@ -145,8 +146,8 @@ def write_client_og_html(brand_name, slug, img_filename, out_html_path):
   <meta name="twitter:description" content="{desc}">
   <meta name="twitter:image" content="{img_url}">
   <meta name="twitter:image:alt" content="Logo Agency Hub Studio untuk portal proyek klien {esc_brand}">
-  <link rel="icon" type="image/png" sizes="192x192" href="../../assets/img/logo-192.png?v=20261216r132">
-  <link rel="apple-touch-icon" href="../../assets/img/logo-192.png?v=20261216r132">
+  <link rel="icon" type="image/png" sizes="192x192" href="../../assets/img/logo-192.png?v=20261218r147">
+  <link rel="apple-touch-icon" href="../../assets/img/logo-192.png?v=20261218r147">
   <meta http-equiv="refresh" content="0;url=../../?{slug}">
   <script>
     (function () {{

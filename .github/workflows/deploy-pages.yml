@@ -37,7 +37,7 @@ jobs:
         run: |
           mkdir -p _site
           cp index.html manifest.webmanifest manifest.json manifest-dev.webmanifest sw.js CNAME _site/
-          python3 -m pip install --quiet pillow
+          python3 -m pip install --quiet "pillow>=11.0,<12"
           python3 scripts/generate-root-icons.py _site
           python3 - <<'PYEOF'
           from pathlib import Path

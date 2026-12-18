@@ -89,9 +89,9 @@
         el.setAttribute('href', 'manifest-dev.webmanifest');
       }
       const fav = document.getElementById('app-favicon');
-      if (fav) fav.setAttribute('href', 'assets/img/logo-192.png?v=20261218r146');
+      if (fav) fav.setAttribute('href', 'assets/img/logo-192.png?v=20261218r147');
       const aic = document.getElementById('app-apple-icon');
-      if (aic) aic.setAttribute('href', 'assets/img/logo-192.png?v=20261218r146');
+      if (aic) aic.setAttribute('href', 'assets/img/logo-192.png?v=20261218r147');
     } catch (e) { }
   }
 
@@ -244,6 +244,14 @@
     const inviteParam = (qs.get('invite') || '').trim();
     const pinParam = (qs.get('pin') || '').trim();
     const magicParam = (qs.get('k') || '').trim();
+    if ((qs.has('pin') || qs.has('k')) && window.history && typeof window.history.replaceState === 'function') {
+      try {
+        const cleanUrl = new URL(window.location.href);
+        cleanUrl.searchParams.delete('pin');
+        cleanUrl.searchParams.delete('k');
+        window.history.replaceState(null, '', cleanUrl.pathname + (cleanUrl.search ? cleanUrl.search : '') + (cleanUrl.hash || ''));
+      } catch (e) { }
+    }
     const modeParam = (qs.get('mode') || '').trim().toLowerCase();
     const pageParam = (qs.get('page') || '').trim().toLowerCase();
     const tabParam = (qs.get('tab') || '').trim();
@@ -284,6 +292,11 @@
   // lewat saat app.js dieksekusi, jadi jalankan inisialisasi segera bila
   // dokumen sudah siap, selain itu tunggu DOMContentLoaded seperti semula.
   function initApp() {
+    document.addEventListener('submit', (e) => {
+      if (e && e.target && typeof e.target.matches === 'function' && e.target.matches('form')) {
+        e.preventDefault();
+      }
+    });
     if (global.AgencyHubCurrency && typeof global.AgencyHubCurrency.bindCurrencySwitcher === 'function') {
       global.AgencyHubCurrency.bindCurrencySwitcher();
     }

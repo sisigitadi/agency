@@ -48,16 +48,15 @@ dengan `clasp run setupAgencyHubDatabase` — syaratnya project punya
 deployment API executable dan izin `script.scriptapp`/execution API; kalau
 belum, jalankan dari editor Apps Script seperti biasa. Fungsi itu idempoten.
 
-## Opsi GitHub Actions (otomatis tiap push)
+## Opsi GitHub Actions (jika ingin otomasi deploy backend)
 
-Workflow `.github/workflows/deploy-backend-clasp.yml` disiapkan tapi hanya
-manual (`workflow_dispatch`). Untuk mengaktifkan otomatis:
+Saat ini repositori hanya mengotomatiskan deploy frontend GitHub Pages melalui `.github/workflows/deploy-pages.yml` demi meminimalkan risiko paparan token OAuth akun Google pemilik script. Apabila ke depan dibutuhkan workflow deploy backend terpisah:
 
 1. Di mesin yang sudah `clasp login`, salin isi `~/.clasprc.json`.
 2. Pasang sebagai secret repo bernama `CLASPRC_JSON`
    (Settings > Secrets and variables > Actions). **Jangan** taruh di chat,
    issue, atau file repo.
-3. Ubah trigger workflow menjadi push ke `backend/**`.
+3. Buat workflow `workflow_dispatch` yang membaca secret tersebut hanya untuk push ke `backend/**`.
 
 ### Risiko yang harus diterima sadar
 

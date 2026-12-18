@@ -117,8 +117,17 @@ function makeFolder(id, name, registry) {
         parent: f,
         sharing: null,
         trashed: false,
+        viewers: [],
         setSharing: (acc, perm) => { fileObj.sharing = { acc, perm }; },
-        addViewer: (email) => { fileObj.viewers = (fileObj.viewers || []).concat(email); },
+        addViewer: (email) => {
+          const e = String(email || '').trim().toLowerCase();
+          if (e && !fileObj.viewers.includes(e)) fileObj.viewers.push(e);
+        },
+        getViewers: () => (fileObj.viewers || []).map(v => ({ getEmail: () => v })),
+        removeViewer: (u) => {
+          const e = String((u && typeof u.getEmail === 'function') ? u.getEmail() : (u || '')).trim().toLowerCase();
+          fileObj.viewers = (fileObj.viewers || []).filter(v => v !== e);
+        },
         setName: (n) => { fileObj.name = n; },
         getName: () => fileObj.name,
         setTrashed: (t) => { fileObj.trashed = Boolean(t); },
@@ -2948,7 +2957,7 @@ test('76. Developer Mode PWA manifest, service worker, icons, and GitHub Pages w
   assert(!indexHtml.includes('btn-dev-install-pwa'), 'Developer header keeps clean toolbar without PWA icon');
   assert(!indexHtml.includes('btn-dev-logout'), 'Developer header keeps clean toolbar without logout icon');
   assert(swSrc.includes('manifest-dev.webmanifest'), 'sw.js precaches manifest-dev.webmanifest');
-  assert(swSrc.includes('assets/img/logo-192.png?v=20261218r146'), 'sw.js precaches unified favicon');
+  assert(swSrc.includes('assets/img/logo-192.png?v=20261218r147'), 'sw.js precaches unified favicon');
   // r126: one favicon (SA logo) on intake, client, and developer pages.
   const faviconFiles = ['index.html', 'dev/index.html', 'client/index.html',
     'client/nusantara-arch-studio/index.html', 'assets/js/app.js',
@@ -2956,7 +2965,7 @@ test('76. Developer Mode PWA manifest, service worker, icons, and GitHub Pages w
   faviconFiles.forEach((rel) => {
     const src = fs.readFileSync(path.join(rootDir, rel), 'utf8');
     assert(!src.includes('dev-icon'), rel + ' no longer uses the separate developer icon');
-    assert(src.includes('logo-192.png?v=20261218r146'), rel + ' uses the unified cache-busted favicon');
+    assert(src.includes('logo-192.png?v=20261218r147'), rel + ' uses the unified cache-busted favicon');
   });
 
   // r126: root favicon/logo files are generated into _site at deploy time.
@@ -3949,7 +3958,7 @@ test('95. QA-06 Stage 0 attachment cache prevents cross-caller file hijacking on
   assert(backendGs.includes('invoice_label: sanitizeSingleLine_(parsed.invoice_label'), 'normalize preserves invoice label');
   const stylesCss = fs.readFileSync(path.join(ROOT, 'assets/styles.css'), 'utf8').replace(/\r\n/g, '\n');
   assert(stylesCss.includes('background: #14532D;\n  color: #FFFFFF;'), 'workflow step numbers use high-contrast white on dark green');
-  assert(indexHtml.includes('20261218r146'), 'assets bumped to r146');
+  assert(indexHtml.includes('20261218r147'), 'assets bumped to r147');
   // Affordance r121: dropdown berchevron tegas, isian teks bercekungan.
   assert(stylesCss.includes('Affordance kontrol r121'), 'affordance block present');
   assert(stylesCss.includes('select {\n  appearance: none;'), 'select uses custom chevron, not faint native arrow');
@@ -3980,7 +3989,7 @@ test('95. QA-06 Stage 0 attachment cache prevents cross-caller file hijacking on
   // invite session + PINV2 storage. Brief forwarding asserted above stays.
   const sha = (x) => crypto.createHash('sha256').update(String(x), 'utf8').digest('hex');
   assert(backendGs.includes('const DEFAULT_CLIENT_SESSION_MAX_HOURS = 12'), 'session hours default 12, editable in settings');
-  assert(backendGs.includes("const BACKEND_REVISION = '2026-12-18-r112'"));
+  assert(backendGs.includes("const BACKEND_REVISION = '2026-12-18-r113'"));
   assert(backendGs.includes('function authorizeAgencyHubDriveSharing()'), 'drive sharing auth helper present');
   assert(backendGs.includes('sharingErrorMessage_(err, diag)'), 'clear sharing-denied message with diagnostics');
   assert(backendGs.includes('DriveApp.createFile(pdfBlob)'), 'PDF created in script owner root before sharing');
@@ -4985,7 +4994,193 @@ test('95. QA-06 Stage 0 attachment cache prevents cross-caller file hijacking on
     passed += 1;
   }
 
-  assert(passed >= 101, 'At least 101 backend & parity checks must execute');
+  {
+    // R-113 Comprehensive Security Review Regressions (SEC-01 .. SEC-21)
+    // SEC-03: oversized password / PIN / passcode rejected immediately before lock/hash
+    const hugePwd = 'A'.repeat(250);
+    assert.strictEqual(callPost({ action: 'adminLogin', password: hugePwd }).error_code, 'VALIDATION');
+    assert.strictEqual(callPost({ action: 'verifyClientPin', accessToken: convRes.access_token, clientPin: '1'.repeat(64) }).error_code, 'VALIDATION');
+    assert.strictEqual(callPost({ action: 'verifyRequestPasscode', passcode: 'P'.repeat(200) }).error_code, 'VALIDATION');
+
+    // SEC-01: Invite PIN lockout enforced on attachment & submit endpoints too
+    const invSec = callPost({
+      action: 'adminCreateInvite',
+      adminToken,
+      invite: { prospect_name: 'Lockout SEC01', prospect_email: 'sec01@example.com', preset_blueprint_id: 'COMPANY_PROFILE' }
+    });
+    assert.strictEqual(invSec.ok, true);
+    for (let i = 0; i < 4; i++) {
+      const attFail = callPost({ action: 'updateRequestAttachment', inviteToken: invSec.invite_token, invitePin: '999999', driveFileId: 'none', fileName: 'x.pdf' });
+      assert.strictEqual(attFail.ok, false);
+      assert.strictEqual(attFail.pinInvalid, true);
+    }
+    const attLocked = callPost({ action: 'submitProjectRequest', inviteToken: invSec.invite_token, invitePin: '999999', clientName: 'X', clientEmail: 'x@example.com', clientWa: '62811', briefSummary: 'test' });
+    assert.strictEqual(attLocked.locked, true);
+    delete scriptCache['lock_inv_' + invSec.invite_code];
+
+    // SEC-06: After submitProjectRequest binds attachment, update/delete attachment is rejected (req_att_ purged)
+    const invClean = callPost({
+      action: 'adminCreateInvite',
+      adminToken,
+      invite: { prospect_name: 'Clean SEC06', prospect_email: 'sec06@example.com', preset_blueprint_id: 'COMPANY_PROFILE' }
+    });
+    const invCfgOk = callPost({ action: 'getRequestConfig', inviteToken: invClean.invite_token, invitePin: invClean.invite_pin });
+    const invAttUp = callPost({
+      action: 'uploadRequestAttachment',
+      inviteToken: invClean.invite_token,
+      inviteSessionToken: invCfgOk.inviteSessionToken,
+      clientName: 'Clean SEC06',
+      fileName: 'brief.pdf',
+      mimeType: 'application/pdf',
+      base64Data: PDF_B64
+    });
+    assert.strictEqual(invAttUp.ok, true);
+    const invSubOk = callPost({
+      action: 'submitProjectRequest',
+      inviteToken: invClean.invite_token,
+      inviteSessionToken: invCfgOk.inviteSessionToken,
+      clientName: 'Clean SEC06',
+      clientEmail: 'sec06@example.com',
+      clientWa: '62812345',
+      blueprintId: 'COMPANY_PROFILE',
+      briefSummary: 'Brief terikat aman',
+      attachments: [{ drive_file_id: invAttUp.drive_file_id }]
+    });
+    assert.strictEqual(invSubOk.ok, true);
+    assert.strictEqual(scriptCache['req_att_' + invAttUp.drive_file_id], undefined, 'req_att_ removed post-submit');
+    passed += 1;
+
+    // SEC-04: Global open attachment upload throttling
+    delete scriptCache.throttle_att_global;
+    ctx.CacheService.getScriptCache().put('throttle_att_global', JSON.stringify({ window_start_ms: Date.now(), count: 25 }), 600);
+    const overUpload = callPost({
+      action: 'uploadRequestAttachment',
+      clientName: 'Flood',
+      fileName: 'flood.pdf',
+      mimeType: 'application/pdf',
+      base64Data: PDF_B64
+    });
+    assert.strictEqual(overUpload.error_code, 'RATE_LIMITED');
+    delete scriptCache.throttle_att_global;
+
+    // SEC-02 & SEC-13 & SEC-07 & SEC-08 & SEC-17: Drive viewer revoke, multi-pass HTML sanitize, client doc filtering, verifyDoc throttle
+    const pSec = callPost({
+      action: 'adminSaveProject',
+      adminToken,
+      project: {
+        project_id: 'PRJ-SEC-DOC',
+        client_name: 'Sec Doc Studio',
+        client_email: 'viewer-sec@example.com',
+        blueprint_id: 'COMPANY_PROFILE',
+        access_pin: '654987',
+        active_pages: { kickoff: true, proposal: true, invoice: true, data: true, revisi: true, uat: true, golive: true, bast: true }
+      }
+    });
+    assert.strictEqual(pSec.ok, true);
+    const pSecRow = sheets.Projects._data.find(r => r[0] === 'PRJ-SEC-DOC');
+    assert(String(pSecRow[16]).startsWith('PEP1:'), 'new client PIN uses PEP1 peppered hash');
+    const secHtmlDirty = '<div class="print-doc"><svg onload=alert(1)><script>alert(1)</script></svg><link rel="stylesheet" href="https://evil.tld/x.css"><style>@import url(https://evil.tld/y.css);</style><scr<script>ipt>bad</script><img src="https://evil.tld/track.png"><a href="javascript:alert(2)">ok</a></div>';
+    const cleanedHtml = ctx.sanitizeDocumentHtml_(secHtmlDirty);
+    assert(!/<script|<svg|<link|@import|onerror|onload|javascript:|evil\.tld/i.test(cleanedHtml), 'multi-pass HTML sanitizer strips dangerous tags and external refs');
+
+    const docEmail = callPost({
+      action: 'adminGenerateDocumentPdf',
+      adminToken,
+      projectId: 'PRJ-SEC-DOC',
+      kind: 'proposal',
+      title: 'Proposal SEC',
+      docNo: 'SA/PROP/SEC01',
+      filename: 'Proposal-SEC',
+      sharing: 'client_email',
+      html: '<article class="print-doc">Proposal SEC</article>'
+    });
+    assert.strictEqual(docEmail.ok, true);
+    const secDriveFile = registry.files[docEmail.document.drive_file_id];
+    assert.strictEqual(secDriveFile.getViewers().length, 1, 'viewer added on client_email');
+    const revokeEmailDoc = callPost({
+      action: 'adminSetDocumentSharing',
+      adminToken,
+      projectId: 'PRJ-SEC-DOC',
+      documentId: docEmail.document.id,
+      sharing: 'private'
+    });
+    assert.strictEqual(revokeEmailDoc.ok, true);
+    assert.strictEqual(secDriveFile.getViewers().length, 0, 'SEC-02: explicit Drive viewers removed on revoke to private');
+
+    // SEC-07: Client portal filters out private document URLs & verify_hash
+    const cliSecLogin = callPost({ action: 'verifyClientPin', accessToken: pSec.access_token, clientPin: '654987', includePortal: true });
+    assert.strictEqual(cliSecLogin.ok, true);
+    const cliGenDocs = cliSecLogin.portal.project_config.generated_documents || [];
+    assert.strictEqual(cliGenDocs.length, 1);
+    assert.strictEqual(cliGenDocs[0].drive_url, '', 'SEC-07: private doc drive_url masked for client');
+    assert.strictEqual(cliGenDocs[0].verify_hash, undefined, 'SEC-07: verify_hash masked for client');
+
+    // SEC-13: deleting project revokes and trashes its generated PDFs
+    const delSecProj = callPost({ action: 'adminDeleteProject', adminToken, projectId: 'PRJ-SEC-DOC' });
+    assert.strictEqual(delSecProj.ok, true);
+    assert.strictEqual(secDriveFile.isTrashed(), true, 'SEC-13: project deletion trashes generated PDFs');
+
+    // SEC-05 & SEC-16: canonical magic link lockout & auto-purge dead magic session (prevents restore resurrection)
+    const pMagicSec = callPost({
+      action: 'adminSaveProject',
+      adminToken,
+      project: {
+        project_id: 'PRJ-MAG-SEC',
+        client_name: 'Magic Sec Co',
+        client_email: 'magicsec@example.com',
+        blueprint_id: 'COMPANY_PROFILE',
+        access_pin: '112233',
+        active_pages: { kickoff: true, proposal: true, invoice: true, data: true }
+      }
+    });
+    assert.strictEqual(pMagicSec.ok, true);
+    const mgGen = callPost({ action: 'adminGenerateMagicLink', adminToken, projectId: 'PRJ-MAG-SEC', page: 'proposal' });
+    const mgSess = callPost({ action: 'verifyMagicLink', accessToken: 'magic-sec-co', magicToken: mgGen.magic_token });
+    assert.strictEqual(mgSess.ok, true);
+    const mgRev = callPost({ action: 'adminRevokeMagicLink', adminToken, projectId: 'PRJ-MAG-SEC' });
+    assert.strictEqual(callPost({ action: 'getPortalState', clientToken: mgSess.clientToken }).authExpired, true);
+    callPost({ action: 'adminRestoreMagicLink', adminToken, projectId: 'PRJ-MAG-SEC', magicLinkVer: mgRev.magic_link_ver });
+    assert.strictEqual(callPost({ action: 'getPortalState', clientToken: mgSess.clientToken }).authExpired, true, 'SEC-16: revoked magic session never resurrects after restore');
+    for (let m = 0; m < 5; m++) {
+      const slugVar = m % 3 === 0 ? 'magic-sec-co' : (m % 3 === 1 ? 'Magic-Sec-Co' : pMagicSec.access_token);
+      callPost({ action: 'verifyMagicLink', accessToken: slugVar, magicToken: 'c'.repeat(64) });
+    }
+    const mgLock = callPost({ action: 'verifyMagicLink', accessToken: 'MAGIC-SEC-CO', magicToken: mgGen.magic_token });
+    assert.strictEqual(mgLock.locked, true, 'SEC-05: magic link lockout keys canonically on project_id');
+
+    // SEC-12: passcode rotation revokes existing intakeToken
+    callPost({ action: 'adminSaveSettings', adminToken, settings: { PUBLIC_REQUEST_PASSCODE: 'PASS_OLD_123' } });
+    const tkOld = callPost({ action: 'verifyRequestPasscode', passcode: 'PASS_OLD_123' }).intakeToken;
+    assert.strictEqual(callPost({ action: 'getRequestConfig', intakeToken: tkOld }).passcode_verified, true);
+    callPost({ action: 'adminSaveSettings', adminToken, settings: { PUBLIC_REQUEST_PASSCODE: 'PASS_NEW_456' } });
+    assert.strictEqual(callPost({ action: 'getRequestConfig', intakeToken: tkOld }).authExpired, true, 'SEC-12: rotating passcode revokes prior intakeToken');
+    callPost({ action: 'adminSaveSettings', adminToken, settings: { CLEAR_PUBLIC_PASSCODE: true } });
+
+    // SEC-18: saveSubmission rejects kickoff & invoice
+    const cliMagLogin = callPost({ action: 'verifyClientPin', accessToken: pMagicSec.access_token, clientPin: '112233' });
+    assert.strictEqual(callPost({ action: 'saveSubmission', clientToken: cliMagLogin.clientToken, pageKey: 'kickoff', mode: 'DRAFT', payload: {} }).error_code, 'VALIDATION');
+    assert.strictEqual(callPost({ action: 'saveSubmission', clientToken: cliMagLogin.clientToken, pageKey: 'invoice', mode: 'DRAFT', payload: {} }).error_code, 'VALIDATION');
+
+    // SEC-14, SEC-19, SEC-20, SEC-21 static verification checks
+    const idxSec = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+    assert(idxSec.includes('name="referrer" content="no-referrer"'), 'index.html has no-referrer meta');
+    assert(idxSec.includes('http-equiv="Content-Security-Policy"'), 'index.html has CSP meta');
+    assert(!idxSec.includes('onsubmit="return false;"'), 'index.html has no inline onsubmit handlers');
+    assert(!fs.existsSync(path.join(ROOT, 'assets/js/demo.js')), 'dead assets/js/demo.js removed');
+    assert(!fs.existsSync(path.join(ROOT, 'assets/demo.css')), 'dead assets/demo.css removed');
+    const cliJsSec = fs.readFileSync(path.join(ROOT, 'assets/js/client-portal.js'), 'utf8');
+    assert(cliJsSec.includes('const safeDocUrl = U.sanitizeHttpUrl(doc.drive_url'), 'client-portal sanitizes doc.drive_url');
+    assert(cliJsSec.includes('clearClientPortalCaches'), 'client-portal clears cached payloads on expiry');
+    const devJsSec = fs.readFileSync(path.join(ROOT, 'assets/js/dev-workspace.js'), 'utf8');
+    assert(devJsSec.includes('clearAllDevSessionSecrets'), 'dev-workspace wipes both pins and magic links on logout/expiry');
+    const serveJsSec = fs.readFileSync(path.join(ROOT, 'serve.js'), 'utf8');
+    assert(serveJsSec.includes('X-Content-Type-Options') && serveJsSec.includes('catch (e)'), 'serve.js sets nosniff and catches malformed URI');
+    const cfgJsSec = fs.readFileSync(path.join(ROOT, 'assets/js/config.js'), 'utf8');
+    assert(cfgJsSec.includes("LOCAL_API_URL_KEY = 'agency_hub_demo_gas_url_v1'"), 'demo isolates LOCAL_API_URL_KEY');
+    passed += 1;
+  }
+
+  assert(passed >= 102, 'At least 102 backend & parity checks must execute');
   console.log('ALL_' + passed + '_BACKEND_TESTS: PASSED');
 })().catch((err) => {
   console.error('ASYNC_TEST_FAILED:', err);

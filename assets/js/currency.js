@@ -168,18 +168,7 @@
             if (Number.isFinite(v) && v > 0) next[code] = v;
           });
         }
-      } catch (e) {
-        try {
-          const data2 = await fetchWithTimeout('https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@latest/v1/currencies/idr.json', 6000);
-          const idrMap = data2 && data2.idr;
-          if (idrMap && typeof idrMap === 'object') {
-            Object.keys(SUPPORTED_CURRENCIES).forEach(code => {
-              const v = Number(idrMap[code.toLowerCase()]);
-              if (Number.isFinite(v) && v > 0) next[code] = v;
-            });
-          }
-        } catch (e2) { }
-      }
+      } catch (e) { /* Gunakan BASELINE_RATES_FROM_IDR lokal bila offline */ }
 
       if (Object.keys(next).length > 1) {
         fxRates = Object.assign({}, BASELINE_RATES_FROM_IDR, next, { IDR: 1 });

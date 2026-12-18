@@ -48,7 +48,7 @@
   function clearSessions() {
     try {
       Object.keys(sessionStorage).filter(function (k) {
-        return k.indexOf('agency_hub_') === 0;
+        return k.indexOf('agency_hub_demo_') === 0;
       }).forEach(function (k) { sessionStorage.removeItem(k); });
     } catch (e) { }
   }

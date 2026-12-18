@@ -6,9 +6,10 @@
   const C = global.AgencyHubConfig;
   const U = global.AgencyHubUtils;
 
-  const ADMIN_TOKEN_KEY = 'agency_hub_admin_token_v2';
-  const INTAKE_TOKEN_KEY = 'agency_hub_intake_token_v2';
-  const CLIENT_TOKEN_PREFIX = 'agency_hub_client_token_v2_';
+  const SESSION_PREFIX = global.__AGENCY_DEMO__ ? 'agency_hub_demo_' : 'agency_hub_';
+  const ADMIN_TOKEN_KEY = SESSION_PREFIX + 'admin_token_v2';
+  const INTAKE_TOKEN_KEY = SESSION_PREFIX + 'intake_token_v2';
+  const CLIENT_TOKEN_PREFIX = SESSION_PREFIX + 'client_token_v2_';
   const BUILTIN_BLUEPRINTS = ['COMPANY_PROFILE', 'LANDING_PAGE', 'CUSTOM_BLANK'];
   const VALID_PAGES = ['kickoff', 'proposal', 'revisi', 'data', 'invoice', 'uat', 'golive', 'bast'];
   const SIGNOFF_LOCK_PAGES = ['proposal', 'uat', 'golive', 'bast'];
@@ -105,7 +106,7 @@
 
   function isValidGasUrl(raw) {
     const s = String(raw || '').trim();
-    return /^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/(exec|dev)(\?.*)?$/i.test(s);
+    return /^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/i.test(s);
   }
 
   function isForcedMockMode() {
@@ -120,15 +121,15 @@
   function getApiUrl() {
     if (isForcedMockMode()) return '';
     const defaultUrl = String(C.DEFAULT_PORTAL_API_URL || '').trim();
+    if (isValidGasUrl(defaultUrl)) return defaultUrl;
     const qsApi = new URLSearchParams(window.location.search).get('api');
     if (qsApi) {
       const trimmed = qsApi.trim();
-      if (defaultUrl) return defaultUrl;
       if (isValidGasUrl(trimmed)) return trimmed;
     }
     const saved = localStorage.getItem(C.LOCAL_API_URL_KEY);
     if (saved && isValidGasUrl(saved)) return saved.trim();
-    return isValidGasUrl(defaultUrl) ? defaultUrl : '';
+    return '';
   }
 
   /* Compact pure-JS SHA-256 so mock password/PIN hashing works over both HTTPS and plain HTTP LAN origins. */
@@ -677,12 +678,51 @@
     return sha256Hex('invite-pin-v1|' + inv.invite_code + '|' + inv.invite_pin).slice(0, 32);
   }
 
-  function authorizeMockInvite(db, payload, inv) {
-    if (!inv || !inv.invite_pin) return true;
+  function authorizeMockInviteWithLockout(db, payload, inv) {
+    if (!inv || !inv.invite_pin) return { ok: true };
     const sess = verifyMockSession(db, 'invite', payload.inviteSessionToken || payload.invite_session_token, true);
     if (sess && sess.rec.invite_code === inv.invite_code &&
-        constantTimeEqual(sess.rec.pin_ver || '', mockInvitePinVersion(inv))) return true;
-    return mockInvitePinMatches(inv.invite_pin, payload.invitePin || payload.pin);
+        constantTimeEqual(sess.rec.pin_ver || '', mockInvitePinVersion(inv))) {
+      return { ok: true };
+    }
+    const lockKey = 'lock_inv_' + inv.invite_code;
+    const waitSec = checkMockLockout(db, lockKey);
+    if (waitSec) {
+      saveMockDb(db);
+      return {
+        ok: false,
+        err: mockErr('LOCKED', 'Terlalu banyak percobaan PIN undangan gagal. Coba lagi dalam ' + Math.ceil(waitSec / 60) + ' menit.', {
+          locked: true, requires_invite_pin: true, retry_after_sec: waitSec
+        })
+      };
+    }
+    const candPin = String(payload.invitePin || payload.pin || '').trim();
+    if (!candPin) {
+      return {
+        ok: false,
+        err: mockErr('AUTH_EXPIRED', 'Sesi PIN undangan berakhir. Masukkan PIN undangan ulang.', { authExpired: true, requires_invite_pin: true })
+      };
+    }
+    if (!mockInvitePinMatches(inv.invite_pin, candPin)) {
+      const failInfo = recordMockFailure(db, lockKey);
+      saveMockDb(db);
+      if (failInfo.locked) {
+        return {
+          ok: false,
+          err: mockErr('LOCKED', 'Terlalu banyak percobaan PIN undangan salah. Coba lagi nanti.', {
+            locked: true, requires_invite_pin: true, retry_after_sec: failInfo.retry_after_sec
+          })
+        };
+      }
+      return {
+        ok: false,
+        err: mockErr('AUTH_EXPIRED', 'PIN undangan tidak sesuai.', {
+          authExpired: true, requires_invite_pin: true, pinInvalid: true, remaining_attempts: failInfo.remaining_attempts
+        })
+      };
+    }
+    clearMockLockout(db, lockKey);
+    return { ok: true };
   }
 
   function issueMockSession(db, bucket, meta) {
@@ -941,6 +981,42 @@
     }
     const brandAudit = computeMockBrandAudit(proj, db);
 
+    const clientProjectConfig = (proj.project_config && !isPreview && Array.isArray(proj.project_config.generated_documents))
+      ? (() => {
+          const cloneCfg = JSON.parse(JSON.stringify(proj.project_config));
+          const latestByKey = {};
+          cloneCfg.generated_documents.forEach(d => {
+            if (!d || typeof d !== 'object') return;
+            const k = String(d.kind || '') + '|' + String(d.invoice_no || d.doc_no || '');
+            if (!latestByKey[k] || (Number(d.version) || 0) >= (Number(latestByKey[k].version) || 0)) {
+              latestByKey[k] = d;
+            }
+          });
+          cloneCfg.generated_documents = Object.keys(latestByKey).map(k => {
+            const d = latestByKey[k];
+            const isPriv = d.sharing === 'private';
+            return {
+              id: d.id,
+              kind: d.kind,
+              doc_no: d.doc_no,
+              title: d.title,
+              file_name: d.file_name,
+              drive_url: isPriv ? '' : U.sanitizeHttpUrl(d.drive_url || '', false),
+              folder_name: d.folder_name,
+              version: d.version,
+              sharing: d.sharing,
+              generated_at: d.generated_at,
+              generated_by: d.generated_by,
+              invoice_no: d.invoice_no,
+              project_name: d.project_name,
+              status_label: d.status_label,
+              status_label_en: d.status_label_en
+            };
+          });
+          return cloneCfg;
+        })()
+      : proj.project_config;
+
     return {
       ok: true,
       backend_version: C.APP_VERSION,
@@ -978,7 +1054,7 @@
       margin_notes: (proj.project_config && Array.isArray(proj.project_config.margin_notes)) ? proj.project_config.margin_notes : [],
       active_pages: proj.active_pages,
       commercial: resolvedCom,
-      project_config: proj.project_config,
+      project_config: clientProjectConfig,
       milestones: proj.milestones,
       review_status: proj.review_status || {},
       latest_states: sanitizeMockLatestStates(rawStates),
@@ -1598,31 +1674,10 @@
           return mockErr('INVITE_INVALID', 'Link undangan ini sudah digunakan untuk mengirim brief proyek.', { inviteInvalid: true, inviteUsed: true });
         }
         if (inv.invite_pin) {
-          const lockKey = 'lock_inv_' + inv.invite_code;
-          const waitSec = checkMockLockout(db, lockKey);
-          if (waitSec) {
-            saveMockDb(db);
-            return mockErr('LOCKED', 'Terlalu banyak percobaan PIN undangan gagal. Coba lagi dalam ' + Math.ceil(waitSec / 60) + ' menit.', {
-              locked: true,
-              requires_invite_pin: true,
-              retry_after_sec: waitSec
-            });
-          }
-          if (!authorizeMockInvite(db, payload, inv)) {
+          const pinAuth = authorizeMockInviteWithLockout(db, payload, inv);
+          if (!pinAuth.ok) {
+            if (pinAuth.err && pinAuth.err.locked) return pinAuth.err;
             const candPin = String(payload.invitePin || payload.pin || '').trim();
-            let rem = 5;
-            if (candPin) {
-              const failInfo = recordMockFailure(db, lockKey);
-              saveMockDb(db);
-              if (failInfo.locked) {
-                return mockErr('LOCKED', 'Terlalu banyak percobaan PIN undangan salah. Coba lagi nanti.', {
-                  locked: true,
-                  requires_invite_pin: true,
-                  retry_after_sec: failInfo.retry_after_sec
-                });
-              }
-              rem = failInfo.remaining_attempts;
-            }
             return {
               ok: true,
               backend_version: C.APP_VERSION,
@@ -1634,14 +1689,13 @@
               requires_invite_pin: true,
               invite_pin_verified: false,
               pinInvalid: Boolean(candPin),
-              remaining_attempts: rem,
+              remaining_attempts: (pinAuth.err && pinAuth.err.remaining_attempts !== undefined) ? pinAuth.err.remaining_attempts : 5,
               max_upload_mb: Math.max(1, Math.min(15, Number(db.settings.MAX_UPLOAD_MB || 15) || 15)),
-      client_numbers: mockClientNumbers(db.settings),
+              client_numbers: mockClientNumbers(db.settings),
               blueprints: [],
               invite: null
             };
           }
-          clearMockLockout(db, lockKey);
         }
         const inviteSessionToken = inv.invite_pin ? issueMockSession(db, 'invite', { invite_code: inv.invite_code, pin_ver: mockInvitePinVersion(inv) }) : '';
         saveMockDb(db);
@@ -1744,8 +1798,9 @@
       if (invTok && (!inv || inv.status !== 'OPEN')) {
         return mockErr('INVITE_INVALID', 'Undangan tidak valid atau sudah digunakan.', { inviteInvalid: true });
       }
-      if (inv && !authorizeMockInvite(db, payload, inv)) {
-        return mockErr('AUTH_EXPIRED', 'Sesi PIN undangan berakhir. Masukkan PIN undangan ulang.', { authExpired: true, requires_invite_pin: true });
+      if (inv) {
+        const pinAuth = authorizeMockInviteWithLockout(db, payload, inv);
+        if (!pinAuth.ok) return pinAuth.err;
       }
       if (!inv) {
         if (db.settings.PUBLIC_REQUEST_ENABLED === false) {
@@ -1790,8 +1845,9 @@
       if (invTok && (!inv || inv.status !== 'OPEN')) {
         return mockErr('INVITE_INVALID', 'Undangan tidak valid atau sudah digunakan.', { inviteInvalid: true });
       }
-      if (inv && !authorizeMockInvite(db, payload, inv)) {
-        return mockErr('AUTH_EXPIRED', 'Sesi PIN undangan berakhir. Masukkan PIN undangan ulang.', { authExpired: true, requires_invite_pin: true });
+      if (inv) {
+        const pinAuth = authorizeMockInviteWithLockout(db, payload, inv);
+        if (!pinAuth.ok) return pinAuth.err;
       }
       if (!inv) {
         if (db.settings.PUBLIC_REQUEST_ENABLED === false) {
@@ -1841,8 +1897,9 @@
       if (invTok && (!inv || inv.status !== 'OPEN')) {
         return mockErr('INVITE_INVALID', 'Kode undangan tidak valid atau sudah digunakan.', { inviteInvalid: true, inviteUsed: Boolean(inv && inv.status === 'USED') });
       }
-      if (inv && !authorizeMockInvite(db, payload, inv)) {
-        return mockErr('AUTH_EXPIRED', 'Sesi PIN undangan berakhir. Masukkan PIN undangan ulang.', { authExpired: true, requires_invite_pin: true });
+      if (inv) {
+        const pinAuth = authorizeMockInviteWithLockout(db, payload, inv);
+        if (!pinAuth.ok) return pinAuth.err;
       }
       if (!inv) {
         if (db.settings.PUBLIC_REQUEST_ENABLED === false) {
@@ -1863,20 +1920,22 @@
       if (!(db.blueprints || []).some(b => b.blueprint_id === String(payload.blueprintId || '').trim().toUpperCase())) return mockErr('VALIDATION', 'Jenis layanan tidak dikenali. Pilih layanan yang tersedia.');
 
       const nowMs = Date.now();
-      db.throttles.global = (db.throttles.global || []).filter(t => nowMs - t < 10 * 60 * 1000);
-      if (db.throttles.global.length >= 10) {
-        return mockErr('RATE_LIMITED', 'Terlalu banyak permintaan masuk dalam waktu singkat. Coba beberapa menit lagi.');
-      }
-      const emailKey = String(payload.clientEmail || '').trim().toLowerCase();
-      if (emailKey) {
-        const list = (db.throttles.byEmail[emailKey] || []).filter(t => nowMs - t < 60 * 60 * 1000);
-        if (list.length >= 3) {
-          return mockErr('RATE_LIMITED', 'Batas pengiriman per alamat email tercapai. Coba lagi nanti.');
+      if (!inv) {
+        db.throttles.global = (db.throttles.global || []).filter(t => nowMs - t < 10 * 60 * 1000);
+        if (db.throttles.global.length >= 10) {
+          return mockErr('RATE_LIMITED', 'Terlalu banyak permintaan masuk dalam waktu singkat. Coba beberapa menit lagi.');
         }
-        list.push(nowMs);
-        db.throttles.byEmail[emailKey] = list;
+        const emailKey = String(payload.clientEmail || '').trim().toLowerCase();
+        if (emailKey) {
+          const list = (db.throttles.byEmail[emailKey] || []).filter(t => nowMs - t < 60 * 60 * 1000);
+          if (list.length >= 3) {
+            return mockErr('RATE_LIMITED', 'Batas pengiriman per alamat email tercapai. Coba lagi nanti.');
+          }
+          list.push(nowMs);
+          db.throttles.byEmail[emailKey] = list;
+        }
+        db.throttles.global.push(nowMs);
       }
-      db.throttles.global.push(nowMs);
 
       const baseOwnerKey = inv
         ? ('INV:' + inv.invite_code)
@@ -1938,6 +1997,11 @@
         inv.status = 'USED';
         inv.used_at = now;
       }
+      safeAtts.forEach(a => {
+        if (a && a.drive_file_id && db.uploadedTempFiles && db.uploadedTempFiles[a.drive_file_id]) {
+          delete db.uploadedTempFiles[a.drive_file_id];
+        }
+      });
       bumpMockSyncVersion(db, '__ADMIN_ONLY__');
       saveMockDb(db);
       return {
@@ -2080,7 +2144,7 @@
       const proj = db.projects[sess.rec.project_id];
       if (!proj || !proj.is_portal_active) return mockErr('PORTAL_DISABLED', 'Portal proyek tidak ditemukan atau dinonaktifkan.');
       const pageKey = String(payload.pageKey || '').trim().toLowerCase();
-      if (VALID_PAGES.indexOf(pageKey) === -1) return mockErr('VALIDATION', 'Halaman tidak valid.');
+      if (VALID_PAGES.indexOf(pageKey) === -1 || pageKey === 'kickoff' || pageKey === 'invoice') return mockErr('VALIDATION', 'Halaman tidak valid.');
       if (!proj.active_pages || proj.active_pages[pageKey] !== true) {
         return mockErr('VALIDATION', 'Halaman ini sedang dinonaktifkan oleh pengembang.');
       }
@@ -3880,6 +3944,14 @@
     return mockErr('VALIDATION', 'Aksi mock tidak dikenal: ' + action);
   }
 
+  function clearMockPortalCachesInSession() {
+    try {
+      Object.keys(sessionStorage).filter(k => k.indexOf('agency_hub_portal_cache_v1_') === 0).forEach(k => {
+        sessionStorage.removeItem(k);
+      });
+    } catch (e) { }
+  }
+
   function handleAuthExpiredCleanup(action, parsed) {
     if (!parsed || !parsed.authExpired) return;
     if (String(action || '').startsWith('admin')) {
@@ -3888,6 +3960,7 @@
       setIntakeToken('');
     } else {
       setClientToken(HubState.accessToken, '');
+      clearMockPortalCachesInSession();
     }
   }
 

@@ -532,7 +532,11 @@
   }
   function clearSessionMagicLink(pid) {
     if (pid) delete sessionMagicLinks[pid];
-    try { sessionStorage.setItem(DEV_SESSION_MAGIC_KEY, JSON.stringify(sessionMagicLinks)); } catch (e) {}
+    else Object.keys(sessionMagicLinks).forEach(k => { delete sessionMagicLinks[k]; });
+    try {
+      if (pid) sessionStorage.setItem(DEV_SESSION_MAGIC_KEY, JSON.stringify(sessionMagicLinks));
+      else sessionStorage.removeItem(DEV_SESSION_MAGIC_KEY);
+    } catch (e) {}
   }
   function clearSessionPin(pid) {
     if (pid) delete sessionPlainPins[pid];
@@ -541,6 +545,14 @@
       if (pid) sessionStorage.setItem(DEV_SESSION_PINS_KEY, JSON.stringify(sessionPlainPins));
       else sessionStorage.removeItem(DEV_SESSION_PINS_KEY);
     } catch (e) {}
+  }
+  function clearAllDevSessionSecrets() {
+    clearSessionPin();
+    clearSessionMagicLink();
+    ['adm-generated-pin-display', 'adm-magic-link-display', 'adm-access-one-liner'].forEach(id => {
+      const el = document.getElementById(id);
+      if (el) el.value = '';
+    });
   }
 
   function buildModeShareUrl(modePath, fallbackParams) {
@@ -673,6 +685,7 @@
     Api.HubState.isPreviewingClient = false;
     Api.HubState.adminOverview = null;
     Api.HubState.adminSyncVersion = '';
+    clearAllDevSessionSecrets();
     document.getElementById('developer-workspace-view').classList.add('hidden');
     document.getElementById('dev-preview-return-bar').classList.add('hidden');
     U.showToast(msg || 'Sesi pengembang telah berakhir. Silakan masuk kembali.');
@@ -824,7 +837,7 @@
     Api.HubState.adminSyncVersion = '';
     Api.HubState.passcode = '';
     devExplicitProjectId = '';
-    clearSessionPin();
+    clearAllDevSessionSecrets();
     const devPill = document.getElementById('dev-hdr-project-pill');
     if (devPill) {
       devPill.textContent = '';
@@ -2586,21 +2599,22 @@
     if (!docs.length) return '';
     const rows = docs.map(meta => {
       const shareState = t('dev.doc_share_' + meta.sharing, meta.sharing || '');
+      const safeMetaUrl = U.sanitizeHttpUrl(meta.drive_url || '');
       return '<div class="doc-center-row">' +
         '<div class="doc-center-main"><span class="badge badge-neutral">v' + U.escapeHtml(meta.version) + '</span>' +
-          '<span class="doc-center-title">' + U.escapeHtml(meta.file_name || meta.doc_no || '') + '</span></div>' +
-        '<div class="doc-center-meta">' + U.escapeHtml(
-          t('dev.doc_version', 'Versi {v} · {when} · {folder}',
-            { v: meta.version, when: meta.generated_at || '-', folder: meta.folder_name || '' }) +
-          ' · ' + t('dev.doc_sharing_state', 'Berbagi: {state}', { state: shareState })) + '</div>' +
-        '<div class="doc-center-actions">' +
-          (meta.drive_url
-            ? '<a class="btn btn-sm" href="' + U.escapeHtml(meta.drive_url) + '" target="_blank" rel="noopener noreferrer">' +
-                U.escapeHtml(t('dev.doc_open_drive', 'Buka di Drive')) + '</a>' +
-              '<button type="button" class="btn btn-sm" data-copy-url="' + U.escapeHtml(meta.drive_url) +
-                '" data-copy-lbl="' + U.escapeHtml(t('dev.doc_copy_link', 'Salin Link Drive')) + '">' +
-                U.escapeHtml(t('dev.doc_copy_link', 'Salin Link Drive')) + '</button>'
-            : '') +
+            '<span class="doc-center-title">' + U.escapeHtml(meta.file_name || meta.doc_no || '') + '</span></div>' +
+          '<div class="doc-center-meta">' + U.escapeHtml(
+            t('dev.doc_version', 'Versi {v} · {when} · {folder}',
+              { v: meta.version, when: meta.generated_at || '-', folder: meta.folder_name || '' }) +
+            ' · ' + t('dev.doc_sharing_state', 'Berbagi: {state}', { state: shareState })) + '</div>' +
+          '<div class="doc-center-actions">' +
+            (safeMetaUrl
+              ? '<a class="btn btn-sm" href="' + U.escapeHtml(safeMetaUrl) + '" target="_blank" rel="noopener noreferrer">' +
+                  U.escapeHtml(t('dev.doc_open_drive', 'Buka di Drive')) + '</a>' +
+                '<button type="button" class="btn btn-sm" data-copy-url="' + U.escapeHtml(safeMetaUrl) +
+                  '" data-copy-lbl="' + U.escapeHtml(t('dev.doc_copy_link', 'Salin Link Drive')) + '">' +
+                  U.escapeHtml(t('dev.doc_copy_link', 'Salin Link Drive')) + '</button>'
+              : '') +
           (meta.sharing !== 'private'
             ? '<button type="button" class="btn btn-sm btn-danger" data-doc-revoke="' + U.escapeHtml(meta.id) + '">' +
                 U.escapeHtml(t('dev.doc_revoke', 'Cabut Berbagi')) + '</button>'
@@ -2686,6 +2700,7 @@
           ' · ' + (meta.file_name || '')
         : t('dev.doc_not_made', 'Belum dibuat') + ' · ' + (U.PRINT_DOC_FOLDER[def.kind] || '');
       const dis = def.disabled ? ' disabled title="' + U.escapeHtml(def.disabled) + '"' : '';
+      const safeMetaUrl = meta ? U.sanitizeHttpUrl(meta.drive_url || '') : '';
       return '<div class="doc-center-row">' +
         '<div class="doc-center-main"><span class="doc-center-title">' + U.escapeHtml(title) + '</span>' +
           (meta ? '<span class="badge badge-ok">v' + U.escapeHtml(meta.version) + '</span>'
@@ -2698,10 +2713,10 @@
           '<button type="button" class="btn btn-sm btn-primary" data-doc-generate="' + def.kind + '"' + dis + '>' +
             U.escapeHtml(meta ? t('dev.doc_regenerate', 'Perbarui PDF (versi baru)')
                               : t('dev.doc_generate', 'Buat PDF ke Drive')) + '</button>' +
-          (meta && meta.drive_url
-            ? '<a class="btn btn-sm" href="' + U.escapeHtml(meta.drive_url) + '" target="_blank" rel="noopener noreferrer">' +
+          (safeMetaUrl
+            ? '<a class="btn btn-sm" href="' + U.escapeHtml(safeMetaUrl) + '" target="_blank" rel="noopener noreferrer">' +
                 U.escapeHtml(t('dev.doc_open_drive', 'Buka di Drive')) + '</a>' +
-              '<button type="button" class="btn btn-sm" data-copy-url="' + U.escapeHtml(meta.drive_url) +
+              '<button type="button" class="btn btn-sm" data-copy-url="' + U.escapeHtml(safeMetaUrl) +
                 '" data-copy-lbl="' + U.escapeHtml(t('dev.doc_copy_link', 'Salin Link Drive')) + '">' +
                 U.escapeHtml(t('dev.doc_copy_link', 'Salin Link Drive')) + '</button>'
             : '') +
@@ -2765,7 +2780,8 @@
             const hintEl = document.getElementById('adm-docs-root-hint');
             if (hintEl) hintEl.textContent = res.client_docs_root_folder_name || hintEl.textContent;
             const openEl = document.getElementById('adm-open-drive-link');
-            if (openEl && res.client_docs_root_url) openEl.href = res.client_docs_root_url;
+            const safeRootUrl = U.sanitizeHttpUrl(res.client_docs_root_url || '');
+            if (openEl && safeRootUrl) openEl.href = safeRootUrl;
           }
           renderDevDocumentActions(proj);
           U.showToast(t('dev.doc_generated', 'PDF {name} tersimpan di Drive ({folder}).',
@@ -5311,6 +5327,7 @@
                 if (checkAuthExpiredResponse(res)) return;
                 if (res && res.ok) {
                   clearSessionPin(pid);
+                  clearSessionMagicLink(pid);
                   if (devExplicitProjectId === pid) devExplicitProjectId = '';
                   await loadAdminOverview();
                   const nextPid = refreshAdminProjectSelect('');
@@ -5535,7 +5552,7 @@
       dbWrap.addEventListener('change', (e) => {
         const key = e.target.getAttribute('data-adm-cfg-block');
         if (!key) return;
-        const lbl = document.querySelector('[data-adm-db-label="' + key + '"]');
+        const lbl = U.findByAttrValue(document, 'data-adm-db-label', key);
         if (lbl) lbl.textContent = e.target.checked ? 'Aktif' : 'Nonaktif';
         const match = (Api.HubState.devDataBlocks || []).find(x => x.key === key);
         if (match) match.active = Boolean(e.target.checked);
@@ -7192,7 +7209,12 @@
         if (gasInput) gasInput.focus();
         return;
       }
-      if (val && val !== String(C.DEFAULT_PORTAL_API_URL || '').trim()) {
+      const defGasUrl = String(C.DEFAULT_PORTAL_API_URL || '').trim();
+      if (val && defGasUrl && val !== defGasUrl) {
+        U.showToast('Endpoint GAS produksi dikunci oleh konfigurasi portal (config.js).');
+        return;
+      }
+      if (val && val !== defGasUrl) {
         localStorage.setItem(C.LOCAL_API_URL_KEY, val);
       } else {
         localStorage.removeItem(C.LOCAL_API_URL_KEY);

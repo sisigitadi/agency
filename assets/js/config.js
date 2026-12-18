@@ -2866,4 +2866,5 @@ if (window.__AGENCY_DEMO__) {
   window.AgencyHubConfig.ROOT_DRIVE_FOLDER_ID = '';
   window.AgencyHubConfig.ROOT_DRIVE_FOLDER_URL = '';
   window.AgencyHubConfig.LOCAL_MOCK_KEY = 'agency_hub_demo_db_v1';
+  window.AgencyHubConfig.LOCAL_API_URL_KEY = 'agency_hub_demo_gas_url_v1';
 }
