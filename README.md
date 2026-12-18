@@ -11,7 +11,7 @@ Aplikasi portal agensi mandiri tanpa build step (*zero-cost serverless*) untuk m
 
 - `index.html` : Antarmuka 3 workspace (Stage 0 Request Intake, Portal Proyek Klien, Workspace Pengembang 7 Tab)
 - `assets/styles.css` : Sistem desain **Glosarium Catatan Lapangan** (sampul Kraft `#C49A6C`, kertas bergaris `#FAF6EC`, tinta `#1B1712`, stempel `#9A3412`; tipografi `Jost`, `Source Serif 4`, `IBM Plex Mono`, & `Caveat`; WCAG AA; cetak PDF terisolasi anti-tabel-terpotong; responsif `375px` sampai `1440px`)
-- `assets/img/` : Aset logo studio (`logo-192.png`, `logo-512.png`) dan gambar kartu pratinjau Open Graph (`og-dev.png`, `og-client.png`, serta kartu OG per-klien seperti `og-client-nusantara-arch-studio.png`)
+- `assets/img/` : Aset logo studio (`logo-192.png`, `logo-512.png`), stempel + tanda tangan resmi dokumen PDF (`studio-seal-04.png`), dan gambar kartu pratinjau Open Graph (`og-dev.png`, `og-client.png`, serta kartu OG per-klien seperti `og-client-nusantara-arch-studio.png`)
 - `assets/js/` : Modul terpisah (`config.js`, `i18n.js`, `currency.js`, `ui-utils.js`, `api.js`, `intake.js`, `client-portal.js`, `dev-workspace.js`, `app.js`)
 - `dev/` & `client/` : Halaman entri statis ber-metadata Open Graph untuk Mode Pengembang (`/dev/`), Mode Klien (`/client/`), dan sub-halaman OG per-klien (`/client/<slug>/` yang dapat digenerasi melalui `scripts/generate-client-og.py`)
 - `backend/agency-hub-backend.gs` : Google Apps Script `v2.0.0` dengan 9 tab Google Sheets, Drive privat, sesi token `CacheService`, dan hash password/PIN

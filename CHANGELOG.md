@@ -1,3 +1,9 @@
+## Stempel Digital & Tanda Tangan Resmi Dokumen PDF (2026-12-19, aset `r148`, backend tidak berubah)
+
+- **Stempel + TTD Resmi Penanggung Jawab**: Menambahkan aset PNG transparan `assets/img/studio-seal-04.png` (`330x260`, `15.087` byte) berisi stempel bulat **AGENCY HUB PORTAL · SIGIT ADI IRIANTO, S.Kom. · SIGITADI.ID** dengan tanda tangan asli yang disematkan sebagai `STUDIO_SEAL_DATA_URI` (`data:image/png;base64,...`) di `assets/js/ui-utils.js`.
+- **Otomatis di Seluruh 7 Jenis Dokumen PDF**: `buildPrintDocument()` dan `buildStandalonePrintHtml()` kini merender `.print-doc-sig-stamp` di kolom tanda tangan **Sigit Adi Irianto, S.Kom.** pada `proposal`, `invoice`, `kwitansi`, `sla`, `bast`, `uat`, dan `summary` (berlaku di pratinjau cetak browser maupun pembuatan PDF ke Google Drive), dengan tinggi kolom `.print-doc-sig-space` (`88px`) sejajar antar pihak di `assets/styles.css`.
+- **Cache-Busting & Verifikasi**: Pembaruan versi aset frontend dan Service Worker (`sw.js`, `index.html`) ke `20261219r148`, serta penambahan asersi regresi pada `tests/backend.test.js` (`ALL_116_BACKEND_TESTS: PASSED` + `14 demo tests passed`).
+
 ## Security Review Hardening Menyeluruh (`R-113` / GAS `@46`, aset `r147`, 2026-12-18)
 
 - **Hardening High (`SEC-01` s.d. `SEC-04`)**: Penutupan bypass lockout & oracle PIN undangan pada endpoint lampiran/submit melalui `verifyInvitePinWithLockoutInLock_` dan kunci `invsess_` ter-hash; pencabutan explicit Drive viewers (`revokeExplicitDriveViewers_`) saat `adminSetDocumentSharing` ke `private` atau pindah penerima; pembatasan panjang password (`128`), passcode (`128`), dan PIN (`32`) sebelum `withScriptLock_`/hashing; serta rate limit unggah lampiran Stage 0 (`UPLOAD_RATE_GLOBAL_MAX` / `UPLOAD_RATE_OWNER_MAX`).

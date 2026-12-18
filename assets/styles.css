@@ -4207,7 +4207,8 @@ input:disabled, select:disabled, textarea:disabled {
 .print-doc-signatures.is-single > div { flex: 0 1 46%; }
 .print-doc-sig-party { font-weight: 700; }
 .print-doc-sig-name { font-weight: 800; text-decoration: underline; overflow-wrap: anywhere; }
-.print-doc-sig-space { height: 64px; border-bottom: 1px solid #1B1712; margin-bottom: 6px; }
+.print-doc-sig-space { height: 88px; border-bottom: 1px solid #1B1712; margin-bottom: 6px; display: flex; align-items: flex-end; }
+.print-doc-sig-stamp { display: block; max-height: 84px; width: auto; max-width: 100%; object-fit: contain; margin-bottom: 2px; }
 .print-doc-footer {
   border-top: 2px solid #1B1712; margin-top: 26px; padding-top: 9px;
   font-size: 11.5px; color: #5A4E42; break-inside: avoid;

@@ -4813,6 +4813,8 @@ test('95. QA-06 Stage 0 attachment cache prevents cross-caller file hijacking on
       const d2 = U3.buildPrintDocument(kind2, docModel);
       assert(d2.html.includes('print-doc-about') && d2.html.includes('Tentang Agency Hub Portal'), kind2 + ' about block');
       assert(d2.html.includes('Sigit Adi Irianto, S.Kom.'), kind2 + ' signer full name + title');
+      assert(d2.html.includes('print-doc-sig-stamp') && d2.html.includes('data:image/png;base64,'), kind2 + ' studio seal + signature stamp');
+      assert(d2.standaloneHtml.includes('print-doc-sig-stamp'), kind2 + ' studio seal survives into Drive PDF html');
       assert(d2.html.includes('Penanggung Jawab'), kind2 + ' penanggung jawab label');
       assert(!d2.html.split('print-doc-about')[1].split('print-doc-footer')[0].includes('Sigit Adi'), kind2 + ' about block no personal name');
       assert(d2.html.includes('print-doc-footer-main') && d2.html.includes('print-doc-footer-note'), kind2 + ' structured footer lines');
