@@ -130,7 +130,9 @@
       const proto = window.location.protocol;
       const host = window.location.hostname;
       if (proto !== 'https:' && host !== 'localhost' && host !== '127.0.0.1') return;
-      navigator.serviceWorker.register('./sw.js', { scope: './' }).catch(() => { });
+      navigator.serviceWorker.register('./sw.js', { scope: './', updateViaCache: 'none' })
+        .then((reg) => { if (reg && typeof reg.update === 'function') reg.update().catch(() => { }); })
+        .catch(() => { });
     } catch (e) { }
   }
 

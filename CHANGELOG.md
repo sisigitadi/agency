@@ -1,3 +1,8 @@
+## Perapian Watermark & Stempel Status Dokumen PDF (2026-12-19, aset `r150`, backend tidak berubah)
+
+- **Service Worker Network-First Navigasi (`sw.js`, `app.js`)**: Mengubah strategi navigasi HTML dari *stale-while-revalidate* menjadi *network-first* (`cache: 'no-cache'`) dengan `updateViaCache: 'none'` agar rilis terbaru langsung aktif saat halaman dimuat ulang tanpa terjebak cache versi lama saat membuat PDF.
+- **Kompatibilitas Watermark di PDF Drive (`ui-utils.js`)**: Menyederhanakan `transform: rotate(-24deg)` pada `buildStandalonePrintHtml` (`left: 0; right: 0; top: 40%; font-size: 46pt; white-space: nowrap; z-index: 3`) agar kompatibel penuh dengan konverter HTML-to-PDF Google Apps Script sekaligus tetap bersih di pratinjau browser (`r150`).
+
 ## Perapian Watermark & Stempel Status Dokumen PDF (2026-12-19, aset `r149`, backend tidak berubah)
 
 - **Stempel Status Bebas Tabrakan (`.print-doc-stamp`)**: Memindahkan stempel status (`LUNAS`, `BELUM DIBAYAR`, `MENUNGGU VERIFIKASI`, `LEWAT JATUH TEMPO`, `DRAF`, `DIBATALKAN` beserta varian EN) dari overlay absolut yang menabrak garis header/tabel ke dalam aliran `.print-doc-head-meta`, lengkap dengan pewarnaan status konsisten.

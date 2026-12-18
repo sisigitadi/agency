@@ -1,11 +1,11 @@
 /**
  * Service Worker for Agency Hub Portal & Developer Mode PWA.
  * Versioned assets (?v=...) are cache-first (immutable per version);
- * navigations are stale-while-revalidate so repeat opens are instant
- * while deployments still refresh in the background. API POST bypasses SW.
+ * navigations are network-first so deployments refresh immediately on load
+ * while offline fallback still serves the cached shell. API POST bypasses SW.
  */
 
-const SW_CACHE_NAME = 'agency-hub-shell-v20261219r149';
+const SW_CACHE_NAME = 'agency-hub-shell-v20261219r150';
 const SHELL_PRECACHE = [
   './',
   'index.html',
@@ -18,20 +18,20 @@ const SHELL_PRECACHE = [
   'logo.svg',
   'apple-touch-icon.png',
   'manifest-dev.webmanifest',
-  'assets/styles.css?v=20261219r149',
-  'assets/js/config.js?v=20261219r149',
-  'assets/js/currency.js?v=20261219r149',
-  'assets/js/qrcode.js?v=20261219r149',
-  'assets/js/i18n.js?v=20261219r149',
-  'assets/js/ui-utils.js?v=20261219r149',
-  'assets/js/api.js?v=20261219r149',
-  'assets/js/intake.js?v=20261219r149',
-  'assets/js/app.js?v=20261219r149',
-  'assets/js/demo-guide.js?v=20261219r149',
+  'assets/styles.css?v=20261219r150',
+  'assets/js/config.js?v=20261219r150',
+  'assets/js/currency.js?v=20261219r150',
+  'assets/js/qrcode.js?v=20261219r150',
+  'assets/js/i18n.js?v=20261219r150',
+  'assets/js/ui-utils.js?v=20261219r150',
+  'assets/js/api.js?v=20261219r150',
+  'assets/js/intake.js?v=20261219r150',
+  'assets/js/app.js?v=20261219r150',
+  'assets/js/demo-guide.js?v=20261219r150',
   'assets/demo-guide.css?v=20261218r147',
   'assets/img/logo-192.png?v=20261218r147',
   'assets/img/logo-512.png?v=20261218r147',
-  'assets/img/studio-seal-04.png?v=20261219r148'
+  'assets/img/studio-seal-04.png?v=20261219r150'
 ];
 
 self.addEventListener('install', (event) => {
@@ -77,26 +77,24 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Navigations & shell: stale-while-revalidate.
+  // Navigations & shell: network-first so deployed HTML/asset versions take effect immediately.
   event.respondWith(
-    caches.match(req).then((cached) => {
-      const network = fetch(req)
-        .then((networkRes) => {
-          if (networkRes && networkRes.ok && networkRes.type === 'basic') {
-            const copy = networkRes.clone();
-            caches.open(SW_CACHE_NAME).then((cache) => cache.put(req, copy)).catch(() => {});
-          }
-          return networkRes;
-        })
-        .catch(async () => {
-          if (cached) return cached;
-          if (req.mode === 'navigate') {
-            const rootShell = await caches.match('index.html');
-            if (rootShell) return rootShell;
-          }
-          return new Response('Offline', { status: 503, statusText: 'Offline' });
-        });
-      return cached || network;
-    })
+    fetch(req, { cache: 'no-cache' })
+      .then((networkRes) => {
+        if (networkRes && networkRes.ok && networkRes.type === 'basic') {
+          const copy = networkRes.clone();
+          caches.open(SW_CACHE_NAME).then((cache) => cache.put(req, copy)).catch(() => {});
+        }
+        return networkRes;
+      })
+      .catch(async () => {
+        const cached = await caches.match(req);
+        if (cached) return cached;
+        if (req.mode === 'navigate') {
+          const rootShell = await caches.match('index.html');
+          if (rootShell) return rootShell;
+        }
+        return new Response('Offline', { status: 503, statusText: 'Offline' });
+      })
   );
 });

@@ -1751,7 +1751,7 @@
       '.print-doc-links{font-size:9.5pt;margin-top:2px}.print-doc a{color:#7C4A12;text-decoration:underline}',
       '.print-doc-about{border-top:1px solid #C8BFB3;margin-top:22px;padding-top:9px;font-size:9.5pt;color:#5A4E42;break-inside:avoid}',
       '.print-doc-about-title{font-weight:700;color:#1B1712;margin-bottom:3px}.print-doc-about p{margin:0}',
-      '.print-doc-watermark{position:absolute;top:50%;left:50%;width:140%;text-align:center;font-size:52pt;font-weight:800;letter-spacing:0.12em;line-height:1;white-space:nowrap;color:rgba(150,108,52,0.14);transform:translate(-50%,-50%) rotate(-26deg);z-index:3;pointer-events:none;user-select:none}',
+      '.print-doc-watermark{position:absolute;top:40%;left:0;right:0;text-align:center;font-size:46pt;font-weight:800;letter-spacing:4px;line-height:1;white-space:nowrap;color:rgba(150,108,52,0.14);transform:rotate(-24deg);z-index:3}',
       '.print-doc-watermark.is-paid{color:rgba(22,101,52,0.12)}.print-doc-watermark.is-unpaid{color:rgba(154,52,18,0.13)}',
       '.print-doc-safety{border:1.5px solid #9A3412;background:#FFF7ED;padding:10px 12px;margin:14px 0;break-inside:avoid}',
       '.print-doc-safety-title{font-weight:800;color:#9A3412;margin-bottom:3px}.print-doc-safety p{margin:0}',
