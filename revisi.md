@@ -2,11 +2,18 @@
 
 **Status Saat Ini:** **Tidak ada revisi tertunda.**
 
-Seluruh item revisi hingga **`R-091`** sudah diterapkan, diverifikasi (`ALL_93_BACKEND_TESTS: PASSED`, `node --check` seluruh JS & `sw.js`, uji alur live Chrome desktop & mobile, dan pengecekan bebas em dash), serta disinkronkan ke [CHANGELOG.md](CHANGELOG.md), [DEPLOYMENT.md](DEPLOYMENT.md), [README.md](README.md), [prd.md](prd.md), dan `revisi.md`.
+Seluruh item revisi hingga **`R-112`** (`backend r112` / aset `r146`) sudah diterapkan, diverifikasi (`ALL_114_BACKEND_TESTS: PASSED`, `14 demo tests passed`, `node --check` seluruh JS/SW/`serve.js`, dan bebas em dash), serta backend GAS sudah dideploy via `clasp` ke **Version `@45`** (`BACKEND_REVISION: 2026-12-18-r112`).
 
 ---
 
-## Ringkasan Log Eksekusi Terbaru (`R-091`)
+## Ringkasan Log Eksekusi Terbaru (`R-112` / `r146`)
+
+- **`R-112` / `r146` (Hardening Audit QA di Atas `origin/main` `r111`/`r145` & Deploy GAS `@45`)**:
+  - **Backend GAS (`backend/agency-hub-backend.gs`, `BACKEND_REVISION: 2026-12-18-r112`, dideploy via `clasp` ke Version `@45`)**: Kanonisasi `lockKey` di `handleVerifyClientPin_` menjadi `'lock_prj_' + project.project_id` (`QA-01`), serta penambahan `upload_owner_token` (`PUBTOK:...`) + penegakan `FORBIDDEN` untuk mengikat kepemilikan lampiran Stage 0 publik pada `req_att_<fileId>` (`QA-06`). (Catatan: `QA-03` batas 15 MB + timeout dinamis, `QA-02` `inviteSessionToken` + `lock_inv_`, dan `QA-04` guard arsip sisi GAS sudah diterapkan pada `r111`).
+  - **MockDB & Frontend (`assets/js/api.js`, `assets/js/intake.js`, `assets/js/app.js`, `serve.js`, `index.html`, `sw.js`, `dev/index.html`, `client/*.html`, `manifest*.webmanifest`)**: Menambahkan paritas lockout `invite_pin`, guard `is_archived`/`active_pages` di `uploadClientAsset` & `confirmClientPriceAgreement`, serta `upload_owner_token` di MockDB (`api.js`); melengkapi pengiriman `inviteSessionToken`/`invitePin`/`uploadOwnerToken` di `intake.js`; menambahkan parser URL modern `?<slug>`, `?client=<slug>`, dan `/client/<slug>/` pada `extractAccessTokenFromInput()` (`app.js`); mengamankan `serve.js`; dan memperbarui cache-busting ke `20261218r146`.
+  - **Pengujian & Dokumentasi (`tests/backend.test.js`, `DEPLOYMENT.md`, `CHANGELOG.md`, `RetroBOT.md`, `revisi.md`)**: Menormalkan CRLF Windows pada pengecekan aset string di `tests/backend.test.js`, memperbarui Uji #77, menambah uji regresi #93-#95 + paritas MockDB (`ALL_114_BACKEND_TESTS: PASSED`, `14 demo tests passed`), dan menyinkronkan dokumen.
+
+## Ringkasan Log Eksekusi Sebelumnya (`R-091`)
 
 - **`R-091` (Kontrol Folder Google Drive Per-Proyek & Auto-Rename Folder Otomatis)**:
   - **Backend & MockDB (`backend/agency-hub-backend.gs`, `assets/js/api.js`, `BACKEND_REVISION: 2026-12-12-r91`)**: Memperbarui `handleAdminSaveProject_` (dan paritas MockDB `api.js`) untuk menerima dan memvalidasi tautan atau ID folder Google Drive kustom per proyek (`drive_folder_id`), memverifikasi akses via `DriveApp.getFolderById` (untuk memindahkan unggahan klien `01_Brief_&_Proposal`..`05_Deliverables_BAST` ke folder pilihan Anda bila diinginkan), menyiapkan 5 subfolder otomatis di folder tersebut, serta me-rename otomatis folder buatan portal (yang bernama `<project_id>_...`) ketika `client_name` berubah tanpa menyentuh folder kustom milik pengembang.

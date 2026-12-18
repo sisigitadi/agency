@@ -1078,7 +1078,8 @@
               drive_file_id: res.drive_file_id || '',
               file_name: res.file_name || compressed.fileName,
               mime_type: res.mime_type || compressed.mimeType,
-              uploaded_at: res.uploaded_at || ''
+              uploaded_at: res.uploaded_at || '',
+              upload_owner_token: res.upload_owner_token || ''
             });
             input.value = '';
             renderAttachmentsList();
@@ -1133,6 +1134,7 @@
                 inviteSessionToken: Api.HubState.inviteSessionToken || '',
                 invitePin: Api.HubState.invitePin || '',
                 intakeToken: Api.getIntakeToken(),
+                uploadOwnerToken: att.upload_owner_token || '',
                 driveFileId: att.drive_file_id,
                 fileName: nextName
               }, 'POST');
@@ -1176,7 +1178,10 @@
               if (att.drive_file_id) {
                 const res = await Api.apiCall('deleteRequestAttachment', {
                   inviteToken: Api.HubState.inviteToken,
+                  inviteSessionToken: Api.HubState.inviteSessionToken || '',
+                  invitePin: Api.HubState.invitePin || '',
                   intakeToken: Api.getIntakeToken(),
+                  uploadOwnerToken: att.upload_owner_token || '',
                   driveFileId: att.drive_file_id
                 }, 'POST');
                 if (res && !res.ok && res.authExpired) {

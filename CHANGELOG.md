@@ -1,3 +1,9 @@
+## Hardening Audit QA & Sinkronisasi Deploy Backend GAS `@45` (2026-12-18, aset `r146`, backend `r112`)
+
+- **Lockout PIN Klien Kanonik (`QA-01`)**: Memperbaiki `handleVerifyClientPin_` di `backend/agency-hub-backend.gs` agar memakai `lock_prj_<project_id>` (selaras dengan MockDB dan fungsi reset admin) sehingga variasi kapitalisasi slug/alias tidak dapat melewati batas 5x gagal/15 menit.
+- **Pengikatan Kepemilikan Lampiran Stage 0 (`QA-06`) & Paritas MockDB (`QA-02`/`QA-04`)**: Menambahkan `upload_owner_token` (`PUBTOK:...`) untuk unggahan publik tanpa passcode pada `req_att_<fileId>` beserta validasi `FORBIDDEN` (`backend/agency-hub-backend.gs`, `api.js`, `intake.js`), lockout PIN undangan di MockDB `api.js`, serta guard mode arsip & halaman aktif di MockDB `uploadClientAsset` dan `confirmClientPriceAgreement`.
+- **Dukungan URL Modern di Pencarian Klien (`QA-05`), `serve.js` (`QA-07`), & Cache-Busting `20261218r146`**: Memperbarui `extractAccessTokenFromInput()` (`app.js`) untuk `?<slug>`, `?client=<slug>`, dan `/client/<slug>/`; mengamankan cek batas path di `serve.js`; memperbarui aset statis ke `20261218r146`; menambah tes regresi #93-#95 + paritas MockDB (`ALL_114_BACKEND_TESTS: PASSED` + `14 demo tests passed`); serta mendeploy backend GAS `2026-12-18-r112` via `clasp` ke Version `@45`.
+
 ## Perbaikan demo ?demo=1 (2026-12-17, aset r144, backend tidak berubah)
 
 - Indikator "Memuat tampilan demo…" tidak lagi tertinggal di atas halaman setelah workspace tampil, termasuk pratinjau sebagai klien dari mode Pengembang: status memuat kini hilang begitu workspace pengembang ATAU klien terlihat, di semua peran dan setelah reload.

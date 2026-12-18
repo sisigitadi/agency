@@ -89,9 +89,9 @@
         el.setAttribute('href', 'manifest-dev.webmanifest');
       }
       const fav = document.getElementById('app-favicon');
-      if (fav) fav.setAttribute('href', 'assets/img/logo-192.png?v=20261217r145');
+      if (fav) fav.setAttribute('href', 'assets/img/logo-192.png?v=20261218r146');
       const aic = document.getElementById('app-apple-icon');
-      if (aic) aic.setAttribute('href', 'assets/img/logo-192.png?v=20261217r145');
+      if (aic) aic.setAttribute('href', 'assets/img/logo-192.png?v=20261218r146');
     } catch (e) { }
   }
 
@@ -137,13 +137,18 @@
   function extractAccessTokenFromInput(raw) {
     const val = String(raw || '').trim();
     if (!val) return { token: '', isLegacy: false };
-    if (val.includes('://') || val.includes('?')) {
+    if (val.includes('://') || val.includes('?') || /^\/?client\//i.test(val)) {
       try {
         const parsedUrl = new URL(val, window.location.origin);
         const pTok = parsedUrl.searchParams.get('p');
         if (pTok) return { token: pTok.trim(), isLegacy: false };
         const leg = parsedUrl.searchParams.get('project');
         if (leg) return { token: '', isLegacy: true };
+        const slug = extractClientSlugFromSearch(parsedUrl.searchParams);
+        if (slug) return { token: slug, isLegacy: false };
+        const pathMatch = parsedUrl.pathname.match(/\/client\/([a-z0-9][a-z0-9-]{0,120})\/?$/i);
+        if (pathMatch) return { token: pathMatch[1].toLowerCase(), isLegacy: false };
+        if (val.includes('://')) return { token: '', isLegacy: false };
       } catch (e) { }
     }
     if (/^PRJ-/i.test(val)) return { token: '', isLegacy: true };

@@ -2948,7 +2948,7 @@ test('76. Developer Mode PWA manifest, service worker, icons, and GitHub Pages w
   assert(!indexHtml.includes('btn-dev-install-pwa'), 'Developer header keeps clean toolbar without PWA icon');
   assert(!indexHtml.includes('btn-dev-logout'), 'Developer header keeps clean toolbar without logout icon');
   assert(swSrc.includes('manifest-dev.webmanifest'), 'sw.js precaches manifest-dev.webmanifest');
-  assert(swSrc.includes('assets/img/logo-192.png?v=20261217r145'), 'sw.js precaches unified favicon');
+  assert(swSrc.includes('assets/img/logo-192.png?v=20261218r146'), 'sw.js precaches unified favicon');
   // r126: one favicon (SA logo) on intake, client, and developer pages.
   const faviconFiles = ['index.html', 'dev/index.html', 'client/index.html',
     'client/nusantara-arch-studio/index.html', 'assets/js/app.js',
@@ -2956,7 +2956,7 @@ test('76. Developer Mode PWA manifest, service worker, icons, and GitHub Pages w
   faviconFiles.forEach((rel) => {
     const src = fs.readFileSync(path.join(rootDir, rel), 'utf8');
     assert(!src.includes('dev-icon'), rel + ' no longer uses the separate developer icon');
-    assert(src.includes('logo-192.png?v=20261217r145'), rel + ' uses the unified cache-busted favicon');
+    assert(src.includes('logo-192.png?v=20261218r146'), rel + ' uses the unified cache-busted favicon');
   });
 
   // r126: root favicon/logo files are generated into _site at deploy time.
@@ -2981,7 +2981,7 @@ let crudLeadId = '';
 let crudAssetId = '';
 let crudDelivAssetId = '';
 
-test('77. updateRequestAttachment & deleteRequestAttachment rename, trash, and guard Drive IDs', () => {
+test('77. updateRequestAttachment & deleteRequestAttachment rename, trash, and guard Drive IDs & owner token', () => {
   const up = callPost({
     action: 'uploadRequestAttachment',
     clientName: 'CRUD Prospect',
@@ -2991,10 +2991,28 @@ test('77. updateRequestAttachment & deleteRequestAttachment rename, trash, and g
   });
   assert.strictEqual(up.ok, true);
   assert(up.drive_file_id);
+  assert(up.upload_owner_token);
+
+  const unauthUpd = callPost({
+    action: 'updateRequestAttachment',
+    driveFileId: up.drive_file_id,
+    fileName: 'hijack.pdf'
+  });
+  assert.strictEqual(unauthUpd.ok, false);
+  assert.strictEqual(unauthUpd.error_code, 'FORBIDDEN');
+
+  const unauthDel = callPost({
+    action: 'deleteRequestAttachment',
+    driveFileId: up.drive_file_id,
+    uploadOwnerToken: 'wrong-owner-token'
+  });
+  assert.strictEqual(unauthDel.ok, false);
+  assert.strictEqual(unauthDel.error_code, 'FORBIDDEN');
 
   const upd = callPost({
     action: 'updateRequestAttachment',
     driveFileId: up.drive_file_id,
+    uploadOwnerToken: up.upload_owner_token,
     fileName: 'brief-revisi'
   });
   assert.strictEqual(upd.ok, true);
@@ -3004,6 +3022,7 @@ test('77. updateRequestAttachment & deleteRequestAttachment rename, trash, and g
   const tamper = callPost({
     action: 'updateRequestAttachment',
     driveFileId: 'unknown_drive_id_999',
+    uploadOwnerToken: up.upload_owner_token,
     fileName: 'hacked.pdf'
   });
   assert.strictEqual(tamper.ok, false);
@@ -3011,14 +3030,16 @@ test('77. updateRequestAttachment & deleteRequestAttachment rename, trash, and g
 
   const del = callPost({
     action: 'deleteRequestAttachment',
-    driveFileId: up.drive_file_id
+    driveFileId: up.drive_file_id,
+    uploadOwnerToken: up.upload_owner_token
   });
   assert.strictEqual(del.ok, true);
   assert.strictEqual(registry.files[up.drive_file_id].isTrashed(), true);
 
   const delAgain = callPost({
     action: 'deleteRequestAttachment',
-    driveFileId: up.drive_file_id
+    driveFileId: up.drive_file_id,
+    uploadOwnerToken: up.upload_owner_token
   });
   assert.strictEqual(delAgain.ok, false);
   assert.strictEqual(delAgain.error_code, 'NOT_FOUND');
@@ -3679,6 +3700,98 @@ test('92. GAS Backend auto-renames portal-created folder on client_name change w
   assert.strictEqual(customFld.getName(), 'Client Custom Drive Folder');
 });
 
+test('93. QA-01 canonical client PIN lockout blocks case-variant slug brute-force and resets via adminResetClientPin', () => {
+  const saveLockPrj = callPost({
+    action: 'adminSaveProject',
+    adminToken,
+    project: {
+      project_id: 'PRJ-QA-LOCK',
+      client_name: 'LockTest Studio',
+      blueprint_id: 'COMPANY_PROFILE',
+      access_pin: '246810'
+    }
+  });
+  assert.strictEqual(saveLockPrj.ok, true);
+
+  for (let i = 0; i < 3; i++) {
+    const r = callPost({ action: 'verifyClientPin', accessToken: 'locktest-studio', clientPin: '000000' });
+    assert.strictEqual(r.ok, false);
+    assert.strictEqual(r.pinInvalid, true);
+  }
+  const fourth = callPost({ action: 'verifyClientPin', accessToken: 'LOCKTEST-STUDIO', clientPin: '111111' });
+  assert.strictEqual(fourth.ok, false);
+  assert.strictEqual(fourth.pinInvalid, true);
+
+  const fifth = callPost({ action: 'verifyClientPin', accessToken: 'LockTest-Studio', clientPin: '222222' });
+  assert.strictEqual(fifth.ok, false);
+  assert.strictEqual(fifth.locked, true);
+
+  const blockedEvenCorrect = callPost({ action: 'verifyClientPin', accessToken: saveLockPrj.access_token, clientPin: '246810' });
+  assert.strictEqual(blockedEvenCorrect.ok, false);
+  assert.strictEqual(blockedEvenCorrect.locked, true);
+
+  const resetRes = callPost({ action: 'adminResetClientPin', adminToken, projectId: 'PRJ-QA-LOCK', newPin: '135790' });
+  assert.strictEqual(resetRes.ok, true);
+
+  const okAfterReset = callPost({ action: 'verifyClientPin', accessToken: 'locktest-studio', clientPin: '135790' });
+  assert.strictEqual(okAfterReset.ok, true);
+});
+
+test('94. QA-05 app.js extractAccessTokenFromInput parses modern ?<slug>, ?client=<slug>, and /client/<slug>/ URLs', () => {
+  const noop = () => {};
+  const appWin = {
+    location: { search: '', href: 'https://agency.sigitadi.id/', origin: 'https://agency.sigitadi.id', pathname: '/' },
+    addEventListener: noop,
+    dispatchEvent: noop,
+    AgencyHubUtils: {},
+    AgencyHubApi: { HubState: {} },
+    AgencyHubI18n: {}
+  };
+  appWin.window = appWin;
+  const appDoc = {
+    readyState: 'loading',
+    addEventListener: noop,
+    querySelectorAll: () => [],
+    getElementById: () => null
+  };
+  const appSb = vm.createContext({ window: appWin, document: appDoc, URL, URLSearchParams, console });
+  vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'assets', 'js', 'app.js'), 'utf8'), appSb, { filename: 'app.js' });
+  const ext = (v) => Object.assign({}, appSb.window.AgencyHubApp.extractAccessTokenFromInput(v));
+  assert.deepStrictEqual(ext('https://agency.sigitadi.id/?edelweiss'), { token: 'edelweiss', isLegacy: false });
+  assert.deepStrictEqual(ext('https://agency.sigitadi.id/?client=edelweiss'), { token: 'edelweiss', isLegacy: false });
+  assert.deepStrictEqual(ext('https://agency.sigitadi.id/client/nusantara-arch-studio/'), { token: 'nusantara-arch-studio', isLegacy: false });
+  assert.deepStrictEqual(ext('/client/Croosfaith-Devotion'), { token: 'croosfaith-devotion', isLegacy: false });
+  assert.deepStrictEqual(ext('https://agency.sigitadi.id/?p=abc123def'), { token: 'abc123def', isLegacy: false });
+  assert.deepStrictEqual(ext('PRJ-202612-001'), { token: '', isLegacy: true });
+  assert.deepStrictEqual(ext('https://agency.sigitadi.id/?project=PRJ-202612-001'), { token: '', isLegacy: true });
+});
+
+test('95. QA-06 Stage 0 attachment cache prevents cross-caller file hijacking on submitProjectRequest', () => {
+  delete scriptCache.throttle_req_global;
+  const upVictim = callPost({
+    action: 'uploadRequestAttachment',
+    clientName: 'Victim Lead',
+    fileName: 'secret-brief.pdf',
+    mimeType: 'application/pdf',
+    base64Data: PDF_B64
+  });
+  assert.strictEqual(upVictim.ok, true);
+  assert(upVictim.upload_owner_token);
+
+  const subHijack = callPost({
+    action: 'submitProjectRequest',
+    clientName: 'Hijacker',
+    clientEmail: 'hijacker@example.com',
+    clientWa: '628999888777',
+    blueprintId: 'COMPANY_PROFILE',
+    briefSummary: 'Hijack attempt test',
+    attachments: [{ drive_file_id: upVictim.drive_file_id, file_name: 'secret-brief.pdf' }]
+  });
+  assert.strictEqual(subHijack.ok, true);
+  const lastLead = sheets.Leads._data[sheets.Leads._data.length - 1];
+  assert.strictEqual(JSON.parse(lastLead[12]).length, 0, 'Unowned cached attachment must not be attached by another caller');
+});
+
 (async () => {
   // Verify MockDB parity in api.js
   const noop = () => {};
@@ -3784,7 +3897,8 @@ test('92. GAS Backend auto-renames portal-created folder on client_name change w
   assert(intakeJs.includes('cust.family_label) || bp.category'), 'family label wins over stale DB category');
   const configJs = fs.readFileSync(path.join(ROOT, 'assets/js/config.js'), 'utf8');
   const backendGs = fs.readFileSync(path.join(ROOT, 'backend/agency-hub-backend.gs'), 'utf8');
-  [configJs, backendGs].forEach((src) => {
+  [configJs, backendGs].forEach((rawSrc) => {
+    const src = rawSrc.replace(/\r\n/g, '\n');
     assert(src.includes('name: "Chatbot WhatsApp AI untuk UMKM",\n          category: "AI & Data"'), 'chatbot category is AI & Data');
     assert(!src.includes('category: "Aplikasi Web & Chatbot"') && !src.includes('"family_label": "Aplikasi Web & Chatbot"'), 'old mixed family label only in legacy resolvers');
     assert(src.includes('"Pembuatan Aplikasi Web"') || src.includes("'Pembuatan Aplikasi Web'"), 'aplikasi web service named without MVP');
@@ -3833,9 +3947,9 @@ test('92. GAS Backend auto-renames portal-created folder on client_name change w
   assert(backendGs.includes('projectConfig.brief_answers = forwardedBrief'), 'lead conversion forwards brief answers');
   assert(backendGs.includes('brief_answers: briefAnswers'), 'normalize preserves brief answers');
   assert(backendGs.includes('invoice_label: sanitizeSingleLine_(parsed.invoice_label'), 'normalize preserves invoice label');
-  const stylesCss = fs.readFileSync(path.join(ROOT, 'assets/styles.css'), 'utf8');
+  const stylesCss = fs.readFileSync(path.join(ROOT, 'assets/styles.css'), 'utf8').replace(/\r\n/g, '\n');
   assert(stylesCss.includes('background: #14532D;\n  color: #FFFFFF;'), 'workflow step numbers use high-contrast white on dark green');
-  assert(indexHtml.includes('20261217r145'), 'assets bumped to r138');
+  assert(indexHtml.includes('20261218r146'), 'assets bumped to r146');
   // Affordance r121: dropdown berchevron tegas, isian teks bercekungan.
   assert(stylesCss.includes('Affordance kontrol r121'), 'affordance block present');
   assert(stylesCss.includes('select {\n  appearance: none;'), 'select uses custom chevron, not faint native arrow');
@@ -3866,7 +3980,7 @@ test('92. GAS Backend auto-renames portal-created folder on client_name change w
   // invite session + PINV2 storage. Brief forwarding asserted above stays.
   const sha = (x) => crypto.createHash('sha256').update(String(x), 'utf8').digest('hex');
   assert(backendGs.includes('const DEFAULT_CLIENT_SESSION_MAX_HOURS = 12'), 'session hours default 12, editable in settings');
-  assert(backendGs.includes("const BACKEND_REVISION = '2026-12-16-r111'"));
+  assert(backendGs.includes("const BACKEND_REVISION = '2026-12-18-r112'"));
   assert(backendGs.includes('function authorizeAgencyHubDriveSharing()'), 'drive sharing auth helper present');
   assert(backendGs.includes('sharingErrorMessage_(err, diag)'), 'clear sharing-denied message with diagnostics');
   assert(backendGs.includes('DriveApp.createFile(pdfBlob)'), 'PDF created in script owner root before sharing');
@@ -4069,7 +4183,7 @@ test('92. GAS Backend auto-renames portal-created folder on client_name change w
     const i18n2 = fs.readFileSync(path.join(ROOT, 'assets/js/i18n.js'), 'utf8');
     assert(!i18n2.includes('hdr.theme_') && !i18n2.includes('applyTheme') && !i18n2.includes('getThemePref'), 'theme toggle logic and labels removed');
     assert(i18n2.includes('function forceLightTheme') && i18n2.includes("removeItem('agency-display-mode')"), 'light reset in i18n boot');
-    const css2 = fs.readFileSync(path.join(ROOT, 'assets/styles.css'), 'utf8');
+    const css2 = fs.readFileSync(path.join(ROOT, 'assets/styles.css'), 'utf8').replace(/\r\n/g, '\n');
     assert(css2.includes('color-scheme: light') && !css2.includes('color-scheme: dark'), 'CSS light scheme only');
     assert(!css2.includes('html[data-theme="dark"]') && !css2.includes('.theme-toggle-btn'), 'dark palette and toggle styles removed');
     assert(css2.includes('input::placeholder, textarea::placeholder { color: #665B4D; opacity: 1; }'), 'placeholder contrast explicit');
@@ -4103,7 +4217,7 @@ test('92. GAS Backend auto-renames portal-created folder on client_name change w
     assert(intake3.includes('Website Kompetitor / Pembanding') && intake3.includes('Competitor / Comparison Websites'), 'visibility reference labels ID+EN');
     assert(intake3.includes('routingAnswersByBlueprint'), 'routing answer preserved per blueprint');
     assert(intake3.includes("w.classList.contains('hidden')) ? ''"), 'hidden website fields not submitted for other families');
-    const css3 = fs.readFileSync(path.join(ROOT, 'assets/styles.css'), 'utf8');
+    const css3 = fs.readFileSync(path.join(ROOT, 'assets/styles.css'), 'utf8').replace(/\r\n/g, '\n');
     assert(css3.includes('.family-stage-chips li .badge {\n  flex: 0 0 auto; width: max-content; min-width: max-content; max-width: none;'), 'termin badge PELUNASAN keeps intrinsic width, never breaks per letter');
     assert(css3.includes('.family-stage-title {\n  flex: 1 1 auto; min-width: 0;'), 'stage title shrinks/wraps beside badge at 390px');
     assert(intake3.includes('class=\"family-stage-title\"'), 'stage title wrapped in flexible span');
@@ -4122,7 +4236,7 @@ test('92. GAS Backend auto-renames portal-created folder on client_name change w
 
   // Comprehensive audit r118 regressions.
   {
-    const read = f => fs.readFileSync(path.join(ROOT, f), 'utf8');
+    const read = f => fs.readFileSync(path.join(ROOT, f), 'utf8').replace(/\r\n/g, '\n');
     const idx = read('index.html'), css = read('assets/styles.css'), intake = read('assets/js/intake.js');
     const portal = read('assets/js/client-portal.js'), dev = read('assets/js/dev-workspace.js');
     const api = read('assets/js/api.js'), cfg = read('assets/js/config.js'), backend = read('backend/agency-hub-backend.gs');
@@ -4143,7 +4257,7 @@ test('92. GAS Backend auto-renames portal-created folder on client_name change w
   // Settings (backend + mock), wa.me prefilled buttons dev->client and
   // client->studio, no auto-send.
   {
-    const read = f => fs.readFileSync(path.join(ROOT, f), 'utf8');
+    const read = f => fs.readFileSync(path.join(ROOT, f), 'utf8').replace(/\r\n/g, '\n');
     const cfgSrc = read('assets/js/config.js');
     const devSrc = read('assets/js/dev-workspace.js');
     const portalSrc = read('assets/js/client-portal.js');
@@ -4764,7 +4878,7 @@ test('92. GAS Backend auto-renames portal-created folder on client_name change w
     assert(waSaved.includes('Dokumen PDF: https://drive/x') && waSaved.includes('Link portal berlaku'), 'saved template drive+expiry appended');
     // Source wiring: app parses k + reserved, portal strips + expired UI,
     // dev async WA + access card + settings field.
-    const read3 = f => fs.readFileSync(path.join(ROOT, f), 'utf8');
+    const read3 = f => fs.readFileSync(path.join(ROOT, f), 'utf8').replace(/\r\n/g, '\n');
     const appSrc = read3('assets/js/app.js');
     assert(appSrc.includes("qs.get('k')") && appSrc.includes("'pin', 'k'"), 'app parses k and reserves it');
     const portalSrc3 = read3('assets/js/client-portal.js');
@@ -4793,7 +4907,85 @@ test('92. GAS Backend auto-renames portal-created folder on client_name change w
     passed += 1;
   }
 
-  assert(passed >= 97, 'At least 97 backend & parity checks must execute');
+  {
+    // R-112 MockDB parity checks (QA-02 invite PIN lockout, QA-04 archived guards, QA-06 upload_owner_token)
+    const noop = () => {};
+    const lsMem = {};
+    const mWin = {
+      location: { search: '?api=mock', href: 'http://127.0.0.1/?api=mock', origin: 'http://127.0.0.1', pathname: '/' },
+      addEventListener: noop,
+      dispatchEvent: noop,
+      navigator: { language: 'id-ID' },
+      sessionStorage: { getItem: k => lsMem[k] || null, setItem: (k, v) => { lsMem[k] = String(v); }, removeItem: k => { delete lsMem[k]; } },
+      localStorage: { getItem: k => lsMem[k] || null, setItem: (k, v) => { lsMem[k] = String(v); }, removeItem: k => { delete lsMem[k]; } },
+      URL, URLSearchParams
+    };
+    mWin.window = mWin;
+    mWin.document = {
+      documentElement: { lang: 'id' },
+      getElementById: () => null,
+      querySelector: () => null,
+      querySelectorAll: () => [],
+      addEventListener: noop,
+      createElement: () => ({ classList: { add: noop, remove: noop, toggle: noop }, setAttribute: noop, style: {} })
+    };
+    const mSb = vm.createContext({
+      window: mWin, document: mWin.document, navigator: mWin.navigator,
+      sessionStorage: mWin.sessionStorage, localStorage: mWin.localStorage,
+      URL, URLSearchParams, AbortController, TextEncoder,
+      CustomEvent: function (t, o) { this.type = t; this.detail = o && o.detail; },
+      console, setTimeout, clearTimeout, crypto: require('crypto').webcrypto
+    });
+    ['config.js', 'currency.js', 'i18n.js', 'ui-utils.js', 'api.js'].forEach((fname) => {
+      vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'assets', 'js', fname), 'utf8'), mSb, { filename: fname });
+    });
+    const MockApi = mSb.window.AgencyHubApi;
+    const setupRes = await MockApi.apiCall('adminSetupPassword', { password: 'AdminMockPassword99', agencyName: 'Studio Test' }, 'POST');
+    assert.strictEqual(setupRes.ok, true);
+    const aTok = setupRes.adminToken;
+
+    const mInv = await MockApi.apiCall('adminCreateInvite', {
+      adminToken: aTok,
+      invite: { prospect_name: 'Mock Lockout Prospect', preset_blueprint_id: 'COMPANY_PROFILE' }
+    }, 'POST');
+    assert.strictEqual(mInv.ok, true);
+    for (let i = 0; i < 4; i++) {
+      const w = await MockApi.apiCall('getRequestConfig', { inviteToken: mInv.invite_token, invitePin: '000000' }, 'POST');
+      assert.strictEqual(w.invite_pin_verified, false);
+      assert.strictEqual(w.pinInvalid, true);
+    }
+    const lockedInv = await MockApi.apiCall('getRequestConfig', { inviteToken: mInv.invite_token, invitePin: '000000' }, 'POST');
+    assert.strictEqual(lockedInv.ok, false);
+    assert.strictEqual(lockedInv.locked, true);
+
+    await MockApi.apiCall('adminSaveProject', {
+      adminToken: aTok,
+      project: { project_id: 'PRJ-M-QA04', client_name: 'Mock Archive', blueprint_id: 'COMPANY_PROFILE', access_pin: '654321', commercial: { package_price: 'Rp 2.000.000' }, active_pages: { kickoff: true, proposal: true, invoice: true, data: true } }
+    }, 'POST');
+    const mCli = await MockApi.apiCall('verifyClientPin', { accessToken: 'mock-archive', clientPin: '654321' }, 'POST');
+    assert.strictEqual(mCli.ok, true);
+    await MockApi.apiCall('adminSetProjectArchived', { adminToken: aTok, projectId: 'PRJ-M-QA04', archived: true }, 'POST');
+    const mArchUp = await MockApi.apiCall('uploadClientAsset', {
+      clientToken: mCli.clientToken, category: 'general', fileName: 'a.png', mimeType: 'image/png', base64Data: PNG_B64
+    }, 'POST');
+    assert.strictEqual(mArchUp.ok, false);
+    const mArchAgree = await MockApi.apiCall('confirmClientPriceAgreement', { clientToken: mCli.clientToken, clientName: 'Client' }, 'POST');
+    assert.strictEqual(mArchAgree.ok, false);
+
+    const mAtt = await MockApi.apiCall('uploadRequestAttachment', {
+      clientName: 'Mock Att', fileName: 'doc.pdf', mimeType: 'application/pdf', base64Data: PDF_B64
+    }, 'POST');
+    assert.strictEqual(mAtt.ok, true);
+    assert(mAtt.upload_owner_token);
+    const mAttForbid = await MockApi.apiCall('deleteRequestAttachment', { driveFileId: mAtt.drive_file_id }, 'POST');
+    assert.strictEqual(mAttForbid.ok, false);
+    assert.strictEqual(mAttForbid.error_code, 'FORBIDDEN');
+    const mAttDel = await MockApi.apiCall('deleteRequestAttachment', { driveFileId: mAtt.drive_file_id, uploadOwnerToken: mAtt.upload_owner_token }, 'POST');
+    assert.strictEqual(mAttDel.ok, true);
+    passed += 1;
+  }
+
+  assert(passed >= 101, 'At least 101 backend & parity checks must execute');
   console.log('ALL_' + passed + '_BACKEND_TESTS: PASSED');
 })().catch((err) => {
   console.error('ASYNC_TEST_FAILED:', err);

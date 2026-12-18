@@ -2,7 +2,7 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 
-const ROOT = __dirname;
+const ROOT = path.resolve(__dirname);
 const PORT = Number(process.env.PORT) || 3457;
 
 const MIME = {
@@ -19,9 +19,9 @@ const MIME = {
 
 http.createServer((req, res) => {
   const urlPath = decodeURIComponent((req.url || '/').split('?')[0]);
-  let rel = urlPath === '/' ? 'index.html' : urlPath.replace(/^\/+/, '');
-  let filePath = path.join(ROOT, rel);
-  if (!filePath.startsWith(ROOT) || !fs.existsSync(filePath) || fs.statSync(filePath).isDirectory()) {
+  const rel = urlPath === '/' ? 'index.html' : urlPath.replace(/^\/+/, '');
+  let filePath = path.resolve(ROOT, rel);
+  if ((filePath !== ROOT && !filePath.startsWith(ROOT + path.sep)) || !fs.existsSync(filePath) || fs.statSync(filePath).isDirectory()) {
     filePath = path.join(ROOT, 'index.html');
   }
   const ext = path.extname(filePath).toLowerCase();

@@ -15,7 +15,7 @@ Aplikasi portal agensi mandiri tanpa build step (*zero-cost serverless*) untuk m
 - `assets/js/` : Modul terpisah (`config.js`, `i18n.js`, `currency.js`, `ui-utils.js`, `api.js`, `intake.js`, `client-portal.js`, `dev-workspace.js`, `app.js`)
 - `dev/` & `client/` : Halaman entri statis ber-metadata Open Graph untuk Mode Pengembang (`/dev/`), Mode Klien (`/client/`), dan sub-halaman OG per-klien (`/client/<slug>/` yang dapat digenerasi melalui `scripts/generate-client-og.py`)
 - `backend/agency-hub-backend.gs` : Google Apps Script `v2.0.0` dengan 9 tab Google Sheets, Drive privat, sesi token `CacheService`, dan hash password/PIN
-- `tests/backend.test.js` : Suite pengujian otomatis Node VM (`103` kasus uji backend & paritas MockDB)
+- `tests/backend.test.js` : Suite pengujian otomatis Node VM (`114` kasus uji backend & paritas MockDB, sekaligus menjalankan `tests/demo.test.js` `14` kasus uji isolasi demo)
 - `assets/js/demo-guide.js` + `assets/demo-guide.css` + `tests/demo.test.js` : Demo publik `?demo=1`: portal asli persis dengan API mock lokal terisolasi (data fiktif, hanya `localStorage` peramban pengunjung, tanpa backend/data klien) beserta uji isolasinya
 - `.github/workflows/deploy-pages.yml` : Workflow CI & publikasi statis otomatis ke GitHub Pages (mempublikasikan `index.html`, `manifest.webmanifest`, `manifest-dev.webmanifest`, `sw.js`, `CNAME`, `assets/`, `dev/`, dan `client/`)
 
@@ -24,6 +24,7 @@ Aplikasi portal agensi mandiri tanpa build step (*zero-cost serverless*) untuk m
 ## Dokumentasi Terkait
 
 - [DEPLOYMENT.md](DEPLOYMENT.md) : Panduan lengkap deploy GAS, aktivasi GitHub Pages, dan prosedur pemulihan/rollback
+- [CLASP.md](CLASP.md) : Panduan deploy otomatis backend GAS via CLI clasp tanpa salin-tempel manual
 - [SECURITY.md](SECURITY.md) : Arsitektur keamanan, proteksi secret, dan pelaporan kerentanan
 - [CHANGELOG.md](CHANGELOG.md) : Riwayat rilis dan perubahan versi proyek
 - [DESIGN.md](DESIGN.md) : Token desain visual, kontras WCAG AA, tipografi, dan aturan antislop
@@ -33,7 +34,7 @@ Aplikasi portal agensi mandiri tanpa build step (*zero-cost serverless*) untuk m
 
 ## Ringkasan Setup & Deploy
 
-1. **Backend GAS**: Salin [backend/agency-hub-backend.gs](backend/agency-hub-backend.gs) ke Apps Script pada Google Sheet database, jalankan `setupAgencyHubDatabase`, lalu deploy sebagai Web App (`Execute as: Me`, `Who has access: Anyone`).
+1. **Backend GAS**: Salin [backend/agency-hub-backend.gs](backend/agency-hub-backend.gs) (revisi aktif `2026-12-18-r112`, Web App Version `@45`) ke Apps Script pada Google Sheet database dan jalankan `setupAgencyHubDatabase`, lalu deploy sebagai Web App (`Execute as: Me`, `Who has access: Anyone`), atau jalankan deploy otomatis via CLI `clasp` (`bash scripts/deploy-backend.sh`, lihat [CLASP.md](CLASP.md)).
 2. **Koneksi Frontend**: `DEFAULT_PORTAL_API_URL` pada [assets/js/config.js](assets/js/config.js) sudah mengarah ke endpoint `/exec` produksi (dapat juga diuji lokal secara offline via `?api=mock`).
 3. **Publikasi GitHub Pages**: Push branch `main` ke `https://github.com/sisigitadi/agency` dan aktifkan **Settings > Pages > Source: GitHub Actions**.
 
@@ -41,7 +42,7 @@ Aplikasi portal agensi mandiri tanpa build step (*zero-cost serverless*) untuk m
 
 ## Alur Akses, Pengujian Lokal & Keamanan
 
-- **Demo Publik**: `/?demo=1` — coba alur lengkap dengan pergantian peran Calon Klien / Pengembang / Klien memakai data contoh fiktif. Demo tidak terhubung ke backend, database, email, atau WhatsApp; perubahan hanya tersimpan di `localStorage` peramban pengunjung (kunci `agency_hub_demo_v1`) dan bisa diatur ulang dari halaman demo.
+- **Demo Publik**: `/?demo=1` : coba alur lengkap dengan pergantian peran Calon Klien / Pengembang / Klien memakai data contoh fiktif. Demo tidak terhubung ke backend, database, email, atau WhatsApp; perubahan hanya tersimpan di `localStorage` peramban pengunjung (kunci `agency_hub_demo_db_v1`, riwayat undo `agency_hub_demo_undo_v1`) dan bisa diatur ulang dari halaman demo.
 - **Halaman Permintaan Proyek Umum (Stage 0)**: `/` (atau `?mode=request`; rute `?new` telah dihapus)
 - **Link Undangan Privat Prospek**: `?invite=<invite_token>&pin=<invite_pin>` (token acak satu kali pakai + PIN 6 digit)
 - **Portal Klien Proyek**: `?<slug-nama-klien-brand>` (atau `?client` / `?p=<access_token>`) dengan PIN klien diisi manual di gerbang PIN; halaman pratinjau Open Graph tersedia di `/client/` dan `/client/<slug-nama-klien-brand>/`

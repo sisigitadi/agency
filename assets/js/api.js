@@ -1597,9 +1597,32 @@
         if (inv.status === 'USED') {
           return mockErr('INVITE_INVALID', 'Link undangan ini sudah digunakan untuk mengirim brief proyek.', { inviteInvalid: true, inviteUsed: true });
         }
-        if (inv.invite_pin && !authorizeMockInvite(db, payload, inv)) {
-          const candPin = String(payload.invitePin || payload.pin || '').trim();
-          if (true) {
+        if (inv.invite_pin) {
+          const lockKey = 'lock_inv_' + inv.invite_code;
+          const waitSec = checkMockLockout(db, lockKey);
+          if (waitSec) {
+            saveMockDb(db);
+            return mockErr('LOCKED', 'Terlalu banyak percobaan PIN undangan gagal. Coba lagi dalam ' + Math.ceil(waitSec / 60) + ' menit.', {
+              locked: true,
+              requires_invite_pin: true,
+              retry_after_sec: waitSec
+            });
+          }
+          if (!authorizeMockInvite(db, payload, inv)) {
+            const candPin = String(payload.invitePin || payload.pin || '').trim();
+            let rem = 5;
+            if (candPin) {
+              const failInfo = recordMockFailure(db, lockKey);
+              saveMockDb(db);
+              if (failInfo.locked) {
+                return mockErr('LOCKED', 'Terlalu banyak percobaan PIN undangan salah. Coba lagi nanti.', {
+                  locked: true,
+                  requires_invite_pin: true,
+                  retry_after_sec: failInfo.retry_after_sec
+                });
+              }
+              rem = failInfo.remaining_attempts;
+            }
             return {
               ok: true,
               backend_version: C.APP_VERSION,
@@ -1611,12 +1634,14 @@
               requires_invite_pin: true,
               invite_pin_verified: false,
               pinInvalid: Boolean(candPin),
+              remaining_attempts: rem,
               max_upload_mb: Math.max(1, Math.min(15, Number(db.settings.MAX_UPLOAD_MB || 15) || 15)),
       client_numbers: mockClientNumbers(db.settings),
               blueprints: [],
               invite: null
             };
           }
+          clearMockLockout(db, lockKey);
         }
         const inviteSessionToken = inv.invite_pin ? issueMockSession(db, 'invite', { invite_code: inv.invite_code, pin_ver: mockInvitePinVersion(inv) }) : '';
         saveMockDb(db);
@@ -1733,8 +1758,20 @@
       }
       const val = validateMockUpload(db, payload);
       if (!val.ok) return val;
+      const intakeTok = String(payload.intakeToken || '').trim();
+      let ownerKey = '';
+      let outOwnerTok = '';
+      if (inv) {
+        ownerKey = 'INV:' + inv.invite_code;
+      } else if (intakeTok) {
+        ownerKey = 'PUB:' + sha256Hex(intakeTok).slice(0, 16);
+      } else {
+        const providedTok = String(payload.uploadOwnerToken || payload.upload_owner_token || '').trim();
+        outOwnerTok = providedTok || randomHex(16);
+        ownerKey = 'PUBTOK:' + sha256Hex(outOwnerTok).slice(0, 24);
+      }
       const fileId = 'mock_req_file_' + randomHex(6);
-      db.uploadedTempFiles[fileId] = { file_name: val.cleanName, mime_type: val.mimeType, uploaded_at: now };
+      db.uploadedTempFiles[fileId] = { file_name: val.cleanName, mime_type: val.mimeType, uploaded_at: now, owner_key: ownerKey };
       saveMockDb(db);
       return {
         ok: true,
@@ -1742,7 +1779,8 @@
         file_name: val.cleanName,
         mime_type: val.mimeType,
         drive_file_id: fileId,
-        uploaded_at: now
+        uploaded_at: now,
+        upload_owner_token: outOwnerTok
       };
     }
 
@@ -1768,6 +1806,15 @@
       if (!fileId || !db.uploadedTempFiles[fileId]) {
         return mockErr('NOT_FOUND', 'Lampiran tidak ditemukan atau sesi unggahan sudah berakhir.');
       }
+      const rec = db.uploadedTempFiles[fileId];
+      const intakeTok = String(payload.intakeToken || '').trim();
+      const providedOwnerTok = String(payload.uploadOwnerToken || payload.upload_owner_token || '').trim();
+      const callerOwnerKey = inv
+        ? ('INV:' + inv.invite_code)
+        : (intakeTok ? ('PUB:' + sha256Hex(intakeTok).slice(0, 16)) : (providedOwnerTok ? ('PUBTOK:' + sha256Hex(providedOwnerTok).slice(0, 24)) : ''));
+      if (rec.owner_key && (!callerOwnerKey || !constantTimeEqual(rec.owner_key, callerOwnerKey))) {
+        return mockErr('FORBIDDEN', 'Lampiran bukan milik sesi permintaan ini.');
+      }
       if (action === 'deleteRequestAttachment') {
         delete db.uploadedTempFiles[fileId];
         saveMockDb(db);
@@ -1775,7 +1822,6 @@
       }
       const rawName = String(payload.fileName || payload.file_name || '').trim();
       if (!rawName) return mockErr('VALIDATION', 'Nama lampiran wajib diisi.');
-      const rec = db.uploadedTempFiles[fileId];
       const cleanName = sanitizeMockFileName(rawName, rec.mime_type || '');
       rec.file_name = cleanName;
       saveMockDb(db);
@@ -1832,10 +1878,19 @@
       }
       db.throttles.global.push(nowMs);
 
+      const baseOwnerKey = inv
+        ? ('INV:' + inv.invite_code)
+        : (payload.intakeToken ? ('PUB:' + sha256Hex(String(payload.intakeToken).trim()).slice(0, 16)) : '');
       const safeAtts = (Array.isArray(payload.attachments) ? payload.attachments : []).map(a => {
         const fid = String((a && a.drive_file_id) || '').trim();
         if (fid && db.uploadedTempFiles[fid]) {
-          return Object.assign({ drive_file_id: fid }, db.uploadedTempFiles[fid]);
+          const meta = db.uploadedTempFiles[fid];
+          const pubTok = String((a && (a.upload_owner_token || a.uploadOwnerToken)) || payload.uploadOwnerToken || '').trim();
+          const effOwnerKey = baseOwnerKey || (pubTok ? ('PUBTOK:' + sha256Hex(pubTok).slice(0, 24)) : '');
+          if (meta.owner_key && (!effOwnerKey || !constantTimeEqual(meta.owner_key, effOwnerKey))) {
+            return null;
+          }
+          return { drive_file_id: fid, file_name: meta.file_name, mime_type: meta.mime_type, uploaded_at: meta.uploaded_at };
         }
         const safeUrl = U.sanitizeHttpUrl(a && (a.view_url || a.file_url), false);
         if (safeUrl) {
@@ -2194,24 +2249,22 @@
     }
 
     if (action === 'uploadClientAsset') {
-      let proj = null;
-      let isAdminCaller = false;
-      if (payload.adminToken) {
-        const admSess = verifyMockSession(db, 'admin', payload.adminToken);
-        if (!admSess) return mockErr('AUTH_EXPIRED', 'Sesi pengembang telah berakhir.', { authExpired: true });
-        isAdminCaller = true;
-        proj = db.projects[String(payload.projectId || '').trim().toUpperCase()];
-      } else {
-        const cliSess = verifyMockSession(db, 'client', payload.clientToken);
-        if (!cliSess) return mockErr('AUTH_EXPIRED', 'Sesi portal klien telah berakhir.', { authExpired: true });
-        proj = db.projects[cliSess.rec.project_id];
-      }
-      if (!proj || (!isAdminCaller && !proj.is_portal_active)) {
-        return mockErr('NOT_FOUND', 'Proyek tidak ditemukan atau portal dinonaktifkan.');
-      }
+      const caller = resolveMockAssetCaller(db, payload);
+      if (!caller.ok) return caller.err;
+      const proj = caller.proj;
+      const isAdminCaller = caller.isAdmin;
       const category = String(payload.category || 'general').trim().toLowerCase();
       if (ALLOWED_ASSET_CATEGORIES.indexOf(category) === -1 || (category === 'deliverable' && !isAdminCaller)) {
         return mockErr('VALIDATION', 'Kategori unggahan tidak valid.');
+      }
+      if (!isAdminCaller) {
+        if (category === 'payment_proof') {
+          if (!hasMockActiveInvoiceStage(proj)) {
+            return mockErr('VALIDATION', 'Halaman invoice sedang dinonaktifkan oleh pengembang.');
+          }
+        } else if (!proj.active_pages || proj.active_pages.data !== true) {
+          return mockErr('VALIDATION', 'Halaman pengumpulan data & aset sedang dinonaktifkan.');
+        }
       }
       const val = validateMockUpload(db, payload);
       if (!val.ok) return val;
@@ -2434,6 +2487,9 @@
       if (!sess) return mockErr('AUTH_EXPIRED', 'Sesi portal klien berakhir.', { authExpired: true });
       const proj = db.projects[sess.rec.project_id];
       if (!proj || !proj.is_portal_active) return mockErr('PORTAL_DISABLED', 'Portal proyek dinonaktifkan.');
+      if (proj.project_config && proj.project_config.is_archived) {
+        return mockErr('VALIDATION', 'Proyek ini sudah berstatus Arsip Selesai (hanya-baca).');
+      }
       if (!hasMockActiveInvoiceStage(proj)) return mockErr('VALIDATION', 'Halaman Tagihan & Invoice sedang dinonaktifkan.');
       const resolvedCom = resolveMockCommercial(proj.commercial, db.settings);
       const digits = String(resolvedCom.package_price || '').replace(/[^\d]/g, '');

@@ -5,7 +5,7 @@
  */
 
 const BACKEND_VERSION = '2.0.0';
-const BACKEND_REVISION = '2026-12-16-r111';
+const BACKEND_REVISION = '2026-12-18-r112';
 // Angka yang tampil ke klien (SLA, masa berlaku proposal, sesi portal,
 // ambang stale) TIDAK paten di kode: nilainya diatur pengembang di
 // Workspace Pengembang -> Pengaturan, tersimpan di sheet Settings, dan
@@ -5727,8 +5727,19 @@ function verifyRequestAttachmentCaller_(body, settings) {
       return { ok: false, err: errOut_('AUTH_EXPIRED', 'Sesi kode akses telah berakhir. Verifikasi kode akses ulang.', { authExpired: true, requiresPasscode: true }) };
     }
   }
-  const ownerKey = invite ? ('INV:' + invite.invite_code) : ('PUB:' + sha256Hex_(intakeToken || 'OPEN').slice(0, 16));
-  return { ok: true, invite: invite, ownerKey: ownerKey };
+  let ownerKey = '';
+  let uploadOwnerToken = '';
+  if (invite) {
+    ownerKey = 'INV:' + invite.invite_code;
+  } else if (intakeToken) {
+    ownerKey = 'PUB:' + sha256Hex_(intakeToken).slice(0, 16);
+  } else {
+    uploadOwnerToken = String((body && (body.uploadOwnerToken || body.upload_owner_token)) || '').trim();
+    if (uploadOwnerToken) {
+      ownerKey = 'PUBTOK:' + sha256Hex_(uploadOwnerToken).slice(0, 24);
+    }
+  }
+  return { ok: true, invite: invite, ownerKey: ownerKey, uploadOwnerToken: uploadOwnerToken };
 }
 
 function handleUploadRequestAttachment_(body) {
@@ -5787,6 +5798,12 @@ function handleUploadRequestAttachment_(body) {
   }
 
   const uploadedAt = nowWib_();
+  let finalOwnerKey = auth.ownerKey;
+  let outOwnerTok = auth.uploadOwnerToken || '';
+  if (!finalOwnerKey) {
+    outOwnerTok = generateRandomHex_(16);
+    finalOwnerKey = 'PUBTOK:' + sha256Hex_(outOwnerTok).slice(0, 24);
+  }
   CacheService.getScriptCache().put('req_att_' + saved.fileId, JSON.stringify({
     file_name: fileName,
     mime_type: mimeType,
@@ -5794,7 +5811,7 @@ function handleUploadRequestAttachment_(body) {
     drive_folder_id: folder.getId(),
     file_url: saved.fileUrl,
     view_url: saved.viewUrl,
-    owner_key: auth.ownerKey,
+    owner_key: finalOwnerKey,
     uploaded_at: uploadedAt
   }), INTAKE_SESSION_TTL_SEC);
 
@@ -5804,7 +5821,8 @@ function handleUploadRequestAttachment_(body) {
     file_name: fileName,
     mime_type: mimeType,
     drive_file_id: saved.fileId,
-    uploaded_at: uploadedAt
+    uploaded_at: uploadedAt,
+    upload_owner_token: outOwnerTok
   };
 }
 
@@ -5825,8 +5843,8 @@ function handleUpdateRequestAttachment_(body) {
   if (!rec || !rec.drive_file_id) {
     return errOut_('NOT_FOUND', 'Lampiran tidak ditemukan atau sesi unggahan sudah berakhir.');
   }
-  if (rec.owner_key && auth.ownerKey && rec.owner_key !== auth.ownerKey) {
-    return errOut_('AUTH_EXPIRED', 'Lampiran bukan milik sesi permintaan ini.', { authExpired: true });
+  if (rec.owner_key && (!auth.ownerKey || !constantTimeEqual_(rec.owner_key, auth.ownerKey))) {
+    return errOut_('FORBIDDEN', 'Lampiran bukan milik sesi permintaan ini.');
   }
 
   const cleanName = sanitizeFileName_(rawName, rec.mime_type || '');
@@ -5864,8 +5882,8 @@ function handleDeleteRequestAttachment_(body) {
   if (!rec || !rec.drive_file_id) {
     return errOut_('NOT_FOUND', 'Lampiran tidak ditemukan atau sesi unggahan sudah berakhir.');
   }
-  if (rec.owner_key && auth.ownerKey && rec.owner_key !== auth.ownerKey) {
-    return errOut_('AUTH_EXPIRED', 'Lampiran bukan milik sesi permintaan ini.', { authExpired: true });
+  if (rec.owner_key && (!auth.ownerKey || !constantTimeEqual_(rec.owner_key, auth.ownerKey))) {
+    return errOut_('FORBIDDEN', 'Lampiran bukan milik sesi permintaan ini.');
   }
 
   try {
@@ -5997,7 +6015,9 @@ function handleSubmitProjectRequest_(body) {
       return errOut_('VALIDATION', 'Tulis nama kebutuhan khusus Anda.');
     }
 
-    const expectedOwnerKey = invite ? ('INV:' + invite.invite_code) : ('PUB:' + sha256Hex_(intakeToken || 'OPEN').slice(0, 16));
+    const baseOwnerKey = invite
+      ? ('INV:' + invite.invite_code)
+      : (intakeToken ? ('PUB:' + sha256Hex_(intakeToken).slice(0, 16)) : '');
     const cache = CacheService.getScriptCache();
     const rawAtts = Array.isArray(body.attachments) ? body.attachments.slice(0, 10) : [];
     const verifiedAtts = [];
@@ -6007,7 +6027,9 @@ function handleSubmitProjectRequest_(body) {
       const fid = sanitizeSingleLine_(a.drive_file_id || '', 128);
       if (fid) {
         const meta = parseJsonSafe_(cache.get('req_att_' + fid), null);
-        if (meta && (!meta.owner_key || meta.owner_key === expectedOwnerKey)) {
+        const pubTok = String(a.upload_owner_token || a.uploadOwnerToken || body.uploadOwnerToken || '').trim();
+        const effOwnerKey = baseOwnerKey || (pubTok ? ('PUBTOK:' + sha256Hex_(pubTok).slice(0, 24)) : '');
+        if (meta && (!meta.owner_key || (effOwnerKey && constantTimeEqual_(meta.owner_key, effOwnerKey)))) {
           if (!resolvedFolderId && meta.drive_folder_id) resolvedFolderId = meta.drive_folder_id;
           verifiedAtts.push({
             file_name: meta.file_name,
@@ -6481,7 +6503,7 @@ function handleVerifyClientPin_(body) {
       return errOut_('PORTAL_DISABLED', 'Portal proyek ini sedang dinonaktifkan oleh pengembang.', { portalDisabled: true, agency_name: agencyName });
     }
 
-    const lockKey = 'lock_prj_' + sha256Hex_(accessToken).slice(0, 24);
+    const lockKey = 'lock_prj_' + project.project_id;
     const lockState = checkLockout_(lockKey);
     if (lockState.locked) {
       return errOut_('LOCKED', 'Terlalu banyak percobaan PIN salah. Coba lagi dalam ' + Math.ceil(lockState.retry_after_sec / 60) + ' menit.', {
