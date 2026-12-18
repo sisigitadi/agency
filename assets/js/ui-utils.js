@@ -1394,11 +1394,25 @@
       warn(inv && (!docText(bank.bank) || !docText(bank.account_no) || !docText(bank.holder_name)), L.warnBank);
       warn(inv && k === 'invoice' && !docText(inv.due_date), L.warnDue);
       warn(inv && k === 'kwitansi' && !docText(inv.paid_at), L.warnPaid);
-      if (inv && String(inv.status || '').toUpperCase() === 'PAID') {
-        stamp = '<div class="print-doc-stamp">' + esc(en ? 'PAID' : 'LUNAS') +
-          (inv.paid_at ? '<span>' + esc(docDate(inv.paid_at, en)) + '</span>' : '') + '</div>';
-      } else if (inv) {
-        stamp = '<div class="print-doc-stamp is-unpaid">' + esc(translateStatusLabel(inv.status || 'UNPAID')) + '</div>';
+      const docStatusLabel = (rawSt) => {
+        const up = String(rawSt || '').trim().toUpperCase();
+        const map = {
+          PAID: en ? 'PAID' : 'LUNAS',
+          UNPAID: en ? 'UNPAID' : 'BELUM DIBAYAR',
+          VERIFYING: en ? 'VERIFYING' : 'MENUNGGU VERIFIKASI',
+          OVERDUE: en ? 'OVERDUE' : 'LEWAT JATUH TEMPO',
+          DRAFT: en ? 'DRAFT' : 'DRAF',
+          VOID: en ? 'VOID' : 'DIBATALKAN'
+        };
+        return map[up] || translateStatusLabel(rawSt || '-');
+      };
+      if (inv) {
+        const invStUp = String(inv.status || 'UNPAID').trim().toUpperCase();
+        const stampCls = invStUp === 'PAID' ? ''
+          : (invStUp === 'VERIFYING' ? ' is-verifying'
+            : ((invStUp === 'DRAFT' || invStUp === 'VOID') ? ' is-neutral' : ' is-unpaid'));
+        stamp = '<div class="print-doc-stamp' + stampCls + '">' + esc(docStatusLabel(invStUp)) +
+          (invStUp === 'PAID' && inv.paid_at ? '<span>' + esc(docDate(inv.paid_at, en)) + '</span>' : '') + '</div>';
       }
       if (k === 'kwitansi') {
         body += section(L.receiptProof, kv([
@@ -1406,14 +1420,14 @@
           [L.amount, '<strong>' + esc(formatIdr(t.total)) + '</strong>'],
           [L.inWords, esc(en ? formatIdr(t.total) : terbilangId(t.total))],
           [L.forPayment, val([inv && inv.title, inv && inv.invoice_no ? (en ? 'Invoice No. ' : 'Invoice No. ') + inv.invoice_no : ''].filter(Boolean).join(' · '))], [L.paidAt, esc(docDate(inv && inv.paid_at, en))],
-          [L.status, esc(translateStatusLabel((inv && inv.status) || '-'))]
+          [L.status, esc(docStatusLabel((inv && inv.status) || '-'))]
         ]));
       } else {
         body += section(L.billTo, kv([
           [L.client, val(client)], [L.brand, val(brand)],
           [L.title, val(inv && inv.title)], [L.issued, esc(docDate(inv && inv.issue_date, en))],
           [L.due, esc(docDate(inv && inv.due_date, en))],
-          [L.status, esc(translateStatusLabel((inv && inv.status) || '-'))]
+          [L.status, esc(docStatusLabel((inv && inv.status) || '-'))]
         ]));
       }
       body += section(L.items, table([L.items, L.qty, L.unit, L.subtotal],
@@ -1682,16 +1696,19 @@
       sla: 'SLA', bast: 'BAST', summary: 'Ringkasan-Progres', uat: 'Persetujuan-UAT' }[k] || 'Dokumen';
     const filename = (kindFileLabel + '-' + docSlug(docNo) + '-' +
       docSlug(projectName).slice(0, 48).replace(/-+$/, '')).slice(0, 120).replace(/-+$/, '');
+    const wmClass = watermarkId === 'LUNAS' ? ' is-paid'
+      : ((watermarkId === 'BELUM LUNAS' || watermarkId === 'VOID') ? ' is-unpaid' : '');
     const html =
       '<article class="print-doc" data-doc-kind="' + esc(k) + '">' +
-        '<div class="print-doc-watermark" aria-hidden="true">' + esc(watermark) + '</div>' + stamp +
+        '<div class="print-doc-watermark' + wmClass + '" aria-hidden="true">' + esc(watermark) + '</div>' +
         '<header class="print-doc-head">' +
           '<img class="print-doc-logo" src="assets/img/logo-192.png" alt="" width="56" height="56">' +
           '<div class="print-doc-head-main"><div class="print-doc-agency">' + esc(agency) + '</div>' +
             '<h1>' + esc(title) + '</h1><div class="print-doc-project-name">' + esc(projectName) + '</div></div>' +
           '<div class="print-doc-head-meta"><div>' + esc(L.docNo) + ': <strong>' + esc(docNo) + '</strong></div>' +
             '<div>' + esc(L.date) + ': ' + esc(today) + '</div>' +
-            '<div>' + esc(L.project) + ': ' + esc(projectName) + (projectId ? ' (' + esc(projectId) + ')' : '') + '</div></div>' +
+            '<div>' + esc(L.project) + ': ' + esc(projectName) + (projectId ? ' (' + esc(projectId) + ')' : '') + '</div>' +
+            stamp + '</div>' +
         '</header>' +
         '<section class="print-doc-identity">' + kv([
           [L.client, val(client)], [L.brand, val(brand)],
@@ -1727,14 +1744,15 @@
     const css = [
       '@page{size:A4;margin:14mm 12mm 16mm}',
       'body{font-family:Arial,Helvetica,sans-serif;color:#1B1712;font-size:11pt;line-height:1.45;margin:0}',
-      '.print-doc{position:relative}.print-doc-head{display:flex;gap:14px;border-bottom:2px solid #1B1712;padding-bottom:10px;margin-bottom:14px}',
+      '.print-doc{position:relative;overflow:hidden}.print-doc-head{display:flex;gap:14px;align-items:flex-start;border-bottom:2px solid #1B1712;padding-bottom:10px;margin-bottom:14px}',
       '.print-doc-logo{width:56px;height:56px}.print-doc-head-main{flex:1}.print-doc-agency{font-size:18pt;font-weight:700}',
       '.print-doc h1{font-size:16pt;margin:4px 0 0}.print-doc-project-name{font-size:13pt;font-weight:700;color:#7C4A12;margin-top:2px}.print-doc h2{font-size:12pt;margin:16px 0 7px;break-after:avoid}',
-      '.print-doc-head-meta{text-align:right;font-size:9.5pt}.print-doc-note{color:#5A4E42;font-size:9pt}',
+      '.print-doc-head-meta{text-align:right;font-size:9.5pt;flex-shrink:0}.print-doc-note{color:#5A4E42;font-size:9pt}',
       '.print-doc-links{font-size:9.5pt;margin-top:2px}.print-doc a{color:#7C4A12;text-decoration:underline}',
       '.print-doc-about{border-top:1px solid #C8BFB3;margin-top:22px;padding-top:9px;font-size:9.5pt;color:#5A4E42;break-inside:avoid}',
       '.print-doc-about-title{font-weight:700;color:#1B1712;margin-bottom:3px}.print-doc-about p{margin:0}',
-      '.print-doc-watermark{position:absolute;top:42%;left:0;right:0;text-align:center;font-size:58pt;font-weight:800;letter-spacing:6px;color:rgba(150,108,52,0.30);transform:rotate(-24deg);z-index:0}',
+      '.print-doc-watermark{position:absolute;top:50%;left:50%;width:140%;text-align:center;font-size:52pt;font-weight:800;letter-spacing:0.12em;line-height:1;white-space:nowrap;color:rgba(150,108,52,0.14);transform:translate(-50%,-50%) rotate(-26deg);z-index:3;pointer-events:none;user-select:none}',
+      '.print-doc-watermark.is-paid{color:rgba(22,101,52,0.12)}.print-doc-watermark.is-unpaid{color:rgba(154,52,18,0.13)}',
       '.print-doc-safety{border:1.5px solid #9A3412;background:#FFF7ED;padding:10px 12px;margin:14px 0;break-inside:avoid}',
       '.print-doc-safety-title{font-weight:800;color:#9A3412;margin-bottom:3px}.print-doc-safety p{margin:0}',
       '.print-doc-verify{display:flex;gap:14px;border:1px solid #C8BFB3;background:#FAF6EC;padding:12px;margin-top:22px;break-inside:avoid;font-size:9.5pt}',
@@ -1744,8 +1762,11 @@
       '.print-doc-kv th{width:28%;background:#FAF6EC}.print-doc-table th{background:#EFE6D5}',
       '.print-doc-table thead{display:table-header-group}.print-doc-table tr{break-inside:avoid}',
       '.print-doc-list{margin:4px 0 10px;padding-left:20px}.print-doc-list li{margin:3px 0}',
-      '.print-doc-stamp{position:absolute;top:72px;right:18px;border:3px solid #166534;color:#166534;padding:6px 14px;font-weight:800;transform:rotate(-7deg);text-align:center}',
-      '.print-doc-stamp span{display:block;font-size:8pt}.print-doc-stamp.is-unpaid{border-color:#9A3412;color:#9A3412}',
+      '.print-doc-stamp{display:inline-block;margin-top:8px;border:2px solid #166534;border-radius:3px;color:#166534;background:#F0FDF4;padding:4px 12px;font-size:9.5pt;font-weight:800;letter-spacing:0.08em;text-transform:uppercase;transform:rotate(-3deg);text-align:center;line-height:1.25}',
+      '.print-doc-stamp span{display:block;font-size:7.5pt;font-weight:700;letter-spacing:0.03em;margin-top:1px}',
+      '.print-doc-stamp.is-unpaid{border-color:#9A3412;color:#9A3412;background:#FFF7ED}',
+      '.print-doc-stamp.is-verifying{border-color:#B45309;color:#B45309;background:#FFFBEB}',
+      '.print-doc-stamp.is-neutral{border-color:#5A4E42;color:#5A4E42;background:#FAF6EC}',
       '.print-doc-signatures{display:flex;gap:48px;margin-top:28px;break-inside:avoid}.print-doc-signatures>div{flex:1}',
       '.print-doc-sig-space{height:88px;border-bottom:1px solid #1B1712;margin-bottom:6px;display:flex;align-items:flex-end}',
       '.print-doc-sig-stamp{display:block;max-height:84px;width:auto;max-width:100%;object-fit:contain;margin-bottom:2px}',

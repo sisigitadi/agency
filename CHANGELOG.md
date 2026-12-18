@@ -1,3 +1,9 @@
+## Perapian Watermark & Stempel Status Dokumen PDF (2026-12-19, aset `r149`, backend tidak berubah)
+
+- **Stempel Status Bebas Tabrakan (`.print-doc-stamp`)**: Memindahkan stempel status (`LUNAS`, `BELUM DIBAYAR`, `MENUNGGU VERIFIKASI`, `LEWAT JATUH TEMPO`, `DRAF`, `DIBATALKAN` beserta varian EN) dari overlay absolut yang menabrak garis header/tabel ke dalam aliran `.print-doc-head-meta`, lengkap dengan pewarnaan status konsisten.
+- **Watermark Diagonal Utuh (`.print-doc-watermark`)**: Mengubah watermark ke lapisan atas non-interaktif (`z-index: 3`, `pointer-events: none`, `white-space: nowrap`, `overflow: hidden` pada `.print-doc`) dengan opasitas halus (`0.12–0.14` sesuai status) agar tidak lagi terpotong-potong oleh background sel `<th>` atau terbungkus dua baris di layar sempit.
+- **Cache-Busting & Verifikasi**: Bump versi aset & Service Worker (`index.html`, `sw.js`) ke `20261219r149` dan pembaruan asersi watermark & stempel di `tests/backend.test.js`.
+
 ## Stempel Digital & Tanda Tangan Resmi Dokumen PDF (2026-12-19, aset `r148`, backend tidak berubah)
 
 - **Stempel + TTD Resmi Penanggung Jawab**: Menambahkan aset PNG transparan `assets/img/studio-seal-04.png` (`330x260`, `15.087` byte) berisi stempel bulat **AGENCY HUB PORTAL · SIGIT ADI IRIANTO, S.Kom. · SIGITADI.ID** dengan tanda tangan asli yang disematkan sebagai `STUDIO_SEAL_DATA_URI` (`data:image/png;base64,...`) di `assets/js/ui-utils.js`.

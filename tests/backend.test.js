@@ -4868,7 +4868,8 @@ test('95. QA-06 Stage 0 attachment cache prevents cross-caller file hijacking on
     assert(domainNamed.html.includes('Hak atas hasil pekerjaan akhir beralih'), 'proposal IP transfer clause');
     assert(domainNamed.html.includes('menjaga kerahasiaan'), 'proposal confidentiality clause');
     assert(domainNamed.html.includes('Tentang Agency Hub Portal'), 'about heading Agency Hub Portal');
-    assert(domainNamed.standaloneHtml.includes('rgba(150,108,52,0.30)'), 'visible watermark in standalone PDF CSS');
+    assert(domainNamed.standaloneHtml.includes('rgba(150,108,52,0.14)') && domainNamed.standaloneHtml.includes('z-index:3'), 'clean visible watermark in standalone PDF CSS');
+    assert(unpaidDoc.html.includes('BELUM DIBAYAR') && unpaidDoc.html.includes('print-doc-head-meta'), 'unpaid invoice stamp translated and nested cleanly in header meta');
     assert(backendGs.includes('CLIENT_DOCS_ROOT_FOLDER_NAME') && backendGs.includes('getClientDocsRootFolder_'), 'standalone client docs root');
     assert(backendGs.includes('folderIsUnderRoot_(existing, root)'), 'legacy project folder not reused');
     assert(backendGs.includes('file.moveTo(DriveApp.getRootFolder())'), 'legacy revoke moves file to owner root first');
