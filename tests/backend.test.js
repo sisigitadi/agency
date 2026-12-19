@@ -3989,7 +3989,7 @@ test('95. QA-06 Stage 0 attachment cache prevents cross-caller file hijacking on
   // invite session + PINV2 storage. Brief forwarding asserted above stays.
   const sha = (x) => crypto.createHash('sha256').update(String(x), 'utf8').digest('hex');
   assert(backendGs.includes('const DEFAULT_CLIENT_SESSION_MAX_HOURS = 12'), 'session hours default 12, editable in settings');
-  assert(backendGs.includes("const BACKEND_REVISION = '2026-12-18-r113'"));
+  assert(backendGs.includes("const BACKEND_REVISION = '2026-12-19-r114'"));
   assert(backendGs.includes('function authorizeAgencyHubDriveSharing()'), 'drive sharing auth helper present');
   assert(backendGs.includes('sharingErrorMessage_(err, diag)'), 'clear sharing-denied message with diagnostics');
   assert(backendGs.includes('DriveApp.createFile(pdfBlob)'), 'PDF created in script owner root before sharing');
@@ -4652,11 +4652,28 @@ test('95. QA-06 Stage 0 attachment cache prevents cross-caller file hijacking on
     assert.strictEqual(driveFile.sharing.acc, 'ANYONE', 'anyone-with-link view');
     assert.strictEqual(driveFile.sharing.perm, 'VIEW');
     assert.strictEqual(driveFile.blob.mimeType, 'application/pdf', 'real PDF blob');
-    const genDoc2 = callPost({ action: 'adminGenerateDocumentPdf', adminToken, projectId: convRes.project_id,
+    const genNoReason = callPost({ action: 'adminGenerateDocumentPdf', adminToken, projectId: convRes.project_id,
       kind: 'invoice', title: 'Tagihan / Invoice', docNo: 'INV-TEST-001',
       filename: 'Invoice-INV-TEST-001-Demo', invoiceNo: 'INV-TEST-001',
       sharing: 'private', html: docHtml });
+    assert.strictEqual(genNoReason.ok, false, 'revision without reason rejected');
+    const genDoc2 = callPost({ action: 'adminGenerateDocumentPdf', adminToken, projectId: convRes.project_id,
+      kind: 'invoice', title: 'Tagihan / Invoice', docNo: 'INV-TEST-001',
+      filename: 'Invoice-INV-TEST-001-Demo', invoiceNo: 'INV-TEST-001',
+      sharing: 'private', html: docHtml,
+      revisionReason: 'Koreksi tanggal jatuh tempo', revokePrevious: true });
     assert.strictEqual(genDoc2.document.version, 2, 'regenerate versions');
+    assert.strictEqual(genDoc2.document.revision_reason, 'Koreksi tanggal jatuh tempo', 'reason stored');
+    assert.strictEqual(genDoc2.superseded_versions.join(','), '1', 'v1 superseded');
+    assert.strictEqual(genDoc2.revoked_versions.join(','), '1', 'v1 link revoked');
+    const v1Meta = genDoc2.generated_documents.find(d => d.version === 1 && d.kind === 'invoice');
+    assert.strictEqual(v1Meta.superseded_by, 2, 'v1 marked superseded_by v2');
+    assert.strictEqual(v1Meta.sharing, 'private', 'v1 sharing private after revoke');
+    assert.strictEqual(driveFile.sharing.acc, 'PRIVATE', 'v1 drive link revoked');
+    const verifyOld = callPost({ action: 'verifyDocument', code: 'TestVerifyToken123456789' });
+    assert.strictEqual(verifyOld.found, true, 'old version still verifiable');
+    assert.strictEqual(verifyOld.document.superseded, true, 'verify flags superseded');
+    assert.strictEqual(verifyOld.document.superseded_by, 2, 'verify superseded_by');
     assert.strictEqual(genDoc2.document.file_name, 'Invoice-INV-TEST-001-Demo-v2.pdf');
     assert.notStrictEqual(genDoc2.document.drive_file_id, genDoc.document.drive_file_id, 'old file kept');
     assert.strictEqual(registry.files[genDoc.document.drive_file_id].trashed, false, 'v1 not trashed');
@@ -4672,10 +4689,9 @@ test('95. QA-06 Stage 0 attachment cache prevents cross-caller file hijacking on
     const projDoc = ovDoc.projects.find(x => x.project_id === convRes.project_id);
     assert.strictEqual(projDoc.project_config.generated_documents.length, 4, 'metadata in overview');
     const revokeDoc = callPost({ action: 'adminSetDocumentSharing', adminToken, projectId: convRes.project_id,
-      documentId: genDoc.document.id, sharing: 'private' });
+      documentId: genDoc2.document.id, sharing: 'private' });
     assert.strictEqual(revokeDoc.ok, true, JSON.stringify(revokeDoc));
     assert.strictEqual(revokeDoc.document.sharing, 'private', 'revoke sharing');
-    assert.strictEqual(driveFile.sharing.acc, 'PRIVATE', 'drive sharing revoked');
     assert.strictEqual(callPost({ action: 'adminGenerateDocumentPdf', projectId: convRes.project_id,
       kind: 'invoice', html: docHtml }).ok, false, 'generate doc needs admin');
     assert.strictEqual(callPost({ action: 'adminGenerateDocumentPdf', adminToken, projectId: convRes.project_id,
@@ -4691,11 +4707,20 @@ test('95. QA-06 Stage 0 attachment cache prevents cross-caller file hijacking on
     assert.strictEqual(mDoc.ok, true, JSON.stringify(mDoc));
     assert.strictEqual(mDoc.document.folder_name, '01_Brief_&_Proposal');
     assert.strictEqual(mDoc.document.file_name, 'Proposal-SOW-MOCK-Demo-v1.pdf');
-    const mDoc2 = await MockApi.apiCall('adminGenerateDocumentPdf', { adminToken: aTok,
+    const mNoReason = await MockApi.apiCall('adminGenerateDocumentPdf', { adminToken: aTok,
       projectId: 'PRJ-M-EDEL', kind: 'proposal', title: 'Proposal & SOW', docNo: 'SOW/MOCK',
       filename: 'Proposal-SOW-MOCK-Demo', sharing: 'link_view',
       html: '<article class="print-doc">Proposal</article>' }, 'POST');
+    assert.strictEqual(mNoReason.ok, false, 'mock revision without reason rejected');
+    const mDoc2 = await MockApi.apiCall('adminGenerateDocumentPdf', { adminToken: aTok,
+      projectId: 'PRJ-M-EDEL', kind: 'proposal', title: 'Proposal & SOW', docNo: 'SOW/MOCK',
+      filename: 'Proposal-SOW-MOCK-Demo', sharing: 'link_view',
+      html: '<article class="print-doc">Proposal</article>',
+      revisionReason: 'Koreksi ruang lingkup', revokePrevious: true }, 'POST');
     assert.strictEqual(mDoc2.document.version, 2, 'mock versioning');
+    assert.strictEqual(mDoc2.superseded_versions.join(','), '1', 'mock v1 superseded');
+    assert.strictEqual(mDoc2.revoked_versions.join(','), '1', 'mock v1 link revoked');
+    assert.strictEqual(mDoc2.generated_documents.find(d => d.version === 1).sharing, 'private', 'mock v1 private');
     const mVerify = await MockApi.apiCall('verifyDocument', { code: 'NopeNopeNope123456' }, 'POST');
     assert.strictEqual(mVerify.found, false, 'mock verify invalid');
     const mRevoke = await MockApi.apiCall('adminSetDocumentSharing', { adminToken: aTok,

@@ -2601,12 +2601,14 @@
       const shareState = t('dev.doc_share_' + meta.sharing, meta.sharing || '');
       const safeMetaUrl = U.sanitizeHttpUrl(meta.drive_url || '');
       return '<div class="doc-center-row">' +
-        '<div class="doc-center-main"><span class="badge badge-neutral">v' + U.escapeHtml(meta.version) + '</span>' +
+        '<div class="doc-center-main"><span class="badge ' + (meta.superseded_by ? 'badge-warn' : 'badge-ok') + '">v' + U.escapeHtml(meta.version) +
+          (meta.superseded_by ? ' · ' + U.escapeHtml(t('dev.doc_superseded_badge', 'digantikan v{v}', { v: meta.superseded_by })) : '') + '</span>' +
             '<span class="doc-center-title">' + U.escapeHtml(meta.file_name || meta.doc_no || '') + '</span></div>' +
           '<div class="doc-center-meta">' + U.escapeHtml(
             t('dev.doc_version', 'Versi {v} · {when} · {folder}',
               { v: meta.version, when: meta.generated_at || '-', folder: meta.folder_name || '' }) +
-            ' · ' + t('dev.doc_sharing_state', 'Berbagi: {state}', { state: shareState })) + '</div>' +
+            ' · ' + t('dev.doc_sharing_state', 'Berbagi: {state}', { state: shareState }) +
+            (meta.revision_reason ? ' · ' + t('dev.doc_reason_lbl', 'Alasan revisi: {reason}', { reason: meta.revision_reason }) : '')) + '</div>' +
           '<div class="doc-center-actions">' +
             (safeMetaUrl
               ? '<a class="btn btn-sm" href="' + U.escapeHtml(safeMetaUrl) + '" target="_blank" rel="noopener noreferrer">' +
@@ -2700,7 +2702,6 @@
           ' · ' + (meta.file_name || '')
         : t('dev.doc_not_made', 'Belum dibuat') + ' · ' + (U.PRINT_DOC_FOLDER[def.kind] || '');
       const dis = def.disabled ? ' disabled title="' + U.escapeHtml(def.disabled) + '"' : '';
-      const safeMetaUrl = meta ? U.sanitizeHttpUrl(meta.drive_url || '') : '';
       return '<div class="doc-center-row">' +
         '<div class="doc-center-main"><span class="doc-center-title">' + U.escapeHtml(title) + '</span>' +
           (meta ? '<span class="badge badge-ok">v' + U.escapeHtml(meta.version) + '</span>'
@@ -2708,25 +2709,14 @@
         '</div>' +
         '<div class="doc-center-meta">' + U.escapeHtml(def.disabled || metaText) + '</div>' +
         '<div class="doc-center-actions">' +
+          '<button type="button" class="btn btn-sm btn-primary" data-doc-revise="' + def.kind + '"' + dis + '>' +
+            U.escapeHtml(meta ? t('dev.doc_revise', 'Revisi Dokumen')
+                              : t('dev.doc_create', 'Buat Dokumen')) + '</button>' +
           '<button type="button" class="btn btn-sm" data-doc-preview="' + def.kind + '"' + dis + '>' +
             U.escapeHtml(t('dev.doc_preview', 'Pratinjau')) + '</button>' +
-          '<button type="button" class="btn btn-sm btn-primary" data-doc-generate="' + def.kind + '"' + dis + '>' +
-            U.escapeHtml(meta ? t('dev.doc_regenerate', 'Perbarui PDF (versi baru)')
-                              : t('dev.doc_generate', 'Buat PDF ke Drive')) + '</button>' +
-          (safeMetaUrl
-            ? '<a class="btn btn-sm" href="' + U.escapeHtml(safeMetaUrl) + '" target="_blank" rel="noopener noreferrer">' +
-                U.escapeHtml(t('dev.doc_open_drive', 'Buka di Drive')) + '</a>' +
-              '<button type="button" class="btn btn-sm" data-copy-url="' + U.escapeHtml(safeMetaUrl) +
-                '" data-copy-lbl="' + U.escapeHtml(t('dev.doc_copy_link', 'Salin Link Drive')) + '">' +
-                U.escapeHtml(t('dev.doc_copy_link', 'Salin Link Drive')) + '</button>'
-            : '') +
           '<button type="button" class="btn btn-sm" data-doc-wa="' + def.kind + '"' +
             (def.disabled || !meta ? ' disabled title="' + U.escapeHtml(def.disabled || t('dev.doc_need_pdf', 'Buat PDF ke Drive dulu sebelum kirim WA.')) + '"' : '') + '>' +
             U.escapeHtml(t('dev.doc_send_wa', 'Kirim WA')) + '</button>' +
-          (meta && meta.sharing !== 'private'
-            ? '<button type="button" class="btn btn-sm btn-danger" data-doc-revoke="' + U.escapeHtml(meta.id) + '">' +
-                U.escapeHtml(t('dev.doc_revoke', 'Cabut Berbagi')) + '</button>'
-            : '') +
         '</div>' + renderDocVersionHistory(proj, def) + '</div>';
     }).join('') + '</div>';
   }
@@ -2745,11 +2735,13 @@
       if (doc) { U.openPrintDocumentPreview(doc); U.showToast(doc.title + ' · ' + doc.docNo); }
     });
   }
-  async function generateDevDocument(btn, proj, def) {
-    const doc = await fetchDevDocument(proj, def);
-    if (!doc) return;
+  async function generateDevDocument(btn, proj, def, opts) {
+    const o = opts || {};
+    const doc = o.doc || await fetchDevDocument(proj, def);
+    if (!doc) return null;
     const sharingEl = document.getElementById('adm-doc-sharing');
     const sharing = sharingEl ? sharingEl.value : 'link_view';
+    let result = null;
     await U.withButtonLock(btn, t('dev.doc_generating', 'Membuat PDF...'), async () => {
       try {
         const res = await Api.apiCall('adminGenerateDocumentPdf', {
@@ -2757,10 +2749,12 @@
           kind: def.kind, title: doc.title, docNo: doc.docNo,
           filename: doc.filename, projectName: doc.projectName || '', invoiceNo: def.invoice ? def.invoice.invoice_no : '',
           sharing: sharing, html: doc.standaloneHtml,
+          revisionReason: o.reason || '', revokePrevious: Boolean(o.revokePrevious),
           verifyToken: doc.verifyToken || '', statusLabel: doc.statusLabel || '',
           statusLabelEn: doc.statusLabelEn || ''
         }, 'POST');
         if (checkAuthExpiredResponse(res)) return;
+        result = res;
         if (res && res.ok && res.document) {
           if (!proj.project_config) proj.project_config = {};
           proj.project_config.generated_documents = res.generated_documents || [];
@@ -2794,35 +2788,207 @@
         U.showToast((isEn() ? 'Connection issue: ' : 'Kendala koneksi: ') + err.message);
       }
     });
+    return result;
   }
-  async function handleDevDocGenerate(btn) {
+  /* --- Satu flow Revisi Dokumen: cek data -> alasan -> pratinjau -> simpan
+     versi baru -> pilihan kirim. Versi lama resmi digantikan; link lama
+     bisa sekalian dicabut. Dokumen yang sudah disetujui/dibayar dikunci
+     dengan panduan addendum/invoice baru + pengakuan eksplisit. --- */
+  let docReviseState = null;
+  function devDocLockInfo(proj, def) {
+    const ov = Api.HubState.adminOverview || {};
+    if (def.kind === 'proposal' && isDevProjectProposalLocked(proj, ov)) {
+      return t('dev.doc_lock_proposal', 'Proposal ini sudah disetujui klien. Perubahan isi sebaiknya lewat addendum, bukan mengubah proposal yang jadi dasar persetujuan. Revisi di sini hanya untuk koreksi yang tidak mengubah kesepakatan.');
+    }
+    if (def.kind === 'invoice' && def.invoice &&
+        String(def.invoice.status || '').toUpperCase() === 'PAID') {
+      return t('dev.doc_lock_paid', 'Invoice ini sudah dibayar. Perubahan nominal sebaiknya lewat invoice baru/kredit, bukan mengubah invoice yang jadi dasar pembayaran. Revisi di sini hanya untuk koreksi yang tidak mengubah nominal.');
+    }
+    if (def.kind === 'kwitansi') {
+      return t('dev.doc_lock_receipt', 'Kwitansi adalah bukti pembayaran lunas. Revisi hanya untuk koreksi tampilan/data yang tidak mengubah nominal dan tanggal bayar.');
+    }
+    return '';
+  }
+  function devDocValidation(proj, def, doc) {
+    const errors = [];
+    const warnings = [];
+    if (!String(proj.client_name || '').trim()) {
+      errors.push(t('dev.doc_val_client', 'Nama klien masih kosong.'));
+    }
+    if ((def.kind === 'invoice' || def.kind === 'kwitansi') && def.invoice) {
+      if (!String(def.invoice.invoice_no || '').trim()) {
+        errors.push(t('dev.doc_val_inv_no', 'Nomor invoice masih kosong.'));
+      }
+      if (!(Number(def.invoice.grand_total) > 0)) {
+        errors.push(t('dev.doc_val_amount', 'Nominal invoice harus lebih dari Rp0.'));
+      }
+      if (def.kind === 'invoice' && !def.invoice.due_date) {
+        warnings.push(t('dev.doc_val_due', 'Tanggal jatuh tempo invoice belum diisi.'));
+      }
+    }
+    const sharingEl = document.getElementById('adm-doc-sharing');
+    if (sharingEl && sharingEl.value === 'client_email' &&
+        !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(proj.client_email || ''))) {
+      errors.push(t('dev.doc_val_email', 'Berbagi hanya email klien dipilih, tetapi email klien belum valid.'));
+    }
+    (doc && doc.warnings ? doc.warnings : []).forEach(w =>
+      warnings.push(t('dev.doc_val_empty', 'Field kosong tercetak "-": {field}', { field: w })));
+    const ov = Api.HubState.adminOverview || {};
+    if (!U.buildWaHref(getResolvedProjectClientWa(proj, ov), 'x')) {
+      warnings.push(t('dev.doc_val_wa', 'Nomor WhatsApp klien belum ada/tidak valid, jadi tombol Kirim WA belum bisa dipakai.'));
+    }
+    return { errors, warnings };
+  }
+  function docReviseEls() {
+    return {
+      modal: document.getElementById('doc-revise-modal'),
+      title: document.getElementById('doc-revise-title'),
+      body: document.getElementById('doc-revise-body'),
+      foot: document.getElementById('doc-revise-foot')
+    };
+  }
+  function closeDocRevise() {
+    docReviseState = null;
+    U.closeModalAccessible('doc-revise-modal');
+  }
+  function renderDocReviseForm() {
+    const st = docReviseState;
+    const els = docReviseEls();
+    if (!st || !els.body) return;
+    const meta = st.meta;
+    const v = st.validation;
+    const list = (items, cls) => items.length
+      ? '<div class="alert ' + cls + '"><ul style="margin:0;padding-left:18px;">' +
+        items.map(x => '<li>' + U.escapeHtml(x) + '</li>').join('') + '</ul></div>' : '';
+    els.title.textContent = (meta ? t('dev.doc_revise', 'Revisi Dokumen') : t('dev.doc_create', 'Buat Dokumen')) +
+      ' · ' + st.doc.title;
+    els.body.innerHTML =
+      '<p class="hint" style="margin-top:0;">' + U.escapeHtml(
+        t('dev.doc_revise_intro', 'Dokumen dibuat dari data proyek yang sudah ada. Simpan membuat versi baru; versi lama tidak ditimpa dan resmi digantikan.')) + '</p>' +
+      '<div class="doc-center-meta">' + U.escapeHtml(
+        st.doc.docNo + ' · ' + (meta
+          ? t('dev.doc_revise_current', 'versi sekarang v{v} · {when}', { v: meta.version, when: meta.generated_at || '-' })
+          : t('dev.doc_not_made', 'Belum dibuat'))) + '</div>' +
+      (st.lock ? '<div class="alert alert-warn"><strong>' +
+        U.escapeHtml(t('dev.doc_lock_title', 'Dokumen terkunci')) + '</strong><p style="margin:6px 0 0;">' +
+        U.escapeHtml(st.lock) + '</p></div>' : '') +
+      list(v.errors, 'alert-err') + list(v.warnings, 'alert-warn') +
+      (!v.errors.length && !v.warnings.length
+        ? '<div class="alert alert-ok">' + U.escapeHtml(t('dev.doc_val_ok', 'Data utama lengkap. Cek pratinjau sebelum simpan.')) + '</div>' : '') +
+      (meta
+        ? '<div class="field"><label class="form-label" for="doc-revise-reason">' +
+          U.escapeHtml(t('dev.doc_reason_required', 'Alasan revisi (wajib)')) + '</label>' +
+          '<textarea id="doc-revise-reason" class="form-textarea" rows="2" maxlength="240" placeholder="' +
+          U.escapeHtml(t('dev.doc_reason_ph', 'Contoh: koreksi nama brand dan tanggal jatuh tempo')) + '"></textarea></div>' +
+          '<label class="hint" style="display:flex;gap:8px;align-items:flex-start;">' +
+          '<input type="checkbox" id="doc-revise-revoke" checked> <span>' +
+          U.escapeHtml(t('dev.doc_revoke_old', 'Cabut link versi lama supaya klien tidak membuka versi basi (file tetap tersimpan di Drive).')) +
+          '</span></label>'
+        : '') +
+      (st.lock
+        ? '<label class="hint" style="display:flex;gap:8px;align-items:flex-start;">' +
+          '<input type="checkbox" id="doc-revise-ack"> <span>' +
+          U.escapeHtml(t('dev.doc_lock_ack', 'Saya paham dokumen ini sudah disetujui/dibayar dan revisi ini tidak mengubah kesepakatan atau nominal.')) +
+          '</span></label>'
+        : '');
+    els.foot.innerHTML =
+      '<button type="button" class="btn" id="btn-doc-revise-cancel">' +
+        U.escapeHtml(t('common.cancel', 'Batal')) + '</button>' +
+      '<button type="button" class="btn" id="btn-doc-revise-preview">' +
+        U.escapeHtml(t('dev.doc_preview', 'Pratinjau')) + '</button>' +
+      '<button type="button" class="btn btn-primary" id="btn-doc-revise-save">' +
+        U.escapeHtml(meta ? t('dev.doc_revise_save', 'Simpan Versi Baru') : t('dev.doc_generate', 'Buat PDF ke Drive')) +
+      '</button>';
+    const saveBtn = document.getElementById('btn-doc-revise-save');
+    const syncSave = () => {
+      const reasonEl = document.getElementById('doc-revise-reason');
+      const ackEl = document.getElementById('doc-revise-ack');
+      saveBtn.disabled = Boolean(v.errors.length ||
+        (meta && (!reasonEl || reasonEl.value.trim().length < 3)) ||
+        (st.lock && (!ackEl || !ackEl.checked)));
+    };
+    ['doc-revise-reason', 'doc-revise-ack'].forEach(id => {
+      const el = document.getElementById(id);
+      if (el) el.addEventListener('input', syncSave);
+      if (el) el.addEventListener('change', syncSave);
+    });
+    syncSave();
+    document.getElementById('btn-doc-revise-cancel').onclick = closeDocRevise;
+    document.getElementById('btn-doc-revise-preview').onclick = () => {
+      U.openPrintDocumentPreview(st.doc);
+    };
+    saveBtn.onclick = () => saveDocRevision(saveBtn);
+  }
+  async function saveDocRevision(saveBtn) {
+    const st = docReviseState;
+    if (!st) return;
+    const proj = selectedDevProject();
+    if (!proj || proj.project_id !== st.projectId) { closeDocRevise(); return; }
+    const def = devDocDefs(proj).find(d => d.kind === st.kind);
+    if (!def || def.disabled) { closeDocRevise(); return; }
+    const reasonEl = document.getElementById('doc-revise-reason');
+    const revokeEl = document.getElementById('doc-revise-revoke');
+    const reason = reasonEl ? reasonEl.value.trim() : '';
+    // Ambil data terbaru tepat sebelum simpan agar tidak basi.
+    const freshDoc = await fetchDevDocument(proj, def);
+    if (!freshDoc) return;
+    const freshValidation = devDocValidation(proj, def, freshDoc);
+    if (freshValidation.errors.length) {
+      st.doc = freshDoc; st.validation = freshValidation;
+      renderDocReviseForm();
+      const r2 = document.getElementById('doc-revise-reason');
+      if (r2) r2.value = reason;
+      return;
+    }
+    const res = await generateDevDocument(saveBtn, proj, def, {
+      doc: freshDoc, reason, revokePrevious: Boolean(revokeEl && revokeEl.checked)
+    });
+    if (!res || !res.ok || !res.document) return;
+    const els = docReviseEls();
+    const sup = (res.superseded_versions || []).map(x => 'v' + x).join(', ');
+    const rev = (res.revoked_versions || []).map(x => 'v' + x).join(', ');
+    els.title.textContent = t('dev.doc_revise_done', 'Dokumen tersimpan');
+    els.body.innerHTML =
+      '<div class="alert alert-ok"><strong>' + U.escapeHtml(
+        t('dev.doc_revise_saved', '{name} versi {v} tersimpan di Drive.', { name: res.document.title, v: res.document.version })) +
+      '</strong></div>' +
+      '<ul style="margin:0;padding-left:18px;">' +
+      (sup ? '<li>' + U.escapeHtml(t('dev.doc_revise_superseded', 'Versi lama {list} resmi digantikan versi ini.', { list: sup })) + '</li>' : '') +
+      (rev ? '<li>' + U.escapeHtml(t('dev.doc_revise_revoked', 'Link versi lama {list} sudah dicabut.', { list: rev })) + '</li>' : '') +
+      (reason ? '<li>' + U.escapeHtml(t('dev.doc_reason_lbl', 'Alasan revisi: {reason}', { reason })) + '</li>' : '') +
+      '</ul>' +
+      (res.revoke_warnings && res.revoke_warnings.length
+        ? '<div class="alert alert-warn">' + res.revoke_warnings.map(x => U.escapeHtml(x)).join('<br>') + '</div>' : '') +
+      '<p class="hint">' + U.escapeHtml(t('dev.doc_revise_send_q', 'Kirim ke klien sekarang, atau selesai dan kirim nanti dari daftar dokumen.')) + '</p>';
+    els.foot.innerHTML =
+      '<button type="button" class="btn" id="btn-doc-revise-done">' +
+        U.escapeHtml(t('dev.doc_revise_later', 'Selesai, kirim nanti')) + '</button>' +
+      '<button type="button" class="btn btn-primary" id="btn-doc-revise-wa" data-doc-wa="' + def.kind + '">' +
+        U.escapeHtml(t('dev.doc_send_wa', 'Kirim WA')) + '</button>';
+    document.getElementById('btn-doc-revise-done').onclick = closeDocRevise;
+    const waBtn = document.getElementById('btn-doc-revise-wa');
+    waBtn.onclick = async () => { await handleDevDocWa(waBtn); closeDocRevise(); };
+    docReviseState = null;
+  }
+  async function handleDevDocRevise(btn) {
     const proj = selectedDevProject();
     if (!proj) return;
-    const def = devDocDefs(proj).find(d => d.kind === btn.getAttribute('data-doc-generate'));
+    const def = devDocDefs(proj).find(d => d.kind === btn.getAttribute('data-doc-revise'));
     if (!def || def.disabled) return;
-    const meta = latestGeneratedDoc(proj, def);
-    const previewDoc = await fetchDevDocument(proj, def);
-    if (!previewDoc) return;
-    const proceed = () => {
-      if (previewDoc.warnings && previewDoc.warnings.length) {
-        U.openConfirmModal({
-          title: t('dev.doc_warn_title', 'Ada field kosong'),
-          desc: t('dev.doc_warn_desc', 'Masih kosong: {fields}. Field kosong tercetak sebagai "-". Lanjutkan membuat PDF?',
-            { fields: previewDoc.warnings.join('; ') }),
-          okLabel: t('dev.doc_generate', 'Buat PDF ke Drive'),
-          onConfirm: () => generateDevDocument(btn, proj, def)
-        });
-      } else generateDevDocument(btn, proj, def);
-    };
-    if (meta) {
-      U.openConfirmModal({
-        title: t('dev.doc_regen_title', 'Buat versi PDF baru?'),
-        desc: t('dev.doc_regen_desc', 'Dokumen {title} versi {v} sudah ada. Versi baru dibuat terpisah dan link WA akan memakai versi terbaru; versi lama tetap tersimpan di Drive.',
-          { title: previewDoc.title, v: meta.version }),
-        okLabel: t('dev.doc_regenerate', 'Perbarui PDF (versi baru)'),
-        onConfirm: proceed
-      });
-    } else proceed();
+    await U.withButtonLock(btn, t('dev.doc_loading', 'Memuat...'), async () => {
+      const doc = await fetchDevDocument(proj, def);
+      if (!doc) return;
+      docReviseState = {
+        projectId: proj.project_id, kind: def.kind, doc,
+        meta: latestGeneratedDoc(proj, def),
+        lock: devDocLockInfo(proj, def),
+        validation: devDocValidation(proj, def, doc)
+      };
+      renderDocReviseForm();
+      const closeBtn = document.getElementById('btn-close-doc-revise');
+      if (closeBtn) closeBtn.onclick = closeDocRevise;
+      U.openModalAccessible('doc-revise-modal', 'btn-doc-revise-cancel');
+    });
   }
   async function handleDevDocRevoke(btn) {
     const proj = selectedDevProject();
@@ -4474,8 +4640,8 @@
       if (revokeMagicBtn) { handleRevokeMagicLink(revokeMagicBtn); return; }
       const docPreviewBtn = e.target.closest('[data-doc-preview]');
       if (docPreviewBtn) { handleDevDocPreview(docPreviewBtn); return; }
-      const docGenerateBtn = e.target.closest('[data-doc-generate]');
-      if (docGenerateBtn) { handleDevDocGenerate(docGenerateBtn); return; }
+      const docReviseBtn = e.target.closest('[data-doc-revise]');
+      if (docReviseBtn) { handleDevDocRevise(docReviseBtn); return; }
       const docWaBtn = e.target.closest('[data-doc-wa]');
       if (docWaBtn) { handleDevDocWa(docWaBtn); return; }
       const docRevokeBtn = e.target.closest('[data-doc-revoke]');

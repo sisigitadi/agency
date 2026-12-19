@@ -2680,7 +2680,8 @@
           return Object.assign(base, { found: true, document: {
             doc_no: hit.doc_no, kind: hit.kind, title: hit.title,
             status_label: hit.status_label || '', status_label_en: hit.status_label_en || '',
-            issued_at: hit.generated_at, version: hit.version
+            issued_at: hit.generated_at, version: hit.version,
+            superseded: Boolean(hit.superseded_by), superseded_by: hit.superseded_by || 0
           } });
         }
       }
@@ -2934,6 +2935,10 @@
       const docNo = String(payload.docNo || payload.doc_no || '').trim();
       const same = docs.filter(d => d.kind === kind &&
         (kind !== 'invoice' && kind !== 'kwitansi' || d.invoice_no === invoiceNo || d.doc_no === docNo));
+      const revisionReason = String(payload.revisionReason || payload.revision_reason || '').trim().slice(0, 240);
+      if (same.length && !revisionReason) {
+        return mockErr('VALIDATION', 'Alasan revisi wajib diisi saat membuat versi dokumen baru.');
+      }
       const version = same.reduce((mx, d) => Math.max(mx, Number(d.version) || 0), 0) + 1;
       const baseName = String(payload.filename || ('Dokumen-' + pid)).replace(/\.pdf$/i, '')
         .replace(/[^A-Za-z0-9._-]+/g, '-').replace(/^-+|-+$/g, '') || ('Dokumen-' + pid);
@@ -2948,8 +2953,20 @@
         project_name: String(payload.projectName || payload.project_name || '').slice(0, 120),
         verify_hash: /^[A-Za-z0-9]{16,80}$/.test(String(payload.verifyToken || '')) ? sha256Hex(String(payload.verifyToken)) : '',
         status_label: String(payload.statusLabel || '').slice(0, 40),
-        status_label_en: String(payload.statusLabelEn || '').slice(0, 40)
+        status_label_en: String(payload.statusLabelEn || '').slice(0, 40),
+        revision_reason: revisionReason, superseded_by: 0, superseded_at: ''
       };
+      const supersededVersions = [];
+      const revokedVersions = [];
+      same.forEach(old => {
+        old.superseded_by = version;
+        old.superseded_at = now;
+        supersededVersions.push(old.version);
+        if ((payload.revokePrevious === true || payload.revoke_previous === true) && old.sharing !== 'private') {
+          old.sharing = 'private';
+          revokedVersions.push(old.version);
+        }
+      });
       docs.push(meta);
       bumpMockSyncVersion(db, pid);
       saveMockDb(db);
@@ -2958,6 +2975,7 @@
       saveMockDb(db);
       return { ok: true, backend_version: C.APP_VERSION, backend_rev: '2026-12-16-r111',
         project_id: pid, document: meta, generated_documents: docs.slice(),
+        superseded_versions: supersededVersions, revoked_versions: revokedVersions, revoke_warnings: [],
         project_drive_folder_id: proj.drive_folder_id,
         client_docs_root_folder_id: db.settings.CLIENT_DOCS_ROOT_FOLDER_ID,
         client_docs_root_folder_name: 'Agency Hub Studio \u2014 Proyek & Dokumen Klien',

@@ -205,12 +205,21 @@
       const d = res.document;
       const status = en ? (d.status_label_en || d.status_label) : d.status_label;
       resultEl.innerHTML =
-        '<div class="alert alert-ok"><strong>' + t('Dokumen terverifikasi', 'Document verified') + '</strong></div>' +
+        (d.superseded
+          ? '<div class="alert alert-warn"><strong>' +
+            t('Versi ini sudah digantikan', 'This version has been superseded') + '</strong><p>' +
+            t('Dokumen ini versi lama dan sudah digantikan versi ' + (d.superseded_by || '-') +
+              '. Minta versi terbaru ke studio sebelum memakai dokumen ini.',
+              'This is an older version, superseded by version ' + (d.superseded_by || '-') +
+              '. Ask the studio for the latest version before relying on it.') + '</p></div>'
+          : '<div class="alert alert-ok"><strong>' + t('Dokumen terverifikasi', 'Document verified') + '</strong></div>') +
         '<table class="print-doc-kv"><tbody>' +
         '<tr><th>' + t('Nomor Dokumen', 'Document Number') + '</th><td><strong>' + esc(d.doc_no || '-') + '</strong></td></tr>' +
         '<tr><th>' + t('Jenis Dokumen', 'Document Type') + '</th><td>' + esc(d.title || d.kind || '-') + '</td></tr>' +
         '<tr><th>' + t('Tanggal Terbit', 'Issue Date') + '</th><td>' + esc(d.issued_at || '-') + '</td></tr>' +
         '<tr><th>Status</th><td>' + esc(status || '-') + '</td></tr>' +
+        '<tr><th>' + t('Versi', 'Version') + '</th><td>' + esc(d.version || '-') +
+          (d.superseded ? ' · ' + t('digantikan versi ', 'superseded by version ') + esc(d.superseded_by || '-') : '') + '</td></tr>' +
         '<tr><th>' + t('Diterbitkan oleh', 'Issued by') + '</th><td>' + esc('Agency Hub Portal') + '</td></tr>' +
         '</tbody></table>' +
         '<p class="hint">' + t('Halaman ini sengaja tidak menampilkan nominal, nama klien, atau data rekening.',

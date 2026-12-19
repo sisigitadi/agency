@@ -5,7 +5,7 @@
  */
 
 const BACKEND_VERSION = '2.0.0';
-const BACKEND_REVISION = '2026-12-18-r113';
+const BACKEND_REVISION = '2026-12-19-r114';
 // Angka yang tampil ke klien (SLA, masa berlaku proposal, sesi portal,
 // ambang stale) TIDAK paten di kode: nilainya diatur pengembang di
 // Workspace Pengembang -> Pengaturan, tersimpan di sheet Settings, dan
@@ -4218,7 +4218,10 @@ function normalizeGeneratedDocuments_(raw) {
       project_name: sanitizeSingleLine_(d.project_name || '', 120),
       verify_hash: sanitizeSingleLine_(d.verify_hash || '', 80).replace(/[^a-f0-9]/gi, ''),
       status_label: sanitizeSingleLine_(d.status_label || '', 40),
-      status_label_en: sanitizeSingleLine_(d.status_label_en || '', 40)
+      status_label_en: sanitizeSingleLine_(d.status_label_en || '', 40),
+      revision_reason: sanitizeSingleLine_(d.revision_reason || '', 240),
+      superseded_by: Math.max(0, Math.round(asNumber_(d.superseded_by, 0))),
+      superseded_at: sanitizeSingleLine_(d.superseded_at || '', 40)
     });
   });
   return out.filter(function (d) { return d.drive_file_id || d.id; });
@@ -11178,6 +11181,8 @@ function handleAdminGenerateDocumentPdf_(body) {
   const verifyHash = /^[A-Za-z0-9]{16,80}$/.test(verifyTokenRaw) ? sha256Hex_(verifyTokenRaw) : '';
   const statusLabel = sanitizeSingleLine_(body.statusLabel || body.status_label || '', 40);
   const statusLabelEn = sanitizeSingleLine_(body.statusLabelEn || body.status_label_en || '', 40);
+  const revisionReason = sanitizeSingleLine_(body.revisionReason || body.revision_reason || '', 240);
+  const revokePrevious = body.revokePrevious === true || body.revoke_previous === true;
 
   const res = withScriptLock_(function () {
     const project = findProjectRow_(projectId);
@@ -11187,6 +11192,9 @@ function handleAdminGenerateDocumentPdf_(body) {
     const same = docs.filter(function (d) {
       return d.kind === kind && (kind !== 'invoice' && kind !== 'kwitansi' || d.invoice_no === invoiceNo || d.doc_no === docNo);
     });
+    if (same.length && !revisionReason) {
+      return errOut_('VALIDATION', 'Alasan revisi wajib diisi saat membuat versi dokumen baru.');
+    }
     const version = same.reduce(function (mx, d) { return Math.max(mx, d.version || 0); }, 0) + 1;
     const fileName = baseName.replace(/\.pdf$/i, '') + '-v' + version + '.pdf';
     const tree = getOrCreateProjectDriveTree_(settings, project);
@@ -11236,8 +11244,29 @@ function handleAdminGenerateDocumentPdf_(body) {
       version: version,
       sharing: appliedSharing, generated_at: nowWib_(), generated_by: 'Sigit',
       invoice_no: invoiceNo, project_name: projectName, verify_hash: verifyHash,
-      status_label: statusLabel, status_label_en: statusLabelEn
+      status_label: statusLabel, status_label_en: statusLabelEn,
+      revision_reason: revisionReason, superseded_by: 0, superseded_at: ''
     };
+    // Versi lama dokumen yang sama resmi digantikan versi ini; opsional
+    // link berbaginya sekalian dicabut agar klien tidak membuka versi basi.
+    const supersededVersions = [];
+    const revokedVersions = [];
+    const revokeWarnings = [];
+    same.forEach(function (old) {
+      old.superseded_by = version;
+      old.superseded_at = meta.generated_at;
+      supersededVersions.push(old.version);
+      if (revokePrevious && old.sharing !== 'private' && old.drive_file_id) {
+        try {
+          applyDocumentSharing_(DriveApp.getFileById(old.drive_file_id), 'private', project.client_email);
+          old.sharing = 'private';
+          revokedVersions.push(old.version);
+        } catch (revokeErr) {
+          revokeWarnings.push('Link versi ' + old.version + ' gagal dicabut: ' +
+            String((revokeErr && revokeErr.message) || revokeErr));
+        }
+      }
+    });
     docs.push(meta);
     const writeErr = writeGeneratedDocuments_(project, docs);
     if (writeErr) {
@@ -11252,6 +11281,9 @@ function handleAdminGenerateDocumentPdf_(body) {
     return {
       ok: true, backend_version: BACKEND_VERSION, backend_rev: BACKEND_REVISION,
       project_id: projectId, document: meta,
+      superseded_versions: supersededVersions,
+      revoked_versions: revokedVersions,
+      revoke_warnings: revokeWarnings,
       placement_warning: placementWarning,
       project_drive_folder_id: project.drive_folder_id || (tree.root ? tree.root.getId() : ''),
       client_docs_root_folder_id: docsRootId,
@@ -11308,7 +11340,8 @@ function handleVerifyDocument_(body) {
           document: {
             doc_no: d.doc_no, kind: d.kind, title: d.title,
             status_label: d.status_label, status_label_en: d.status_label_en,
-            issued_at: d.generated_at, version: d.version
+            issued_at: d.generated_at, version: d.version,
+            superseded: Boolean(d.superseded_by), superseded_by: d.superseded_by || 0
           }
         });
       }

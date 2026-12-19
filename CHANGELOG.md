@@ -1,3 +1,10 @@
+## Flow Revisi Dokumen Klien Satu Tombol (2026-12-19, aset `r151`, backend `2026-12-19-r114`)
+
+- **Satu flow Revisi Dokumen (mode Pengembang)**: Daftar Dokumen Klien kini ringkas — satu tombol utama **Revisi Dokumen** (atau **Buat Dokumen** bila belum ada), **Pratinjau**, dan **Kirim WA**; buka/salin/cabut per versi tetap di Riwayat versi. Modal revisi menampilkan ringkasan dokumen, hasil validasi data (nama klien, nomor/nominal/jatuh tempo invoice, email berbagi, field kosong, nomor WA), pratinjau, lalu simpan versi baru dan pilihan kirim WA sekarang atau nanti.
+- **Alasan revisi wajib + versi lama digantikan**: Membuat versi baru wajib mengisi alasan revisi (ditegakkan juga di backend & mock demo). Versi lama dokumen yang sama resmi ditandai `superseded_by` versi baru, tampil sebagai badge "digantikan vX" + alasan di riwayat, dan halaman verifikasi QR versi lama kini menyatakan versi tersebut sudah digantikan. Opsi bawaan mencabut link versi lama (file tetap di Drive) agar klien tidak membuka versi basi.
+- **Kunci dokumen disetujui/dibayar**: Proposal yang sudah disetujui, invoice lunas, dan kwitansi menampilkan peringatan terkunci dengan panduan addendum/invoice baru; simpan hanya bisa setelah pengakuan eksplisit bahwa revisi tidak mengubah kesepakatan/nominal.
+- **Cache-Busting & Verifikasi**: Bump aset `20261219r151` (`index.html`, `sw.js`), backend `2026-12-19-r114`; tes backend/demo diperluas untuk alasan wajib, superseded, pencabutan link lama, dan verifikasi versi lama.
+
 ## Perapian Watermark & Stempel Status Dokumen PDF (2026-12-19, aset `r150`, backend tidak berubah)
 
 - **Service Worker Network-First Navigasi (`sw.js`, `app.js`)**: Mengubah strategi navigasi HTML dari *stale-while-revalidate* menjadi *network-first* (`cache: 'no-cache'`) dengan `updateViaCache: 'none'` agar rilis terbaru langsung aktif saat halaman dimuat ulang tanpa terjebak cache versi lama saat membuat PDF.
