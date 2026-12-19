@@ -1909,8 +1909,8 @@
       return '<h3 class="wa-tpl-group-title">' + U.escapeHtml(t(titleKey, fallback)) + '</h3>' +
         items.map(m => {
           const tpl = templates[m.key] || { id: '', en: '' };
-          const valId = existing[m.key + ':id'] !== undefined ? existing[m.key + ':id'] : tpl.id;
-          const valEn = existing[m.key + ':en'] !== undefined ? existing[m.key + ':en'] : tpl.en;
+          const valId = existing[m.key + ':id'] !== undefined ? existing[m.key + ':id'] : U.formatWaMessage(tpl.id);
+          const valEn = existing[m.key + ':en'] !== undefined ? existing[m.key + ':en'] : U.formatWaMessage(tpl.en);
           return '<div class="wa-tpl-item">' +
             '<strong class="wa-tpl-item-title">' + U.escapeHtml(isEn() ? m.label_en : m.label_id) + '</strong>' +
             '<div class="grid-2">' +

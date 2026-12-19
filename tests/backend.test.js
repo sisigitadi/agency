@@ -4371,6 +4371,7 @@ test('95. QA-06 Stage 0 attachment cache prevents cross-caller file hijacking on
     assert(devSrc.includes('U.formatWaMessage([') && portalSrc.includes('U.formatWaMessage(['),
       'access/invite/client-contact WA messages formatted');
     assert(devSrc.includes('rows="10" maxlength="1200" data-wa-tpl-key'), 'WA template editor tall enough');
+    assert(devSrc.includes('U.formatWaMessage(tpl.id)') && devSrc.includes('U.formatWaMessage(tpl.en)'), 'WA template editor shows tidy saved text');
     // Placements: lead detail, project/proposal rows, invoice row,
     // submissions, milestone stage, settings editor, client pages.
     assert(devSrc.includes("waBtnFor('lead_response'"), 'lead detail WA button');
