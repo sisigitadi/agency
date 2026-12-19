@@ -3989,7 +3989,7 @@ test('95. QA-06 Stage 0 attachment cache prevents cross-caller file hijacking on
   // invite session + PINV2 storage. Brief forwarding asserted above stays.
   const sha = (x) => crypto.createHash('sha256').update(String(x), 'utf8').digest('hex');
   assert(backendGs.includes('const DEFAULT_CLIENT_SESSION_MAX_HOURS = 12'), 'session hours default 12, editable in settings');
-  assert(backendGs.includes("const BACKEND_REVISION = '2026-12-19-r118'"));
+  assert(backendGs.includes("const BACKEND_REVISION = '2026-12-19-r119'"));
   assert(backendGs.includes('function authorizeAgencyHubDriveSharing()'), 'drive sharing auth helper present');
   assert(backendGs.includes('sharingErrorMessage_(err, diag)'), 'clear sharing-denied message with diagnostics');
   assert(backendGs.includes('DriveApp.createFile(pdfBlob)'), 'PDF created in script owner root before sharing');
@@ -4559,13 +4559,13 @@ test('95. QA-06 Stage 0 attachment cache prevents cross-caller file hijacking on
     assert(magicCol >= 0, 'magic_link_json column appended');
     const projRow = sheets.Projects._data.find(r => r[0] === convRes.project_id);
     const storedRec = JSON.parse(projRow[magicCol]);
-    assert.strictEqual(storedRec.hash, sha256(gen1.magic_token), 'only token hash stored');
+    assert.strictEqual(storedRec.links[storedRec.links.length - 1].hash, sha256(gen1.magic_token), 'only token hash stored');
     assert(!projRow[magicCol].includes(gen1.magic_token), 'plaintext token not in sheet');
     const ovMagic = callPost({ action: 'adminGetOverview', adminToken });
     const ovProj = ovMagic.projects.find(x => x.project_id === convRes.project_id);
     assert.strictEqual(ovProj.magic_link.magic_link_active, true, 'overview magic status');
     assert(!JSON.stringify(ovProj).includes(gen1.magic_token), 'overview hides magic token');
-    assert(!JSON.stringify(ovProj).includes(storedRec.hash), 'overview hides magic hash');
+    assert(!JSON.stringify(ovProj).includes(storedRec.links[0].hash), 'overview hides magic hash');
     assert.strictEqual(ovProj.magic_link_json, undefined, 'overview hides raw magic column');
 
     // Wrong token rejected without studio number; PIN unaffected.
@@ -4586,14 +4586,15 @@ test('95. QA-06 Stage 0 attachment cache prevents cross-caller file hijacking on
     assert.strictEqual(ver1b.ok, true, 'magic link reusable inside window');
     assert.strictEqual(callPost({ action: 'getPortalState', clientToken: ver1.clientToken }).ok, true, 'magic session opens portal');
 
-    // New link replaces old: old token invalid, old magic session cut.
+    // New link does NOT kill the earlier sent link or its session.
     const gen2 = callPost({ action: 'adminGenerateMagicLink', adminToken, projectId: convRes.project_id, page: 'data' });
     assert.strictEqual(gen2.ok, true);
     assert.notStrictEqual(gen2.magic_token, gen1.magic_token);
+    assert.strictEqual(gen2.magic_link.magic_link_active_count, 2, 'two links active together');
     const oldTok = callPost({ action: 'verifyMagicLink', accessToken: convRes.access_token, magicToken: gen1.magic_token });
-    assert.strictEqual(oldTok.ok, false, 'replaced token rejected');
-    assert.strictEqual(oldTok.magicInvalid, true);
-    assert.strictEqual(callPost({ action: 'getPortalState', clientToken: ver1.clientToken }).ok, false, 'replaced link session cut');
+    assert.strictEqual(oldTok.ok, true, 'earlier link still works after new link created');
+    assert.strictEqual(oldTok.magic_link_page, 'revisi', 'earlier link keeps its page');
+    assert.strictEqual(callPost({ action: 'getPortalState', clientToken: ver1.clientToken }).ok, true, 'earlier link session survives');
     const ver2 = callPost({ action: 'verifyMagicLink', accessToken: convRes.access_token, magicToken: gen2.magic_token });
     assert.strictEqual(ver2.ok, true, 'new link works');
 
@@ -4618,7 +4619,7 @@ test('95. QA-06 Stage 0 attachment cache prevents cross-caller file hijacking on
 
     // Expired matched token: same expired-page contract; restore refused.
     const recNow = JSON.parse(projRow[magicCol]);
-    recNow.expires_at_ms = Date.now() - 1000;
+    recNow.links.forEach(l => { l.expires_at_ms = Date.now() - 1000; });
     projRow[magicCol] = JSON.stringify(recNow);
     const verExpired = callPost({ action: 'verifyMagicLink', accessToken: convRes.access_token, magicToken: gen2.magic_token });
     assert.strictEqual(verExpired.ok, false);
@@ -4651,6 +4652,9 @@ test('95. QA-06 Stage 0 attachment cache prevents cross-caller file hijacking on
     assert.strictEqual(mVer.magic_link_page, 'uat');
     assert(mVer.portal && mVer.portal.ok, 'mock portal payload');
     assert.strictEqual((await MockApi.apiCall('getPortalState', { clientToken: mVer.clientToken }, 'POST')).ok, true, 'mock magic session');
+    const mGen2 = await MockApi.apiCall('adminGenerateMagicLink', { adminToken: aTok, projectId: 'PRJ-M-EDEL', page: 'invoice' }, 'POST');
+    assert.strictEqual(mGen2.magic_link.magic_link_active_count, 2, 'mock two links active');
+    assert.strictEqual((await MockApi.apiCall('verifyMagicLink', { accessToken: 'edelweiss', magicToken: mGen.magic_token }, 'POST')).ok, true, 'mock earlier link still works');
     const mRev = await MockApi.apiCall('adminRevokeMagicLink', { adminToken: aTok, projectId: 'PRJ-M-EDEL' }, 'POST');
     assert.strictEqual(mRev.ok, true);
     const mVer2 = await MockApi.apiCall('verifyMagicLink', { accessToken: 'edelweiss', magicToken: mGen.magic_token }, 'POST');

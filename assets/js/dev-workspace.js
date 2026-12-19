@@ -2017,7 +2017,7 @@
     if (revokeBtn) revokeBtn.disabled = !st.magic_link_active;
     if (hintEl) {
       const days = U.clientNumbers((Api.HubState.adminOverview || {}).settings || {}).magic_link_validity_days;
-      hintEl.textContent = t('dev.magic_hint', 'Tombol WhatsApp untuk tahap yang giliran klien otomatis membuat magic link tanpa PIN, berlaku {days} hari sejak tombol diklik. Buat link saat siap kirim; link baru mematikan link sebelumnya.',
+      hintEl.textContent = t('dev.magic_hint', 'Tombol WhatsApp untuk tahap yang giliran klien otomatis membuat magic link tanpa PIN, berlaku {days} hari sejak tombol diklik. Link baru tidak mematikan link sebelumnya yang masih berlaku.',
         { days: days });
     }
   }

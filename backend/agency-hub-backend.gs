@@ -5,7 +5,7 @@
  */
 
 const BACKEND_VERSION = '2.0.0';
-const BACKEND_REVISION = '2026-12-19-r118';
+const BACKEND_REVISION = '2026-12-19-r119';
 // Angka yang tampil ke klien (SLA, masa berlaku proposal, sesi portal,
 // ambang stale) TIDAK paten di kode: nilainya diatur pengembang di
 // Workspace Pengembang -> Pengaturan, tersimpan di sheet Settings, dan
@@ -6582,16 +6582,17 @@ function getInvoicesForProject_(projectId, includeDrafts, forClientPortal) {
 /* --- Magic link WhatsApp portal klien ---
  * Token acak panjang dikirim lewat WhatsApp untuk notif yang giliran
  * klien bertindak; yang disimpan hanya hash-nya di kolom magic_link_json
- * ({hash, page, created_at_ms, expires_at_ms, revoked_at_ms}). Satu link
- * aktif per proyek: link baru menggantikan yang lama, pengembang bisa
- * mencabut, dan sesi hasil magic link ikut mati saat link dicabut/diganti
+ * ({links:[{hash, page, created_at_ms, expires_at_ms, revoked_at_ms}]}).
+ * Beberapa link boleh aktif bersamaan sampai kedaluwarsa: membuat link
+ * baru (mis. tombol WA diklik lagi) TIDAK mematikan link yang sudah
+ * terkirim. Pengembang bisa mencabut semuanya, dan sesi hasil magic link
+ * ikut mati saat linknya dicabut
  * (magic_ver di sesi, dicek validateClientPinVersion_). PIN tetap berlaku
  * sebagai jalan cadangan. Masa berlaku dari setting
  * MAGIC_LINK_VALIDITY_DAYS (default 2 hari), dihitung saat link dibuat. */
 const MAGIC_LINK_PAGES = ['kickoff', 'proposal', 'invoice', 'data', 'revisi', 'uat', 'golive', 'bast'];
 
-function normalizeMagicLinkRecord_(raw) {
-  const rec = parseJsonSafe_(raw, null);
+function normalizeMagicLinkOne_(rec) {
   if (!rec || typeof rec !== 'object' || Array.isArray(rec)) return null;
   const hash = asString_(rec.hash).trim().toLowerCase();
   if (!/^[a-f0-9]{64}$/.test(hash)) return null;
@@ -6605,24 +6606,44 @@ function normalizeMagicLinkRecord_(raw) {
   };
 }
 
+function normalizeMagicLinkRecord_(raw) {
+  const parsed = parseJsonSafe_(raw, null);
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
+  // Format lama: satu record langsung. Format baru: {links:[...]}.
+  const rawLinks = Array.isArray(parsed.links) ? parsed.links : [parsed];
+  const links = rawLinks.map(normalizeMagicLinkOne_).filter(Boolean).slice(-20);
+  if (!links.length) return null;
+  const latest = links[links.length - 1];
+  return Object.assign({}, latest, { links: links });
+}
+
+function magicLinksOf_(rec) {
+  if (!rec) return [];
+  return Array.isArray(rec.links) && rec.links.length ? rec.links : [rec];
+}
+
 function magicLinkVer_(rec) {
   return rec && rec.hash ? sha256Hex_(rec.hash).slice(0, 12) : '';
 }
 
 function magicLinkStatus_(project) {
-  const rec = project && project.magic_link;
-  if (!rec) {
+  const links = magicLinksOf_(project && project.magic_link);
+  if (!links.length) {
     return { has_magic_link: false, magic_link_active: false, magic_link_page: '',
-      magic_link_created_at_ms: 0, magic_link_expires_at_ms: 0, magic_link_revoked: false };
+      magic_link_created_at_ms: 0, magic_link_expires_at_ms: 0, magic_link_revoked: false,
+      magic_link_active_count: 0 };
   }
   const nowMs = Date.now();
+  const active = links.filter(function (l) { return !l.revoked_at_ms && l.expires_at_ms > nowMs; });
+  const shown = active.length ? active[active.length - 1] : links[links.length - 1];
   return {
     has_magic_link: true,
-    magic_link_active: !rec.revoked_at_ms && rec.expires_at_ms > nowMs,
-    magic_link_page: rec.page || '',
-    magic_link_created_at_ms: rec.created_at_ms || 0,
-    magic_link_expires_at_ms: rec.expires_at_ms || 0,
-    magic_link_revoked: Boolean(rec.revoked_at_ms)
+    magic_link_active: active.length > 0,
+    magic_link_page: shown.page || '',
+    magic_link_created_at_ms: shown.created_at_ms || 0,
+    magic_link_expires_at_ms: shown.expires_at_ms || 0,
+    magic_link_revoked: active.length === 0 && links.every(function (l) { return Boolean(l.revoked_at_ms); }),
+    magic_link_active_count: active.length
   };
 }
 
@@ -6632,7 +6653,7 @@ function writeMagicLinkRecord_(project, rec) {
   const col = getHeaderColMap_(projSheet, HEADERS_PROJECTS);
   projSheet.getRange(project.rowIndex,
     colIdx_(col, 'magic_link_json', COL_AH_PROJECTS.MAGIC_LINK_JSON) + 1)
-    .setValue(rec ? JSON.stringify(rec) : '');
+    .setValue(rec ? JSON.stringify({ links: magicLinksOf_(rec).slice(-20) }) : '');
   SpreadsheetApp.flush();
 }
 
@@ -6644,9 +6665,9 @@ function validateClientPinVersion_(sess, project, clientToken) {
   // Kedaluwarsa link tidak memutus sesi yang sudah berjalan; sesi tetap
   // dibatasi CLIENT_SESSION_MAX_HOURS seperti sesi PIN.
   if (ok && sess.auth === 'magic') {
-    const rec = project.magic_link;
-    ok = Boolean(rec && rec.hash && !rec.revoked_at_ms && sess.magic_ver &&
-      constantTimeEqual_(String(sess.magic_ver), magicLinkVer_(rec)));
+    ok = Boolean(sess.magic_ver && magicLinksOf_(project.magic_link).some(function (l) {
+      return !l.revoked_at_ms && constantTimeEqual_(String(sess.magic_ver), magicLinkVer_(l));
+    }));
   }
   if (!ok) {
     const cKey = clientToken ? ('cli_sess_' + sha256Hex_(String(clientToken).trim())) : (sess && sess._cache_key ? String(sess._cache_key) : '');
@@ -6797,9 +6818,11 @@ function handleVerifyMagicLink_(body) {
     }
 
     const provided = String(body.magicToken || body.k || '').trim().toLowerCase();
-    const rec = project.magic_link;
-    const tokenMatches = Boolean(rec && rec.hash && /^[a-f0-9]{64}$/.test(provided) &&
-      constantTimeEqual_(sha256Hex_(provided), rec.hash));
+    const providedHash = /^[a-f0-9]{64}$/.test(provided) ? sha256Hex_(provided) : '';
+    const rec = providedHash ? (magicLinksOf_(project.magic_link).filter(function (l) {
+      return constantTimeEqual_(providedHash, l.hash);
+    })[0] || null) : null;
+    const tokenMatches = Boolean(rec);
 
     if (!tokenMatches) {
       const fail = recordAuthFailure_(lockKey);
@@ -8516,13 +8539,20 @@ function handleAdminGenerateMagicLink_(body) {
     const validityDays = getClientNumbers_(settings).magic_link_validity_days;
     const token = generateRandomHex_(32);
     const nowMs = Date.now();
-    const rec = {
+    const newLink = {
       hash: sha256Hex_(token),
       page: page,
       created_at_ms: nowMs,
       expires_at_ms: nowMs + validityDays * 24 * 60 * 60 * 1000,
       revoked_at_ms: 0
     };
+    // Link lama yang masih berlaku tetap hidup; buang yang sudah lama
+    // kedaluwarsa/dicabut agar kolom tidak membengkak (maks 20 record).
+    const kept = magicLinksOf_(project.magic_link).filter(function (l) {
+      return l.expires_at_ms > nowMs - 7 * 24 * 60 * 60 * 1000;
+    }).slice(-19);
+    kept.push(newLink);
+    const rec = Object.assign({}, newLink, { links: kept });
     writeMagicLinkRecord_(project, rec);
     bumpSyncVersion_(project.project_id);
     return {
@@ -8550,12 +8580,14 @@ function handleAdminRevokeMagicLink_(body) {
   return withScriptLock_(function () {
     const project = findProjectRow_(projectId);
     if (!project) return errOut_('NOT_FOUND', 'Proyek tidak ditemukan.');
-    const rec = project.magic_link;
-    if (!rec || rec.revoked_at_ms) {
+    const links = magicLinksOf_(project.magic_link);
+    if (!links.length || links.every(function (l) { return Boolean(l.revoked_at_ms); })) {
       return { ok: true, backend_version: BACKEND_VERSION, backend_rev: BACKEND_REVISION,
         project_id: project.project_id, magic_link: magicLinkStatus_(project) };
     }
-    rec.revoked_at_ms = Date.now();
+    const revokedAt = Date.now();
+    links.forEach(function (l) { if (!l.revoked_at_ms) l.revoked_at_ms = revokedAt; });
+    const rec = Object.assign({}, links[links.length - 1], { links: links });
     writeMagicLinkRecord_(project, rec);
     bumpSyncVersion_(project.project_id);
     return {
@@ -8580,13 +8612,19 @@ function handleAdminRestoreMagicLink_(body) {
   return withScriptLock_(function () {
     const project = findProjectRow_(projectId);
     if (!project) return errOut_('NOT_FOUND', 'Proyek tidak ditemukan.');
-    const rec = project.magic_link;
-    if (!rec || !rec.revoked_at_ms || !ver ||
-        !constantTimeEqual_(ver, magicLinkVer_(rec)) ||
-        !rec.expires_at_ms || rec.expires_at_ms <= Date.now()) {
+    const links = magicLinksOf_(project.magic_link);
+    const nowMs = Date.now();
+    const matched = ver ? links.filter(function (l) {
+      return l.revoked_at_ms && l.expires_at_ms > nowMs &&
+        constantTimeEqual_(ver, magicLinkVer_(l));
+    })[0] : null;
+    if (!matched) {
       return errOut_('VALIDATION', 'Link lama sudah tidak bisa dipulihkan. Buat magic link baru.');
     }
-    rec.revoked_at_ms = 0;
+    links.forEach(function (l) {
+      if (l.revoked_at_ms === matched.revoked_at_ms && l.expires_at_ms > nowMs) l.revoked_at_ms = 0;
+    });
+    const rec = Object.assign({}, links[links.length - 1], { links: links });
     writeMagicLinkRecord_(project, rec);
     bumpSyncVersion_(project.project_id);
     return {

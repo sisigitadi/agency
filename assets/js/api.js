@@ -641,19 +641,29 @@
   function mockMagicLinkVer(rec) {
     return rec && rec.hash ? sha256Hex(rec.hash).slice(0, 12) : '';
   }
-  function mockMagicLinkStatus(proj) {
+  function mockMagicLinks(proj) {
     const rec = proj && proj.magic_link_record;
-    if (!rec || !rec.hash) {
+    if (!rec) return [];
+    if (Array.isArray(rec.links)) return rec.links.filter(l => l && l.hash);
+    return rec.hash ? [rec] : [];
+  }
+  function mockMagicLinkStatus(proj) {
+    const links = mockMagicLinks(proj);
+    if (!links.length) {
       return { has_magic_link: false, magic_link_active: false, magic_link_page: '',
-        magic_link_created_at_ms: 0, magic_link_expires_at_ms: 0, magic_link_revoked: false };
+        magic_link_created_at_ms: 0, magic_link_expires_at_ms: 0, magic_link_revoked: false,
+        magic_link_active_count: 0 };
     }
+    const active = links.filter(l => !l.revoked_at_ms && l.expires_at_ms > Date.now());
+    const shown = active.length ? active[active.length - 1] : links[links.length - 1];
     return {
       has_magic_link: true,
-      magic_link_active: !rec.revoked_at_ms && rec.expires_at_ms > Date.now(),
-      magic_link_page: rec.page || '',
-      magic_link_created_at_ms: rec.created_at_ms || 0,
-      magic_link_expires_at_ms: rec.expires_at_ms || 0,
-      magic_link_revoked: Boolean(rec.revoked_at_ms)
+      magic_link_active: active.length > 0,
+      magic_link_page: shown.page || '',
+      magic_link_created_at_ms: shown.created_at_ms || 0,
+      magic_link_expires_at_ms: shown.expires_at_ms || 0,
+      magic_link_revoked: active.length === 0 && links.every(l => Boolean(l.revoked_at_ms)),
+      magic_link_active_count: active.length
     };
   }
   function encodeMockInvitePin(pin) {
@@ -759,9 +769,8 @@
       const proj = db.projects[rec.project_id];
       if (!rec.pin_ver || !proj || !constantTimeEqual(rec.pin_ver, mockClientPinVersion(proj))) invalid = true;
       if (!invalid && rec.auth === 'magic') {
-        const mrec = proj && proj.magic_link_record;
-        if (!mrec || mrec.revoked_at_ms || !rec.magic_ver ||
-            !constantTimeEqual(rec.magic_ver, mockMagicLinkVer(mrec))) invalid = true;
+        if (!rec.magic_ver || !mockMagicLinks(proj).some(l =>
+            !l.revoked_at_ms && constantTimeEqual(rec.magic_ver, mockMagicLinkVer(l)))) invalid = true;
       }
     }
     if (bucket === 'invite' && !rec.pin_ver) invalid = true;
@@ -2076,9 +2085,10 @@
         return mockErr('LOCKED', 'Terlalu banyak percobaan link salah. Coba lagi dalam ' + waitSec + ' detik.', { locked: true, retry_after_sec: waitSec, magicInvalid: true });
       }
       const provided = String(payload.magicToken || payload.k || '').trim().toLowerCase();
-      const rec = proj.magic_link_record;
-      const matches = Boolean(rec && rec.hash && /^[a-f0-9]{64}$/.test(provided) &&
-        constantTimeEqual(sha256Hex(provided), rec.hash));
+      const providedHash = /^[a-f0-9]{64}$/.test(provided) ? sha256Hex(provided) : '';
+      const rec = providedHash ? (mockMagicLinks(proj).filter(l =>
+        constantTimeEqual(providedHash, l.hash))[0] || null) : null;
+      const matches = Boolean(rec);
       if (!matches) {
         const failInfo = recordMockFailure(db, lockKey);
         saveMockDb(db);
@@ -2864,10 +2874,14 @@
       const validityDays = mockClientNumbers(db.settings).magic_link_validity_days;
       const token = randomHex(32);
       const nowMs = Date.now();
-      proj.magic_link_record = {
+      const newLink = {
         hash: sha256Hex(token), page: page, created_at_ms: nowMs,
         expires_at_ms: nowMs + validityDays * 24 * 60 * 60 * 1000, revoked_at_ms: 0
       };
+      const kept = mockMagicLinks(proj)
+        .filter(l => l.expires_at_ms > nowMs - 7 * 24 * 60 * 60 * 1000).slice(-19);
+      kept.push(newLink);
+      proj.magic_link_record = Object.assign({}, newLink, { links: kept });
       bumpMockSyncVersion(db, pid);
       saveMockDb(db);
       return { ok: true, backend_version: C.APP_VERSION, backend_rev: '2026-12-16-r103',
@@ -2881,12 +2895,15 @@
       const pid = String(payload.projectId || payload.project_id || '').trim().toUpperCase();
       const proj = db.projects[pid];
       if (!proj) return mockErr('NOT_FOUND', 'Proyek tidak ditemukan.');
-      const rec = proj.magic_link_record;
-      if (!rec || rec.revoked_at_ms) {
+      const links = mockMagicLinks(proj);
+      if (!links.length || links.every(l => Boolean(l.revoked_at_ms))) {
         return { ok: true, backend_version: C.APP_VERSION, backend_rev: '2026-12-16-r103',
           project_id: pid, magic_link: mockMagicLinkStatus(proj) };
       }
-      rec.revoked_at_ms = Date.now();
+      const revokedAt = Date.now();
+      links.forEach(l => { if (!l.revoked_at_ms) l.revoked_at_ms = revokedAt; });
+      const rec = links[links.length - 1];
+      proj.magic_link_record = Object.assign({}, rec, { links: links });
       bumpMockSyncVersion(db, pid);
       saveMockDb(db);
       return { ok: true, backend_version: C.APP_VERSION, backend_rev: '2026-12-16-r103',
@@ -2897,13 +2914,17 @@
       const pid = String(payload.projectId || payload.project_id || '').trim().toUpperCase();
       const proj = db.projects[pid];
       if (!proj) return mockErr('NOT_FOUND', 'Proyek tidak ditemukan.');
-      const rec = proj.magic_link_record;
+      const links = mockMagicLinks(proj);
       const ver = String(payload.magicLinkVer || payload.magic_link_ver || '').trim();
-      if (!rec || !rec.revoked_at_ms || !ver || !constantTimeEqual(ver, mockMagicLinkVer(rec)) ||
-          !rec.expires_at_ms || rec.expires_at_ms <= Date.now()) {
+      const matched = ver ? links.filter(l => l.revoked_at_ms &&
+        l.expires_at_ms > Date.now() && constantTimeEqual(ver, mockMagicLinkVer(l)))[0] : null;
+      if (!matched) {
         return mockErr('VALIDATION', 'Link lama sudah tidak bisa dipulihkan. Buat magic link baru.');
       }
-      rec.revoked_at_ms = 0;
+      links.forEach(l => {
+        if (l.revoked_at_ms === matched.revoked_at_ms && l.expires_at_ms > Date.now()) l.revoked_at_ms = 0;
+      });
+      proj.magic_link_record = Object.assign({}, links[links.length - 1], { links: links });
       bumpMockSyncVersion(db, pid);
       saveMockDb(db);
       return { ok: true, backend_version: C.APP_VERSION, backend_rev: '2026-12-16-r103',
@@ -2947,7 +2968,7 @@
         if (!latestSame) return mockErr('VALIDATION', 'Auto-update hanya untuk dokumen yang sudah pernah dibuat.');
         if (!/^[a-f0-9]{64}$/.test(sourceHash)) return mockErr('VALIDATION', 'Hash data sumber auto-update tidak valid.');
         if (latestSame.source_hash && latestSame.source_hash === sourceHash) {
-          return { ok: true, backend_version: C.APP_VERSION, backend_rev: '2026-12-19-r118',
+          return { ok: true, backend_version: C.APP_VERSION, backend_rev: '2026-12-19-r119',
             project_id: pid, document: latestSame, auto_policy: 'unchanged', auto_skipped: true,
             generated_documents: docs.slice() };
         }
@@ -3018,7 +3039,7 @@
       meta.pending_resend = false;
       bumpMockSyncVersion(db, pid);
       saveMockDb(db);
-      return { ok: true, backend_version: C.APP_VERSION, backend_rev: '2026-12-19-r118',
+      return { ok: true, backend_version: C.APP_VERSION, backend_rev: '2026-12-19-r119',
         project_id: pid, document: meta, generated_documents: docs.slice() };
     }
 

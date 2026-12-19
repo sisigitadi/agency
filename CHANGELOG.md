@@ -1,3 +1,8 @@
+## Magic Link Tidak Saling Mematikan (2026-12-19, aset `r157`, backend `2026-12-19-r119`)
+
+- **Penyebab link invalid**: sebelumnya satu link aktif per proyek, jadi setiap klik tombol WhatsApp membuat link baru dan mematikan link yang sudah terkirim sebelumnya. Sekarang beberapa link boleh aktif bersamaan sampai kedaluwarsa (maks 20 record, yang lama dibersihkan); link baru tidak mematikan link lama maupun sesinya.
+- **Cabut tetap total**: tombol Cabut Link mematikan semua link aktif dan sesinya; Undo memulihkan yang belum kedaluwarsa. PIN tetap jalan cadangan. Format lama satu record tetap terbaca. Tidak ada pesan klien yang dikirim.
+
 ## Kalimat WhatsApp Pendek Padat (2026-12-19, aset `r156`, backend `2026-12-19-r118`)
 
 - **Sekali baca langsung paham**: semua template WA (ID/EN) dipangkas — sapaan satu kalimat pendek, ringkasan hanya detail penting (nomor, total, batas/jatuh tempo, status seperlunya), satu blok yang dibutuhkan, lalu link. Detail berulang seperti tahap/status yang tidak menentukan tindakan dibuang.
