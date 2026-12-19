@@ -3989,7 +3989,7 @@ test('95. QA-06 Stage 0 attachment cache prevents cross-caller file hijacking on
   // invite session + PINV2 storage. Brief forwarding asserted above stays.
   const sha = (x) => crypto.createHash('sha256').update(String(x), 'utf8').digest('hex');
   assert(backendGs.includes('const DEFAULT_CLIENT_SESSION_MAX_HOURS = 12'), 'session hours default 12, editable in settings');
-  assert(backendGs.includes("const BACKEND_REVISION = '2026-12-19-r121'"));
+  assert(backendGs.includes("const BACKEND_REVISION = '2026-12-19-r122'"));
   assert(backendGs.includes('function authorizeAgencyHubDriveSharing()'), 'drive sharing auth helper present');
   assert(backendGs.includes('sharingErrorMessage_(err, diag)'), 'clear sharing-denied message with diagnostics');
   assert(backendGs.includes('DriveApp.createFile(pdfBlob)'), 'PDF created in script owner root before sharing');
@@ -4377,8 +4377,10 @@ test('95. QA-06 Stage 0 attachment cache prevents cross-caller file hijacking on
       adminToken: aTok, settings: { WA_GREETING_NAME_ID: '', WA_GREETING_NAME_EN: '' } }, 'POST');
     assert(U2.buildWaHref('081234567890', 'Halo dunia').startsWith('https://wa.me/6281234567890?text=Halo%20dunia'));
     assert.strictEqual(U2.buildWaHref('123', 'x'), '', 'invalid number yields no link');
-    // WA formatting r158: personal and short — no bold title,
-    // summary, or bullets; each detail gets its own paragraph.
+    // WA formatting r158/r161: personal and short — no bold title,
+    // summary, or bullets. Document WA uses Sigit's exact four-
+    // paragraph layout (greeting+total, PDF link, portal link,
+    // expiry+chat invitation).
     const waVars = { nama: 'Budi', studio: 'Agency Hub Studio', proyek: 'Croosfaith Devotion',
       nomor: 'INV-202612-007-PL50', tahap: 'Tagihan & Pembayaran', status: 'Menunggu pembayaran',
       total: 'Rp1.000.000', batas: '23 Des 2026', bank: 'BCA 1234567890 a.n. Sigit',
@@ -4408,7 +4410,13 @@ test('95. QA-06 Stage 0 attachment cache prevents cross-caller file hijacking on
         assert(!/\n{3,}/.test(msg), 'WA no stacked blanks: ' + k + ' ' + lang);
         assert(!/\{[a-z_]+\}/.test(msg), 'WA placeholders filled: ' + k + ' ' + lang);
         msg.split('\n').forEach(line => {
-          if (line.includes('http')) assert(/^https?:\/\/\S+$/.test(line), 'WA link stands alone: ' + k + ' ' + lang + ' ' + line);
+          if (line.includes('http') && k !== 'document_ready') {
+            assert(/^https?:\/\/\S+$/.test(line), 'WA link stands alone: ' + k + ' ' + lang + ' ' + line);
+          }
+          if (line.includes('http') && k === 'document_ready') {
+            assert(/^[^:\n]+: https?:\/\/\S+$/.test(line),
+              'WA document label + link same line: ' + lang + ' ' + line);
+          }
         });
       });
     });
@@ -4420,11 +4428,35 @@ test('95. QA-06 Stage 0 attachment cache prevents cross-caller file hijacking on
       'saved dense template formal marks stripped');
     assert(oldDense.includes('\n\nLink portalnya berlaku'), 'expiry note separated plain');
     const docMsg = U2.fillWaTemplate(cfgDefaults.document_ready.id, waVars);
-    assert(docMsg.startsWith('Halo Budi, Invoice Croosfaith Devotion sudah siap.\n\nTotalnya Rp1.000.000.'),
-      'approved personal document opening');
-    assert(docMsg.includes('\n\nPDF Invoice:\nhttps://drive.google.com/file/d/x/view\n\nPortal proyek:\nhttps://'),
-      'PDF and portal links separate paragraphs');
-    assert(docMsg.endsWith('Kalau ada yang mau ditanyakan, chat aja ya.'), 'document invite chat');
+    assert.strictEqual(docMsg,
+      'Halo Budi, Invoice Croosfaith Devotion sudah siap. Totalnya Rp1.000.000.\n\n' +
+      'PDF Invoice: https://drive.google.com/file/d/x/view\n\n' +
+      'Portal proyek: https://agency.sigitadi.id/?croosfaith&k=abc\n\n' +
+      'Link portalnya berlaku sampai 21 Des 2026 pukul 09.00 WIB ya. Kalau ada yang mau ditanyakan, chat aja ya.',
+      'exact approved document WA layout ID');
+    const docMsgEn = U2.fillWaTemplate(cfgDefaults.document_ready.en,
+      Object.assign({}, waVars, { berlaku: 'The portal link is valid until 21 Dec 2026 at 09:00 WIB.' }));
+    assert.strictEqual(docMsgEn,
+      'Hi Budi, the Croosfaith Devotion Invoice is ready. The total is Rp1.000.000.\n\n' +
+      'Invoice PDF: https://drive.google.com/file/d/x/view\n\n' +
+      'Project portal: https://agency.sigitadi.id/?croosfaith&k=abc\n\n' +
+      'The portal link is valid until 21 Dec 2026 at 09:00 WIB. Just message me here if you have any questions.',
+      'exact approved document WA layout EN');
+    const docNoTotal = U2.fillWaTemplate(cfgDefaults.document_ready.id,
+      Object.assign({}, waVars, { total: '' }));
+    assert(docNoTotal.startsWith('Halo Budi, Invoice Croosfaith Devotion sudah siap.\n\nPDF Invoice: https://'),
+      'document WA empty total sentence removed');
+    const previousDocId = 'Halo {nama}, {dokumen} {proyek} sudah siap.\n\nTotalnya {total}.\n\nPDF {dokumen}:\n{drive}\n\nPortal proyek:\n{portal}\n\n{berlaku}\n\nKalau ada yang mau ditanyakan, chat aja ya.';
+    const previousDocEn = 'Hi {nama}, the {proyek} {dokumen} is ready.\n\nThe total is {total}.\n\n{dokumen} PDF:\n{drive}\n\nProject portal:\n{portal}\n\n{berlaku}\n\nJust message me here if you have any questions.';
+    assert.strictEqual(U2.resolveWaTemplates({ document_ready: { id: previousDocId, en: previousDocEn } }).document_ready.id,
+      cfgDefaults.document_ready.id, 'r158 document default migrates frontend');
+    assert.strictEqual(ctx.resolveWaTemplates_(JSON.stringify({ document_ready: { id: previousDocId, en: previousDocEn } })).document_ready.en,
+      cfgDefaults.document_ready.en, 'r158 document default migrates backend');
+    assert.strictEqual(U2.appendDocumentWaLines(
+      'Halo Budi, Invoice Croosfaith Devotion sudah siap. Totalnya Rp1.000.000.\n\n' +
+      'Portal proyek: https://agency.sigitadi.id/?croosfaith&k=abc\n\nKalau ada yang mau ditanyakan, chat aja ya.',
+      'Halo {nama}', 'PDF Invoice: https://drive.google.com/file/d/x/view', waVars.berlaku), docMsg,
+      'document WA fallback reorders to exact layout');
     // Saved exact legacy defaults migrate; custom text is preserved.
     const legacyDoc = '*Dokumen {dokumen} Siap*\nHalo {nama}, dokumen {proyek} sudah siap.\n\nRingkasan:\n• Nomor: {nomor}\n• Total: {total}\n• Batas: {batas}\n\nYang dibutuhkan:\n{aksi}\n\nUnduh PDF:\n{drive}\n\nBuka portal:\n{portal}\n\n{berlaku}';
     assert.strictEqual(U2.resolveWaTemplates({ document_ready: { id: legacyDoc } }).document_ready.id,
@@ -5110,7 +5142,7 @@ test('95. QA-06 Stage 0 attachment cache prevents cross-caller file hijacking on
     const waDocMsg = U3.fillWaTemplate(waDocTpl, { nama: 'Budi', dokumen: 'Invoice', drive: 'https://drive/x', berlaku: 'Link portal berlaku 2 hari.' });
     assert(waDocMsg.includes('https://drive/x'), 'drive placeholder filled');
     const waSaved = U3.appendDocumentWaLines('Halo Budi', 'Halo {nama}', 'Dokumen PDF: https://drive/x', 'Link portal berlaku 2 hari.');
-    assert(waSaved.includes('Dokumen PDF:\nhttps://drive/x') && waSaved.includes('Link portal berlaku'), 'saved template drive link separated + expiry appended');
+    assert(waSaved.includes('Dokumen PDF: https://drive/x') && waSaved.includes('Link portal berlaku'), 'saved template drive label + link same line + expiry appended');
     // Source wiring: app parses k + reserved, portal strips + expired UI,
     // dev async WA + access card + settings field.
     const read3 = f => fs.readFileSync(path.join(ROOT, f), 'utf8').replace(/\r\n/g, '\n');

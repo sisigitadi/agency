@@ -1,3 +1,7 @@
+## Layout WhatsApp Dokumen (2026-12-19, aset `r161`, backend `2026-12-19-r122`)
+
+- Kirim WA dokumen kini persis empat paragraf: sapaan + dokumen siap + total; label PDF + link sebaris; label portal + link sebaris; masa berlaku + ajakan chat satu paragraf. Berlaku untuk template dokumen ID/EN, default lama yang tersimpan, dan fallback link PDF/masa berlaku. Tidak ada pesan yang dikirim otomatis.
+
 ## Perbaikan Kirim WA Dokumen (2026-12-19, aset `r160`)
 
 - Klik Kirim WA dokumen tidak lagi error `kind is not defined`: label dokumen kini diisi ke `vars.dokumen` dari `def.kind` (termasuk kunci `kwitansi`).

@@ -223,6 +223,81 @@
     return paragraphs.join('\n\n').trim();
   }
 
+
+  // Layout WA dokumen yang disetujui Sigit (r161), persis empat
+  // paragraf: (1) sapaan + dokumen siap + total, (2) label PDF +
+  // link sebaris, (3) label portal + link sebaris, (4) masa berlaku
+  // + ajakan chat. Template tersimpan lama/kustom dan fallback
+  // appendDocumentWaLines dinormalisasi ke urutan yang sama.
+  function formatDocumentWaMessage(message) {
+    const clean = (line) => String(line || '').trim()
+      .replace(/^•\s+/, '')
+      .replace(/\*([^*]+)\*/g, '$1')
+      .replace(/^_([^_]+)_$/, '$1')
+      .replace(/\s+/g, ' ').trim();
+    const isUrl = (line) => /^https?:\/\/\S+$/i.test(line || '');
+    const isLabel = (line) => /^[^:\n]{2,60}:$/.test(line || '');
+    const isExpiry = (line) => /^(link portalnya|link khusus untuk anda|the portal link|this link is for you only)\b/i.test(line || '');
+    const isInvite = (line) => /^(kalau ada yang mau ditanyakan, chat aja ya\.|just message me here if you have any questions\.)$/i.test(line || '');
+    const isTotal = (line) => /^(totalnya|the total is|the total was)\b/i.test(line || '');
+    const isPdf = (line) => /^(pdf\b[^:\n]*|[^:\n]{2,60}\bpdf\b[^:\n]*):\s*https?:\/\//i.test(line || '') ||
+      /^https?:\/\/drive\.google\.com\//i.test(line || '');
+    const isPortal = (line) => /^(portal\b|project portal\b|buka portal\b|open (the )?portal\b)[^:\n]*:\s*https?:\/\//i.test(line || '');
+
+    let blocks = String(message || '').replace(/\r\n?/g, '\n')
+      .split(/\n\s*\n/)
+      .map(block => block.split('\n').map(clean).filter(Boolean))
+      .filter(lines => lines.length)
+      .map(lines => {
+        const out = [];
+        lines.forEach(line => {
+          if (isUrl(line) && out.length && isLabel(out[out.length - 1])) {
+            out[out.length - 1] += ' ' + line;
+          } else out.push(line);
+        });
+        return out.join(' ');
+      })
+      .map(block => block
+        .replace(/\s*(Totalnya|The total is|The total was)\s*\.(?=\s|$)/gi, '')
+        .replace(/\s+/g, ' ').trim())
+      .filter(block => block && !/^(pdf\b|portal\b|project portal\b|document pdf\b|dokumen pdf\b)[^:\n]*:$/i.test(block));
+
+    // Gabung blok yang memang satu paragraf pada layout final.
+    const merged = [];
+    blocks.forEach(block => {
+      const prev = merged[merged.length - 1] || '';
+      if (prev && ((isLabel(prev) && isUrl(block)) ||
+          (isTotal(block) && /^(halo|hi)\b/i.test(prev)) ||
+          (isInvite(block) && isExpiry(prev)))) {
+        merged[merged.length - 1] = prev + ' ' + block;
+      } else merged.push(block);
+    });
+    blocks = merged;
+
+    // Fallback lama bisa menempelkan PDF/masa berlaku setelah ajakan
+    // chat; susun ulang hanya blok dokumen yang dikenali.
+    const pdf = blocks.filter(isPdf);
+    const portal = blocks.filter(isPortal);
+    if (pdf.length || portal.length) {
+      let expiry = '';
+      let invite = '';
+      const rest = [];
+      blocks.forEach(block => {
+        if (isPdf(block) || isPortal(block)) return;
+        if (isExpiry(block) && isInvite(block.replace(/^.*?(Kalau ada yang mau ditanyakan|Just message me here)/i, '$1'))) {
+          const m = block.match(/^(.*?)\s+(Kalau ada yang mau ditanyakan, chat aja ya\.|Just message me here if you have any questions\.)$/i);
+          if (m) { expiry = m[1].trim(); invite = m[2].trim(); return; }
+        }
+        if (isExpiry(block)) { expiry = block; return; }
+        if (isInvite(block)) { invite = block; return; }
+        rest.push(block);
+      });
+      const closing = [expiry, invite].filter(Boolean).join(' ');
+      blocks = rest.slice(0, 1).concat(pdf, portal, rest.slice(1), closing ? [closing] : []);
+    }
+    return blocks.join('\n\n').trim();
+  }
+
   function fillWaTemplate(text, vars) {
     const v = vars || {};
     const lines = String(text || '').split(/\r?\n/).map(line => {
@@ -241,7 +316,12 @@
       });
       return drop ? null : filled;
     }).filter(line => line !== null);
-    return formatWaMessage(lines.join('\n'));
+    const filled = lines.join('\n');
+    // Template dokumen memakai layout empat paragraf r161; template
+    // WA lain tetap format personal per info seperti sebelumnya.
+    return /\{(?:dokumen|drive)\}/i.test(String(text || ''))
+      ? formatDocumentWaMessage(filled)
+      : formatWaMessage(filled);
   }
 
   function buildWaHref(rawNumber, message) {
@@ -1983,8 +2063,10 @@
     if (drive && !/\{drive\}/i.test(tpl) && msg.indexOf(drive) < 0) {
       msg = msg ? msg + '\n\n' + drive : drive;
     }
-    msg = formatWaMessage(msg);
-    return appendMagicExpiryLine(msg, tpl, berlaku);
+    if (berlaku && !/\{berlaku\}/i.test(tpl) && msg.indexOf(String(berlaku).trim()) < 0) {
+      msg = msg ? msg + '\n\n' + String(berlaku).trim() : String(berlaku).trim();
+    }
+    return formatDocumentWaMessage(msg);
   }
 
   function runIsolatedPrint(bodyClass, opts) {
@@ -2582,6 +2664,7 @@
     buildStandalonePrintHtml,
     openPrintDocumentPreview,
     appendDocumentWaLines,
+    formatDocumentWaMessage,
     terbilangId,
     PRINT_DOC_KINDS,
     PRINT_DOC_FOLDER,

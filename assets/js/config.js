@@ -156,8 +156,8 @@ window.AgencyHubConfig = {
               "en": "Hi {nama}, a quick reminder about the {proyek} schedule.\n\nDate: {batas}\n\nPlease confirm in this chat.\n\nProject portal:\n{portal}\n\n{berlaku}"
         },
         "document_ready": {
-              "id": "Halo {nama}, {dokumen} {proyek} sudah siap.\n\nTotalnya {total}.\n\nPDF {dokumen}:\n{drive}\n\nPortal proyek:\n{portal}\n\n{berlaku}\n\nKalau ada yang mau ditanyakan, chat aja ya.",
-              "en": "Hi {nama}, the {proyek} {dokumen} is ready.\n\nThe total is {total}.\n\n{dokumen} PDF:\n{drive}\n\nProject portal:\n{portal}\n\n{berlaku}\n\nJust message me here if you have any questions."
+              "id": "Halo {nama}, {dokumen} {proyek} sudah siap. Totalnya {total}.\n\nPDF {dokumen}: {drive}\n\nPortal proyek: {portal}\n\n{berlaku} Kalau ada yang mau ditanyakan, chat aja ya.",
+              "en": "Hi {nama}, the {proyek} {dokumen} is ready. The total is {total}.\n\n{dokumen} PDF: {drive}\n\nProject portal: {portal}\n\n{berlaku} Just message me here if you have any questions."
         },
         "client_proposal_question": {
               "id": "Halo {studio}, saya {nama} dari {proyek}.\n\nSaya mau tanya soal proposalnya.\n\nPertanyaan saya:\n",
@@ -423,6 +423,7 @@ window.AgencyHubConfig = {
     },
     "document_ready": {
       "id": [
+        "d6014a12",
         "29a8d844",
         "380ff3f3",
         "447f49f5",
@@ -430,6 +431,7 @@ window.AgencyHubConfig = {
         "cd373741"
       ],
       "en": [
+        "eadcadc3",
         "2c9d5cc0",
         "372455e5",
         "5532b217",
