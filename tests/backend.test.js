@@ -5142,6 +5142,7 @@ test('95. QA-06 Stage 0 attachment cache prevents cross-caller file hijacking on
     assert(apiSrc3.includes('adminGetOverview: 90000') && apiSrc3.includes('adminLogin: 60000'), 'per-action timeouts');
     assert(devSrc3.includes('Server sedang bangun, mencoba lagi'), 'overview auto-retry on timeout');
     assert(devSrc3.includes('document_ready') && devSrc3.includes('appendDocumentWaLines'), 'dev document WA wiring');
+    assert(devSrc3.includes('vars.dokumen =') && devSrc3.includes('[def.kind]') && !devSrc3.includes('}[kind]'), 'doc WA dokumen var uses def.kind (no kind is not defined)');
     assert(portalSrc3.includes('renderClientDocuments') && portalSrc3.includes('openClientDocument'), 'client document list + builder wiring');
     assert(idx3.includes('id="adm-doc-actions"') && idx3.includes('id="client-doc-list"') && idx3.includes('id="btn-print-sla"'), 'document markup');
     const css3 = read3('assets/styles.css');

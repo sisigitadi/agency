@@ -1,3 +1,7 @@
+## Perbaikan Kirim WA Dokumen (2026-12-19, aset `r160`)
+
+- Klik Kirim WA dokumen tidak lagi error `kind is not defined`: label dokumen kini diisi ke `vars.dokumen` dari `def.kind` (termasuk kunci `kwitansi`).
+
 ## Setup Manual Link Portal (2026-12-19, aset `r159`, backend `2026-12-19-r121`)
 
 - **Kontrol manual di kartu Akses Portal (mode Pengembang)**: durasi link per pembuatan (1 jam–30 hari, bawaan aman 2 hari), halaman tujuan, mode link lama tetap aktif (tambah link, bawaan) atau cabut semua lalu ganti, tombol **Buat Link Manual**, salin link, cabut semua link + Undo. Mode ganti meminta konfirmasi dan Undo-nya memulihkan link lama di samping link baru.

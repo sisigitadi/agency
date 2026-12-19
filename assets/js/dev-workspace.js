@@ -3348,7 +3348,7 @@
         const vars = projectWaVars(proj, ov, page);
         const link = await obtainMagicLinkForWa(proj, page, vars.portal);
         if (!link || link.authExpired) { if (win) win.close(); return; }
-        dokumen: (isEn() ? ({ proposal: 'Proposal', invoice: 'Invoice', receipt: 'Receipt', sla: 'SLA', bast: 'Handover Report (BAST)', summary: 'Project Summary', uat: 'UAT Report' }[kind]) : ({ proposal: 'Proposal', invoice: 'Invoice', receipt: 'Kwitansi', sla: 'SLA', bast: 'Berita Acara Serah Terima (BAST)', summary: 'Ringkasan Proyek', uat: 'Laporan UAT' }[kind])) || meta.title || def.kind,
+        vars.dokumen = (isEn() ? ({ proposal: 'Proposal', invoice: 'Invoice', kwitansi: 'Receipt', sla: 'SLA', bast: 'Handover Report (BAST)', summary: 'Project Summary', uat: 'UAT Report' }[def.kind]) : ({ proposal: 'Proposal', invoice: 'Invoice', kwitansi: 'Kwitansi', sla: 'SLA', bast: 'Berita Acara Serah Terima (BAST)', summary: 'Ringkasan Proyek', uat: 'Laporan UAT' }[def.kind])) || meta.title || def.kind;
         vars.nomor = meta.doc_no || proj.project_id;
         vars.tahap = pageLabelForProject(proj, page);
         vars.status = isEn() ? 'Ready to download' : 'Siap diunduh';
