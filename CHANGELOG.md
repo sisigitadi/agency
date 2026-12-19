@@ -1,3 +1,8 @@
+## Format Pesan WhatsApp Sederhana (2026-12-19, aset `r155`, backend `2026-12-19-r117`)
+
+- **Hanya judul yang tebal**: format WA r153 terasa berantakan karena kebanyakan tanda `*`. Sekarang hanya judul pertama yang tebal; heading bagian menjadi label polos bertitik dua (mis. `Rincian tagihan:`), rincian bullet polos (`• Total: Rp1.000.000`), label link polos di atas URL-nya, dan catatan masa berlaku tanpa miring.
+- **Template lama ikut bersih**: `formatWaMessage` membuang tanda tebal/miring berlebih dari template tersimpan lama saat pesan dibuat, jadi tidak perlu edit ulang di Pengaturan. Jarak antarblok dan link berdiri sendiri tetap dijaga; tidak ada pengiriman otomatis.
+
 ## Format Pesan WhatsApp Rapi (2026-12-19, aset `r154`, backend `2026-12-19-r116`)
 
 - **Semua template WA terstruktur**: 9 template studio ke klien dan 6 template klien ke studio (ID/EN) kini memakai judul tebal, sapaan terpisah, ringkasan bullet berlabel tebal, blok yang dibutuhkan/langkah berikutnya, link portal/PDF berdiri sendiri di bawah judulnya, dan catatan masa berlaku miring terpisah.

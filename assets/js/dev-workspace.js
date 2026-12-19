@@ -1575,26 +1575,26 @@
         '*PROJECT PORTAL ACCESS | ' + agencyName + '*',
         'Hello ' + clientName + ', here is your private project portal access for progress, documents, and payments.',
         '',
-        '*Portal link*',
+        'Portal link:',
         portalUrl,
         '',
-        '*Access PIN*',
+        'Access PIN:',
         pinVal || 'Use your project access PIN',
         '',
-        '_Please keep this link and PIN private._'
+        'Please keep this link and PIN private.'
       ].join('\n'));
     }
     return U.formatWaMessage([
       '*AKSES PORTAL PROYEK | ' + agencyName + '*',
       'Halo ' + clientName + ', berikut akses portal proyek Anda untuk memantau progres, dokumen, dan pembayaran.',
       '',
-      '*Link portal*',
+      'Link portal:',
       portalUrl,
       '',
-      '*PIN akses*',
+      'PIN akses:',
       pinVal || 'Gunakan PIN akses proyek yang telah dibagikan',
       '',
-      '_Mohon link dan PIN ini tidak diteruskan._'
+      'Mohon link dan PIN ini tidak diteruskan.'
     ].join('\n'));
   }
 
@@ -2361,17 +2361,17 @@
         const waMsg = U.formatWaMessage(isEn()
           ? ['*Private Project Brief Invitation*',
              'Hello ' + (iv.prospect_name || 'there') + ', please complete your initial project brief through the private link below.',
-             '', '*Brief link*', invUrl,
+             '', 'Brief link:', invUrl,
              pinCode ? '' : null,
-             pinCode ? '*Invitation PIN*' : null,
-             pinCode || (hasPin ? '_Your invitation PIN is sent separately by the studio._' : null)
+             pinCode ? 'Invitation PIN:' : null,
+             pinCode || (hasPin ? 'Your invitation PIN is sent separately by the studio.' : null)
             ].filter(x => x !== null).join('\n')
           : ['*Undangan Brief Proyek Privat*',
              'Halo ' + (iv.prospect_name || 'Bapak/Ibu') + ', silakan lengkapi brief awal permintaan proyek Anda melalui tautan privat berikut.',
-             '', '*Link brief*', invUrl,
+             '', 'Link brief:', invUrl,
              pinCode ? '' : null,
-             pinCode ? '*PIN undangan*' : null,
-             pinCode || (hasPin ? '_PIN undangan dikirim terpisah oleh studio._' : null)
+             pinCode ? 'PIN undangan:' : null,
+             pinCode || (hasPin ? 'PIN undangan dikirim terpisah oleh studio.' : null)
             ].filter(x => x !== null).join('\n'));
         const waHref = U.sanitizeHttpUrl('https://wa.me/?text=' + encodeURIComponent(waMsg), false);
         return '<tr>' +

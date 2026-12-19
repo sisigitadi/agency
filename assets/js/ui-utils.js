@@ -86,46 +86,55 @@
     return out;
   }
 
-  // Perapih format pesan WhatsApp: judul tebal, rincian bullet,
-  // link selalu berdiri sendiri, dan jarak antarblok konsisten.
-  // Berlaku juga untuk template lama yang tersimpan di Pengaturan,
-  // jadi teks padat lama tidak lagi tampil menumpuk saat dikirim.
+  // Perapih format pesan WhatsApp yang sederhana: hanya judul pertama
+  // yang tebal. Heading bagian jadi label polos bertitik dua, rincian
+  // bullet polos, link berdiri sendiri, jarak antarblok konsisten.
+  // Template lama yang kebanyakan tanda * / _ ikut dibersihkan di sini.
   function formatWaMessage(message) {
     const urlRe = /https?:\/\/[^\s]+/i;
-    const isHeading = (line) => /^\*[^*\n]+\*$/.test(line || '');
+    const isBoldLine = (line) => /^\*[^*\n]+\*$/.test(line || '');
     const isBullet = (line) => /^•\s+/.test(line || '');
     const isUrl = (line) => /^https?:\/\/\S+$/i.test(line || '');
     const isExpiry = (line) => /^_?(Link khusus untuk Anda|This link is for you only)\b/i.test(line || '');
+    const isSection = (line) => /^[A-Za-zÀ-ÿ][^:\n]{1,58}:$/.test(line || '');
     const cleanLabel = (label) => String(label || '').replace(/^\*+|\*+$/g, '').replace(/:$/, '').trim();
-    const bulletLine = (label, value) => '• *' + cleanLabel(label) + ':* ' + String(value || '').trim();
+    const stripMarks = (line) => String(line || '')
+      .replace(/\*([^\*\n]+)\*/g, '$1')
+      .replace(/^_([^_\n]+)_$/, '$1').trim();
+    const bulletLine = (label, value) => '• ' + cleanLabel(label) + ': ' + stripMarks(value);
 
     const expanded = [];
+    let titleSeen = false;
     String(message || '').replace(/\r\n?/g, '\n').split('\n').forEach(rawLine => {
       const line = String(rawLine || '').trim();
       if (!line) { expanded.push(''); return; }
-      if (isExpiry(line)) {
-        expanded.push(line.startsWith('_') && line.endsWith('_') ? line : '_' + line.replace(/^_+|_+$/g, '') + '_');
+      if (isExpiry(line)) { expanded.push(stripMarks(line)); return; }
+      if (isBoldLine(line)) {
+        const hasContent = expanded.some(x => x);
+        if (!titleSeen && !hasContent) { expanded.push(line); titleSeen = true; }
+        else expanded.push(cleanLabel(line) + ':');
         return;
       }
-      if (isHeading(line) || isUrl(line)) { expanded.push(line); return; }
+      if (isUrl(line)) { expanded.push(line); return; }
+      if (isSection(line)) { expanded.push(cleanLabel(line) + ':'); return; }
 
-      const bullet = line.match(/^•\s+(?:\*([^*]+?)\*|([^:]{1,60})):\s*(.+)$/);
+      const bullet = line.match(/^•\s+\*([^*]+?)\*:?\s+(.+)$/) || line.match(/^•\s+([^:]{1,60}):\s*(.+)$/);
       if (bullet) {
-        const label = bullet[1] || bullet[2];
-        const value = bullet[3].trim();
-        if (isUrl(value)) expanded.push('*' + cleanLabel(label) + '*', value);
+        const label = bullet[1];
+        const value = bullet[2].trim();
+        if (isUrl(value)) expanded.push(cleanLabel(label) + ':', value);
         else expanded.push(bulletLine(label, value));
         return;
       }
-      if (isBullet(line)) { expanded.push(line); return; }
+      if (isBullet(line)) { expanded.push('• ' + stripMarks(line.replace(/^•\s+/, ''))); return; }
 
       const labelled = line.match(/^([^:\n]{2,60}):\s+(.+)$/);
       if (labelled && !/^(halo|hello)\b/i.test(labelled[1])) {
         const label = labelled[1].trim();
         const value = labelled[2].trim();
-        if (isUrl(value)) expanded.push('*' + cleanLabel(label) + '*', value);
+        if (isUrl(value)) expanded.push(cleanLabel(label) + ':', value);
         else if (!/[.!?]$/.test(label)) expanded.push(bulletLine(label, value));
-        else expanded.push(line);
+        else expanded.push(stripMarks(line));
         return;
       }
 
@@ -133,21 +142,21 @@
       if (urlMatch) {
         const before = line.slice(0, urlMatch.index).trim().replace(/[:\-–—]\s*$/, '').trim();
         const after = line.slice(urlMatch.index + urlMatch[0].length).trim();
-        if (before) expanded.push(before.length <= 60 && !/[.!?]$/.test(before) ? '*' + cleanLabel(before) + '*' : before);
+        if (before) expanded.push(before.length <= 60 && !/[.!?]$/.test(before) ? cleanLabel(before) + ':' : stripMarks(before));
         expanded.push(urlMatch[0]);
-        if (after) expanded.push(after);
+        if (after) expanded.push(stripMarks(after));
         return;
       }
-      expanded.push(line);
+      expanded.push(stripMarks(line));
     });
 
-    // Buang judul yatim (mis. judul link yang URL-nya kosong), kecuali
-    // judul prompt pertanyaan di akhir yang memang menunggu ketikan user.
+    // Buang label bagian yatim (mis. label link yang URL-nya kosong),
+    // kecuali label prompt pertanyaan di akhir yang menunggu ketikan user.
     const pruned = expanded.filter((line, idx) => {
-      if (!isHeading(line)) return true;
+      if (!isSection(line)) return true;
       const next = expanded.slice(idx + 1).find(x => x);
       if (!next) return /pertanyaan|question/i.test(line);
-      if (isHeading(next)) return false;
+      if (isSection(next) || isBoldLine(next)) return false;
       if (isExpiry(next) && /(portal|dokumen|document|link|buka|open|unduh|download)/i.test(line)) return false;
       return true;
     });
@@ -158,15 +167,15 @@
       if (!line) { pushBlank(); return; }
       const prev = out.length ? out[out.length - 1] : '';
       let text = line;
-      if (isHeading(prev) && /(yang dibutuhkan|what is needed|langkah berikutnya|next step)/i.test(prev)) {
+      if (isSection(prev) && /(yang dibutuhkan|what is needed|langkah berikutnya|next step)/i.test(prev)) {
         text = text.replace(/^[a-zà-ÿ]/, ch => ch.toUpperCase());
       }
       if (out.length && prev !== '') {
-        if (isHeading(text)) pushBlank();
-        else if (isBullet(text) && !isBullet(prev) && !isHeading(prev)) pushBlank();
+        if (isSection(text) || isBoldLine(text)) pushBlank();
+        else if (isBullet(text) && !isBullet(prev) && !isSection(prev)) pushBlank();
         else if (!isBullet(text) && isBullet(prev)) pushBlank();
         else if (isExpiry(text)) pushBlank();
-        else if (isUrl(text) && !isHeading(prev)) pushBlank();
+        else if (isUrl(text) && !isSection(prev) && !isBoldLine(prev)) pushBlank();
       }
       out.push(text);
     });

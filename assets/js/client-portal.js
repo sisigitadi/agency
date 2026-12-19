@@ -2399,10 +2399,10 @@
         (data.client_name ? ((en ? ', I am ' : ', saya ') + data.client_name) : '') +
         ((data.brand_name || data.client_name) ? ((en ? ' from the ' : ' dari proyek ') + (data.brand_name || data.client_name) + '.') : '.'),
       '',
-      en ? '*Summary*' : '*Ringkasan*',
+      en ? 'Summary:' : 'Ringkasan:',
       '• ' + (en ? 'Project number: ' : 'Nomor proyek: ') + (data.project_id || '-'),
       '',
-      en ? '*My question*' : '*Pertanyaan saya*'
+      en ? 'My question:' : 'Pertanyaan saya:'
     ].join('\n'));
     const waHref = waNorm ? U.sanitizeHttpUrl('https://wa.me/' + waNorm + '?text=' + encodeURIComponent(waMsg), false) : '';
 

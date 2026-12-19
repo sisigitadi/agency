@@ -2947,7 +2947,7 @@
         if (!latestSame) return mockErr('VALIDATION', 'Auto-update hanya untuk dokumen yang sudah pernah dibuat.');
         if (!/^[a-f0-9]{64}$/.test(sourceHash)) return mockErr('VALIDATION', 'Hash data sumber auto-update tidak valid.');
         if (latestSame.source_hash && latestSame.source_hash === sourceHash) {
-          return { ok: true, backend_version: C.APP_VERSION, backend_rev: '2026-12-19-r116',
+          return { ok: true, backend_version: C.APP_VERSION, backend_rev: '2026-12-19-r117',
             project_id: pid, document: latestSame, auto_policy: 'unchanged', auto_skipped: true,
             generated_documents: docs.slice() };
         }
@@ -3018,7 +3018,7 @@
       meta.pending_resend = false;
       bumpMockSyncVersion(db, pid);
       saveMockDb(db);
-      return { ok: true, backend_version: C.APP_VERSION, backend_rev: '2026-12-19-r116',
+      return { ok: true, backend_version: C.APP_VERSION, backend_rev: '2026-12-19-r117',
         project_id: pid, document: meta, generated_documents: docs.slice() };
     }
 
