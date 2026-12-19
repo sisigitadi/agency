@@ -3989,7 +3989,7 @@ test('95. QA-06 Stage 0 attachment cache prevents cross-caller file hijacking on
   // invite session + PINV2 storage. Brief forwarding asserted above stays.
   const sha = (x) => crypto.createHash('sha256').update(String(x), 'utf8').digest('hex');
   assert(backendGs.includes('const DEFAULT_CLIENT_SESSION_MAX_HOURS = 12'), 'session hours default 12, editable in settings');
-  assert(backendGs.includes("const BACKEND_REVISION = '2026-12-19-r122'"));
+  assert(backendGs.includes("const BACKEND_REVISION = '2026-12-19-r123'"));
   assert(backendGs.includes('function authorizeAgencyHubDriveSharing()'), 'drive sharing auth helper present');
   assert(backendGs.includes('sharingErrorMessage_(err, diag)'), 'clear sharing-denied message with diagnostics');
   assert(backendGs.includes('DriveApp.createFile(pdfBlob)'), 'PDF created in script owner root before sharing');
@@ -4452,6 +4452,16 @@ test('95. QA-06 Stage 0 attachment cache prevents cross-caller file hijacking on
       cfgDefaults.document_ready.id, 'r158 document default migrates frontend');
     assert.strictEqual(ctx.resolveWaTemplates_(JSON.stringify({ document_ready: { id: previousDocId, en: previousDocEn } })).document_ready.en,
       cfgDefaults.document_ready.en, 'r158 document default migrates backend');
+    // r162: template tersimpan yang label PDF/Portal-nya terbuang
+    // editor lama tetap termigrasi, dan label dipulihkan saat kirim.
+    const mangledDocId = 'Halo {nama}, {dokumen} {proyek} sudah siap.\n\nTotalnya {total}.\n\n{drive}\n\n{portal}\n\n{berlaku}\n\nKalau ada yang mau ditanyakan, chat aja ya.';
+    assert.strictEqual(U2.resolveWaTemplates({ document_ready: { id: mangledDocId } }).document_ready.id,
+      cfgDefaults.document_ready.id, 'editor-mangled document template migrates frontend');
+    assert.strictEqual(ctx.resolveWaTemplates_(JSON.stringify({ document_ready: { id: mangledDocId } })).document_ready.id,
+      cfgDefaults.document_ready.id, 'editor-mangled document template migrates backend');
+    assert.strictEqual(U2.appendDocumentWaLines(U2.fillWaTemplate(mangledDocId, waVars), mangledDocId,
+      'PDF Invoice: ' + waVars.drive, waVars.berlaku, 'Portal proyek: ' + waVars.portal), docMsg,
+      'bare PDF/portal links regain labels in exact layout');
     assert.strictEqual(U2.appendDocumentWaLines(
       'Halo Budi, Invoice Croosfaith Devotion sudah siap. Totalnya Rp1.000.000.\n\n' +
       'Portal proyek: https://agency.sigitadi.id/?croosfaith&k=abc\n\nKalau ada yang mau ditanyakan, chat aja ya.',
@@ -4472,7 +4482,7 @@ test('95. QA-06 Stage 0 attachment cache prevents cross-caller file hijacking on
     assert(devSrc.includes('U.formatWaMessage([') && portalSrc.includes('U.formatWaMessage(['),
       'access/invite/client-contact WA messages formatted');
     assert(devSrc.includes('rows="10" maxlength="1200" data-wa-tpl-key'), 'WA template editor tall enough');
-    assert(devSrc.includes('U.formatWaMessage(tpl.id)') && devSrc.includes('U.formatWaMessage(tpl.en)'), 'WA template editor shows tidy saved text');
+    assert(!devSrc.includes('U.formatWaMessage(tpl.id)') && devSrc.includes(': tpl.id;') && devSrc.includes(': tpl.en;'), 'WA template editor shows raw text (no destructive reformat)');
     // Placements: lead detail, project/proposal rows, invoice row,
     // submissions, milestone stage, settings editor, client pages.
     assert(devSrc.includes("waBtnFor('lead_response'"), 'lead detail WA button');
@@ -5163,6 +5173,12 @@ test('95. QA-06 Stage 0 attachment cache prevents cross-caller file hijacking on
     assert(devSrc3.includes('handleCreateMagicLink') && devSrc3.includes('obtainMagicLinkForWa') &&
       devSrc3.includes('validityHours') && devSrc3.includes('replaceExisting') &&
       devSrc3.includes("magicWaMode") && devSrc3.includes('dev.magic_manual_needed'), 'manual magic link wiring + WA manual mode');
+    assert(devSrc3.includes('magicValidityHours(proj.project_id)') &&
+      devSrc3.includes('agency_hub_magic_validity_v1') &&
+      devSrc3.includes("e.target.id === 'adm-magic-validity'"),
+      'chosen duration persists per project and WA auto link uses it (1 day stays 1 day)');
+    assert(!devSrc3.includes('U.formatWaMessage(tpl.id)') && devSrc3.includes(': tpl.id;'),
+      'template editor shows raw text, no destructive reformat on save');
     assert(idx3.includes('id="gate-magic-notice"') && idx3.includes('id="btn-magic-request-wa"'), 'gate expired notice markup');
     assert(idx3.includes('id="adm-magic-link-days"'), 'settings validity field');
     assert(devSrc3.includes('renderDevDocumentActions') && devSrc3.includes('adminGenerateDocumentPdf') && devSrc3.includes('adminSetDocumentSharing'), 'dev document centre wiring');

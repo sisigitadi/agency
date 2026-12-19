@@ -2056,12 +2056,23 @@
       btnClose.addEventListener('click', () => closeModalAccessible('project-summary-modal'));
     }
   }
-  function appendDocumentWaLines(message, templateText, driveLine, berlaku) {
+  function appendDocumentWaLines(message, templateText, driveLine, berlaku, portalLine) {
     let msg = String(message || '').trim();
     const tpl = String(templateText || '');
     const drive = String(driveLine || '').trim();
-    if (drive && !/\{drive\}/i.test(tpl) && msg.indexOf(drive) < 0) {
+    // Template tersimpan lama bisa kehilangan label link (editor lama
+    // membuang label yatim); pulihkan label PDF/portal di baris link
+    // telanjang supaya layout tetap persis yang disetujui.
+    const driveUrl = (drive.match(/https?:\/\/\S+/) || [''])[0];
+    if (drive && driveUrl && msg.split('\n').some(line => line.trim() === driveUrl)) {
+      msg = msg.split('\n').map(line => line.trim() === driveUrl ? drive : line).join('\n');
+    } else if (drive && !/\{drive\}/i.test(tpl) && msg.indexOf(drive) < 0) {
       msg = msg ? msg + '\n\n' + drive : drive;
+    }
+    const portal = String(portalLine || '').trim();
+    const portalUrl = (portal.match(/https?:\/\/\S+/) || [''])[0];
+    if (portal && portalUrl && msg.split('\n').some(line => line.trim() === portalUrl)) {
+      msg = msg.split('\n').map(line => line.trim() === portalUrl ? portal : line).join('\n');
     }
     if (berlaku && !/\{berlaku\}/i.test(tpl) && msg.indexOf(String(berlaku).trim()) < 0) {
       msg = msg ? msg + '\n\n' + String(berlaku).trim() : String(berlaku).trim();

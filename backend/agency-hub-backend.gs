@@ -5,7 +5,7 @@
  */
 
 const BACKEND_VERSION = '2.0.0';
-const BACKEND_REVISION = '2026-12-19-r122';
+const BACKEND_REVISION = '2026-12-19-r123';
 // Angka yang tampil ke klien (SLA, masa berlaku proposal, sesi portal,
 // ambang stale) TIDAK paten di kode: nilainya diatur pengembang di
 // Workspace Pengembang -> Pengaturan, tersimpan di sheet Settings, dan
@@ -332,7 +332,9 @@ const LEGACY_WA_TEMPLATE_HASHES = {
       "380ff3f3",
       "447f49f5",
       "67fe9134",
-      "cd373741"
+      "cd373741",
+      "c2b37d12",
+      "7c6a8eeb"
     ],
     "en": [
       "eadcadc3",
@@ -340,7 +342,9 @@ const LEGACY_WA_TEMPLATE_HASHES = {
       "372455e5",
       "5532b217",
       "5e33e3f4",
-      "9471661a"
+      "9471661a",
+      "35949e75",
+      "2720ab74"
     ]
   },
   "client_magic_link_request": {

@@ -573,6 +573,33 @@
     else delete magicWaModes[pid];
     try { localStorage.setItem(DEV_MAGIC_WA_MODE_KEY, JSON.stringify(magicWaModes)); } catch (e) {}
   }
+  // Durasi link pilihan pengembang per proyek: dipakai link manual
+  // DAN link otomatis tombol WhatsApp, supaya pilihan 1 hari tidak
+  // diam-diam kembali ke bawaan 2 hari saat Kirim WA diklik.
+  const DEV_MAGIC_VALIDITY_KEY = 'agency_hub_magic_validity_v1';
+  function loadMagicValidities() {
+    try {
+      const raw = localStorage.getItem(DEV_MAGIC_VALIDITY_KEY);
+      return raw ? (JSON.parse(raw) || {}) : {};
+    } catch (e) { return {}; }
+  }
+  const magicValidities = loadMagicValidities();
+  function magicValidityHours(pid) {
+    const stored = Number(magicValidities[pid]);
+    if (Number.isFinite(stored) && stored >= 1 && stored <= 720) return Math.round(stored);
+    const el = document.getElementById('adm-magic-validity');
+    const selected = (document.getElementById('adm-project-select') || {}).value || '';
+    if (el && selected === pid && Number(el.value) >= 1) return Number(el.value);
+    const days = U.clientNumbers((Api.HubState.adminOverview || {}).settings || {}).magic_link_validity_days;
+    return days * 24;
+  }
+  function setMagicValidity(pid, hours) {
+    if (!pid) return;
+    const n = Math.round(Number(hours));
+    if (!Number.isFinite(n) || n < 1 || n > 720) return;
+    magicValidities[pid] = n;
+    try { localStorage.setItem(DEV_MAGIC_VALIDITY_KEY, JSON.stringify(magicValidities)); } catch (e) {}
+  }
   function clearSessionPin(pid) {
     if (pid) delete sessionPlainPins[pid];
     else Object.keys(sessionPlainPins).forEach(k => { delete sessionPlainPins[k]; });
@@ -1718,7 +1745,8 @@
       return { url: sess.url, expires_at_ms: sess.expires_at_ms, manual: true };
     }
     const res = await Api.apiCall('adminGenerateMagicLink', {
-      adminToken: Api.getAdminToken(), projectId: proj.project_id, page: page
+      adminToken: Api.getAdminToken(), projectId: proj.project_id, page: page,
+      validityHours: magicValidityHours(proj.project_id)
     }, 'POST');
     if (checkAuthExpiredResponse(res)) return { authExpired: true };
     if (!res || !res.ok || !res.magic_token) {
@@ -1769,7 +1797,9 @@
         vars.berlaku = U.magicExpiryLine(link.expires_at_ms, isEn());
         const tplText = U.waTemplateText(waTplSettings(), ctx.tplKey, isEn());
         let msg = U.fillWaTemplate(tplText, vars);
-        msg = vars.drive ? U.appendDocumentWaLines(msg, tplText, (isEn() ? 'Document PDF: ' : 'PDF dokumen: ') + vars.drive, vars.berlaku)
+        msg = vars.drive ? U.appendDocumentWaLines(msg, tplText,
+            (isEn() ? ((vars.dokumen || 'Document') + ' PDF: ') : ('PDF ' + (vars.dokumen || 'dokumen') + ': ')) + vars.drive,
+            vars.berlaku, (isEn() ? 'Project portal: ' : 'Portal proyek: ') + vars.portal)
           : U.appendMagicExpiryLine(msg, tplText, vars.berlaku);
         const href = U.buildWaHref(ctx.rawWa, msg);
         U.showToast(link.manual
@@ -1968,8 +1998,11 @@
       return '<h3 class="wa-tpl-group-title">' + U.escapeHtml(t(titleKey, fallback)) + '</h3>' +
         items.map(m => {
           const tpl = templates[m.key] || { id: '', en: '' };
-          const valId = existing[m.key + ':id'] !== undefined ? existing[m.key + ':id'] : U.formatWaMessage(tpl.id);
-          const valEn = existing[m.key + ':en'] !== undefined ? existing[m.key + ':en'] : U.formatWaMessage(tpl.en);
+          // Tampilkan teks template apa adanya: memformat ulang di
+          // editor membuang label link yatim (PDF/Portal) dan hasil
+          // simpan tidak lagi termigrasi ke layout terbaru.
+          const valId = existing[m.key + ':id'] !== undefined ? existing[m.key + ':id'] : tpl.id;
+          const valEn = existing[m.key + ':en'] !== undefined ? existing[m.key + ':en'] : tpl.en;
           return '<div class="wa-tpl-item">' +
             '<strong class="wa-tpl-item-title">' + U.escapeHtml(isEn() ? m.label_en : m.label_id) + '</strong>' +
             '<div class="grid-2">' +
@@ -2084,7 +2117,7 @@
     const createBtn = document.getElementById('btn-create-magic-link');
     const days = U.clientNumbers((Api.HubState.adminOverview || {}).settings || {}).magic_link_validity_days;
     if (validityEl && validityEl.dataset.projectId !== proj.project_id) {
-      const wanted = String(days * 24);
+      const wanted = String(magicValidityHours(proj.project_id));
       validityEl.value = Array.from(validityEl.options).some(o => o.value === wanted) ? wanted : '48';
       validityEl.dataset.projectId = proj.project_id;
     }
@@ -2109,7 +2142,8 @@
     const pid = (document.getElementById('adm-project-select') || {}).value || '';
     const proj = (ov.projects || []).find(x => x.project_id === pid);
     if (!proj) return;
-    const validityHours = Number((document.getElementById('adm-magic-validity') || {}).value || 48);
+    const validityHours = magicValidityHours(pid);
+    setMagicValidity(pid, validityHours);
     const page = (document.getElementById('adm-magic-page') || {}).value || 'kickoff';
     const replaceExisting = ((document.getElementById('adm-magic-mode') || {}).value || 'add') === 'replace';
     const activeCount = Number((proj.magic_link || {}).magic_link_active_count || 0);
@@ -3360,8 +3394,9 @@
         vars.berlaku = U.magicExpiryLine(link.expires_at_ms, isEn());
         const tplText = U.waTemplateText(waTplSettings(), 'document_ready', isEn());
         let msg = U.fillWaTemplate(tplText, vars);
-        const driveLine = (isEn() ? 'Document PDF: ' : 'PDF dokumen: ') + meta.drive_url;
-        msg = U.appendDocumentWaLines(msg, tplText, driveLine, vars.berlaku);
+        const driveLine = (isEn() ? (vars.dokumen + ' PDF: ') : ('PDF ' + vars.dokumen + ': ')) + meta.drive_url;
+        msg = U.appendDocumentWaLines(msg, tplText, driveLine, vars.berlaku,
+          (isEn() ? 'Project portal: ' : 'Portal proyek: ') + vars.portal);
         const href = U.buildWaHref(rawWa, msg);
         try {
           const markRes = await Api.apiCall('adminMarkDocumentSendPrepared', {
@@ -4939,6 +4974,10 @@
     }
 
     document.getElementById('developer-workspace-view').addEventListener('change', (e) => {
+      if (e.target && e.target.id === 'adm-magic-validity') {
+        const pid = (document.getElementById('adm-project-select') || {}).value || '';
+        setMagicValidity(pid, e.target.value);
+      }
       if (e.target && e.target.id === 'adm-magic-wa-mode') {
         const pid = (document.getElementById('adm-project-select') || {}).value || '';
         setMagicWaMode(pid, e.target.value);

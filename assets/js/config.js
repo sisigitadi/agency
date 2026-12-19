@@ -428,7 +428,9 @@ window.AgencyHubConfig = {
         "380ff3f3",
         "447f49f5",
         "67fe9134",
-        "cd373741"
+        "cd373741",
+        "c2b37d12",
+        "7c6a8eeb"
       ],
       "en": [
         "eadcadc3",
@@ -436,7 +438,9 @@ window.AgencyHubConfig = {
         "372455e5",
         "5532b217",
         "5e33e3f4",
-        "9471661a"
+        "9471661a",
+        "35949e75",
+        "2720ab74"
       ]
     },
     "client_magic_link_request": {
