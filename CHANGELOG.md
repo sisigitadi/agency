@@ -1,3 +1,10 @@
+## Setup Manual Link Portal (2026-12-19, aset `r159`, backend `2026-12-19-r121`)
+
+- **Kontrol manual di kartu Akses Portal (mode Pengembang)**: durasi link per pembuatan (1 jam–30 hari, bawaan aman 2 hari), halaman tujuan, mode link lama tetap aktif (tambah link, bawaan) atau cabut semua lalu ganti, tombol **Buat Link Manual**, salin link, cabut semua link + Undo. Mode ganti meminta konfirmasi dan Undo-nya memulihkan link lama di samping link baru.
+- **Mode tombol WhatsApp per proyek**: bawaan tetap buat link otomatis; pilihan **Pakai link manual aktif saja** membuat tombol WA (termasuk kirim dokumen) memakai link manual aktif halaman yang sama dan menolak membuat link baru bila belum ada/kedaluwarsa/halaman berbeda.
+- **Backend + mock demo paritas**: `adminGenerateMagicLink` menerima `validityHours` (dijepit server 1–720 jam) dan `replaceExisting`; status menampilkan jumlah link aktif. Maksimum 20 link aktif pada mode tambah. Tidak ada pesan yang dikirim ke klien.
+- **Sapaan + bahasa WhatsApp**: nama sapaan bila nama klien/prospek kosong bisa diatur di Pengaturan (bawaan **Bapak/Ibu** Indonesia, **Mr/Mrs** English) dan dipakai di semua pesan WhatsApp; pesan selalu mengikuti setting bahasa ID/EN aktif, tanpa fallback ke bahasa lain.
+
 ## Format WhatsApp Personal (2026-12-19, aset `r158`, backend `2026-12-19-r120`)
 
 - **Singkat dan personal**: semua 15 template WA ID/EN kini tanpa judul tebal, ringkasan, bullet, nomor/status formal yang tidak perlu. Tiap info punya paragraf sendiri; total, PDF, portal, dan masa berlaku link tampil terpisah; penutupnya mengajak klien chat bila ada pertanyaan.

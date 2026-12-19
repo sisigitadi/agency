@@ -272,6 +272,8 @@
         STALE_THRESHOLD_BUSINESS_DAYS: 1,
         MAGIC_LINK_VALIDITY_DAYS: 2,
         WA_TEMPLATES_JSON: JSON.stringify(C.WA_TEMPLATES_DEFAULT || {}),
+        WA_GREETING_NAME_ID: 'Bapak/Ibu',
+        WA_GREETING_NAME_EN: 'Mr/Mrs',
         DEVELOPER_BANK_JSON: JSON.stringify({
           bank: 'BCA',
           account_no: '1234567890',
@@ -652,7 +654,7 @@
     if (!links.length) {
       return { has_magic_link: false, magic_link_active: false, magic_link_page: '',
         magic_link_created_at_ms: 0, magic_link_expires_at_ms: 0, magic_link_revoked: false,
-        magic_link_active_count: 0 };
+        magic_link_active_count: 0, magic_link_validity_hours: 0 };
     }
     const active = links.filter(l => !l.revoked_at_ms && l.expires_at_ms > Date.now());
     const shown = active.length ? active[active.length - 1] : links[links.length - 1];
@@ -663,7 +665,9 @@
       magic_link_created_at_ms: shown.created_at_ms || 0,
       magic_link_expires_at_ms: shown.expires_at_ms || 0,
       magic_link_revoked: active.length === 0 && links.every(l => Boolean(l.revoked_at_ms)),
-      magic_link_active_count: active.length
+      magic_link_active_count: active.length,
+      magic_link_validity_hours: shown.created_at_ms && shown.expires_at_ms
+        ? Math.round((shown.expires_at_ms - shown.created_at_ms) / 360000) / 10 : 0
     };
   }
   function encodeMockInvitePin(pin) {
@@ -851,6 +855,15 @@
     const out = {};
     Object.keys(all).forEach(k => { if (k.startsWith('client_')) out[k] = all[k]; });
     return out;
+  }
+
+  function resolveMockWaGreetingNames(settings) {
+    const src = settings || {};
+    const clean = (v) => String(v || '').replace(/\s+/g, ' ').trim().slice(0, 80);
+    return {
+      id: clean(src.WA_GREETING_NAME_ID) || 'Bapak/Ibu',
+      en: clean(src.WA_GREETING_NAME_EN) || 'Mr/Mrs'
+    };
   }
 
   function resolveMockCommercial(com, settings) {
@@ -1073,6 +1086,7 @@
       max_upload_mb: Math.max(1, Math.min(15, Number(db.settings.MAX_UPLOAD_MB || 15) || 15)),
       client_numbers: mockClientNumbers(db.settings),
       wa_templates: mockClientWaTemplates(db.settings),
+      wa_greeting_names: resolveMockWaGreetingNames(db.settings),
       updated_at: proj.updated_at || ''
     };
   }
@@ -2107,7 +2121,8 @@
           client_name: proj.client_name,
           brand_name: (proj.project_config && proj.project_config.brand_name) || '',
           project_id: proj.project_id,
-          wa_templates: mockClientWaTemplates(db.settings)
+          wa_templates: mockClientWaTemplates(db.settings),
+          wa_greeting_names: resolveMockWaGreetingNames(db.settings)
         });
       }
       clearMockLockout(db, lockKey);
@@ -2818,6 +2833,8 @@
           STALE_THRESHOLD_BUSINESS_DAYS: mockClientNumbers(db.settings).stale_threshold_business_days,
           MAGIC_LINK_VALIDITY_DAYS: mockClientNumbers(db.settings).magic_link_validity_days,
           WA_TEMPLATES: resolveMockWaTemplates(db.settings.WA_TEMPLATES_JSON),
+          WA_GREETING_NAME_ID: resolveMockWaGreetingNames(db.settings).id,
+          WA_GREETING_NAME_EN: resolveMockWaGreetingNames(db.settings).en,
           DEVELOPER_BANK_JSON: bankJsonStr,
           developer_bank: parseBankObj(bankJsonStr),
           has_telegram_token: Boolean(db.settings.TELEGRAM_BOT_TOKEN),
@@ -2871,14 +2888,39 @@
       if (!proj.is_portal_active) return mockErr('PORTAL_DISABLED', 'Portal proyek ini sedang dinonaktifkan. Aktifkan dulu sebelum membuat magic link.');
       let page = String(payload.page || '').trim().toLowerCase();
       if (['kickoff','proposal','invoice','data','revisi','uat','golive','bast'].indexOf(page) < 0) page = 'kickoff';
-      const validityDays = mockClientNumbers(db.settings).magic_link_validity_days;
+      const rawHours = payload.validityHours !== undefined ? payload.validityHours : payload.validity_hours;
+      const rawDays = payload.validityDays !== undefined ? payload.validityDays : payload.validity_days;
+      let validityHours;
+      if (rawHours !== undefined && rawHours !== null && rawHours !== '') {
+        validityHours = Math.min(720, Math.max(1, Math.round(Number(rawHours) || 0)));
+      } else if (rawDays !== undefined && rawDays !== null && rawDays !== '') {
+        validityHours = Math.min(720, Math.max(24, Math.round(Number(rawDays) || 0) * 24));
+      } else {
+        validityHours = mockClientNumbers(db.settings).magic_link_validity_days * 24;
+      }
+      const validityDays = validityHours / 24;
+      const replaceExisting = payload.replaceExisting === true || payload.replace_existing === true ||
+        String(payload.mode || '').toLowerCase() === 'replace';
       const token = randomHex(32);
       const nowMs = Date.now();
+      const existing = mockMagicLinks(proj);
+      const activeExisting = existing.filter(l => !l.revoked_at_ms && l.expires_at_ms > nowMs);
+      if (!replaceExisting && activeExisting.length >= 20) {
+        return mockErr('VALIDATION', 'Sudah ada 20 magic link aktif. Cabut link lama atau pilih mode Ganti semua link aktif.');
+      }
+      let replacedCount = 0;
+      let replacedVer = '';
+      if (replaceExisting && activeExisting.length) {
+        existing.forEach(l => {
+          if (!l.revoked_at_ms && l.expires_at_ms > nowMs) { l.revoked_at_ms = nowMs; replacedCount += 1; }
+        });
+        replacedVer = mockMagicLinkVer(activeExisting[activeExisting.length - 1]);
+      }
       const newLink = {
         hash: sha256Hex(token), page: page, created_at_ms: nowMs,
-        expires_at_ms: nowMs + validityDays * 24 * 60 * 60 * 1000, revoked_at_ms: 0
+        expires_at_ms: nowMs + validityHours * 60 * 60 * 1000, revoked_at_ms: 0
       };
-      const kept = mockMagicLinks(proj)
+      const kept = existing
         .filter(l => l.expires_at_ms > nowMs - 7 * 24 * 60 * 60 * 1000).slice(-19);
       kept.push(newLink);
       proj.magic_link_record = Object.assign({}, newLink, { links: kept });
@@ -2888,7 +2930,10 @@
         project_id: pid, magic_token: token, magic_link_page: page,
         magic_link_created_at_ms: nowMs,
         magic_link_expires_at_ms: proj.magic_link_record.expires_at_ms,
-        magic_link_validity_days: validityDays, magic_link: mockMagicLinkStatus(proj) };
+        magic_link_validity_days: validityDays, magic_link_validity_hours: validityHours,
+        magic_link_mode: replaceExisting ? 'replace' : 'add',
+        replaced_magic_link_count: replacedCount, replaced_magic_link_ver: replacedVer,
+        magic_link: mockMagicLinkStatus(proj) };
     }
 
     if (action === 'adminRevokeMagicLink') {
@@ -3882,6 +3927,8 @@
       if (s.CLIENT_SESSION_MAX_HOURS !== undefined) db.settings.CLIENT_SESSION_MAX_HOURS = mockNums.client_session_max_hours;
       if (s.STALE_THRESHOLD_BUSINESS_DAYS !== undefined) db.settings.STALE_THRESHOLD_BUSINESS_DAYS = mockNums.stale_threshold_business_days;
       if (s.MAGIC_LINK_VALIDITY_DAYS !== undefined) db.settings.MAGIC_LINK_VALIDITY_DAYS = mockNums.magic_link_validity_days;
+      if (s.WA_GREETING_NAME_ID !== undefined) db.settings.WA_GREETING_NAME_ID = String(s.WA_GREETING_NAME_ID || '').replace(/\s+/g, ' ').trim().slice(0, 80);
+      if (s.WA_GREETING_NAME_EN !== undefined) db.settings.WA_GREETING_NAME_EN = String(s.WA_GREETING_NAME_EN || '').replace(/\s+/g, ' ').trim().slice(0, 80);
       if (s.WA_TEMPLATES !== undefined || s.WA_TEMPLATES_JSON !== undefined) {
         db.settings.WA_TEMPLATES_JSON = JSON.stringify(resolveMockWaTemplates(
           s.WA_TEMPLATES !== undefined ? s.WA_TEMPLATES : s.WA_TEMPLATES_JSON));

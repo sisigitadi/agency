@@ -556,6 +556,23 @@
       else sessionStorage.removeItem(DEV_SESSION_MAGIC_KEY);
     } catch (e) {}
   }
+  const DEV_MAGIC_WA_MODE_KEY = 'agency_hub_magic_wa_mode_v1';
+  function loadMagicWaModes() {
+    try {
+      const raw = localStorage.getItem(DEV_MAGIC_WA_MODE_KEY);
+      return raw ? (JSON.parse(raw) || {}) : {};
+    } catch (e) { return {}; }
+  }
+  const magicWaModes = loadMagicWaModes();
+  function magicWaMode(pid) {
+    return magicWaModes[pid] === 'manual' ? 'manual' : 'auto';
+  }
+  function setMagicWaMode(pid, mode) {
+    if (!pid) return;
+    if (mode === 'manual') magicWaModes[pid] = 'manual';
+    else delete magicWaModes[pid];
+    try { localStorage.setItem(DEV_MAGIC_WA_MODE_KEY, JSON.stringify(magicWaModes)); } catch (e) {}
+  }
   function clearSessionPin(pid) {
     if (pid) delete sessionPlainPins[pid];
     else Object.keys(sessionPlainPins).forEach(k => { delete sessionPlainPins[k]; });
@@ -1478,21 +1495,21 @@
     checks.push({ key: 'email', label: 'email', ok: /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email), weight: 20 });
     const budget = String((l && l.budget_range) || '').trim();
     const budgetVague = /belum|diskusi|fleksibel|menyesuaikan|tbd|-$/i.test(budget) && !/\d/.test(budget);
-    checks.push({ key: 'budget', label: 'budget jelas', ok: Boolean(budget) && !budgetVague, weight: 20 });
+    checks.push({ key: 'budget', label: 'budget jelas', label_en: 'clear budget', ok: Boolean(budget) && !budgetVague, weight: 20 });
     const answers = (p.brief_answers && typeof p.brief_answers === 'object') ? p.brief_answers : {};
     const filledAnswers = Object.keys(answers).filter(k => String(answers[k] || '').trim()).length;
     const expectedAnswers = Array.isArray(p.intake_fields) ? p.intake_fields.length : 0;
     const briefRatio = expectedAnswers > 0
       ? Math.min(1, filledAnswers / expectedAnswers)
       : (filledAnswers > 0 ? 1 : 0);
-    checks.push({ key: 'brief_answers', label: 'detail brief layanan', ok: briefRatio >= 0.6, weight: 25, ratio: briefRatio });
-    checks.push({ key: 'brief_summary', label: 'ringkasan kebutuhan', ok: String((l && l.brief_summary) || '').trim().length >= 80, weight: 15 });
-    checks.push({ key: 'target', label: 'target waktu', ok: Boolean(String((l && l.target_deadline) || '').trim()), weight: 10 });
-    checks.push({ key: 'context', label: 'konteks usaha/tujuan', ok: Boolean(String((l && l.company_name) || '').trim() || String(p.goals || '').trim() || String(p.routing_answer || '').trim()), weight: 10 });
+    checks.push({ key: 'brief_answers', label: 'detail brief layanan', label_en: 'service brief details', ok: briefRatio >= 0.6, weight: 25, ratio: briefRatio });
+    checks.push({ key: 'brief_summary', label: 'ringkasan kebutuhan', label_en: 'needs summary', ok: String((l && l.brief_summary) || '').trim().length >= 80, weight: 15 });
+    checks.push({ key: 'target', label: 'target waktu', label_en: 'target timeline', ok: Boolean(String((l && l.target_deadline) || '').trim()), weight: 10 });
+    checks.push({ key: 'context', label: 'konteks usaha/tujuan', label_en: 'business/goal context', ok: Boolean(String((l && l.company_name) || '').trim() || String(p.goals || '').trim() || String(p.routing_answer || '').trim()), weight: 10 });
     let score = 0;
     checks.forEach(c => { score += c.weight * (c.ratio !== undefined ? c.ratio : (c.ok ? 1 : 0)); });
     score = Math.round(score);
-    const missing = checks.filter(c => !c.ok).map(c => c.label);
+    const missing = checks.filter(c => !c.ok).map(c => isEn() ? (c.label_en || c.label) : c.label);
     const level = score >= 80 ? 'lengkap' : (score >= 50 ? 'cukup' : 'minim');
     return { score, level, missing, filledAnswers, expectedAnswers };
   }
@@ -1567,7 +1584,7 @@
   }
 
   function buildClientAccessOneLiner(proj, portalUrl, pinVal) {
-    const clientName = (proj && proj.client_name) || (isEn() ? 'Client' : 'Bapak/Ibu');
+    const clientName = U.waGreetingName(proj && proj.client_name, isEn(), (Api.HubState.adminOverview || {}).settings);
     const ov = Api.HubState.adminOverview || {};
     const agencyName = (ov.settings && ov.settings.AGENCY_NAME) || C.DEFAULT_AGENCY_NAME || 'Agency Hub Studio';
     if (isEn()) {
@@ -1657,8 +1674,7 @@
     return U.resolveWaTemplates(ov.settings && ov.settings.WA_TEMPLATES);
   }
   function devWaBtnHtml(tplKey, labelKey, fallbackLabel, rawWa, vars, magicCtx) {
-    const tpl = waTplSettings()[tplKey] || {};
-    const msg = U.fillWaTemplate(isEn() ? (tpl.en || tpl.id) : (tpl.id || tpl.en), vars || {});
+    const msg = U.fillWaTemplate(U.waTemplateText(waTplSettings(), tplKey, isEn()), vars || {});
     const href = U.buildWaHref(rawWa, msg);
     const label = t(labelKey, fallbackLabel);
     if (!href) {
@@ -1670,52 +1686,97 @@
       const key = registerWaMagicContext(Object.assign({}, magicCtx, {
         tplKey: tplKey, rawWa: rawWa, vars: Object.assign({}, vars || {})
       }));
+      const hint = magicWaMode(magicCtx.project_id) === 'manual'
+        ? t('dev.magic_wa_manual_hint', 'Memakai link manual aktif yang sudah Anda buat; tombol ini tidak membuat link baru.')
+        : t('wa.magic_btn_hint', 'Membuat magic link portal (tanpa PIN) lalu membuka WhatsApp. Masa berlaku mulai berjalan saat tombol diklik.');
       return '<button type="button" class="btn btn-sm wa-tpl-btn" data-wa-magic="' + U.escapeHtml(key) + '" title="' +
-        U.escapeHtml(t('wa.magic_btn_hint', 'Membuat magic link portal (tanpa PIN) lalu membuka WhatsApp. Masa berlaku mulai berjalan saat tombol diklik.')) + '">' +
+        U.escapeHtml(hint) + '">' +
         U.escapeHtml(label) + '</button>';
     }
     return '<a href="' + U.escapeHtml(href) + '" target="_blank" rel="noopener noreferrer" class="btn btn-sm wa-tpl-btn">' +
       U.escapeHtml(label) + '</a>';
   }
+
+  function manualMagicSessionForWa(proj, page) {
+    if (!proj || magicWaMode(proj.project_id) !== 'manual') return null;
+    const sess = sessionMagicLinks[proj.project_id] || null;
+    const st = proj.magic_link || {};
+    const valid = Boolean(sess && sess.url && sess.page === page &&
+      Number(sess.expires_at_ms) > Date.now() && st.magic_link_active);
+    return valid ? sess : null;
+  }
+  async function obtainMagicLinkForWa(proj, page, basePortalUrl) {
+    if (!proj) return null;
+    if (magicWaMode(proj.project_id) === 'manual') {
+      const sess = manualMagicSessionForWa(proj, page);
+      if (!sess) {
+        U.showToast(t('dev.magic_manual_needed',
+          'Mode manual aktif. Buat dulu link manual halaman {page} di kartu Akses Portal, lalu klik lagi tombol WhatsApp.',
+          { page: pageLabelForProject(proj, page || 'kickoff') }));
+        return null;
+      }
+      return { url: sess.url, expires_at_ms: sess.expires_at_ms, manual: true };
+    }
+    const res = await Api.apiCall('adminGenerateMagicLink', {
+      adminToken: Api.getAdminToken(), projectId: proj.project_id, page: page
+    }, 'POST');
+    if (checkAuthExpiredResponse(res)) return { authExpired: true };
+    if (!res || !res.ok || !res.magic_token) {
+      U.showToast((res && res.error) ? res.error : t('wa.magic_failed', 'Gagal membuat magic link.'));
+      return null;
+    }
+    const sep = String(basePortalUrl || '').indexOf('?') >= 0 ? '&' : '?';
+    const url = String(basePortalUrl || '') + sep + 'k=' + encodeURIComponent(res.magic_token);
+    setSessionMagicLink(proj.project_id, {
+      url: url, page: page, expires_at_ms: res.magic_link_expires_at_ms
+    });
+    if (res.magic_link) {
+      proj.magic_link = res.magic_link;
+      renderClientAccessCard(proj);
+    }
+    return { url: url, expires_at_ms: res.magic_link_expires_at_ms, manual: false };
+  }
   async function handleMagicWaClick(btn) {
     const ctx = waMagicContexts[btn.getAttribute('data-wa-magic')];
     if (!ctx || waMagicInFlight) return;
+    if (magicWaMode(ctx.project_id) === 'manual') {
+      const ovPre = Api.HubState.adminOverview || {};
+      const projPre = (ovPre.projects || []).find(x => x.project_id === ctx.project_id);
+      if (!manualMagicSessionForWa(projPre, ctx.page)) {
+        U.showToast(t('dev.magic_manual_needed',
+          'Mode manual aktif. Buat dulu link manual halaman {page} di kartu Akses Portal, lalu klik lagi tombol WhatsApp.',
+          { page: pageLabelForProject(projPre || {}, ctx.page || 'kickoff') }));
+        return;
+      }
+    }
     waMagicInFlight = true;
     // Buka tab kosong sinkron di dalam klik agar tidak kena popup blocker;
     // alamat wa.me diisi setelah token selesai dibuat.
     const win = window.open('about:blank', '_blank');
     try {
-      await U.withButtonLock(btn, t('wa.magic_creating', 'Membuat link...'), async () => {
-        const res = await Api.apiCall('adminGenerateMagicLink', {
-          adminToken: Api.getAdminToken(), projectId: ctx.project_id, page: ctx.page
-        }, 'POST');
-        if (checkAuthExpiredResponse(res)) { if (win) win.close(); return; }
-        if (!res || !res.ok || !res.magic_token) {
-          if (win) win.close();
-          U.showToast((res && res.error) ? res.error : t('wa.magic_failed', 'Gagal membuat magic link.'));
-          return;
-        }
+      const lockLabel = magicWaMode(ctx.project_id) === 'manual'
+        ? t('wa.magic_preparing', 'Menyiapkan pesan...')
+        : t('wa.magic_creating', 'Membuat link...');
+      await U.withButtonLock(btn, lockLabel, async () => {
+        const ov0 = Api.HubState.adminOverview || {};
+        const proj0 = (ov0.projects || []).find(x => x.project_id === ctx.project_id);
+        const link = await obtainMagicLinkForWa(proj0, ctx.page, ctx.vars && ctx.vars.portal);
+        if (!link || link.authExpired) { if (win) win.close(); return; }
         const vars = Object.assign({}, ctx.vars);
-        const sep = String(vars.portal || '').indexOf('?') >= 0 ? '&' : '?';
-        vars.portal = String(vars.portal || '') + sep + 'k=' + encodeURIComponent(res.magic_token);
-        vars.berlaku = U.magicExpiryLine(res.magic_link_expires_at_ms, isEn());
-        const tpl = waTplSettings()[ctx.tplKey] || {};
-        const tplText = isEn() ? (tpl.en || tpl.id) : (tpl.id || tpl.en);
+        vars.nama = U.waGreetingName(vars.nama === 'Bapak/Ibu' || vars.nama === 'Mr/Mrs' || vars.nama === 'there' ? '' : vars.nama,
+          isEn(), (ov0 && ov0.settings) || {});
+        vars.portal = link.url;
+        vars.berlaku = U.magicExpiryLine(link.expires_at_ms, isEn());
+        const tplText = U.waTemplateText(waTplSettings(), ctx.tplKey, isEn());
         let msg = U.fillWaTemplate(tplText, vars);
         msg = vars.drive ? U.appendDocumentWaLines(msg, tplText, (isEn() ? 'Document PDF: ' : 'PDF dokumen: ') + vars.drive, vars.berlaku)
           : U.appendMagicExpiryLine(msg, tplText, vars.berlaku);
         const href = U.buildWaHref(ctx.rawWa, msg);
-        setSessionMagicLink(ctx.project_id, {
-          url: vars.portal, page: ctx.page, expires_at_ms: res.magic_link_expires_at_ms
-        });
-        const ov = Api.HubState.adminOverview || {};
-        const proj = (ov.projects || []).find(x => x.project_id === ctx.project_id);
-        if (proj && res.magic_link) {
-          proj.magic_link = res.magic_link;
-          renderClientAccessCard(proj);
-        }
-        U.showToast(t('wa.magic_created', 'Magic link dibuat, berlaku sampai {when}. Periksa pesan WhatsApp lalu kirim manual.',
-          { when: U.formatDateTimeWib(res.magic_link_expires_at_ms, isEn()) }));
+        U.showToast(link.manual
+          ? t('dev.magic_manual_reused', 'Memakai link manual aktif, berlaku sampai {when}. Periksa pesan WhatsApp lalu kirim manual.',
+            { when: U.formatDateTimeWib(link.expires_at_ms, isEn()) })
+          : t('wa.magic_created', 'Magic link dibuat, berlaku sampai {when}. Periksa pesan WhatsApp lalu kirim manual.',
+            { when: U.formatDateTimeWib(link.expires_at_ms, isEn()) }));
         if (win && href) {
           win.opener = null;
           win.location.href = href;
@@ -1753,8 +1814,8 @@
     const vars = waBaseVars(ov);
     if (!proj) return vars;
     const stage = currentStageOf(proj);
-    vars.nama = proj.client_name || (isEn() ? 'there' : 'Bapak/Ibu');
-    vars.proyek = getProjectEffectiveBrand(proj) || proj.client_name || proj.project_id || '';
+    vars.nama = U.waGreetingName(proj.client_name, isEn(), ov && ov.settings);
+    vars.proyek = getProjectEffectiveBrand(proj) || proj.client_name || (isEn() ? 'your project' : 'proyek Anda');
     vars.nomor = proj.project_id || '';
     vars.tahap = stage ? tl(stage.title || stage.phase || '') : '';
     vars.status = stage ? U.translateStatusLabel(stage.status) : '';
@@ -1766,8 +1827,8 @@
   function leadWaVars(lead, ov) {
     const vars = waBaseVars(ov);
     const qual = leadQualification(lead);
-    vars.nama = lead.client_name || (isEn() ? 'there' : 'Bapak/Ibu');
-    vars.proyek = lead.project_type || lead.company_name || (isEn() ? 'your project' : 'proyek Anda');
+    vars.nama = U.waGreetingName(lead.client_name, isEn(), ov && ov.settings);
+    vars.proyek = tl(lead.project_type || '') || lead.company_name || (isEn() ? 'your project' : 'proyek Anda');
     vars.nomor = lead.request_id || '';
     vars.status = U.translateStatusLabel(lead.status);
     vars.aksi = qual.missing.length
@@ -1785,7 +1846,7 @@
     vars.total = U.formatIdr(inv.grand_total);
     vars.batas = inv.due_date ? U.formatDateDisplay(inv.due_date, '') : '';
     vars.status = U.translateStatusLabel(inv.status);
-    vars.bank = [pi.bank, pi.account_no, pi.holder_name ? ('a.n. ' + pi.holder_name) : '']
+    vars.bank = [pi.bank, pi.account_no, pi.holder_name ? ((isEn() ? 'account name ' : 'a.n. ') + pi.holder_name) : '']
       .filter(Boolean).join(' ');
     vars.aksi = inv.status === 'PAID'
       ? (isEn() ? 'we continue to the next stage' : 'kami lanjutkan ke tahap berikutnya')
@@ -1994,7 +2055,10 @@
       Number(sess.expires_at_ms) === Number(st.magic_link_expires_at_ms));
     if (st.magic_link_active) {
       statusEl.textContent = t('dev.magic_active', 'Aktif sampai {when} · halaman {page}',
-        { when: U.formatDateTimeWib(st.magic_link_expires_at_ms, isEn()), page: pageLabelForProject(proj, st.magic_link_page || 'kickoff') });
+        { when: U.formatDateTimeWib(st.magic_link_expires_at_ms, isEn()), page: pageLabelForProject(proj, st.magic_link_page || 'kickoff') }) +
+        (Number(st.magic_link_active_count) > 1
+          ? ' · ' + t('dev.magic_active_count', '{count} link aktif', { count: st.magic_link_active_count })
+          : '');
       statusEl.className = 'badge badge-ok';
     } else if (st.magic_link_revoked) {
       statusEl.textContent = t('dev.magic_revoked', 'Sudah dicabut');
@@ -2009,15 +2073,111 @@
     }
     inputEl.value = sessValid ? sess.url : '';
     inputEl.placeholder = st.magic_link_active && !sessValid
-      ? t('dev.magic_copy_unavailable', 'Link aktif, tapi alamat lengkap hanya tampil di sesi saat dibuat. Buat link baru lewat tombol WhatsApp untuk menyalin.')
-      : t('dev.magic_none_ph', 'Magic link tampil di sini setelah dibuat lewat tombol WhatsApp');
+      ? t('dev.magic_copy_unavailable', 'Link aktif, tapi alamat lengkap hanya tampil di sesi saat dibuat. Buat link manual baru bila perlu menyalinnya.')
+      : t('dev.magic_none_ph', 'Buat link manual di bawah, atau lewat tombol WhatsApp');
     if (copyBtn) copyBtn.disabled = !sessValid;
     if (revokeBtn) revokeBtn.disabled = !st.magic_link_active;
+    const validityEl = document.getElementById('adm-magic-validity');
+    const pageEl = document.getElementById('adm-magic-page');
+    const modeEl = document.getElementById('adm-magic-mode');
+    const waModeEl = document.getElementById('adm-magic-wa-mode');
+    const createBtn = document.getElementById('btn-create-magic-link');
+    const days = U.clientNumbers((Api.HubState.adminOverview || {}).settings || {}).magic_link_validity_days;
+    if (validityEl && validityEl.dataset.projectId !== proj.project_id) {
+      const wanted = String(days * 24);
+      validityEl.value = Array.from(validityEl.options).some(o => o.value === wanted) ? wanted : '48';
+      validityEl.dataset.projectId = proj.project_id;
+    }
+    if (pageEl && pageEl.dataset.projectId !== proj.project_id) {
+      pageEl.value = st.magic_link_page || 'kickoff';
+      pageEl.dataset.projectId = proj.project_id;
+    }
+    if (modeEl && modeEl.dataset.projectId !== proj.project_id) {
+      modeEl.value = 'add';
+      modeEl.dataset.projectId = proj.project_id;
+    }
+    if (waModeEl) waModeEl.value = magicWaMode(proj.project_id);
+    if (createBtn) createBtn.disabled = proj.is_portal_active === false;
     if (hintEl) {
-      const days = U.clientNumbers((Api.HubState.adminOverview || {}).settings || {}).magic_link_validity_days;
-      hintEl.textContent = t('dev.magic_hint', 'Tombol WhatsApp untuk tahap yang giliran klien otomatis membuat magic link tanpa PIN, berlaku {days} hari sejak tombol diklik. Link baru tidak mematikan link sebelumnya yang masih berlaku.',
+      hintEl.textContent = t('dev.magic_hint', 'Atur sendiri durasi, halaman tujuan, dan apakah link lama tetap aktif, lalu klik Buat Link Manual. Bawaan aman: {days} hari, link lama tetap aktif. Tombol WA bisa tetap otomatis atau memakai link manual aktif saja. PIN klien tetap jadi cadangan.',
         { days: days });
     }
+  }
+
+  async function handleCreateMagicLink(btn) {
+    const ov = Api.HubState.adminOverview || {};
+    const pid = (document.getElementById('adm-project-select') || {}).value || '';
+    const proj = (ov.projects || []).find(x => x.project_id === pid);
+    if (!proj) return;
+    const validityHours = Number((document.getElementById('adm-magic-validity') || {}).value || 48);
+    const page = (document.getElementById('adm-magic-page') || {}).value || 'kickoff';
+    const replaceExisting = ((document.getElementById('adm-magic-mode') || {}).value || 'add') === 'replace';
+    const activeCount = Number((proj.magic_link || {}).magic_link_active_count || 0);
+    const doCreate = async () => {
+      await U.withButtonLock(btn, t('dev.magic_creating_manual', 'Membuat link manual...'), async () => {
+        try {
+          const res = await Api.apiCall('adminGenerateMagicLink', {
+            adminToken: Api.getAdminToken(), projectId: pid, page: page,
+            validityHours: validityHours, replaceExisting: replaceExisting
+          }, 'POST');
+          if (checkAuthExpiredResponse(res)) return;
+          if (!res || !res.ok || !res.magic_token) {
+            U.showToast((res && res.error) ? res.error : t('wa.magic_failed', 'Gagal membuat magic link.'));
+            return;
+          }
+          const baseUrl = buildClientPortalUrl(proj, page);
+          const sep = baseUrl.indexOf('?') >= 0 ? '&' : '?';
+          const url = baseUrl + sep + 'k=' + encodeURIComponent(res.magic_token);
+          setSessionMagicLink(pid, { url: url, page: page, expires_at_ms: res.magic_link_expires_at_ms });
+          if (res.magic_link) proj.magic_link = res.magic_link;
+          renderClientAccessCard(proj);
+          const when = U.formatDateTimeWib(res.magic_link_expires_at_ms, isEn());
+          if (res.replaced_magic_link_ver) {
+            U.showToast(t('dev.magic_replaced_toast', 'Link manual baru aktif; {count} link lama dicabut.',
+              { count: res.replaced_magic_link_count || activeCount }), {
+              actionLabel: t('common.undo', 'Urungkan'),
+              durationMs: 8000,
+              onAction: async () => {
+                try {
+                  const undo = await Api.apiCall('adminRestoreMagicLink', {
+                    adminToken: Api.getAdminToken(), projectId: pid,
+                    magicLinkVer: res.replaced_magic_link_ver
+                  }, 'POST');
+                  if (checkAuthExpiredResponse(undo)) return;
+                  if (undo && undo.ok) {
+                    if (undo.magic_link) proj.magic_link = undo.magic_link;
+                    renderClientAccessCard(proj);
+                    U.showToast(t('dev.magic_restored_toast', 'Magic link dipulihkan.'));
+                  } else {
+                    U.showToast((undo && undo.error) ? undo.error : t('dev.magic_restore_failed', 'Link lama sudah tidak bisa dipulihkan.'));
+                  }
+                } catch (err) { U.showToast((isEn() ? 'Connection issue: ' : 'Kendala koneksi: ') + err.message); }
+              }
+            });
+          } else {
+            U.showToast(t('dev.magic_created_manual', 'Link manual dibuat, berlaku sampai {when}. Salin linknya untuk dikirim.',
+              { when: when }), {
+              actionLabel: t('dev.copy_magic_btn', 'Salin Link'),
+              durationMs: 8000,
+              onAction: () => U.copyText(url, t('dev.magic_link_lbl', 'Magic Link Portal'))
+            });
+          }
+        } catch (err) {
+          U.showToast((isEn() ? 'Connection issue: ' : 'Kendala koneksi: ') + err.message);
+        }
+      });
+    };
+    if (replaceExisting && activeCount > 0) {
+      U.openConfirmModal({
+        title: t('dev.magic_replace_title', 'Ganti semua link aktif?'),
+        desc: t('dev.magic_replace_desc', '{count} link aktif akan dicabut dan hanya link manual baru yang berlaku. Link yang sudah terkirim ke klien langsung berhenti. PIN klien tetap berlaku.', { count: activeCount }),
+        okLabel: t('dev.magic_replace_ok', 'Ya, ganti semua'),
+        danger: true,
+        onConfirm: doCreate
+      });
+      return;
+    }
+    await doCreate();
   }
   async function handleRevokeMagicLink(btn) {
     const ov = Api.HubState.adminOverview || {};
@@ -2245,6 +2405,10 @@
       if (safetyIdEl) safetyIdEl.value = s.PAYMENT_SAFETY_ID || '';
       const safetyEnEl = document.getElementById('adm-payment-safety-en');
       if (safetyEnEl) safetyEnEl.value = s.PAYMENT_SAFETY_EN || '';
+      const greetIdEl = document.getElementById('adm-wa-greeting-id');
+      if (greetIdEl) greetIdEl.value = s.WA_GREETING_NAME_ID || 'Bapak/Ibu';
+      const greetEnEl = document.getElementById('adm-wa-greeting-en');
+      if (greetEnEl) greetEnEl.value = s.WA_GREETING_NAME_EN || 'Mr/Mrs';
       renderWaTemplateSettings(s);
 
       const bankDef = getDeveloperBankDefault();
@@ -2357,14 +2521,14 @@
         const invUrl = buildUrl({ invite: tok, pin: pinCode });
         const stCls = iv.status === 'USED' ? 'badge-ok' : (iv.status === 'EXPIRED' ? 'badge-err' : 'badge-dark');
         const waMsg = U.formatWaMessage(isEn()
-          ? ['Hi ' + (iv.prospect_name || 'there') + ', please complete your project brief here.',
+          ? ['Hi ' + U.waGreetingName(iv.prospect_name, true, ov.settings) + ', please complete your project brief here.',
              '', 'Brief link:', invUrl,
              pinCode ? '' : null,
              pinCode ? 'Invitation PIN:' : null,
              pinCode || (hasPin ? 'Your invitation PIN is sent separately.' : null),
              '', 'Just message me here if you have any questions.'
             ].filter(x => x !== null).join('\n')
-          : ['Halo ' + (iv.prospect_name || 'Bapak/Ibu') + ', brief proyeknya bisa dilengkapi di sini ya.',
+          : ['Halo ' + U.waGreetingName(iv.prospect_name, false, ov.settings) + ', brief proyeknya bisa dilengkapi di sini ya.',
              '', 'Link brief:', invUrl,
              pinCode ? '' : null,
              pinCode ? 'PIN undangan:' : null,
@@ -3169,20 +3333,22 @@
     const rawWa = getResolvedProjectClientWa(proj, ov);
     if (!U.buildWaHref(rawWa, 'x')) { U.showToast(t('wa.no_number', 'Nomor WhatsApp klien belum ada/tidak valid.')); return; }
     const page = U.PRINT_DOC_PAGE[def.kind] || 'kickoff';
+    if (magicWaMode(proj.project_id) === 'manual' && !manualMagicSessionForWa(proj, page)) {
+      U.showToast(t('dev.magic_manual_needed',
+        'Mode manual aktif. Buat dulu link manual halaman {page} di kartu Akses Portal, lalu klik lagi tombol WhatsApp.',
+        { page: pageLabelForProject(proj, page) }));
+      return;
+    }
     const win = window.open('about:blank', '_blank');
     try {
-      await U.withButtonLock(btn, t('wa.magic_creating', 'Membuat link...'), async () => {
-        const res = await Api.apiCall('adminGenerateMagicLink', {
-          adminToken: Api.getAdminToken(), projectId: proj.project_id, page: page
-        }, 'POST');
-        if (checkAuthExpiredResponse(res)) { if (win) win.close(); return; }
-        if (!res || !res.ok || !res.magic_token) {
-          if (win) win.close();
-          U.showToast((res && res.error) ? res.error : t('wa.magic_failed', 'Gagal membuat magic link.'));
-          return;
-        }
+      const lockLabel = magicWaMode(proj.project_id) === 'manual'
+        ? t('wa.magic_preparing', 'Menyiapkan pesan...')
+        : t('wa.magic_creating', 'Membuat link...');
+      await U.withButtonLock(btn, lockLabel, async () => {
         const vars = projectWaVars(proj, ov, page);
-        vars.dokumen = meta.title || def.kind;
+        const link = await obtainMagicLinkForWa(proj, page, vars.portal);
+        if (!link || link.authExpired) { if (win) win.close(); return; }
+        dokumen: (isEn() ? ({ proposal: 'Proposal', invoice: 'Invoice', receipt: 'Receipt', sla: 'SLA', bast: 'Handover Report (BAST)', summary: 'Project Summary', uat: 'UAT Report' }[kind]) : ({ proposal: 'Proposal', invoice: 'Invoice', receipt: 'Kwitansi', sla: 'SLA', bast: 'Berita Acara Serah Terima (BAST)', summary: 'Ringkasan Proyek', uat: 'Laporan UAT' }[kind])) || meta.title || def.kind,
         vars.nomor = meta.doc_no || proj.project_id;
         vars.tahap = pageLabelForProject(proj, page);
         vars.status = isEn() ? 'Ready to download' : 'Siap diunduh';
@@ -3190,11 +3356,9 @@
         vars.drive = meta.drive_url;
         vars.total = def.invoice ? U.formatIdr(def.invoice.grand_total) : '';
         vars.batas = def.invoice && def.invoice.due_date ? U.formatDateDisplay(def.invoice.due_date, '') : vars.batas;
-        const sep = String(vars.portal || '').indexOf('?') >= 0 ? '&' : '?';
-        vars.portal = String(vars.portal || '') + sep + 'k=' + encodeURIComponent(res.magic_token);
-        vars.berlaku = U.magicExpiryLine(res.magic_link_expires_at_ms, isEn());
-        const tpl = waTplSettings().document_ready || {};
-        const tplText = isEn() ? (tpl.en || tpl.id) : (tpl.id || tpl.en);
+        vars.portal = link.url;
+        vars.berlaku = U.magicExpiryLine(link.expires_at_ms, isEn());
+        const tplText = U.waTemplateText(waTplSettings(), 'document_ready', isEn());
         let msg = U.fillWaTemplate(tplText, vars);
         const driveLine = (isEn() ? 'Document PDF: ' : 'PDF dokumen: ') + meta.drive_url;
         msg = U.appendDocumentWaLines(msg, tplText, driveLine, vars.berlaku);
@@ -3212,12 +3376,11 @@
         } catch (markErr) {
           U.showToast(t('dev.doc_mark_sent_failed', 'Pesan WA siap, tetapi status kirim dokumen gagal dicatat.'));
         }
-        setSessionMagicLink(proj.project_id, {
-          url: vars.portal, page: page, expires_at_ms: res.magic_link_expires_at_ms
-        });
-        if (res.magic_link) { proj.magic_link = res.magic_link; renderClientAccessCard(proj); }
-        U.showToast(t('wa.magic_created', 'Magic link dibuat. Periksa pesan WhatsApp lalu kirim manual.',
-          { when: U.formatDateTimeWib(res.magic_link_expires_at_ms, isEn()) }));
+        U.showToast(link.manual
+          ? t('dev.magic_manual_reused', 'Memakai link manual aktif, berlaku sampai {when}. Periksa pesan WhatsApp lalu kirim manual.',
+            { when: U.formatDateTimeWib(link.expires_at_ms, isEn()) })
+          : t('wa.magic_created', 'Magic link dibuat. Periksa pesan WhatsApp lalu kirim manual.',
+            { when: U.formatDateTimeWib(link.expires_at_ms, isEn()) }));
         if (win && href) { win.opener = null; win.location.href = href; }
         else if (href) {
           U.copyText(href, t('wa.magic_wa_link_lbl', 'Tautan WhatsApp'));
@@ -4775,6 +4938,16 @@
       });
     }
 
+    document.getElementById('developer-workspace-view').addEventListener('change', (e) => {
+      if (e.target && e.target.id === 'adm-magic-wa-mode') {
+        const pid = (document.getElementById('adm-project-select') || {}).value || '';
+        setMagicWaMode(pid, e.target.value);
+        const ov = Api.HubState.adminOverview || {};
+        const proj = (ov.projects || []).find(x => x.project_id === pid);
+        if (proj) renderProjectWaActions(proj);
+      }
+    });
+
     document.getElementById('developer-workspace-view').addEventListener('click', async (e) => {
       const copyBtn = e.target.closest('[data-copy-url]');
       if (copyBtn) { U.copyText(copyBtn.getAttribute('data-copy-url'), copyBtn.getAttribute('data-copy-lbl') || 'Tautan'); return; }
@@ -4788,6 +4961,8 @@
         if (sess && sess.url) U.copyText(sess.url, t('dev.magic_link_lbl', 'Magic Link Portal'));
         return;
       }
+      const createMagicBtn = e.target.closest('#btn-create-magic-link');
+      if (createMagicBtn) { handleCreateMagicLink(createMagicBtn); return; }
       const revokeMagicBtn = e.target.closest('#btn-revoke-magic-link');
       if (revokeMagicBtn) { handleRevokeMagicLink(revokeMagicBtn); return; }
       const docPreviewBtn = e.target.closest('[data-doc-preview]');
@@ -7396,6 +7571,8 @@
         DOCUMENT_NUMBER_PREFIX: (document.getElementById('adm-document-prefix') || {}).value || 'SA',
         PAYMENT_SAFETY_ID: (document.getElementById('adm-payment-safety-id') || {}).value || '',
         PAYMENT_SAFETY_EN: (document.getElementById('adm-payment-safety-en') || {}).value || '',
+        WA_GREETING_NAME_ID: (document.getElementById('adm-wa-greeting-id') || {}).value || '',
+        WA_GREETING_NAME_EN: (document.getElementById('adm-wa-greeting-en') || {}).value || '',
         WA_TEMPLATES: collectWaTemplateSettings(),
         DEVELOPER_BANK_JSON: JSON.stringify({
           bank: document.getElementById('adm-bank-name').value.trim(),

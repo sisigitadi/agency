@@ -103,6 +103,28 @@
     return out;
   }
 
+  // Nama sapaan WA: nama asli bila ada; bila kosong pakai setup
+  // pengembang, lalu bawaan Bapak/Ibu (ID) / Mr/Mrs (EN).
+  function waGreetingName(name, en, settings) {
+    const clean = (v) => String(v || '').replace(/[\x00-\x1F\x7F]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80);
+    const actual = clean(name);
+    if (actual) return actual;
+    const src = settings || {};
+    const configured = clean(en
+      ? (src.WA_GREETING_NAME_EN || src.wa_greeting_name_en || src.en)
+      : (src.WA_GREETING_NAME_ID || src.wa_greeting_name_id || src.id));
+    return configured || (en ? 'Mr/Mrs' : 'Bapak/Ibu');
+  }
+
+  // Template WA selalu mengikuti setting bahasa aktif: teks bahasa lain
+  // tidak dipakai sebagai fallback; bahasa kosong kembali ke bawaan
+  // bahasa yang sama lewat resolveWaTemplates.
+  function waTemplateText(templates, key, en) {
+    const resolved = resolveWaTemplates(templates);
+    const tpl = resolved[key] || {};
+    return en ? (tpl.en || '') : (tpl.id || '');
+  }
+
   // Format WhatsApp personal: tanpa judul tebal, ringkasan, atau
   // bullet. Tiap info jadi paragraf sendiri; label link tetap
   // berpasangan dengan URL-nya. Template lama ikut dirapikan.
@@ -2158,10 +2180,14 @@
     }
     const parts = iso.split('-');
     const d = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
-    const fallbackMonths = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+    const en = Boolean(global.AgencyHubI18n && typeof global.AgencyHubI18n.getLang === 'function' &&
+      global.AgencyHubI18n.getLang() === 'en');
+    const fallbackMonths = en
+      ? ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+      : ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
     let out = d.getDate() + ' ' + fallbackMonths[d.getMonth()] + ' ' + d.getFullYear();
     try {
-      out = d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+      out = d.toLocaleDateString(en ? 'en-GB' : 'id-ID', { day: 'numeric', month: 'short', year: 'numeric' });
     } catch (e) { }
     return out;
   }
@@ -2541,6 +2567,8 @@
     clientNumbers,
     normalizeWaDigits,
     resolveWaTemplates,
+    waGreetingName,
+    waTemplateText,
     fillWaTemplate,
     formatWaMessage,
     buildWaHref,

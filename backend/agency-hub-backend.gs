@@ -5,7 +5,7 @@
  */
 
 const BACKEND_VERSION = '2.0.0';
-const BACKEND_REVISION = '2026-12-19-r120';
+const BACKEND_REVISION = '2026-12-19-r121';
 // Angka yang tampil ke klien (SLA, masa berlaku proposal, sesi portal,
 // ambang stale) TIDAK paten di kode: nilainya diatur pengembang di
 // Workspace Pengembang -> Pengaturan, tersimpan di sheet Settings, dan
@@ -1417,6 +1417,16 @@ function clientWaTemplates_(settings) {
   const out = {};
   CLIENT_WA_TEMPLATE_KEYS.forEach(function (key) { out[key] = all[key]; });
   return out;
+}
+
+const DEFAULT_WA_GREETING_NAME_ID = 'Bapak/Ibu';
+const DEFAULT_WA_GREETING_NAME_EN = 'Mr/Mrs';
+function resolveWaGreetingNames_(settings) {
+  const src = settings || {};
+  return {
+    id: sanitizeSingleLine_(src.WA_GREETING_NAME_ID || '', 80) || DEFAULT_WA_GREETING_NAME_ID,
+    en: sanitizeSingleLine_(src.WA_GREETING_NAME_EN || '', 80) || DEFAULT_WA_GREETING_NAME_EN
+  };
 }
 
 function normalizeProjectId_(rawId) {
@@ -4668,6 +4678,8 @@ function initializePortalSpreadsheet_(ss) {
     ['MAGIC_LINK_VALIDITY_DAYS', String(DEFAULT_MAGIC_LINK_VALIDITY_DAYS), 'Masa berlaku magic link WhatsApp portal klien (hari, maks 30)'],
     ['DEVELOPER_BANK_JSON', JSON.stringify(defaultDeveloperBank_()), 'Rekening bank tujuan & QRIS default untuk Invoice Builder'],
     ['WA_TEMPLATES_JSON', JSON.stringify(DEFAULT_WA_TEMPLATES), 'Template pesan WhatsApp ID/EN (diatur di Workspace Pengembang > Pengaturan)'],
+    ['WA_GREETING_NAME_ID', DEFAULT_WA_GREETING_NAME_ID, 'Nama sapaan WhatsApp bila nama klien kosong (Bahasa Indonesia)'],
+    ['WA_GREETING_NAME_EN', DEFAULT_WA_GREETING_NAME_EN, 'WhatsApp greeting name when the client name is empty (English)'],
     ['DOCUMENT_ABOUT_ID', DEFAULT_DOCUMENT_ABOUT_ID, 'Deskripsi singkat studio di kaki dokumen klien (Bahasa Indonesia)'],
     ['DOCUMENT_ABOUT_EN', DEFAULT_DOCUMENT_ABOUT_EN, 'Deskripsi singkat studio di kaki dokumen klien (English)'],
     ['DOCUMENT_NUMBER_PREFIX', 'SA', 'Awalan nomor dokumen klien (PREFIX/JENIS/NOMOR/BULAN-ROMAWI/TAHUN)'],
@@ -6925,7 +6937,9 @@ function magicLinkStatus_(project) {
     magic_link_created_at_ms: shown.created_at_ms || 0,
     magic_link_expires_at_ms: shown.expires_at_ms || 0,
     magic_link_revoked: active.length === 0 && links.every(function (l) { return Boolean(l.revoked_at_ms); }),
-    magic_link_active_count: active.length
+    magic_link_active_count: active.length,
+    magic_link_validity_hours: shown.created_at_ms && shown.expires_at_ms
+      ? Math.round((shown.expires_at_ms - shown.created_at_ms) / 360000) / 10 : 0
   };
 }
 
@@ -7134,7 +7148,8 @@ function handleVerifyMagicLink_(body) {
         client_name: project.client_name,
         brand_name: (project.project_config && project.project_config.brand_name) || '',
         project_id: project.project_id,
-        wa_templates: clientWaTemplates_(settings)
+        wa_templates: clientWaTemplates_(settings),
+        wa_greeting_names: resolveWaGreetingNames_(settings)
       });
     }
 
@@ -7304,6 +7319,7 @@ function buildPortalPayload_(settings, project, requestedPage, isPreview) {
     max_upload_mb: getClampedMaxUploadMb_(settings),
     client_numbers: getClientNumbers_(settings),
     wa_templates: clientWaTemplates_(settings),
+    wa_greeting_names: resolveWaGreetingNames_(settings),
     updated_at: workProject.updated_at || ''
   };
 }
@@ -8697,6 +8713,8 @@ function buildAdminOverview_() {
       STALE_THRESHOLD_BUSINESS_DAYS: clientNumbers.stale_threshold_business_days,
       MAGIC_LINK_VALIDITY_DAYS: clientNumbers.magic_link_validity_days,
       WA_TEMPLATES: resolveWaTemplates_(settings.WA_TEMPLATES_JSON),
+      WA_GREETING_NAME_ID: resolveWaGreetingNames_(settings).id,
+      WA_GREETING_NAME_EN: resolveWaGreetingNames_(settings).en,
       DOCUMENT_ABOUT_ID: resolveDocumentAbout_(settings).id,
       DOCUMENT_ABOUT_EN: resolveDocumentAbout_(settings).en,
       DOCUMENT_NUMBER_PREFIX: resolveDocumentSettings_(settings).document_number_prefix,
@@ -8818,19 +8836,50 @@ function handleAdminGenerateMagicLink_(body) {
       return errOut_('PORTAL_DISABLED', 'Portal proyek ini sedang dinonaktifkan. Aktifkan dulu sebelum membuat magic link.');
     }
     const settings = getSettingsMap_();
-    const validityDays = getClientNumbers_(settings).magic_link_validity_days;
+    // Manual setup from developer workspace may choose a duration per link
+    // (1 hour..30 days). Automatic WA buttons omit it and keep the editable
+    // global default. Values are clamped server-side either way.
+    const rawHours = body.validityHours !== undefined ? body.validityHours : body.validity_hours;
+    const rawDays = body.validityDays !== undefined ? body.validityDays : body.validity_days;
+    let validityHours;
+    if (rawHours !== undefined && rawHours !== null && rawHours !== '') {
+      validityHours = Math.min(720, Math.max(1, Math.round(Number(rawHours) || 0)));
+    } else if (rawDays !== undefined && rawDays !== null && rawDays !== '') {
+      validityHours = Math.min(720, Math.max(24, Math.round(Number(rawDays) || 0) * 24));
+    } else {
+      validityHours = getClientNumbers_(settings).magic_link_validity_days * 24;
+    }
+    const validityDays = validityHours / 24;
+    const replaceExisting = body.replaceExisting === true || body.replace_existing === true ||
+      String(body.mode || '').toLowerCase() === 'replace';
     const token = generateRandomHex_(32);
     const nowMs = Date.now();
+    const existing = magicLinksOf_(project.magic_link);
+    const activeExisting = existing.filter(function (l) {
+      return !l.revoked_at_ms && l.expires_at_ms > nowMs;
+    });
+    if (!replaceExisting && activeExisting.length >= 20) {
+      return errOut_('VALIDATION', 'Sudah ada 20 magic link aktif. Cabut link lama atau pilih mode Ganti semua link aktif.');
+    }
+    let replacedCount = 0;
+    let replacedVer = '';
+    if (replaceExisting && activeExisting.length) {
+      existing.forEach(function (l) {
+        if (!l.revoked_at_ms && l.expires_at_ms > nowMs) { l.revoked_at_ms = nowMs; replacedCount += 1; }
+      });
+      replacedVer = magicLinkVer_(activeExisting[activeExisting.length - 1]);
+    }
     const newLink = {
       hash: sha256Hex_(token),
       page: page,
       created_at_ms: nowMs,
-      expires_at_ms: nowMs + validityDays * 24 * 60 * 60 * 1000,
+      expires_at_ms: nowMs + validityHours * 60 * 60 * 1000,
       revoked_at_ms: 0
     };
-    // Link lama yang masih berlaku tetap hidup; buang yang sudah lama
-    // kedaluwarsa/dicabut agar kolom tidak membengkak (maks 20 record).
-    const kept = magicLinksOf_(project.magic_link).filter(function (l) {
+    // Default add mode: earlier valid links stay alive. Replace mode above
+    // revoked them first (undoable via replaced_magic_link_ver). Prune old
+    // expired/revoked records so the column stays bounded (max 20).
+    const kept = existing.filter(function (l) {
       return l.expires_at_ms > nowMs - 7 * 24 * 60 * 60 * 1000;
     }).slice(-19);
     kept.push(newLink);
@@ -8847,6 +8896,10 @@ function handleAdminGenerateMagicLink_(body) {
       magic_link_created_at_ms: rec.created_at_ms,
       magic_link_expires_at_ms: rec.expires_at_ms,
       magic_link_validity_days: validityDays,
+      magic_link_validity_hours: validityHours,
+      magic_link_mode: replaceExisting ? 'replace' : 'add',
+      replaced_magic_link_count: replacedCount,
+      replaced_magic_link_ver: replacedVer,
       magic_link: magicLinkStatus_({ magic_link: rec })
     };
   });
@@ -10926,6 +10979,8 @@ function handleAdminSaveSettings_(body) {
     bankObj.qris_url = sanitizeHttpUrl_(bankObj.qris_url, false);
     updates.DEVELOPER_BANK_JSON = JSON.stringify(bankObj);
   }
+  if (s.WA_GREETING_NAME_ID !== undefined) updates.WA_GREETING_NAME_ID = sanitizeSingleLine_(s.WA_GREETING_NAME_ID, 80);
+  if (s.WA_GREETING_NAME_EN !== undefined) updates.WA_GREETING_NAME_EN = sanitizeSingleLine_(s.WA_GREETING_NAME_EN, 80);
   if (s.WA_TEMPLATES !== undefined || s.WA_TEMPLATES_JSON !== undefined) {
     updates.WA_TEMPLATES_JSON = JSON.stringify(resolveWaTemplates_(
       s.WA_TEMPLATES !== undefined ? s.WA_TEMPLATES : s.WA_TEMPLATES_JSON));

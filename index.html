@@ -122,7 +122,7 @@
   <link
     href="https://fonts.googleapis.com/css2?family=Jost:wght@400;500;600;700&family=Source+Serif+4:opsz,wght@8..60,400;8..60,600&family=IBM+Plex+Mono:wght@400;500&family=Caveat:wght@500;600&display=swap"
     rel="stylesheet">
-  <link rel="stylesheet" href="assets/styles.css?v=20261219r158">
+  <link rel="stylesheet" href="assets/styles.css?v=20261219r159">
   <link rel="stylesheet" href="assets/demo-guide.css?v=20261218r147">
 </head>
 
@@ -1869,11 +1869,57 @@
               <div class="actions-row input-action-row">
                 <input type="text" id="adm-magic-link-display" readonly
                   data-i18n-placeholder="dev.magic_none_ph"
-                  placeholder="Magic link tampil di sini setelah dibuat lewat tombol WhatsApp">
+                  placeholder="Buat link manual di bawah, atau lewat tombol WhatsApp">
                 <button type="button" class="btn btn-sm" id="btn-copy-magic-link"
                   data-i18n="dev.copy_magic_btn">Salin Link</button>
                 <button type="button" class="btn btn-sm btn-danger" id="btn-revoke-magic-link"
                   data-i18n="dev.magic_revoke_btn">Cabut Link</button>
+              </div>
+              <div class="grid-2" style="margin-top:10px;">
+                <div class="field">
+                  <label for="adm-magic-validity" data-i18n="dev.magic_validity_lbl">Durasi link manual</label>
+                  <select id="adm-magic-validity" class="form-select">
+                    <option value="1" data-i18n="dev.magic_validity_1h">1 jam</option>
+                    <option value="6" data-i18n="dev.magic_validity_6h">6 jam</option>
+                    <option value="12" data-i18n="dev.magic_validity_12h">12 jam</option>
+                    <option value="24" data-i18n="dev.magic_validity_1d">1 hari</option>
+                    <option value="48" selected data-i18n="dev.magic_validity_2d">2 hari (bawaan)</option>
+                    <option value="72" data-i18n="dev.magic_validity_3d">3 hari</option>
+                    <option value="168" data-i18n="dev.magic_validity_7d">7 hari</option>
+                    <option value="720" data-i18n="dev.magic_validity_30d">30 hari (maksimum)</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="adm-magic-page" data-i18n="dev.magic_page_lbl">Halaman tujuan</label>
+                  <select id="adm-magic-page" class="form-select">
+                    <option value="kickoff" data-i18n="page.kickoff.short">1. Progres</option>
+                    <option value="proposal" data-i18n="page.proposal.short">2. Proposal</option>
+                    <option value="invoice" data-i18n="page.invoice.short">3. Tagihan</option>
+                    <option value="data" data-i18n="page.data.short">4. Materi</option>
+                    <option value="revisi" data-i18n="page.revisi.short">5. Revisi</option>
+                    <option value="uat" data-i18n="page.uat.short">6. Uji Coba</option>
+                    <option value="golive" data-i18n="page.golive.short">7. Peluncuran</option>
+                    <option value="bast" data-i18n="page.bast.short">8. Serah Terima</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="adm-magic-mode" data-i18n="dev.magic_mode_lbl">Link aktif yang sudah ada</label>
+                  <select id="adm-magic-mode" class="form-select">
+                    <option value="add" selected data-i18n="dev.magic_mode_add">Tetap aktif (tambah link)</option>
+                    <option value="replace" data-i18n="dev.magic_mode_replace">Cabut semua, ganti link ini</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="adm-magic-wa-mode" data-i18n="dev.magic_wa_mode_lbl">Saat tombol WhatsApp diklik</label>
+                  <select id="adm-magic-wa-mode" class="form-select">
+                    <option value="auto" selected data-i18n="dev.magic_wa_auto">Buat link otomatis (bawaan)</option>
+                    <option value="manual" data-i18n="dev.magic_wa_manual">Pakai link manual aktif saja</option>
+                  </select>
+                </div>
+              </div>
+              <div class="actions-row" style="margin-top:10px;">
+                <button type="button" class="btn btn-sm btn-primary" id="btn-create-magic-link"
+                  data-i18n="dev.magic_create_btn">Buat Link Manual</button>
               </div>
               <div id="adm-magic-link-hint" class="hint" style="margin-top:6px;"></div>
             </div>
@@ -2645,6 +2691,11 @@
             <summary><span data-i18n="wa.tpl_title">Template Pesan WhatsApp</span></summary>
             <div class="details-card-body">
               <p class="hint" style="margin:0 0 12px;" data-i18n="wa.tpl_hint">Tombol WhatsApp membuka wa.me dengan pesan terisi otomatis (tidak terkirim sendiri) — periksa lalu kirim manual. Format pesan personal dan singkat: tiap info paragraf sendiri, link PDF/portal terpisah, tanpa judul tebal, ringkasan, atau bullet. Placeholder: {nama} {proyek} {nomor} {status} {aksi} {batas} {portal} {total} {tahap} {sla} {validitas} {studio} {bank} {berlaku} {dokumen} {drive}.</p>
+              <div class="grid-2" style="margin-bottom:12px;">
+                <div class="field"><label for="adm-wa-greeting-id" data-i18n="wa.greeting_id_lbl">Nama Sapaan Bila Nama Klien Kosong (Indonesia)</label><input type="text" id="adm-wa-greeting-id" maxlength="80" value="Bapak/Ibu" placeholder="Bapak/Ibu"></div>
+                <div class="field"><label for="adm-wa-greeting-en" data-i18n="wa.greeting_en_lbl">Nama Sapaan Bila Nama Klien Kosong (English)</label><input type="text" id="adm-wa-greeting-en" maxlength="80" value="Mr/Mrs" placeholder="Mr/Mrs"></div>
+              </div>
+              <p class="hint" style="margin:0 0 12px;" data-i18n="wa.greeting_hint">Dipakai pada {nama} semua pesan WhatsApp bila nama klien/prospek kosong. Kosongkan untuk kembali ke bawaan Bapak/Ibu dan Mr/Mrs. Pesan selalu memakai bahasa yang sedang dipilih (ID/EN).</p>
               <div id="adm-wa-templates"></div>
             </div>
           </details>
@@ -3061,7 +3112,7 @@
        memuat urutan modul yang sama seperti sebelumnya; async=false menjaga
        urutan eksekusi, dan app.js siap bila DOMContentLoaded sudah lewat. -->
   <script id="agency-script-loader">
-    window.__AGENCY_ASSET_VERSION__ = '20261219r158';
+    window.__AGENCY_ASSET_VERSION__ = '20261219r159';
     (function () {
       var files = ['assets/js/config.js', 'assets/js/currency.js', 'assets/js/i18n.js',
            'assets/js/qrcode.js', 'assets/js/ui-utils.js', 'assets/js/api.js',

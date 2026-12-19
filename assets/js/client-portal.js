@@ -2337,8 +2337,8 @@
       const rev = (data && data.review_status && data.review_status[pageKey]) || {};
       const vars = {
         studio: (data && data.agency_name) || C.DEFAULT_AGENCY_NAME,
-        nama: (data && data.client_name) || '',
-        proyek: (data && (data.brand_name || data.client_name)) || '',
+        nama: U.waGreetingName(data && data.client_name, isEn(), data && data.wa_greeting_names),
+        proyek: (data && (data.brand_name || data.client_name)) || (isEn() ? 'your project' : 'proyek Anda'),
         nomor: (data && data.project_id) || '',
         status: rev.status ? U.translateStatusLabel(rev.status)
           : (stage ? U.translateStatusLabel(stage.status) : ''),
@@ -2359,7 +2359,7 @@
         vars.status = U.translateStatusLabel(finalInv.status);
         vars.batas = finalInv.due_date ? U.formatDateDisplay(finalInv.due_date, '') : '';
       }
-      const msg = U.fillWaTemplate(isEn() ? (tpl.en || tpl.id) : (tpl.id || tpl.en), vars);
+      const msg = U.fillWaTemplate(U.waTemplateText(templates, tplKey, isEn()), vars);
       const href = waRaw ? U.buildWaHref(waRaw, msg) : '';
       if (!href) {
         if (row) row.remove();
@@ -2395,7 +2395,7 @@
     const mailHref = email ? ('mailto:' + email + '?subject=' + subj) : '';
     const waMsg = U.formatWaMessage([
       (en ? 'Hi ' : 'Halo ') + (data.agency_name || C.DEFAULT_AGENCY_NAME) +
-        (data.client_name ? ((en ? ', I am ' : ', saya ') + data.client_name) : '') +
+        ((en ? ', I am ' : ', saya ') + U.waGreetingName(data.client_name, en, data.wa_greeting_names)) +
         ((data.brand_name || data.client_name) ? ((en ? ' from ' : ' dari ') + (data.brand_name || data.client_name) + '.') : '.'),
       '',
       en ? 'I have a question about the project.' : 'Saya mau tanya soal proyeknya.',
@@ -3520,13 +3520,11 @@
       ? t('portal.magic_expired_desc', 'Link WhatsApp ini sudah tidak berlaku. Minta link baru ke studio, atau masuk dengan PIN proyek Anda di bawah.')
       : t('portal.magic_invalid_desc', 'Link WhatsApp ini tidak berlaku atau sudah diganti link baru. Minta link baru ke studio, atau masuk dengan PIN proyek Anda di bawah.');
     if (waBtn) {
-      const templates = U.resolveWaTemplates(res.wa_templates);
-      const tpl = templates.client_magic_link_request || {};
       const pageLabel = res.magic_link_page || Api.HubState.requestedPage || '';
-      const msg = U.fillWaTemplate(isEn() ? (tpl.en || tpl.id) : (tpl.id || tpl.en), {
+      const msg = U.fillWaTemplate(U.waTemplateText(res.wa_templates, 'client_magic_link_request', isEn()), {
         studio: res.agency_name || C.DEFAULT_AGENCY_NAME,
-        nama: res.client_name || (isEn() ? 'there' : 'Bapak/Ibu'),
-        proyek: res.brand_name || res.client_name || res.project_id || '',
+        nama: U.waGreetingName(res.client_name, isEn(), res.wa_greeting_names),
+        proyek: res.brand_name || res.client_name || (isEn() ? 'your project' : 'proyek Anda'),
         nomor: res.project_id || '',
         tahap: pageLabel,
         status: '', aksi: '', batas: '', portal: '', total: '',

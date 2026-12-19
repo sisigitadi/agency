@@ -3989,7 +3989,7 @@ test('95. QA-06 Stage 0 attachment cache prevents cross-caller file hijacking on
   // invite session + PINV2 storage. Brief forwarding asserted above stays.
   const sha = (x) => crypto.createHash('sha256').update(String(x), 'utf8').digest('hex');
   assert(backendGs.includes('const DEFAULT_CLIENT_SESSION_MAX_HOURS = 12'), 'session hours default 12, editable in settings');
-  assert(backendGs.includes("const BACKEND_REVISION = '2026-12-19-r120'"));
+  assert(backendGs.includes("const BACKEND_REVISION = '2026-12-19-r121'"));
   assert(backendGs.includes('function authorizeAgencyHubDriveSharing()'), 'drive sharing auth helper present');
   assert(backendGs.includes('sharingErrorMessage_(err, diag)'), 'clear sharing-denied message with diagnostics');
   assert(backendGs.includes('DriveApp.createFile(pdfBlob)'), 'PDF created in script owner root before sharing');
@@ -4335,6 +4335,46 @@ test('95. QA-06 Stage 0 attachment cache prevents cross-caller file hijacking on
     const filled = U2.fillWaTemplate('Halo {nama}\nPortal: {portal}\nStatus: {status}',
       { nama: 'Budi', portal: '', status: 'Baru' });
     assert.strictEqual(filled, 'Halo Budi\n\nStatus: Baru', 'empty labelled line dropped + paragraph spacing');
+    // Sapaan WA: kosong -> Bapak/Ibu (ID) / Mr/Mrs (EN), bisa diatur,
+    // nama asli selalu menang; template ketat mengikuti bahasa aktif.
+    assert.strictEqual(U2.waGreetingName('', false), 'Bapak/Ibu');
+    assert.strictEqual(U2.waGreetingName('  ', true), 'Mr/Mrs');
+    assert.strictEqual(U2.waGreetingName('Budi', true), 'Budi');
+    assert.strictEqual(U2.waGreetingName('', false, { WA_GREETING_NAME_ID: 'Kak' }), 'Kak');
+    assert.strictEqual(U2.waGreetingName('', true, { en: 'Sir/Madam' }), 'Sir/Madam');
+    assert.strictEqual(U2.waTemplateText({ lead_response: { id: 'Halo ID', en: '' } }, 'lead_response', true),
+      cfgDefaults.lead_response.en, 'EN kosong -> bawaan EN, bukan ID');
+    assert.strictEqual(U2.waTemplateText({ lead_response: { id: '', en: 'Hi EN' } }, 'lead_response', false),
+      cfgDefaults.lead_response.id, 'ID kosong -> bawaan ID, bukan EN');
+    assert(!devSrc.includes('tpl.en || tpl.id') && !portalSrc.includes('tpl.en || tpl.id'),
+      'tidak ada fallback template lintas bahasa');
+    assert(idxSrc.includes('id="adm-wa-greeting-id"') && idxSrc.includes('id="adm-wa-greeting-en"'),
+      'setup sapaan WA ID/EN');
+    const greetSave = callPost({ action: 'adminSaveSettings', adminToken, settings: {
+      WA_GREETING_NAME_ID: 'Kak', WA_GREETING_NAME_EN: 'Sir/Madam' } });
+    assert.strictEqual(greetSave.ok, true, JSON.stringify(greetSave));
+    const ovGreet = callPost({ action: 'adminGetOverview', adminToken });
+    assert.strictEqual(ovGreet.settings.WA_GREETING_NAME_ID, 'Kak');
+    assert.strictEqual(ovGreet.settings.WA_GREETING_NAME_EN, 'Sir/Madam');
+    const portalGreet = callPost({ action: 'getPortalState', clientToken });
+    assert.strictEqual(portalGreet.wa_greeting_names.id, 'Kak');
+    assert.strictEqual(portalGreet.wa_greeting_names.en, 'Sir/Madam');
+    callPost({ action: 'adminSaveSettings', adminToken, settings: {
+      WA_GREETING_NAME_ID: '', WA_GREETING_NAME_EN: '' } });
+    const ovGreet2 = callPost({ action: 'adminGetOverview', adminToken });
+    assert.strictEqual(ovGreet2.settings.WA_GREETING_NAME_ID, 'Bapak/Ibu', 'kosong kembali bawaan ID');
+    assert.strictEqual(ovGreet2.settings.WA_GREETING_NAME_EN, 'Mr/Mrs', 'kosong kembali bawaan EN');
+    const mockGreetSave = await MockApi.apiCall('adminSaveSettings', {
+      adminToken: aTok, settings: { WA_GREETING_NAME_ID: 'Kak', WA_GREETING_NAME_EN: 'Sir/Madam' } }, 'POST');
+    assert.strictEqual(mockGreetSave.ok, true, JSON.stringify(mockGreetSave));
+    const mockOvGreet = await MockApi.apiCall('adminGetOverview', { adminToken: aTok }, 'POST');
+    assert.strictEqual(mockOvGreet.settings.WA_GREETING_NAME_ID, 'Kak');
+    assert.strictEqual(mockOvGreet.settings.WA_GREETING_NAME_EN, 'Sir/Madam');
+    const mockPortalGreet = await MockApi.apiCall('getPortalState', { clientToken: vRes.clientToken }, 'POST');
+    assert.strictEqual(mockPortalGreet.wa_greeting_names.id, 'Kak');
+    assert.strictEqual(mockPortalGreet.wa_greeting_names.en, 'Sir/Madam');
+    await MockApi.apiCall('adminSaveSettings', {
+      adminToken: aTok, settings: { WA_GREETING_NAME_ID: '', WA_GREETING_NAME_EN: '' } }, 'POST');
     assert(U2.buildWaHref('081234567890', 'Halo dunia').startsWith('https://wa.me/6281234567890?text=Halo%20dunia'));
     assert.strictEqual(U2.buildWaHref('123', 'x'), '', 'invalid number yields no link');
     // WA formatting r158: personal and short — no bold title,
@@ -4642,6 +4682,29 @@ test('95. QA-06 Stage 0 attachment cache prevents cross-caller file hijacking on
     assert.strictEqual(restore.ok, true, 'undo restore works');
     assert.strictEqual(callPost({ action: 'verifyMagicLink', accessToken: convRes.access_token, magicToken: gen2.magic_token }).ok, true, 'restored link works again');
 
+    // Manual setup: custom 1-hour duration + replace mode revokes earlier
+    // active links, returns undo ver; undo restores them alongside the new.
+    const genManual = callPost({ action: 'adminGenerateMagicLink', adminToken, projectId: convRes.project_id,
+      page: 'invoice', validityHours: 1, replaceExisting: true });
+    assert.strictEqual(genManual.ok, true, JSON.stringify(genManual));
+    assert.strictEqual(genManual.magic_link_validity_hours, 1, 'manual 1h duration');
+    assert(Math.abs((genManual.magic_link_expires_at_ms - genManual.magic_link_created_at_ms) - 3600 * 1000) < 5000, 'manual expiry = created + 1h');
+    assert.strictEqual(genManual.magic_link_mode, 'replace', 'manual replace mode');
+    assert.strictEqual(genManual.magic_link.magic_link_active_count, 1, 'replace leaves one active');
+    assert(genManual.replaced_magic_link_count >= 1 && genManual.replaced_magic_link_ver, 'replace returns undo ver');
+    assert.strictEqual(callPost({ action: 'verifyMagicLink', accessToken: convRes.access_token, magicToken: gen2.magic_token }).ok, false, 'replace revokes earlier link');
+    assert.strictEqual(callPost({ action: 'verifyMagicLink', accessToken: convRes.access_token, magicToken: genManual.magic_token }).magic_link_page, 'invoice', 'manual link page');
+    const undoReplace = callPost({ action: 'adminRestoreMagicLink', adminToken, projectId: convRes.project_id, magicLinkVer: genManual.replaced_magic_link_ver });
+    assert.strictEqual(undoReplace.ok, true, 'undo replace restores earlier links');
+    assert.strictEqual(callPost({ action: 'verifyMagicLink', accessToken: convRes.access_token, magicToken: gen2.magic_token }).ok, true, 'earlier link back after undo replace');
+    // Duration clamped server-side: 9999h -> 720h (30 days max), add mode
+    // keeps existing links active.
+    const genClamp = callPost({ action: 'adminGenerateMagicLink', adminToken, projectId: convRes.project_id,
+      page: 'kickoff', validityHours: 9999 });
+    assert.strictEqual(genClamp.magic_link_validity_hours, 720, 'manual duration clamped to 30 days');
+    assert.strictEqual(genClamp.magic_link_mode, 'add', 'add mode default');
+    assert(genClamp.magic_link.magic_link_active_count >= 2, 'add mode keeps earlier links');
+
     // Expired matched token: same expired-page contract; restore refused.
     const recNow = JSON.parse(projRow[magicCol]);
     recNow.links.forEach(l => { l.expires_at_ms = Date.now() - 1000; });
@@ -4689,6 +4752,17 @@ test('95. QA-06 Stage 0 attachment cache prevents cross-caller file hijacking on
     const mRestore = await MockApi.apiCall('adminRestoreMagicLink', { adminToken: aTok, projectId: 'PRJ-M-EDEL', magicLinkVer: mRev.magic_link_ver }, 'POST');
     assert.strictEqual(mRestore.ok, true, 'mock undo restore');
     assert.strictEqual((await MockApi.apiCall('verifyMagicLink', { accessToken: 'edelweiss', magicToken: mGen.magic_token }, 'POST')).ok, true, 'mock restored link works');
+    const mManual = await MockApi.apiCall('adminGenerateMagicLink', { adminToken: aTok, projectId: 'PRJ-M-EDEL',
+      page: 'data', validityHours: 6, replaceExisting: true }, 'POST');
+    assert.strictEqual(mManual.ok, true, JSON.stringify(mManual));
+    assert.strictEqual(mManual.magic_link_validity_hours, 6, 'mock manual 6h duration');
+    assert.strictEqual(mManual.magic_link.magic_link_active_count, 1, 'mock replace leaves one active');
+    assert.strictEqual((await MockApi.apiCall('verifyMagicLink', { accessToken: 'edelweiss', magicToken: mGen.magic_token }, 'POST')).ok, false, 'mock replace revokes earlier');
+    const mUndoReplace = await MockApi.apiCall('adminRestoreMagicLink', { adminToken: aTok, projectId: 'PRJ-M-EDEL', magicLinkVer: mManual.replaced_magic_link_ver }, 'POST');
+    assert.strictEqual(mUndoReplace.ok, true, 'mock undo replace');
+    assert.strictEqual((await MockApi.apiCall('verifyMagicLink', { accessToken: 'edelweiss', magicToken: mGen.magic_token }, 'POST')).ok, true, 'mock earlier back after undo');
+    const mClamp = await MockApi.apiCall('adminGenerateMagicLink', { adminToken: aTok, projectId: 'PRJ-M-EDEL', validityHours: 0 }, 'POST');
+    assert.strictEqual(mClamp.magic_link_validity_hours, 1, 'mock duration clamped min 1h');
     assert.strictEqual((await MockApi.apiCall('verifyClientPin', { accessToken: 'edelweiss', clientPin: '654321' }, 'POST')).ok, true, 'mock PIN still works');
     passed += 1;
   }
@@ -5051,6 +5125,12 @@ test('95. QA-06 Stage 0 attachment cache prevents cross-caller file hijacking on
     assert(devSrc3.includes("window.open('about:blank'") || devSrc3.includes('about:blank'), 'popup-safe wa.me open');
     const idx3 = read3('index.html');
     assert(idx3.includes('id="adm-magic-link-display"') && idx3.includes('id="btn-revoke-magic-link"'), 'access card magic controls');
+    assert(idx3.includes('id="btn-create-magic-link"') && idx3.includes('id="adm-magic-validity"') &&
+      idx3.includes('id="adm-magic-page"') && idx3.includes('id="adm-magic-mode"') &&
+      idx3.includes('id="adm-magic-wa-mode"'), 'manual magic link setup controls');
+    assert(devSrc3.includes('handleCreateMagicLink') && devSrc3.includes('obtainMagicLinkForWa') &&
+      devSrc3.includes('validityHours') && devSrc3.includes('replaceExisting') &&
+      devSrc3.includes("magicWaMode") && devSrc3.includes('dev.magic_manual_needed'), 'manual magic link wiring + WA manual mode');
     assert(idx3.includes('id="gate-magic-notice"') && idx3.includes('id="btn-magic-request-wa"'), 'gate expired notice markup');
     assert(idx3.includes('id="adm-magic-link-days"'), 'settings validity field');
     assert(devSrc3.includes('renderDevDocumentActions') && devSrc3.includes('adminGenerateDocumentPdf') && devSrc3.includes('adminSetDocumentSharing'), 'dev document centre wiring');
