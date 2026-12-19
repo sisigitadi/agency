@@ -7636,6 +7636,12 @@
           }, 'POST');
           if (checkAuthExpiredResponse(res)) return;
           if (res && res.ok) {
+            // Setting durasi global yang baru disimpan menang atas
+            // pilihan per proyek lama, supaya tidak bingung dua kontrol.
+            Object.keys(magicValidities).forEach(k => delete magicValidities[k]);
+            try { localStorage.removeItem(DEV_MAGIC_VALIDITY_KEY); } catch (e) {}
+            const validityEl = document.getElementById('adm-magic-validity');
+            if (validityEl) delete validityEl.dataset.projectId;
             U.applyStudioBranding(res.agency_name || agencyName, settingsPayload.AGENCY_TAGLINE);
             const nextWa = String(settingsPayload.AGENCY_WHATSAPP || '').trim();
             if (!res.studio_wa_synced && nextWa && nextWa !== prevStudioWa) {

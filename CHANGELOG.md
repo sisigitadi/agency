@@ -1,4 +1,4 @@
-## Durasi Link & Layout WA Dokumen (2026-12-19, aset `r162`, backend `2026-12-19-r123`)
+## Durasi Link & Layout WA Dokumen (2026-12-19, aset `r163`, backend `2026-12-19-r123`)
 
 - **Durasi pilihan benar-benar dipakai**: pilihan durasi di kartu Akses Portal tersimpan per proyek dan dipakai link manual maupun link otomatis tombol WhatsApp; memilih 1 hari tidak lagi kembali ke bawaan 2 hari saat Kirim WA.
 - **Layout dokumen pulih**: editor template Pengaturan kini menampilkan teks apa adanya (sebelumnya format ulang editor membuang label PDF/Portal saat simpan), template tersimpan yang terlanjur kehilangan label dikenali untuk migrasi, dan label PDF/portal dipulihkan saat pesan dibuat. Hasilnya persis empat paragraf yang disetujui. Tidak ada pesan yang dikirim otomatis.
