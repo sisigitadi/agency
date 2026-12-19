@@ -63,9 +63,20 @@
     return digits;
   }
 
+  function waTemplateHash(text) {
+    let h = 0x811c9dc5;
+    const str = String(text || '').trim();
+    for (let i = 0; i < str.length; i++) {
+      h ^= str.charCodeAt(i);
+      h = Math.imul(h, 0x01000193) >>> 0;
+    }
+    return ('0000000' + h.toString(16)).slice(-8);
+  }
+
   function resolveWaTemplates(saved) {
     const C = global.AgencyHubConfig || {};
     const defaults = C.WA_TEMPLATES_DEFAULT || {};
+    const legacyHashes = C.WA_LEGACY_TEMPLATE_HASHES || {};
     let src = saved;
     if (typeof src === 'string') {
       try { src = JSON.parse(src); } catch (e) { src = null; }
@@ -78,62 +89,73 @@
       const clean = (txt) => String(txt || '')
         .replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g, '')
         .replace(/\r\n?/g, '\n').trim().slice(0, 1200);
-      out[key] = {
-        id: clean(s.id) || (d.id || ''),
-        en: clean(s.en) || (d.en || '')
+      const pick = (raw, lang) => {
+        const text = clean(raw);
+        if (!text) return d[lang] || '';
+        // Default lama yang tersimpan ikut format personal baru;
+        // teks kustom pengembang tetap dipertahankan.
+        const legacy = (legacyHashes[key] && legacyHashes[key][lang]) || [];
+        if (legacy.indexOf(waTemplateHash(text)) >= 0) return d[lang] || '';
+        return text;
       };
+      out[key] = { id: pick(s.id, 'id'), en: pick(s.en, 'en') };
     });
     return out;
   }
 
-  // Perapih format pesan WhatsApp yang sederhana: hanya judul pertama
-  // yang tebal. Heading bagian jadi label polos bertitik dua, rincian
-  // bullet polos, link berdiri sendiri, jarak antarblok konsisten.
-  // Template lama yang kebanyakan tanda * / _ ikut dibersihkan di sini.
+  // Format WhatsApp personal: tanpa judul tebal, ringkasan, atau
+  // bullet. Tiap info jadi paragraf sendiri; label link tetap
+  // berpasangan dengan URL-nya. Template lama ikut dirapikan.
   function formatWaMessage(message) {
     const urlRe = /https?:\/\/[^\s]+/i;
     const isBoldLine = (line) => /^\*[^*\n]+\*$/.test(line || '');
-    const isBullet = (line) => /^•\s+/.test(line || '');
     const isUrl = (line) => /^https?:\/\/\S+$/i.test(line || '');
-    const isExpiry = (line) => /^_?(Link khusus untuk Anda|This link is for you only)\b/i.test(line || '');
+    const isExpiry = (line) => /^_?(Link khusus untuk Anda|Link portalnya|This link is for you only|The portal link)\b/i.test(line || '');
     const isSection = (line) => /^[A-Za-zÀ-ÿ][^:\n]{1,58}:$/.test(line || '');
+    const isDroppedSection = (line) =>
+      /^(ringkasan|summary|rincian|details|yang dibutuhkan|what is needed|langkah berikutnya|next step):$/i.test(line || '');
     const cleanLabel = (label) => String(label || '').replace(/^\*+|\*+$/g, '').replace(/:$/, '').trim();
     const stripMarks = (line) => String(line || '')
-      .replace(/\*([^\*\n]+)\*/g, '$1')
+      .replace(/\*([^*\n]+)\*/g, '$1')
       .replace(/^_([^_\n]+)_$/, '$1').trim();
-    const bulletLine = (label, value) => '• ' + cleanLabel(label) + ': ' + stripMarks(value);
+    const plainLine = (label, value) => cleanLabel(label) + ': ' + stripMarks(value);
 
+    const rawLines = String(message || '').replace(/\r\n?/g, '\n').split('\n')
+      .map(line => String(line || '').trim());
+    const hasBodyAfterTitle = rawLines.some((line, idx) => idx > 0 && line);
     const expanded = [];
-    let titleSeen = false;
-    String(message || '').replace(/\r\n?/g, '\n').split('\n').forEach(rawLine => {
-      const line = String(rawLine || '').trim();
-      if (!line) { expanded.push(''); return; }
+    rawLines.forEach((line, idx) => {
+      if (!line) return;
       if (isExpiry(line)) { expanded.push(stripMarks(line)); return; }
       if (isBoldLine(line)) {
-        const hasContent = expanded.some(x => x);
-        if (!titleSeen && !hasContent) { expanded.push(line); titleSeen = true; }
-        else expanded.push(cleanLabel(line) + ':');
+        // Judul formal di awal dibuang; sapaan personal sudah cukup.
+        if (idx === 0 && hasBodyAfterTitle) return;
+        expanded.push(cleanLabel(line) + ':');
         return;
       }
       if (isUrl(line)) { expanded.push(line); return; }
-      if (isSection(line)) { expanded.push(cleanLabel(line) + ':'); return; }
+      if (isSection(line)) {
+        if (!isDroppedSection(line)) expanded.push(cleanLabel(line) + ':');
+        return;
+      }
 
       const bullet = line.match(/^•\s+\*([^*]+?)\*:?\s+(.+)$/) || line.match(/^•\s+([^:]{1,60}):\s*(.+)$/);
       if (bullet) {
         const label = bullet[1];
         const value = bullet[2].trim();
         if (isUrl(value)) expanded.push(cleanLabel(label) + ':', value);
-        else expanded.push(bulletLine(label, value));
+        else expanded.push(plainLine(label, value));
         return;
       }
-      if (isBullet(line)) { expanded.push('• ' + stripMarks(line.replace(/^•\s+/, ''))); return; }
+      if (/^•\s+/.test(line)) { expanded.push(stripMarks(line.replace(/^•\s+/, ''))); return; }
 
       const labelled = line.match(/^([^:\n]{2,60}):\s+(.+)$/);
-      if (labelled && !/^(halo|hello)\b/i.test(labelled[1])) {
+      if (labelled && !/^(halo|hi|hello)\b/i.test(labelled[1])) {
         const label = labelled[1].trim();
         const value = labelled[2].trim();
         if (isUrl(value)) expanded.push(cleanLabel(label) + ':', value);
-        else if (!/[.!?]$/.test(label)) expanded.push(bulletLine(label, value));
+        else if (isDroppedSection(cleanLabel(label) + ':')) expanded.push(stripMarks(value));
+        else if (!/[.!?]$/.test(label)) expanded.push(plainLine(label, value));
         else expanded.push(stripMarks(line));
         return;
       }
@@ -150,38 +172,33 @@
       expanded.push(stripMarks(line));
     });
 
-    // Buang label bagian yatim (mis. label link yang URL-nya kosong),
-    // kecuali label prompt pertanyaan di akhir yang menunggu ketikan user.
+    // Buang label yatim (mis. label link yang URL-nya kosong),
+    // kecuali prompt pertanyaan di akhir yang menunggu ketikan user.
     const pruned = expanded.filter((line, idx) => {
       if (!isSection(line)) return true;
-      const next = expanded.slice(idx + 1).find(x => x);
+      const next = expanded[idx + 1] || '';
       if (!next) return /pertanyaan|question/i.test(line);
-      if (isSection(next) || isBoldLine(next)) return false;
-      if (isExpiry(next) && /(portal|dokumen|document|link|buka|open|unduh|download)/i.test(line)) return false;
+      if (isSection(next)) return false;
+      if (!isUrl(next) && /(portal|dokumen|document|link|brief|formulir|form|pembayaran|payment|proposal|pdf)/i.test(line)) return false;
+      if (isExpiry(next) && /(portal|dokumen|document|link|buka|open|unduh|download|pdf)/i.test(line)) return false;
       return true;
     });
 
-    const out = [];
-    const pushBlank = () => { if (out.length && out[out.length - 1] !== '') out.push(''); };
-    pruned.forEach(line => {
-      if (!line) { pushBlank(); return; }
-      const prev = out.length ? out[out.length - 1] : '';
-      let text = line;
-      if (isSection(prev) && /(yang dibutuhkan|what is needed|langkah berikutnya|next step)/i.test(prev)) {
-        text = text.replace(/^[a-zà-ÿ]/, ch => ch.toUpperCase());
+    // Tiap info paragraf sendiri. Label + URL (dan label PIN + nilai)
+    // tetap satu paragraf supaya link mudah dikenali.
+    const paragraphs = [];
+    for (let i = 0; i < pruned.length; i++) {
+      let text = pruned[i];
+      if (!isUrl(text)) text = text.replace(/^[a-zà-ÿ]/, ch => ch.toUpperCase());
+      const next = pruned[i + 1] || '';
+      if (isSection(text) && next && (isUrl(next) || /pin/i.test(text))) {
+        paragraphs.push(text + '\n' + next);
+        i++;
+      } else {
+        paragraphs.push(text);
       }
-      if (out.length && prev !== '') {
-        if (isSection(text) || isBoldLine(text)) pushBlank();
-        else if (isBullet(text) && !isBullet(prev) && !isSection(prev)) pushBlank();
-        else if (!isBullet(text) && isBullet(prev)) pushBlank();
-        else if (isExpiry(text)) pushBlank();
-        else if (isUrl(text) && !isSection(prev) && !isBoldLine(prev)) pushBlank();
-      }
-      out.push(text);
-    });
-    while (out.length && out[0] === '') out.shift();
-    while (out.length && out[out.length - 1] === '') out.pop();
-    return out.join('\n').replace(/\n{3,}/g, '\n\n').trim();
+    }
+    return paragraphs.join('\n\n').trim();
   }
 
   function fillWaTemplate(text, vars) {
@@ -192,10 +209,12 @@
         const key = String(name).toLowerCase();
         if (!Object.prototype.hasOwnProperty.call(v, key)) return m;
         const val = String(v[key] === undefined || v[key] === null ? '' : v[key]).trim();
-        // Baris berlabel/bullet dibuang utuh bila nilainya kosong,
-        // supaya pesan tidak menampilkan label menggantung.
+        // Baris info dibuang utuh bila nilainya kosong, supaya tidak
+        // ada label/kalimat menggantung seperti "Totalnya ."
         if (!val && /^\s*(?:•\s*)?\*?[^:{}]{1,60}:\*?\s*\{[a-z_]+\}\s*$/i.test(line)) drop = true;
         if (!val && /^\s*\{[a-z_]+\}\s*$/i.test(line)) drop = true;
+        if (!val && /^\s*(totalnya|the total is|the total was|pelunasannya|the final payment is)\s+\{[a-z_]+\}\.?\s*$/i.test(line)) drop = true;
+        if (!val && /^\s*(pdf|portal|link)\b[^:{}]*:\s*$/i.test(line)) drop = true;
         return val;
       });
       return drop ? null : filled;
@@ -2187,8 +2206,8 @@
     const when = formatDateTimeWib(expiresAtMs, en);
     if (!when) return '';
     return en
-      ? 'This link is for you only and is valid until ' + when + '. Please do not forward it.'
-      : 'Link khusus untuk Anda, berlaku sampai ' + when + '. Mohon tidak diteruskan.';
+      ? 'The portal link is valid until ' + when + '.'
+      : 'Link portalnya berlaku sampai ' + when + ' ya.';
   }
   // Template tersimpan pengembang bisa belum punya {berlaku}; baris masa
   // berlaku tetap ditempel agar klien tahu link-nya kedaluwarsa kapan.

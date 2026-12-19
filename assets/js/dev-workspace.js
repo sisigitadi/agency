@@ -1572,29 +1572,27 @@
     const agencyName = (ov.settings && ov.settings.AGENCY_NAME) || C.DEFAULT_AGENCY_NAME || 'Agency Hub Studio';
     if (isEn()) {
       return U.formatWaMessage([
-        '*PROJECT PORTAL ACCESS | ' + agencyName + '*',
-        'Hello ' + clientName + ', here is your project portal access.',
+        'Hi ' + clientName + ', here is your project portal link.',
         '',
-        'Portal link:',
+        'Project portal:',
         portalUrl,
         '',
         'Access PIN:',
         pinVal || 'Use your project access PIN',
         '',
-        'Please keep this link and PIN private.'
+        'Just message me here if you have any questions.'
       ].join('\n'));
     }
     return U.formatWaMessage([
-      '*AKSES PORTAL PROYEK | ' + agencyName + '*',
-      'Halo ' + clientName + ', berikut akses portal proyek Anda.',
+      'Halo ' + clientName + ', ini link portal proyeknya ya.',
       '',
-      'Link portal:',
+      'Portal proyek:',
       portalUrl,
       '',
       'PIN akses:',
       pinVal || 'Gunakan PIN akses proyek yang telah dibagikan',
       '',
-      'Mohon link dan PIN ini tidak diteruskan.'
+      'Kalau ada yang mau ditanyakan, chat aja ya.'
     ].join('\n'));
   }
 
@@ -1704,7 +1702,7 @@
         const tpl = waTplSettings()[ctx.tplKey] || {};
         const tplText = isEn() ? (tpl.en || tpl.id) : (tpl.id || tpl.en);
         let msg = U.fillWaTemplate(tplText, vars);
-        msg = vars.drive ? U.appendDocumentWaLines(msg, tplText, (isEn() ? 'PDF document: ' : 'Dokumen PDF: ') + vars.drive, vars.berlaku)
+        msg = vars.drive ? U.appendDocumentWaLines(msg, tplText, (isEn() ? 'Document PDF: ' : 'PDF dokumen: ') + vars.drive, vars.berlaku)
           : U.appendMagicExpiryLine(msg, tplText, vars.berlaku);
         const href = U.buildWaHref(ctx.rawWa, msg);
         setSessionMagicLink(ctx.project_id, {
@@ -2359,19 +2357,19 @@
         const invUrl = buildUrl({ invite: tok, pin: pinCode });
         const stCls = iv.status === 'USED' ? 'badge-ok' : (iv.status === 'EXPIRED' ? 'badge-err' : 'badge-dark');
         const waMsg = U.formatWaMessage(isEn()
-          ? ['*Private Project Brief Invitation*',
-             'Hello ' + (iv.prospect_name || 'there') + ', please complete your project brief below.',
+          ? ['Hi ' + (iv.prospect_name || 'there') + ', please complete your project brief here.',
              '', 'Brief link:', invUrl,
              pinCode ? '' : null,
              pinCode ? 'Invitation PIN:' : null,
-             pinCode || (hasPin ? 'Your invitation PIN is sent separately by the studio.' : null)
+             pinCode || (hasPin ? 'Your invitation PIN is sent separately.' : null),
+             '', 'Just message me here if you have any questions.'
             ].filter(x => x !== null).join('\n')
-          : ['*Undangan Brief Proyek Privat*',
-             'Halo ' + (iv.prospect_name || 'Bapak/Ibu') + ', silakan lengkapi brief proyek Anda di bawah ini.',
+          : ['Halo ' + (iv.prospect_name || 'Bapak/Ibu') + ', brief proyeknya bisa dilengkapi di sini ya.',
              '', 'Link brief:', invUrl,
              pinCode ? '' : null,
              pinCode ? 'PIN undangan:' : null,
-             pinCode || (hasPin ? 'PIN undangan dikirim terpisah oleh studio.' : null)
+             pinCode || (hasPin ? 'PIN undangannya dikirim terpisah ya.' : null),
+             '', 'Kalau ada yang mau ditanyakan, chat aja ya.'
             ].filter(x => x !== null).join('\n'));
         const waHref = U.sanitizeHttpUrl('https://wa.me/?text=' + encodeURIComponent(waMsg), false);
         return '<tr>' +
@@ -3198,7 +3196,7 @@
         const tpl = waTplSettings().document_ready || {};
         const tplText = isEn() ? (tpl.en || tpl.id) : (tpl.id || tpl.en);
         let msg = U.fillWaTemplate(tplText, vars);
-        const driveLine = (isEn() ? 'PDF document: ' : 'Dokumen PDF: ') + meta.drive_url;
+        const driveLine = (isEn() ? 'Document PDF: ' : 'PDF dokumen: ') + meta.drive_url;
         msg = U.appendDocumentWaLines(msg, tplText, driveLine, vars.berlaku);
         const href = U.buildWaHref(rawWa, msg);
         try {

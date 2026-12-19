@@ -1,3 +1,9 @@
+## Format WhatsApp Personal (2026-12-19, aset `r158`, backend `2026-12-19-r120`)
+
+- **Singkat dan personal**: semua 15 template WA ID/EN kini tanpa judul tebal, ringkasan, bullet, nomor/status formal yang tidak perlu. Tiap info punya paragraf sendiri; total, PDF, portal, dan masa berlaku link tampil terpisah; penutupnya mengajak klien chat bila ada pertanyaan.
+- **Template lama ikut berubah**: default lama yang tersimpan di Settings dikenali lewat sidik jari dan otomatis memakai teks personal baru di backend, frontend, dan mock demo. Teks kustom pengembang tetap dipertahankan.
+- Pesan akses portal, undangan brief, dan kontak WA klien memakai format yang sama. Tidak ada pesan yang dikirim otomatis.
+
 ## Magic Link Tidak Saling Mematikan (2026-12-19, aset `r157`, backend `2026-12-19-r119`)
 
 - **Penyebab link invalid**: sebelumnya satu link aktif per proyek, jadi setiap klik tombol WhatsApp membuat link baru dan mematikan link yang sudah terkirim sebelumnya. Sekarang beberapa link boleh aktif bersamaan sampai kedaluwarsa (maks 20 record, yang lama dibersihkan); link baru tidak mematikan link lama maupun sesinya.

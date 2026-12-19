@@ -2394,13 +2394,11 @@
     const subj = encodeURIComponent('[' + (data.agency_name || C.DEFAULT_AGENCY_NAME) + '] ' + (data.project_id || '') + ' - ' + (data.client_name || ''));
     const mailHref = email ? ('mailto:' + email + '?subject=' + subj) : '';
     const waMsg = U.formatWaMessage([
-      en ? '*Project Question*' : '*Pertanyaan Proyek*',
-      (en ? 'Hello ' : 'Halo ') + (data.agency_name || C.DEFAULT_AGENCY_NAME) +
+      (en ? 'Hi ' : 'Halo ') + (data.agency_name || C.DEFAULT_AGENCY_NAME) +
         (data.client_name ? ((en ? ', I am ' : ', saya ') + data.client_name) : '') +
-        ((data.brand_name || data.client_name) ? ((en ? ' from the ' : ' dari proyek ') + (data.brand_name || data.client_name) + '.') : '.'),
+        ((data.brand_name || data.client_name) ? ((en ? ' from ' : ' dari ') + (data.brand_name || data.client_name) + '.') : '.'),
       '',
-      en ? 'Summary:' : 'Ringkasan:',
-      '• ' + (en ? 'Project number: ' : 'Nomor proyek: ') + (data.project_id || '-'),
+      en ? 'I have a question about the project.' : 'Saya mau tanya soal proyeknya.',
       '',
       en ? 'My question:' : 'Pertanyaan saya:'
     ].join('\n'));

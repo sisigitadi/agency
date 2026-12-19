@@ -124,65 +124,333 @@ window.AgencyHubConfig = {
 ],
   WA_TEMPLATES_DEFAULT: {
         "lead_response": {
-              "id": "*Permintaan Proyek Diterima*\nHalo {nama}, permintaan {proyek} sudah kami terima.\n\nRingkasan:\n• Nomor: {nomor}\n• Status: {status}\n\nLangkah berikutnya:\n{aksi}\n\nKami kabari maks. {sla} hari kerja.\n\nPortal proyek:\n{portal}",
-              "en": "*Project Request Received*\nHello {nama}, we received your {proyek} request.\n\nSummary:\n• Number: {nomor}\n• Status: {status}\n\nNext step:\n{aksi}\n\nWe will update you within {sla} business day(s).\n\nProject portal:\n{portal}"
+              "id": "Halo {nama}, permintaan {proyek} sudah saya terima.\n\n{aksi}.\n\nSaya kabari lagi maks. {sla} hari kerja ya.\n\nPortal proyek:\n{portal}\n\nKalau ada yang mau ditanyakan, chat aja ya.",
+              "en": "Hi {nama}, I have received your {proyek} request.\n\n{aksi}.\n\nI will update you within {sla} business day(s).\n\nProject portal:\n{portal}\n\nJust message me here if you have any questions."
         },
         "proposal_ready": {
-              "id": "*Proposal Siap Ditinjau*\nHalo {nama}, proposal {proyek} siap ditinjau.\n\nRingkasan:\n• Nomor: {nomor}\n• Batas: {batas}\n\nYang dibutuhkan:\n{aksi}\n\nProposal berlaku {validitas} hari.\n\nBuka proposal:\n{portal}\n\n{berlaku}",
-              "en": "*Proposal Ready to Review*\nHello {nama}, the {proyek} proposal is ready.\n\nSummary:\n• Number: {nomor}\n• Deadline: {batas}\n\nWhat is needed:\n{aksi}\n\nValid for {validitas} days.\n\nOpen proposal:\n{portal}\n\n{berlaku}"
+              "id": "Halo {nama}, proposal {proyek} sudah siap.\n\n{aksi} ya.\n\nBatasnya: {batas}\n\nPortal proposal:\n{portal}\n\n{berlaku}\n\nKalau ada yang mau ditanyakan, chat aja ya.",
+              "en": "Hi {nama}, the {proyek} proposal is ready.\n\n{aksi}.\n\nDeadline: {batas}\n\nProposal portal:\n{portal}\n\n{berlaku}\n\nJust message me here if you have any questions."
         },
         "dp_invoice": {
-              "id": "*Tagihan {proyek}*\nHalo {nama}, berikut tagihannya.\n\nRincian:\n• No. invoice: {nomor}\n• Total: {total}\n• Jatuh tempo: {batas}\n• Transfer ke: {bank}\n\nYang dibutuhkan:\n{aksi}\n\nBuka pembayaran:\n{portal}\n\n{berlaku}",
-              "en": "*Invoice for {proyek}*\nHello {nama}, here is your invoice.\n\nDetails:\n• Invoice no.: {nomor}\n• Total: {total}\n• Due date: {batas}\n• Transfer to: {bank}\n\nWhat is needed:\n{aksi}\n\nOpen payment:\n{portal}\n\n{berlaku}"
+              "id": "Halo {nama}, invoice {proyek} sudah siap.\n\nTotalnya {total}.\n\nJatuh tempo: {batas}\n\nTransfer ke: {bank}\n\nPortal pembayaran:\n{portal}\n\n{berlaku}\n\nKalau ada yang mau ditanyakan, chat aja ya.",
+              "en": "Hi {nama}, the {proyek} invoice is ready.\n\nThe total is {total}.\n\nDue date: {batas}\n\nTransfer to: {bank}\n\nPayment portal:\n{portal}\n\n{berlaku}\n\nJust message me here if you have any questions."
         },
         "payment_verified": {
-              "id": "*Pembayaran Terverifikasi*\nHalo {nama}, pembayaran {proyek} sudah terverifikasi. Terima kasih.\n\nRingkasan:\n• No. invoice: {nomor}\n• Jumlah: {total}\n\nLangkah berikutnya:\n{aksi}\n\nPortal proyek:\n{portal}",
-              "en": "*Payment Verified*\nHello {nama}, your {proyek} payment is verified. Thank you.\n\nSummary:\n• Invoice no.: {nomor}\n• Amount: {total}\n\nNext step:\n{aksi}\n\nProject portal:\n{portal}"
+              "id": "Halo {nama}, pembayaran {proyek} sudah saya terima. Terima kasih ya.\n\nTotalnya {total}.\n\nSaya lanjutkan ke tahap berikutnya.\n\nPortal proyek:\n{portal}\n\nKalau ada yang mau ditanyakan, chat aja ya.",
+              "en": "Hi {nama}, I have received your {proyek} payment. Thank you.\n\nThe total was {total}.\n\nI will continue to the next stage.\n\nProject portal:\n{portal}\n\nJust message me here if you have any questions."
         },
         "data_needed": {
-              "id": "*Data dan Materi Dibutuhkan*\nHalo {nama}, data {proyek} sudah bisa dilengkapi.\n\nRingkasan:\n• Nomor proyek: {nomor}\n• Batas: {batas}\n\nYang dibutuhkan:\n{aksi}\n\nKami tinjau maks. {sla} hari kerja setelah lengkap.\n\nBuka formulir:\n{portal}\n\n{berlaku}",
-              "en": "*Data and Materials Needed*\nHello {nama}, you can now complete the {proyek} data.\n\nSummary:\n• Project number: {nomor}\n• Deadline: {batas}\n\nWhat is needed:\n{aksi}\n\nWe review within {sla} business day(s) once complete.\n\nOpen form:\n{portal}\n\n{berlaku}"
+              "id": "Halo {nama}, data {proyek} sudah bisa dilengkapi ya.\n\nBatasnya: {batas}\n\nPortal formulir:\n{portal}\n\n{berlaku}\n\nKalau ada yang mau ditanyakan, chat aja ya.",
+              "en": "Hi {nama}, you can now complete the {proyek} data.\n\nDeadline: {batas}\n\nForm portal:\n{portal}\n\n{berlaku}\n\nJust message me here if you have any questions."
         },
         "progress_milestone": {
-              "id": "*Update Progres {proyek}*\nHalo {nama}, berikut progresnya.\n\nRingkasan:\n• Tahap: {tahap}\n• Status: {status}\n• Batas: {batas}\n\nYang dibutuhkan:\n{aksi}\n\nBuka progres:\n{portal}\n\n{berlaku}",
-              "en": "*Progress Update: {proyek}*\nHello {nama}, here is the progress.\n\nSummary:\n• Stage: {tahap}\n• Status: {status}\n• Deadline: {batas}\n\nWhat is needed:\n{aksi}\n\nOpen progress:\n{portal}\n\n{berlaku}"
+              "id": "Halo {nama}, progres {proyek} sekarang di tahap {tahap}.\n\nPortal proyek:\n{portal}\n\n{berlaku}\n\nKalau ada yang mau ditanyakan, chat aja ya.",
+              "en": "Hi {nama}, {proyek} is now at the {tahap} stage.\n\nProject portal:\n{portal}\n\n{berlaku}\n\nJust message me here if you have any questions."
         },
         "completion": {
-              "id": "*Penyelesaian {proyek}*\nHalo {nama}, proyek sudah tahap penyelesaian.\n\nRingkasan:\n• Pelunasan: {total}\n• Jatuh tempo: {batas}\n\nYang dibutuhkan:\n{aksi}\n\nBuka penyelesaian:\n{portal}\n\n{berlaku}",
-              "en": "*Completion: {proyek}*\nHello {nama}, the project is at completion stage.\n\nSummary:\n• Final payment: {total}\n• Due date: {batas}\n\nWhat is needed:\n{aksi}\n\nOpen completion:\n{portal}\n\n{berlaku}"
+              "id": "Halo {nama}, {proyek} sudah masuk tahap penyelesaian.\n\nPelunasannya {total}.\n\nJatuh tempo: {batas}\n\nPortal proyek:\n{portal}\n\n{berlaku}\n\nKalau ada yang mau ditanyakan, chat aja ya.",
+              "en": "Hi {nama}, {proyek} is now at the completion stage.\n\nThe final payment is {total}.\n\nDue date: {batas}\n\nProject portal:\n{portal}\n\n{berlaku}\n\nJust message me here if you have any questions."
         },
         "event_reminder": {
-              "id": "*Pengingat Jadwal {proyek}*\nHalo {nama}, berikut jadwalnya.\n\nRingkasan:\n• Tanggal: {batas}\n• Status: {status}\n\nYang dibutuhkan:\nMohon konfirmasi {aksi}.\n\nBuka jadwal:\n{portal}\n\n{berlaku}",
-              "en": "*Schedule Reminder: {proyek}*\nHello {nama}, here is the schedule.\n\nSummary:\n• Date: {batas}\n• Status: {status}\n\nWhat is needed:\nPlease confirm {aksi}.\n\nOpen schedule:\n{portal}\n\n{berlaku}"
+              "id": "Halo {nama}, pengingat jadwal {proyek} ya.\n\nTanggalnya: {batas}\n\nMohon konfirmasi lewat chat ini ya.\n\nPortal proyek:\n{portal}\n\n{berlaku}",
+              "en": "Hi {nama}, a quick reminder about the {proyek} schedule.\n\nDate: {batas}\n\nPlease confirm in this chat.\n\nProject portal:\n{portal}\n\n{berlaku}"
         },
         "document_ready": {
-              "id": "*Dokumen {dokumen} Siap*\nHalo {nama}, dokumen {proyek} sudah siap.\n\nRingkasan:\n• Nomor: {nomor}\n• Total: {total}\n• Batas: {batas}\n\nYang dibutuhkan:\n{aksi}\n\nUnduh PDF:\n{drive}\n\nBuka portal:\n{portal}\n\n{berlaku}",
-              "en": "*{dokumen} Document Ready*\nHello {nama}, the {proyek} document is ready.\n\nSummary:\n• Number: {nomor}\n• Total: {total}\n• Deadline: {batas}\n\nWhat is needed:\n{aksi}\n\nDownload PDF:\n{drive}\n\nOpen portal:\n{portal}\n\n{berlaku}"
+              "id": "Halo {nama}, {dokumen} {proyek} sudah siap.\n\nTotalnya {total}.\n\nPDF {dokumen}:\n{drive}\n\nPortal proyek:\n{portal}\n\n{berlaku}\n\nKalau ada yang mau ditanyakan, chat aja ya.",
+              "en": "Hi {nama}, the {proyek} {dokumen} is ready.\n\nThe total is {total}.\n\n{dokumen} PDF:\n{drive}\n\nProject portal:\n{portal}\n\n{berlaku}\n\nJust message me here if you have any questions."
         },
         "client_proposal_question": {
-              "id": "*Pertanyaan Proposal*\nHalo {studio}, saya {nama} dari {proyek}.\n\nRingkasan:\n• Nomor: {nomor}\n• Status: {status}\n\nPertanyaan saya:\n",
-              "en": "*Proposal Question*\nHello {studio}, I am {nama} from {proyek}.\n\nSummary:\n• Number: {nomor}\n• Status: {status}\n\nMy question:\n"
+              "id": "Halo {studio}, saya {nama} dari {proyek}.\n\nSaya mau tanya soal proposalnya.\n\nPertanyaan saya:\n",
+              "en": "Hi {studio}, I am {nama} from {proyek}.\n\nI have a question about the proposal.\n\nMy question:\n"
         },
         "client_payment_proof": {
-              "id": "*Bukti Pembayaran Terkirim*\nHalo {studio}, saya {nama} dari {proyek}.\n\nRingkasan:\n• No. invoice: {nomor}\n• Jumlah: {total}\n\nBukti sudah terkirim via portal. Mohon diverifikasi, terima kasih.",
-              "en": "*Payment Proof Sent*\nHello {studio}, I am {nama} from {proyek}.\n\nSummary:\n• Invoice no.: {nomor}\n• Amount: {total}\n\nProof sent via portal. Please verify, thank you."
+              "id": "Halo {studio}, saya {nama} dari {proyek}.\n\nBukti pembayarannya sudah saya kirim di portal.\n\nTotalnya {total}.\n\nMohon dicek ya, terima kasih.",
+              "en": "Hi {studio}, I am {nama} from {proyek}.\n\nI have sent the payment proof in the portal.\n\nThe total was {total}.\n\nPlease check it, thank you."
         },
         "client_data_submitted": {
-              "id": "*Data Terkirim*\nHalo {studio}, saya {nama} dari {proyek}.\n\nRingkasan:\n• Nomor proyek: {nomor}\n• Status: {status}\n\nData sudah terkirim via portal. Mohon ditinjau, terima kasih.",
-              "en": "*Data Submitted*\nHello {studio}, I am {nama} from {proyek}.\n\nSummary:\n• Project number: {nomor}\n• Status: {status}\n\nData sent via portal. Please review, thank you."
+              "id": "Halo {studio}, saya {nama} dari {proyek}.\n\nDatanya sudah saya kirim di portal.\n\nMohon dicek ya, terima kasih.",
+              "en": "Hi {studio}, I am {nama} from {proyek}.\n\nI have sent the data in the portal.\n\nPlease check it, thank you."
         },
         "client_progress_question": {
-              "id": "*Pertanyaan Progres*\nHalo {studio}, saya {nama} dari {proyek}.\n\nRingkasan:\n• Tahap: {tahap}\n• Status: {status}\n\nPertanyaan saya:\n",
-              "en": "*Progress Question*\nHello {studio}, I am {nama} from {proyek}.\n\nSummary:\n• Stage: {tahap}\n• Status: {status}\n\nMy question:\n"
+              "id": "Halo {studio}, saya {nama} dari {proyek}.\n\nSaya mau tanya soal progresnya.\n\nPertanyaan saya:\n",
+              "en": "Hi {studio}, I am {nama} from {proyek}.\n\nI have a question about the progress.\n\nMy question:\n"
         },
         "client_magic_link_request": {
-              "id": "*Minta Link Portal Baru*\nHalo {studio}, saya {nama} dari {proyek}.\n\nRingkasan:\n• Nomor proyek: {nomor}\n\nLink saya kedaluwarsa. Mohon kirim link baru, terima kasih.",
-              "en": "*New Portal Link Request*\nHello {studio}, I am {nama} from {proyek}.\n\nSummary:\n• Project number: {nomor}\n\nMy link expired. Please send a new one, thank you."
+              "id": "Halo {studio}, saya {nama} dari {proyek}.\n\nLink portal saya sudah tidak berlaku.\n\nMohon kirim link baru ya, terima kasih.",
+              "en": "Hi {studio}, I am {nama} from {proyek}.\n\nMy portal link no longer works.\n\nPlease send me a new link, thank you."
         },
         "client_completion_confirmation": {
-              "id": "*Konfirmasi Pelunasan*\nHalo {studio}, saya {nama} dari {proyek}.\n\nRingkasan:\n• Status: {status}\n• Pelunasan: {total}\n\nMohon konfirmasi penyelesaian/pelunasannya, terima kasih.",
-              "en": "*Final Payment Confirmation*\nHello {studio}, I am {nama} from {proyek}.\n\nSummary:\n• Status: {status}\n• Final payment: {total}\n\nPlease confirm completion/final payment, thank you."
+              "id": "Halo {studio}, saya {nama} dari {proyek}.\n\nPelunasannya {total}.\n\nMohon konfirmasi ya, terima kasih.",
+              "en": "Hi {studio}, I am {nama} from {proyek}.\n\nThe final payment is {total}.\n\nPlease confirm, thank you."
         }
+  },
+
+  // Sidik jari default WA lama (formal/ringkasan/bullet). Template
+  // tersimpan yang persis default lama otomatis memakai teks personal
+  // baru; teks kustom pengembang tetap dipertahankan.
+  WA_LEGACY_TEMPLATE_HASHES: {
+    "lead_response": {
+      "id": [
+        "316592a0",
+        "412e07d5",
+        "6a5bec85",
+        "aaa2d16e",
+        "c2fe1fcf"
+      ],
+      "en": [
+        "18703de7",
+        "3581e631",
+        "8e46d8cf",
+        "a6526f3e",
+        "c34e41ec"
+      ]
+    },
+    "proposal_ready": {
+      "id": [
+        "40929308",
+        "82e4fd37",
+        "8f446350",
+        "94371bf8",
+        "a49466a0",
+        "c286e598",
+        "f898c437"
+      ],
+      "en": [
+        "3156e164",
+        "474d1f86",
+        "96a4f30d",
+        "99c5ec2f",
+        "adeb889f",
+        "b817da4b",
+        "e59a88ad"
+      ]
+    },
+    "dp_invoice": {
+      "id": [
+        "23ac86a0",
+        "3c4d0447",
+        "681d66a6",
+        "73824462",
+        "864d316b",
+        "9f74d9c6",
+        "d49d9b13"
+      ],
+      "en": [
+        "084027ee",
+        "51f5c888",
+        "764a6b47",
+        "899b0b51",
+        "a39b8623",
+        "ab8a8e70",
+        "b2220490"
+      ]
+    },
+    "payment_verified": {
+      "id": [
+        "442f2045",
+        "5e8ddb42",
+        "65b778a5",
+        "81916904",
+        "8b0eff07"
+      ],
+      "en": [
+        "0001a44f",
+        "0a72a36a",
+        "8123b9ff",
+        "e7492d84",
+        "fcb6c79f"
+      ]
+    },
+    "data_needed": {
+      "id": [
+        "0c54903f",
+        "34869618",
+        "424d8a1a",
+        "443d5473",
+        "82652e77",
+        "a20e066f",
+        "ff4cf75d"
+      ],
+      "en": [
+        "0310649b",
+        "2e05b08a",
+        "6de16745",
+        "a3cc435f",
+        "a812000b",
+        "f9ad7585",
+        "fe29d044"
+      ]
+    },
+    "progress_milestone": {
+      "id": [
+        "135e057c",
+        "2d875c4f",
+        "3b9d5e6c",
+        "4130aba1",
+        "5646ad7d",
+        "8cd6e2c7",
+        "9bbf8fc8"
+      ],
+      "en": [
+        "15ebdfaa",
+        "628ec77f",
+        "6a747dd3",
+        "724c1874",
+        "77a5dc95",
+        "7b9b0449",
+        "ae255907"
+      ]
+    },
+    "completion": {
+      "id": [
+        "2823710a",
+        "3607f77b",
+        "63c0249c",
+        "81e9b75a",
+        "b7c22f3f",
+        "f4813ef7",
+        "fc06210a"
+      ],
+      "en": [
+        "15c280bc",
+        "519a1d19",
+        "9ef13da2",
+        "a8dcbedb",
+        "a8e27993",
+        "e0eaee3b",
+        "f31638e9"
+      ]
+    },
+    "event_reminder": {
+      "id": [
+        "14cd7828",
+        "3f8c9a85",
+        "4718edfc",
+        "4e0515cc",
+        "5ff7f21a",
+        "b887d0d3",
+        "f195e258"
+      ],
+      "en": [
+        "07609aa6",
+        "2591526a",
+        "368588cd",
+        "47b2542f",
+        "a25fc583",
+        "a35fdd52",
+        "ea41582b"
+      ]
+    },
+    "client_proposal_question": {
+      "id": [
+        "085f6287",
+        "41afcf74",
+        "6317d626",
+        "c5e4c1db",
+        "fd8f77f6"
+      ],
+      "en": [
+        "3ed4b2b1",
+        "53ffff43",
+        "91970be7",
+        "d722f10d",
+        "e8b49db5"
+      ]
+    },
+    "client_payment_proof": {
+      "id": [
+        "57a148d3",
+        "807624f4",
+        "b4d7566e",
+        "ef4edce5",
+        "f9d68e5a"
+      ],
+      "en": [
+        "2c75ed65",
+        "619707c6",
+        "794519da",
+        "7f4b84ab",
+        "a50007fa"
+      ]
+    },
+    "client_data_submitted": {
+      "id": [
+        "17d7b116",
+        "34dcf252",
+        "727cc6d4",
+        "c12b765c",
+        "ea32977e"
+      ],
+      "en": [
+        "3d1f98b7",
+        "754e5522",
+        "b1564a02",
+        "e14c96e1",
+        "e6c3848a"
+      ]
+    },
+    "client_progress_question": {
+      "id": [
+        "247bd272",
+        "31851d25",
+        "3ff4acdf",
+        "76b0b094",
+        "a0eaa3bc"
+      ],
+      "en": [
+        "03b76758",
+        "257aa934",
+        "2e1bd5b2",
+        "6ccf28a9",
+        "85601139"
+      ]
+    },
+    "client_completion_confirmation": {
+      "id": [
+        "7b2c0599",
+        "83ab2f9f",
+        "8b2ead18",
+        "b6264b70",
+        "e259fdab"
+      ],
+      "en": [
+        "0f6f2206",
+        "2b258c44",
+        "807b74f3",
+        "ab0f93db",
+        "e4790bc0"
+      ]
+    },
+    "document_ready": {
+      "id": [
+        "29a8d844",
+        "380ff3f3",
+        "447f49f5",
+        "67fe9134",
+        "cd373741"
+      ],
+      "en": [
+        "2c9d5cc0",
+        "372455e5",
+        "5532b217",
+        "5e33e3f4",
+        "9471661a"
+      ]
+    },
+    "client_magic_link_request": {
+      "id": [
+        "aca569aa",
+        "bcf8b945",
+        "e73ce61f",
+        "f46ef565"
+      ],
+      "en": [
+        "07bfb260",
+        "57cfe61a",
+        "7e3fd254",
+        "7f77d3f4"
+      ]
+    }
   },
 
   PAGES: [

@@ -3989,7 +3989,7 @@ test('95. QA-06 Stage 0 attachment cache prevents cross-caller file hijacking on
   // invite session + PINV2 storage. Brief forwarding asserted above stays.
   const sha = (x) => crypto.createHash('sha256').update(String(x), 'utf8').digest('hex');
   assert(backendGs.includes('const DEFAULT_CLIENT_SESSION_MAX_HOURS = 12'), 'session hours default 12, editable in settings');
-  assert(backendGs.includes("const BACKEND_REVISION = '2026-12-19-r119'"));
+  assert(backendGs.includes("const BACKEND_REVISION = '2026-12-19-r120'"));
   assert(backendGs.includes('function authorizeAgencyHubDriveSharing()'), 'drive sharing auth helper present');
   assert(backendGs.includes('sharingErrorMessage_(err, diag)'), 'clear sharing-denied message with diagnostics');
   assert(backendGs.includes('DriveApp.createFile(pdfBlob)'), 'PDF created in script owner root before sharing');
@@ -4334,25 +4334,35 @@ test('95. QA-06 Stage 0 attachment cache prevents cross-caller file hijacking on
     assert.strictEqual(U2.normalizeWaDigits('81234567890'), '6281234567890');
     const filled = U2.fillWaTemplate('Halo {nama}\nPortal: {portal}\nStatus: {status}',
       { nama: 'Budi', portal: '', status: 'Baru' });
-    assert.strictEqual(filled, 'Halo Budi\n\n• Status: Baru', 'empty labelled line dropped + plain bullet spacing');
+    assert.strictEqual(filled, 'Halo Budi\n\nStatus: Baru', 'empty labelled line dropped + paragraph spacing');
     assert(U2.buildWaHref('081234567890', 'Halo dunia').startsWith('https://wa.me/6281234567890?text=Halo%20dunia'));
     assert.strictEqual(U2.buildWaHref('123', 'x'), '', 'invalid number yields no link');
-    // WA formatting r155: simple — only the title is bold, section
-    // labels and bullets are plain, links on their own line.
+    // WA formatting r158: personal and short — no bold title,
+    // summary, or bullets; each detail gets its own paragraph.
     const waVars = { nama: 'Budi', studio: 'Agency Hub Studio', proyek: 'Croosfaith Devotion',
       nomor: 'INV-202612-007-PL50', tahap: 'Tagihan & Pembayaran', status: 'Menunggu pembayaran',
       total: 'Rp1.000.000', batas: '23 Des 2026', bank: 'BCA 1234567890 a.n. Sigit',
       aksi: 'silakan transfer lalu unggah bukti bayar di portal',
       portal: 'https://agency.sigitadi.id/?croosfaith&k=abc', sla: 1, validitas: 14,
       dokumen: 'Invoice', drive: 'https://drive.google.com/file/d/x/view',
-      berlaku: 'Link khusus untuk Anda, berlaku sampai 21 Des 2026 pukul 09.00 WIB. Mohon tidak diteruskan.' };
+      berlaku: 'Link portalnya berlaku sampai 21 Des 2026 pukul 09.00 WIB ya.' };
     WA_KEYS.forEach(k => {
       ['id', 'en'].forEach(lang => {
         const msg = U2.fillWaTemplate(cfgDefaults[k][lang], waVars);
-        assert(/^\*[^*]+\*/.test(msg), 'WA heading: ' + k + ' ' + lang);
-        assert(msg.includes('\n\n'), 'WA blank-line blocks: ' + k + ' ' + lang);
-        assert(msg.includes('\n• '), 'WA bullets: ' + k + ' ' + lang);
-        assert.strictEqual((msg.match(/\*/g) || []).length, 2, 'WA only title bold: ' + k + ' ' + lang);
+        assert(/^(Halo|Hi) /.test(msg), 'WA personal greeting: ' + k + ' ' + lang);
+        assert(msg.includes('\n\n'), 'WA paragraph blocks: ' + k + ' ' + lang);
+        assert(!msg.includes('•') && !/^(Ringkasan|Summary|Rincian|Details):/m.test(msg),
+          'WA no summary/bullets: ' + k + ' ' + lang);
+        assert(!msg.includes('*'), 'WA no bold title: ' + k + ' ' + lang);
+        if (!k.startsWith('client_') && k !== 'event_reminder') {
+          assert(msg.includes(lang === 'id' ? 'chat aja ya' : 'message me here'),
+            'WA invite chat: ' + k + ' ' + lang);
+        }
+        msg.split('\n\n').forEach(block => {
+          const lines = block.split('\n');
+          assert(lines.length === 1 || (lines.length === 2 && /^https?:\/\//.test(lines[1])),
+            'WA each info own paragraph: ' + k + ' ' + lang + ' ' + block);
+        });
         assert(msg.length < 520, 'WA concise one-read: ' + k + ' ' + lang + ' ' + msg.length);
         assert(!msg.includes('_Link khusus') && !msg.includes('_This link'), 'WA expiry plain: ' + k + ' ' + lang);
         assert(!/\n{3,}/.test(msg), 'WA no stacked blanks: ' + k + ' ' + lang);
@@ -4364,10 +4374,25 @@ test('95. QA-06 Stage 0 attachment cache prevents cross-caller file hijacking on
     });
     const oldDense = U2.fillWaTemplate(
       'Halo {nama}, berikut tagihan {proyek}.\nTahap: {tahap}\nTotal: {total}\nYang dibutuhkan: {aksi}\nBuka halaman: {portal}\n{berlaku}', waVars);
-    assert(oldDense.includes('\n\n• Tahap:') && oldDense.includes('\n\nBuka halaman:\nhttps://'),
-      'saved dense template auto-formatted plain');
-    assert(!oldDense.includes('*'), 'saved dense template asterisks stripped');
-    assert(oldDense.includes('\n\nLink khusus untuk Anda'), 'expiry note separated plain');
+    assert(oldDense.includes('\n\nTahap:') && oldDense.includes('\n\nBuka halaman:\nhttps://'),
+      'saved dense template auto-formatted as paragraphs');
+    assert(!oldDense.includes('*') && !oldDense.includes('•') && !oldDense.includes('Yang dibutuhkan'),
+      'saved dense template formal marks stripped');
+    assert(oldDense.includes('\n\nLink portalnya berlaku'), 'expiry note separated plain');
+    const docMsg = U2.fillWaTemplate(cfgDefaults.document_ready.id, waVars);
+    assert(docMsg.startsWith('Halo Budi, Invoice Croosfaith Devotion sudah siap.\n\nTotalnya Rp1.000.000.'),
+      'approved personal document opening');
+    assert(docMsg.includes('\n\nPDF Invoice:\nhttps://drive.google.com/file/d/x/view\n\nPortal proyek:\nhttps://'),
+      'PDF and portal links separate paragraphs');
+    assert(docMsg.endsWith('Kalau ada yang mau ditanyakan, chat aja ya.'), 'document invite chat');
+    // Saved exact legacy defaults migrate; custom text is preserved.
+    const legacyDoc = '*Dokumen {dokumen} Siap*\nHalo {nama}, dokumen {proyek} sudah siap.\n\nRingkasan:\n• Nomor: {nomor}\n• Total: {total}\n• Batas: {batas}\n\nYang dibutuhkan:\n{aksi}\n\nUnduh PDF:\n{drive}\n\nBuka portal:\n{portal}\n\n{berlaku}';
+    assert.strictEqual(U2.resolveWaTemplates({ document_ready: { id: legacyDoc } }).document_ready.id,
+      cfgDefaults.document_ready.id, 'frontend legacy default migrates');
+    assert.strictEqual(ctx.resolveWaTemplates_(JSON.stringify({ document_ready: { id: legacyDoc } })).document_ready.id,
+      cfgDefaults.document_ready.id, 'backend legacy default migrates');
+    assert.strictEqual(U2.resolveWaTemplates({ document_ready: { id: 'Halo {nama}, ini teks kustom saya.' } }).document_ready.id,
+      'Halo {nama}, ini teks kustom saya.', 'custom WA text preserved');
     const emptyLink = U2.fillWaTemplate(cfgDefaults.lead_response.id,
       Object.assign({}, waVars, { portal: '', batas: '' }));
     assert(!emptyLink.includes('Portal proyek'),
@@ -4847,7 +4872,7 @@ test('95. QA-06 Stage 0 attachment cache prevents cross-caller file hijacking on
     const expMs = Date.UTC(2026, 11, 18, 2, 0, 0); // 09.00 WIB
     assert.strictEqual(U3.formatDateTimeWib(expMs, false), '18 Des 2026 pukul 09.00 WIB');
     assert.strictEqual(U3.formatDateTimeWib(expMs, true), '18 Dec 2026 at 09:00 WIB');
-    assert.strictEqual(U3.magicExpiryLine(expMs, false), 'Link khusus untuk Anda, berlaku sampai 18 Des 2026 pukul 09.00 WIB. Mohon tidak diteruskan.');
+    assert.strictEqual(U3.magicExpiryLine(expMs, false), 'Link portalnya berlaku sampai 18 Des 2026 pukul 09.00 WIB ya.');
     assert(U3.magicExpiryLine(expMs, true).includes('valid until 18 Dec 2026 at 09:00 WIB'));
     const tplWith = 'Halo {nama}\nBuka: {portal}\n{berlaku}';
     const filledWith = U3.fillWaTemplate(tplWith, { nama: 'Budi', portal: 'https://x/?k=1', berlaku: U3.magicExpiryLine(expMs, false) });
@@ -4855,7 +4880,7 @@ test('95. QA-06 Stage 0 attachment cache prevents cross-caller file hijacking on
     assert.strictEqual(U3.appendMagicExpiryLine(filledWith, tplWith, U3.magicExpiryLine(expMs, false)), filledWith, 'no double expiry line');
     const tplSavedOld = 'Halo {nama}, buka {portal}';
     const appended = U3.appendMagicExpiryLine('Halo Budi, buka https://x/', tplSavedOld, U3.magicExpiryLine(expMs, false));
-    assert(appended.endsWith('Mohon tidak diteruskan.') && appended.includes('\n\nLink khusus'), 'saved template without berlaku gets separated plain expiry appended');
+    assert(appended.endsWith('WIB ya.') && appended.includes('\n\nLink portalnya'), 'saved template without berlaku gets separated plain expiry appended');
     assert.strictEqual(U3.clientNumbers({}).magic_link_validity_days, 2, 'frontend default 2');
     assert.strictEqual(U3.clientNumbers({ MAGIC_LINK_VALIDITY_DAYS: 999 }).magic_link_validity_days, 30, 'frontend clamp 30');
     assert.strictEqual(U3.clientNumbers({ magic_link_validity_days: 0 }).magic_link_validity_days, 2, 'frontend invalid -> default');
