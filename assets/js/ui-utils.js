@@ -86,6 +86,95 @@
     return out;
   }
 
+  // Perapih format pesan WhatsApp: judul tebal, rincian bullet,
+  // link selalu berdiri sendiri, dan jarak antarblok konsisten.
+  // Berlaku juga untuk template lama yang tersimpan di Pengaturan,
+  // jadi teks padat lama tidak lagi tampil menumpuk saat dikirim.
+  function formatWaMessage(message) {
+    const urlRe = /https?:\/\/[^\s]+/i;
+    const isHeading = (line) => /^\*[^*\n]+\*$/.test(line || '');
+    const isBullet = (line) => /^•\s+/.test(line || '');
+    const isUrl = (line) => /^https?:\/\/\S+$/i.test(line || '');
+    const isExpiry = (line) => /^_?(Link khusus untuk Anda|This link is for you only)\b/i.test(line || '');
+    const cleanLabel = (label) => String(label || '').replace(/^\*+|\*+$/g, '').replace(/:$/, '').trim();
+    const bulletLine = (label, value) => '• *' + cleanLabel(label) + ':* ' + String(value || '').trim();
+
+    const expanded = [];
+    String(message || '').replace(/\r\n?/g, '\n').split('\n').forEach(rawLine => {
+      const line = String(rawLine || '').trim();
+      if (!line) { expanded.push(''); return; }
+      if (isExpiry(line)) {
+        expanded.push(line.startsWith('_') && line.endsWith('_') ? line : '_' + line.replace(/^_+|_+$/g, '') + '_');
+        return;
+      }
+      if (isHeading(line) || isUrl(line)) { expanded.push(line); return; }
+
+      const bullet = line.match(/^•\s+(?:\*([^*]+?)\*|([^:]{1,60})):\s*(.+)$/);
+      if (bullet) {
+        const label = bullet[1] || bullet[2];
+        const value = bullet[3].trim();
+        if (isUrl(value)) expanded.push('*' + cleanLabel(label) + '*', value);
+        else expanded.push(bulletLine(label, value));
+        return;
+      }
+      if (isBullet(line)) { expanded.push(line); return; }
+
+      const labelled = line.match(/^([^:\n]{2,60}):\s+(.+)$/);
+      if (labelled && !/^(halo|hello)\b/i.test(labelled[1])) {
+        const label = labelled[1].trim();
+        const value = labelled[2].trim();
+        if (isUrl(value)) expanded.push('*' + cleanLabel(label) + '*', value);
+        else if (!/[.!?]$/.test(label)) expanded.push(bulletLine(label, value));
+        else expanded.push(line);
+        return;
+      }
+
+      const urlMatch = line.match(urlRe);
+      if (urlMatch) {
+        const before = line.slice(0, urlMatch.index).trim().replace(/[:\-–—]\s*$/, '').trim();
+        const after = line.slice(urlMatch.index + urlMatch[0].length).trim();
+        if (before) expanded.push(before.length <= 60 && !/[.!?]$/.test(before) ? '*' + cleanLabel(before) + '*' : before);
+        expanded.push(urlMatch[0]);
+        if (after) expanded.push(after);
+        return;
+      }
+      expanded.push(line);
+    });
+
+    // Buang judul yatim (mis. judul link yang URL-nya kosong), kecuali
+    // judul prompt pertanyaan di akhir yang memang menunggu ketikan user.
+    const pruned = expanded.filter((line, idx) => {
+      if (!isHeading(line)) return true;
+      const next = expanded.slice(idx + 1).find(x => x);
+      if (!next) return /pertanyaan|question/i.test(line);
+      if (isHeading(next)) return false;
+      if (isExpiry(next) && /(portal|dokumen|document|link|buka|open|unduh|download)/i.test(line)) return false;
+      return true;
+    });
+
+    const out = [];
+    const pushBlank = () => { if (out.length && out[out.length - 1] !== '') out.push(''); };
+    pruned.forEach(line => {
+      if (!line) { pushBlank(); return; }
+      const prev = out.length ? out[out.length - 1] : '';
+      let text = line;
+      if (isHeading(prev) && /(yang dibutuhkan|what is needed|langkah berikutnya|next step)/i.test(prev)) {
+        text = text.replace(/^[a-zà-ÿ]/, ch => ch.toUpperCase());
+      }
+      if (out.length && prev !== '') {
+        if (isHeading(text)) pushBlank();
+        else if (isBullet(text) && !isBullet(prev) && !isHeading(prev)) pushBlank();
+        else if (!isBullet(text) && isBullet(prev)) pushBlank();
+        else if (isExpiry(text)) pushBlank();
+        else if (isUrl(text) && !isHeading(prev)) pushBlank();
+      }
+      out.push(text);
+    });
+    while (out.length && out[0] === '') out.shift();
+    while (out.length && out[out.length - 1] === '') out.pop();
+    return out.join('\n').replace(/\n{3,}/g, '\n\n').trim();
+  }
+
   function fillWaTemplate(text, vars) {
     const v = vars || {};
     const lines = String(text || '').split(/\r?\n/).map(line => {
@@ -94,14 +183,15 @@
         const key = String(name).toLowerCase();
         if (!Object.prototype.hasOwnProperty.call(v, key)) return m;
         const val = String(v[key] === undefined || v[key] === null ? '' : v[key]).trim();
-        // Baris "Label: {portal}" dibuang utuh bila nilainya kosong,
+        // Baris berlabel/bullet dibuang utuh bila nilainya kosong,
         // supaya pesan tidak menampilkan label menggantung.
-        if (!val && /^\s*[^:{}]{1,40}:\s*\{[a-z_]+\}\s*$/i.test(line)) drop = true;
+        if (!val && /^\s*(?:•\s*)?\*?[^:{}]{1,60}:\*?\s*\{[a-z_]+\}\s*$/i.test(line)) drop = true;
+        if (!val && /^\s*\{[a-z_]+\}\s*$/i.test(line)) drop = true;
         return val;
       });
       return drop ? null : filled;
     }).filter(line => line !== null);
-    return lines.join('\n').replace(/\n{3,}/g, '\n\n').trim();
+    return formatWaMessage(lines.join('\n'));
   }
 
   function buildWaHref(rawNumber, message) {
@@ -1841,8 +1931,9 @@
     const tpl = String(templateText || '');
     const drive = String(driveLine || '').trim();
     if (drive && !/\{drive\}/i.test(tpl) && msg.indexOf(drive) < 0) {
-      msg = msg ? msg + '\n' + drive : drive;
+      msg = msg ? msg + '\n\n' + drive : drive;
     }
+    msg = formatWaMessage(msg);
     return appendMagicExpiryLine(msg, tpl, berlaku);
   }
 
@@ -2095,8 +2186,8 @@
   function appendMagicExpiryLine(message, templateText, berlaku) {
     const msg = String(message || '').trim();
     const line = String(berlaku || '').trim();
-    if (!line || /\{berlaku\}/i.test(String(templateText || ''))) return msg;
-    return msg ? msg + '\n' + line : line;
+    if (!line || /\{berlaku\}/i.test(String(templateText || ''))) return formatWaMessage(msg);
+    return formatWaMessage(msg ? msg + '\n\n' + line : line);
   }
 
   let activeDateInput = null;
@@ -2423,6 +2514,7 @@
     normalizeWaDigits,
     resolveWaTemplates,
     fillWaTemplate,
+    formatWaMessage,
     buildWaHref,
     magicPageForStage,
     isMagicClientTurn,

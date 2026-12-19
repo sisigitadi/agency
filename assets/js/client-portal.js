@@ -2393,7 +2393,18 @@
     const waNorm = waDigits.startsWith('0') ? ('62' + waDigits.slice(1)) : waDigits;
     const subj = encodeURIComponent('[' + (data.agency_name || C.DEFAULT_AGENCY_NAME) + '] ' + (data.project_id || '') + ' - ' + (data.client_name || ''));
     const mailHref = email ? ('mailto:' + email + '?subject=' + subj) : '';
-    const waHref = waNorm ? U.sanitizeHttpUrl('https://wa.me/' + waNorm + '?text=' + encodeURIComponent((en ? 'Hello ' : 'Halo ') + (data.agency_name || C.DEFAULT_AGENCY_NAME) + ' (' + (data.project_id || '') + ')'), false) : '';
+    const waMsg = U.formatWaMessage([
+      en ? '*Project Question*' : '*Pertanyaan Proyek*',
+      (en ? 'Hello ' : 'Halo ') + (data.agency_name || C.DEFAULT_AGENCY_NAME) +
+        (data.client_name ? ((en ? ', I am ' : ', saya ') + data.client_name) : '') +
+        ((data.brand_name || data.client_name) ? ((en ? ' from the ' : ' dari proyek ') + (data.brand_name || data.client_name) + '.') : '.'),
+      '',
+      en ? '*Summary*' : '*Ringkasan*',
+      '• ' + (en ? 'Project number: ' : 'Nomor proyek: ') + (data.project_id || '-'),
+      '',
+      en ? '*My question*' : '*Pertanyaan saya*'
+    ].join('\n'));
+    const waHref = waNorm ? U.sanitizeHttpUrl('https://wa.me/' + waNorm + '?text=' + encodeURIComponent(waMsg), false) : '';
 
     bar.innerHTML =
       '<div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px;">' +

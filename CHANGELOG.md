@@ -1,3 +1,9 @@
+## Format Pesan WhatsApp Rapi (2026-12-19, aset `r153`, backend `2026-12-19-r116`)
+
+- **Semua template WA terstruktur**: 9 template studio ke klien dan 6 template klien ke studio (ID/EN) kini memakai judul tebal, sapaan terpisah, ringkasan bullet berlabel tebal, blok yang dibutuhkan/langkah berikutnya, link portal/PDF berdiri sendiri di bawah judulnya, dan catatan masa berlaku miring terpisah.
+- **Template lama ikut rapi**: `formatWaMessage` di `ui-utils.js` merapikan teks tersimpan lama saat pesan dibuat — baris berlabel menjadi bullet, link dipisah ke baris sendiri, jarak antarblok konsisten, judul yatim dari link/data kosong dibuang. Berlaku juga untuk pesan akses portal, undangan brief privat, kontak WA klien, dan tambahan otomatis link dokumen/masa berlaku.
+- **Editor template lebih lega**: textarea template di Pengaturan menjadi 10 baris dengan line-height lebih longgar; panduan format ditambah ID/EN. Tidak ada pengiriman otomatis; tombol tetap membuka wa.me untuk diperiksa dan dikirim manual.
+
 ## Auto-Update PDF Hybrid (2026-12-19, aset `r152`, backend `2026-12-19-r115`)
 
 - **Auto-update setelah data sumber disimpan**: Dokumen yang sudah pernah dibuat diperiksa dengan debounce 2,5 detik setelah simpan proyek/invoice/milestone/pengaturan/review. Hash isi deterministik mencegah versi baru bila isi tidak berubah; alasan sistem tercatat di riwayat versi.

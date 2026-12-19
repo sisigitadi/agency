@@ -5,7 +5,7 @@
  */
 
 const BACKEND_VERSION = '2.0.0';
-const BACKEND_REVISION = '2026-12-19-r115';
+const BACKEND_REVISION = '2026-12-19-r116';
 // Angka yang tampil ke klien (SLA, masa berlaku proposal, sesi portal,
 // ambang stale) TIDAK paten di kode: nilainya diatur pengembang di
 // Workspace Pengembang -> Pengaturan, tersimpan di sheet Settings, dan
@@ -31,64 +31,64 @@ const DEFAULT_STALE_THRESHOLD_BUSINESS_DAYS = 1;
 const WA_TEMPLATE_MAX_CHARS = 1200;
 const DEFAULT_WA_TEMPLATES = {
   "lead_response": {
-    "id": "Halo {nama}, terima kasih sudah menghubungi {studio}. Permintaan {proyek} ({nomor}) sudah kami terima.\nStatus: {status}\nLangkah berikutnya: {aksi}\nKami kabari lagi maks. {sla} hari kerja.\nTarget Anda: {batas}\nPortal: {portal}",
-    "en": "Hello {nama}, thank you for contacting {studio}. We received your {proyek} request ({nomor}).\nStatus: {status}\nNext step: {aksi}\nWe will update you within {sla} business day(s).\nYour target: {batas}\nPortal: {portal}"
+    "id": "*Permintaan Proyek Diterima*\nHalo {nama}, terima kasih sudah menghubungi {studio}. Permintaan {proyek} sudah kami terima.\n\n*Ringkasan*\n• Nomor permintaan: {nomor}\n• Status: {status}\n• Target Anda: {batas}\n\n*Langkah berikutnya*\n{aksi}\n\nKami kabari lagi maks. {sla} hari kerja.\n\n*Portal proyek*\n{portal}",
+    "en": "*Project Request Received*\nHello {nama}, thank you for contacting {studio}. We received your {proyek} request.\n\n*Summary*\n• Request number: {nomor}\n• Status: {status}\n• Your target: {batas}\n\n*Next step*\n{aksi}\n\nWe will update you within {sla} business day(s).\n\n*Project portal*\n{portal}"
   },
   "proposal_ready": {
-    "id": "Halo {nama}, proposal {proyek} ({nomor}) sudah siap ditinjau.\nTahap: {tahap}\nStatus: {status}\nYang dibutuhkan: {aksi}\nProposal & harga berlaku {validitas} hari sejak diterbitkan.\nBatas: {batas}\nBuka halaman: {portal}\n{berlaku}",
-    "en": "Hello {nama}, the proposal for {proyek} ({nomor}) is ready to review.\nStage: {tahap}\nStatus: {status}\nWhat is needed: {aksi}\nThe proposal & price are valid for {validitas} days from issue.\nDeadline: {batas}\nOpen page: {portal}\n{berlaku}"
+    "id": "*Proposal Siap Ditinjau*\nHalo {nama}, proposal {proyek} sudah siap ditinjau.\n\n*Ringkasan*\n• Nomor proposal: {nomor}\n• Tahap: {tahap}\n• Status: {status}\n• Batas: {batas}\n\n*Yang dibutuhkan*\n{aksi}\n\nProposal dan harga berlaku {validitas} hari sejak diterbitkan.\n\n*Buka proposal*\n{portal}\n\n{berlaku}",
+    "en": "*Proposal Ready to Review*\nHello {nama}, the proposal for {proyek} is ready to review.\n\n*Summary*\n• Proposal number: {nomor}\n• Stage: {tahap}\n• Status: {status}\n• Deadline: {batas}\n\n*What is needed*\n{aksi}\n\nThe proposal and price are valid for {validitas} days from issue.\n\n*Open proposal*\n{portal}\n\n{berlaku}"
   },
   "dp_invoice": {
-    "id": "Halo {nama}, berikut tagihan {proyek}.\nTahap: {tahap}\nNo. Invoice: {nomor}\nTotal: {total}\nJatuh tempo: {batas}\nTransfer ke: {bank}\nYang dibutuhkan: {aksi}\nBuka halaman: {portal}\n{berlaku}",
-    "en": "Hello {nama}, here is the invoice for {proyek}.\nStage: {tahap}\nInvoice No.: {nomor}\nTotal: {total}\nDue date: {batas}\nTransfer to: {bank}\nWhat is needed: {aksi}\nOpen page: {portal}\n{berlaku}"
+    "id": "*Tagihan {proyek}*\nHalo {nama}, berikut tagihan untuk proyek Anda.\n\n*Rincian tagihan*\n• Tahap: {tahap}\n• No. invoice: {nomor}\n• Total: {total}\n• Jatuh tempo: {batas}\n• Transfer ke: {bank}\n\n*Yang dibutuhkan*\n{aksi}\n\n*Buka halaman pembayaran*\n{portal}\n\n{berlaku}",
+    "en": "*Invoice for {proyek}*\nHello {nama}, here is the invoice for your project.\n\n*Invoice details*\n• Stage: {tahap}\n• Invoice no.: {nomor}\n• Total: {total}\n• Due date: {batas}\n• Transfer to: {bank}\n\n*What is needed*\n{aksi}\n\n*Open payment page*\n{portal}\n\n{berlaku}"
   },
   "payment_verified": {
-    "id": "Halo {nama}, pembayaran {proyek} ({nomor}) sebesar {total} sudah kami verifikasi. Terima kasih.\nStatus: {status}\nLangkah berikutnya: {aksi}\nPortal: {portal}",
-    "en": "Hello {nama}, your payment for {proyek} ({nomor}) of {total} has been verified. Thank you.\nStatus: {status}\nNext step: {aksi}\nPortal: {portal}"
+    "id": "*Pembayaran Terverifikasi*\nHalo {nama}, pembayaran {proyek} sudah kami verifikasi. Terima kasih.\n\n*Ringkasan*\n• No. invoice: {nomor}\n• Jumlah: {total}\n• Status: {status}\n\n*Langkah berikutnya*\n{aksi}\n\n*Portal proyek*\n{portal}",
+    "en": "*Payment Verified*\nHello {nama}, your payment for {proyek} has been verified. Thank you.\n\n*Summary*\n• Invoice no.: {nomor}\n• Amount: {total}\n• Status: {status}\n\n*Next step*\n{aksi}\n\n*Project portal*\n{portal}"
   },
   "data_needed": {
-    "id": "Halo {nama}, data/materi {proyek} ({nomor}) sudah bisa dilengkapi.\nTahap: {tahap}\nStatus: {status}\nYang dibutuhkan: {aksi}\nBatas: {batas}\nKiriman Anda kami tinjau maks. {sla} hari kerja setelah lengkap.\nBuka halaman: {portal}\n{berlaku}",
-    "en": "Hello {nama}, the data/materials for {proyek} ({nomor}) are ready to complete.\nStage: {tahap}\nStatus: {status}\nWhat is needed: {aksi}\nDeadline: {batas}\nWe review your submission within {sla} business day(s) once complete.\nOpen page: {portal}\n{berlaku}"
+    "id": "*Data dan Materi Dibutuhkan*\nHalo {nama}, data/materi {proyek} sudah bisa dilengkapi.\n\n*Ringkasan*\n• Nomor proyek: {nomor}\n• Tahap: {tahap}\n• Status: {status}\n• Batas: {batas}\n\n*Yang dibutuhkan*\n{aksi}\n\nKiriman Anda kami tinjau maks. {sla} hari kerja setelah lengkap.\n\n*Buka formulir data*\n{portal}\n\n{berlaku}",
+    "en": "*Data and Materials Needed*\nHello {nama}, the data/materials for {proyek} are ready to complete.\n\n*Summary*\n• Project number: {nomor}\n• Stage: {tahap}\n• Status: {status}\n• Deadline: {batas}\n\n*What is needed*\n{aksi}\n\nWe review your submission within {sla} business day(s) once complete.\n\n*Open data form*\n{portal}\n\n{berlaku}"
   },
   "progress_milestone": {
-    "id": "Halo {nama}, update progres {proyek} ({nomor}).\nTahap: {tahap}\nStatus: {status}\nYang dibutuhkan: {aksi}\nBatas: {batas}\nBuka halaman: {portal}\n{berlaku}",
-    "en": "Hello {nama}, a progress update on {proyek} ({nomor}).\nStage: {tahap}\nStatus: {status}\nWhat is needed: {aksi}\nDeadline: {batas}\nOpen page: {portal}\n{berlaku}"
+    "id": "*Update Progres {proyek}*\nHalo {nama}, berikut update progres proyek Anda.\n\n*Ringkasan*\n• Nomor proyek: {nomor}\n• Tahap: {tahap}\n• Status: {status}\n• Batas: {batas}\n\n*Yang dibutuhkan*\n{aksi}\n\n*Buka halaman progres*\n{portal}\n\n{berlaku}",
+    "en": "*Progress Update: {proyek}*\nHello {nama}, here is an update on your project.\n\n*Summary*\n• Project number: {nomor}\n• Stage: {tahap}\n• Status: {status}\n• Deadline: {batas}\n\n*What is needed*\n{aksi}\n\n*Open progress page*\n{portal}\n\n{berlaku}"
   },
   "completion": {
-    "id": "Halo {nama}, {proyek} ({nomor}) sudah sampai tahap penyelesaian.\nTahap: {tahap}\nStatus: {status}\nTagihan pelunasan: {total}\nJatuh tempo: {batas}\nYang dibutuhkan: {aksi}\nBuka halaman: {portal}\n{berlaku}",
-    "en": "Hello {nama}, {proyek} ({nomor}) has reached the completion stage.\nStage: {tahap}\nStatus: {status}\nFinal payment: {total}\nDue date: {batas}\nWhat is needed: {aksi}\nOpen page: {portal}\n{berlaku}"
+    "id": "*Tahap Penyelesaian {proyek}*\nHalo {nama}, proyek Anda sudah sampai tahap penyelesaian.\n\n*Ringkasan*\n• Nomor proyek: {nomor}\n• Tahap: {tahap}\n• Status: {status}\n• Tagihan pelunasan: {total}\n• Jatuh tempo: {batas}\n\n*Yang dibutuhkan*\n{aksi}\n\n*Buka halaman penyelesaian*\n{portal}\n\n{berlaku}",
+    "en": "*Completion Stage: {proyek}*\nHello {nama}, your project has reached the completion stage.\n\n*Summary*\n• Project number: {nomor}\n• Stage: {tahap}\n• Status: {status}\n• Final payment: {total}\n• Due date: {batas}\n\n*What is needed*\n{aksi}\n\n*Open completion page*\n{portal}\n\n{berlaku}"
   },
   "event_reminder": {
-    "id": "Halo {nama}, pengingat jadwal {proyek} ({nomor}).\nTahap: {tahap}\nTanggal: {batas}\nStatus: {status}\nYang dibutuhkan: mohon konfirmasi {aksi}\nBuka halaman: {portal}\n{berlaku}",
-    "en": "Hello {nama}, a schedule reminder for {proyek} ({nomor}).\nStage: {tahap}\nDate: {batas}\nStatus: {status}\nWhat is needed: please confirm {aksi}\nOpen page: {portal}\n{berlaku}"
+    "id": "*Pengingat Jadwal {proyek}*\nHalo {nama}, berikut pengingat jadwal proyek Anda.\n\n*Ringkasan*\n• Nomor proyek: {nomor}\n• Tahap: {tahap}\n• Tanggal: {batas}\n• Status: {status}\n\n*Yang dibutuhkan*\nMohon konfirmasi {aksi}.\n\n*Buka halaman jadwal*\n{portal}\n\n{berlaku}",
+    "en": "*Schedule Reminder: {proyek}*\nHello {nama}, here is a schedule reminder for your project.\n\n*Summary*\n• Project number: {nomor}\n• Stage: {tahap}\n• Date: {batas}\n• Status: {status}\n\n*What is needed*\nPlease confirm {aksi}.\n\n*Open schedule page*\n{portal}\n\n{berlaku}"
   },
   "document_ready": {
-    "id": "Halo {nama}, dokumen {dokumen} untuk {proyek} sudah siap.\nNomor: {nomor}\nTahap: {tahap}\nStatus: {status}\nYang dibutuhkan: {aksi}\nTotal: {total}\nBatas: {batas}\nDokumen PDF: {drive}\nBuka portal: {portal}\n{berlaku}",
-    "en": "Hello {nama}, the {dokumen} document for {proyek} is ready.\nNumber: {nomor}\nStage: {tahap}\nStatus: {status}\nWhat is needed: {aksi}\nTotal: {total}\nDeadline: {batas}\nPDF document: {drive}\nOpen portal: {portal}\n{berlaku}"
+    "id": "*Dokumen {dokumen} Siap*\nHalo {nama}, dokumen untuk {proyek} sudah siap.\n\n*Ringkasan*\n• Nomor dokumen: {nomor}\n• Tahap: {tahap}\n• Status: {status}\n• Total: {total}\n• Batas: {batas}\n\n*Yang dibutuhkan*\n{aksi}\n\n*Unduh dokumen PDF*\n{drive}\n\n*Buka portal*\n{portal}\n\n{berlaku}",
+    "en": "*{dokumen} Document Ready*\nHello {nama}, the document for {proyek} is ready.\n\n*Summary*\n• Document number: {nomor}\n• Stage: {tahap}\n• Status: {status}\n• Total: {total}\n• Deadline: {batas}\n\n*What is needed*\n{aksi}\n\n*Download PDF document*\n{drive}\n\n*Open portal*\n{portal}\n\n{berlaku}"
   },
   "client_proposal_question": {
-    "id": "Halo {studio}, saya {nama} dari proyek {proyek} ({nomor}).\nStatus proposal: {status}\nSaya ingin bertanya tentang proposalnya:\n",
-    "en": "Hello {studio}, I am {nama} from the {proyek} project ({nomor}).\nProposal status: {status}\nI have a question about the proposal:\n"
+    "id": "*Pertanyaan tentang Proposal*\nHalo {studio}, saya {nama} dari proyek {proyek}.\n\n*Ringkasan*\n• Nomor: {nomor}\n• Status proposal: {status}\n\n*Pertanyaan saya*\n",
+    "en": "*Question About the Proposal*\nHello {studio}, I am {nama} from the {proyek} project.\n\n*Summary*\n• Number: {nomor}\n• Proposal status: {status}\n\n*My question*\n"
   },
   "client_payment_proof": {
-    "id": "Halo {studio}, saya {nama} dari proyek {proyek}. Bukti pembayaran invoice {nomor} sebesar {total} sudah saya kirim lewat portal.\nStatus: {status}\nMohon diverifikasi, terima kasih.",
-    "en": "Hello {studio}, I am {nama} from the {proyek} project. I have sent the payment proof for invoice {nomor} ({total}) via the portal.\nStatus: {status}\nPlease verify it, thank you."
+    "id": "*Bukti Pembayaran Terkirim*\nHalo {studio}, saya {nama} dari proyek {proyek}.\n\n*Ringkasan*\n• No. invoice: {nomor}\n• Jumlah: {total}\n• Status: {status}\n\nBukti pembayaran sudah saya kirim lewat portal. Mohon diverifikasi, terima kasih.",
+    "en": "*Payment Proof Sent*\nHello {studio}, I am {nama} from the {proyek} project.\n\n*Summary*\n• Invoice no.: {nomor}\n• Amount: {total}\n• Status: {status}\n\nI have sent the payment proof via the portal. Please verify it, thank you."
   },
   "client_data_submitted": {
-    "id": "Halo {studio}, saya {nama} dari proyek {proyek} ({nomor}). Data/materi sudah saya kirim lewat portal.\nStatus: {status}\nMohon ditinjau, terima kasih.",
-    "en": "Hello {studio}, I am {nama} from the {proyek} project ({nomor}). I have submitted the data/materials via the portal.\nStatus: {status}\nPlease review them, thank you."
+    "id": "*Data dan Materi Terkirim*\nHalo {studio}, saya {nama} dari proyek {proyek}.\n\n*Ringkasan*\n• Nomor proyek: {nomor}\n• Status: {status}\n\nData/materi sudah saya kirim lewat portal. Mohon ditinjau, terima kasih.",
+    "en": "*Data and Materials Submitted*\nHello {studio}, I am {nama} from the {proyek} project.\n\n*Summary*\n• Project number: {nomor}\n• Status: {status}\n\nI have submitted the data/materials via the portal. Please review them, thank you."
   },
   "client_progress_question": {
-    "id": "Halo {studio}, saya {nama} dari proyek {proyek} ({nomor}).\nTahap saat ini: {tahap}\nStatus: {status}\nSaya ingin menanyakan progresnya:\n",
-    "en": "Hello {studio}, I am {nama} from the {proyek} project ({nomor}).\nCurrent stage: {tahap}\nStatus: {status}\nI would like to ask about the progress:\n"
+    "id": "*Pertanyaan tentang Progres*\nHalo {studio}, saya {nama} dari proyek {proyek}.\n\n*Ringkasan*\n• Nomor proyek: {nomor}\n• Tahap saat ini: {tahap}\n• Status: {status}\n\n*Pertanyaan saya*\n",
+    "en": "*Question About Progress*\nHello {studio}, I am {nama} from the {proyek} project.\n\n*Summary*\n• Project number: {nomor}\n• Current stage: {tahap}\n• Status: {status}\n\n*My question*\n"
   },
   "client_magic_link_request": {
-    "id": "Halo {studio}, saya {nama} dari proyek {proyek} ({nomor}). Link portal saya sudah kedaluwarsa. Mohon kirimkan link baru untuk tahap {tahap}, terima kasih.",
-    "en": "Hello {studio}, I am {nama} from the {proyek} project ({nomor}). My portal link has expired. Please send a new link for the {tahap} stage, thank you."
+    "id": "*Permintaan Link Portal Baru*\nHalo {studio}, saya {nama} dari proyek {proyek}.\n\n*Ringkasan*\n• Nomor proyek: {nomor}\n• Tahap: {tahap}\n\nLink portal saya sudah kedaluwarsa. Mohon kirimkan link baru, terima kasih.",
+    "en": "*Request for a New Portal Link*\nHello {studio}, I am {nama} from the {proyek} project.\n\n*Summary*\n• Project number: {nomor}\n• Stage: {tahap}\n\nMy portal link has expired. Please send a new link, thank you."
   },
   "client_completion_confirmation": {
-    "id": "Halo {studio}, saya {nama} dari proyek {proyek} ({nomor}).\nStatus: {status}\nPelunasan: {total}\nSaya ingin mengonfirmasi penyelesaian/pelunasannya, terima kasih.",
-    "en": "Hello {studio}, I am {nama} from the {proyek} project ({nomor}).\nStatus: {status}\nFinal payment: {total}\nI would like to confirm the completion/final payment, thank you."
+    "id": "*Konfirmasi Penyelesaian dan Pelunasan*\nHalo {studio}, saya {nama} dari proyek {proyek}.\n\n*Ringkasan*\n• Nomor proyek: {nomor}\n• Status: {status}\n• Pelunasan: {total}\n\nSaya ingin mengonfirmasi penyelesaian/pelunasannya, terima kasih.",
+    "en": "*Completion and Final Payment Confirmation*\nHello {studio}, I am {nama} from the {proyek} project.\n\n*Summary*\n• Project number: {nomor}\n• Status: {status}\n• Final payment: {total}\n\nI would like to confirm the completion/final payment, thank you."
   }
 };
 const CLIENT_WA_TEMPLATE_KEYS = ['client_proposal_question', 'client_payment_proof',

@@ -1571,15 +1571,31 @@
     const ov = Api.HubState.adminOverview || {};
     const agencyName = (ov.settings && ov.settings.AGENCY_NAME) || C.DEFAULT_AGENCY_NAME || 'Agency Hub Studio';
     if (isEn()) {
-      const headerPart = '*PROJECT PORTAL ACCESS | ' + agencyName + '*\nHello ' + clientName + ', here are your private project portal credentials:';
-      const linkPart = '*Portal Link:*\n' + portalUrl;
-      const pinPart = '*Access PIN:*\n' + (pinVal || 'Use your project access PIN');
-      return [headerPart, linkPart, pinPart].join('\n\n');
+      return U.formatWaMessage([
+        '*PROJECT PORTAL ACCESS | ' + agencyName + '*',
+        'Hello ' + clientName + ', here is your private project portal access for progress, documents, and payments.',
+        '',
+        '*Portal link*',
+        portalUrl,
+        '',
+        '*Access PIN*',
+        pinVal || 'Use your project access PIN',
+        '',
+        '_Please keep this link and PIN private._'
+      ].join('\n'));
     }
-    const headerPart = '*AKSES PORTAL PROYEK | ' + agencyName + '*\nHalo ' + clientName + ', berikut akses portal proyek Anda untuk memantau progres, dokumen, dan pembayaran:';
-    const linkPart = '*Link Portal:*\n' + portalUrl;
-    const pinPart = '*PIN Akses:*\n' + (pinVal || 'Gunakan PIN akses proyek yang telah dibagikan');
-    return [headerPart, linkPart, pinPart].join('\n\n');
+    return U.formatWaMessage([
+      '*AKSES PORTAL PROYEK | ' + agencyName + '*',
+      'Halo ' + clientName + ', berikut akses portal proyek Anda untuk memantau progres, dokumen, dan pembayaran.',
+      '',
+      '*Link portal*',
+      portalUrl,
+      '',
+      '*PIN akses*',
+      pinVal || 'Gunakan PIN akses proyek yang telah dibagikan',
+      '',
+      '_Mohon link dan PIN ini tidak diteruskan._'
+    ].join('\n'));
   }
 
   function getResolvedProjectClientWa(proj, ov) {
@@ -1899,9 +1915,9 @@
             '<strong class="wa-tpl-item-title">' + U.escapeHtml(isEn() ? m.label_en : m.label_id) + '</strong>' +
             '<div class="grid-2">' +
               '<div class="field"><label for="adm-wa-tpl-' + m.key + '-id">' + U.escapeHtml(t('wa.tpl_id_lbl', 'Bahasa Indonesia')) + '</label>' +
-                '<textarea id="adm-wa-tpl-' + m.key + '-id" rows="4" maxlength="1200" data-wa-tpl-key="' + m.key + '" data-wa-tpl-lang="id">' + U.escapeHtml(valId) + '</textarea></div>' +
+                '<textarea id="adm-wa-tpl-' + m.key + '-id" rows="10" maxlength="1200" data-wa-tpl-key="' + m.key + '" data-wa-tpl-lang="id">' + U.escapeHtml(valId) + '</textarea></div>' +
               '<div class="field"><label for="adm-wa-tpl-' + m.key + '-en">' + U.escapeHtml(t('wa.tpl_en_lbl', 'English')) + '</label>' +
-                '<textarea id="adm-wa-tpl-' + m.key + '-en" rows="4" maxlength="1200" data-wa-tpl-key="' + m.key + '" data-wa-tpl-lang="en">' + U.escapeHtml(valEn) + '</textarea></div>' +
+                '<textarea id="adm-wa-tpl-' + m.key + '-en" rows="10" maxlength="1200" data-wa-tpl-key="' + m.key + '" data-wa-tpl-lang="en">' + U.escapeHtml(valEn) + '</textarea></div>' +
             '</div></div>';
         }).join('');
     };
@@ -2342,7 +2358,21 @@
         const hasPin = Boolean(pinCode || iv.has_invite_pin);
         const invUrl = buildUrl({ invite: tok, pin: pinCode });
         const stCls = iv.status === 'USED' ? 'badge-ok' : (iv.status === 'EXPIRED' ? 'badge-err' : 'badge-dark');
-        const waMsg = 'Halo ' + (iv.prospect_name || 'Bapak/Ibu') + ', silakan lengkapi brief awal permintaan proyek Anda melalui tautan privat berikut:\n' + invUrl + (pinCode ? ('\nPIN Undangan: ' + pinCode) : (hasPin ? '\nPIN Undangan: (dikirim terpisah oleh studio)' : ''));
+        const waMsg = U.formatWaMessage(isEn()
+          ? ['*Private Project Brief Invitation*',
+             'Hello ' + (iv.prospect_name || 'there') + ', please complete your initial project brief through the private link below.',
+             '', '*Brief link*', invUrl,
+             pinCode ? '' : null,
+             pinCode ? '*Invitation PIN*' : null,
+             pinCode || (hasPin ? '_Your invitation PIN is sent separately by the studio._' : null)
+            ].filter(x => x !== null).join('\n')
+          : ['*Undangan Brief Proyek Privat*',
+             'Halo ' + (iv.prospect_name || 'Bapak/Ibu') + ', silakan lengkapi brief awal permintaan proyek Anda melalui tautan privat berikut.',
+             '', '*Link brief*', invUrl,
+             pinCode ? '' : null,
+             pinCode ? '*PIN undangan*' : null,
+             pinCode || (hasPin ? '_PIN undangan dikirim terpisah oleh studio._' : null)
+            ].filter(x => x !== null).join('\n'));
         const waHref = U.sanitizeHttpUrl('https://wa.me/?text=' + encodeURIComponent(waMsg), false);
         return '<tr>' +
           '<td data-label="Kode"><code class="tabular-nums">' + U.escapeHtml(iv.invite_code) + '</code>' + (pinCode ? ' <span class="badge badge-dark tabular-nums">PIN: ' + U.escapeHtml(pinCode) + '</span>' : (hasPin ? ' <span class="badge badge-dark">PIN tersimpan (hash)</span>' : '')) + '</td>' +

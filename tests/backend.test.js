@@ -3989,7 +3989,7 @@ test('95. QA-06 Stage 0 attachment cache prevents cross-caller file hijacking on
   // invite session + PINV2 storage. Brief forwarding asserted above stays.
   const sha = (x) => crypto.createHash('sha256').update(String(x), 'utf8').digest('hex');
   assert(backendGs.includes('const DEFAULT_CLIENT_SESSION_MAX_HOURS = 12'), 'session hours default 12, editable in settings');
-  assert(backendGs.includes("const BACKEND_REVISION = '2026-12-19-r115'"));
+  assert(backendGs.includes("const BACKEND_REVISION = '2026-12-19-r116'"));
   assert(backendGs.includes('function authorizeAgencyHubDriveSharing()'), 'drive sharing auth helper present');
   assert(backendGs.includes('sharingErrorMessage_(err, diag)'), 'clear sharing-denied message with diagnostics');
   assert(backendGs.includes('DriveApp.createFile(pdfBlob)'), 'PDF created in script owner root before sharing');
@@ -4334,9 +4334,43 @@ test('95. QA-06 Stage 0 attachment cache prevents cross-caller file hijacking on
     assert.strictEqual(U2.normalizeWaDigits('81234567890'), '6281234567890');
     const filled = U2.fillWaTemplate('Halo {nama}\nPortal: {portal}\nStatus: {status}',
       { nama: 'Budi', portal: '', status: 'Baru' });
-    assert.strictEqual(filled, 'Halo Budi\nStatus: Baru', 'empty labelled line dropped');
+    assert.strictEqual(filled, 'Halo Budi\n\n• *Status:* Baru', 'empty labelled line dropped + tidy bullet spacing');
     assert(U2.buildWaHref('081234567890', 'Halo dunia').startsWith('https://wa.me/6281234567890?text=Halo%20dunia'));
     assert.strictEqual(U2.buildWaHref('123', 'x'), '', 'invalid number yields no link');
+    // WA formatting r153: every default ID/EN is structured with a bold
+    // heading, blank-line blocks, bullets, and links on their own line.
+    const waVars = { nama: 'Budi', studio: 'Agency Hub Studio', proyek: 'Croosfaith Devotion',
+      nomor: 'INV-202612-007-PL50', tahap: 'Tagihan & Pembayaran', status: 'Menunggu pembayaran',
+      total: 'Rp1.000.000', batas: '23 Des 2026', bank: 'BCA 1234567890 a.n. Sigit',
+      aksi: 'silakan transfer lalu unggah bukti bayar di portal',
+      portal: 'https://agency.sigitadi.id/?croosfaith&k=abc', sla: 1, validitas: 14,
+      dokumen: 'Invoice', drive: 'https://drive.google.com/file/d/x/view',
+      berlaku: 'Link khusus untuk Anda, berlaku sampai 21 Des 2026 pukul 09.00 WIB. Mohon tidak diteruskan.' };
+    WA_KEYS.forEach(k => {
+      ['id', 'en'].forEach(lang => {
+        const msg = U2.fillWaTemplate(cfgDefaults[k][lang], waVars);
+        assert(/^\*[^*]+\*/.test(msg), 'WA heading: ' + k + ' ' + lang);
+        assert(msg.includes('\n\n'), 'WA blank-line blocks: ' + k + ' ' + lang);
+        assert(msg.includes('\n• *'), 'WA bullets: ' + k + ' ' + lang);
+        assert(!/\n{3,}/.test(msg), 'WA no stacked blanks: ' + k + ' ' + lang);
+        assert(!/\{[a-z_]+\}/.test(msg), 'WA placeholders filled: ' + k + ' ' + lang);
+        msg.split('\n').forEach(line => {
+          if (line.includes('http')) assert(/^https?:\/\/\S+$/.test(line), 'WA link stands alone: ' + k + ' ' + lang + ' ' + line);
+        });
+      });
+    });
+    const oldDense = U2.fillWaTemplate(
+      'Halo {nama}, berikut tagihan {proyek}.\nTahap: {tahap}\nTotal: {total}\nYang dibutuhkan: {aksi}\nBuka halaman: {portal}\n{berlaku}', waVars);
+    assert(oldDense.includes('\n\n• *Tahap:*') && oldDense.includes('\n\n*Buka halaman*\nhttps://'),
+      'saved dense template auto-formatted');
+    assert(oldDense.includes('\n\n_Link khusus untuk Anda'), 'expiry note separated + italic');
+    const emptyLink = U2.fillWaTemplate(cfgDefaults.lead_response.id,
+      Object.assign({}, waVars, { portal: '', batas: '' }));
+    assert(!emptyLink.includes('Portal proyek') && !emptyLink.includes('Target Anda'),
+      'empty link/bullet headings removed');
+    assert(devSrc.includes('U.formatWaMessage([') && portalSrc.includes('U.formatWaMessage(['),
+      'access/invite/client-contact WA messages formatted');
+    assert(devSrc.includes('rows="10" maxlength="1200" data-wa-tpl-key'), 'WA template editor tall enough');
     // Placements: lead detail, project/proposal rows, invoice row,
     // submissions, milestone stage, settings editor, client pages.
     assert(devSrc.includes("waBtnFor('lead_response'"), 'lead detail WA button');
@@ -4812,7 +4846,7 @@ test('95. QA-06 Stage 0 attachment cache prevents cross-caller file hijacking on
     assert.strictEqual(U3.appendMagicExpiryLine(filledWith, tplWith, U3.magicExpiryLine(expMs, false)), filledWith, 'no double expiry line');
     const tplSavedOld = 'Halo {nama}, buka {portal}';
     const appended = U3.appendMagicExpiryLine('Halo Budi, buka https://x/', tplSavedOld, U3.magicExpiryLine(expMs, false));
-    assert(appended.endsWith('Mohon tidak diteruskan.'), 'saved template without berlaku gets expiry appended');
+    assert(appended.endsWith('Mohon tidak diteruskan._'), 'saved template without berlaku gets separated italic expiry appended');
     assert.strictEqual(U3.clientNumbers({}).magic_link_validity_days, 2, 'frontend default 2');
     assert.strictEqual(U3.clientNumbers({ MAGIC_LINK_VALIDITY_DAYS: 999 }).magic_link_validity_days, 30, 'frontend clamp 30');
     assert.strictEqual(U3.clientNumbers({ magic_link_validity_days: 0 }).magic_link_validity_days, 2, 'frontend invalid -> default');
@@ -4968,7 +5002,7 @@ test('95. QA-06 Stage 0 attachment cache prevents cross-caller file hijacking on
     const waDocMsg = U3.fillWaTemplate(waDocTpl, { nama: 'Budi', dokumen: 'Invoice', drive: 'https://drive/x', berlaku: 'Link portal berlaku 2 hari.' });
     assert(waDocMsg.includes('https://drive/x'), 'drive placeholder filled');
     const waSaved = U3.appendDocumentWaLines('Halo Budi', 'Halo {nama}', 'Dokumen PDF: https://drive/x', 'Link portal berlaku 2 hari.');
-    assert(waSaved.includes('Dokumen PDF: https://drive/x') && waSaved.includes('Link portal berlaku'), 'saved template drive+expiry appended');
+    assert(waSaved.includes('*Dokumen PDF*\nhttps://drive/x') && waSaved.includes('Link portal berlaku'), 'saved template drive link separated + expiry appended');
     // Source wiring: app parses k + reserved, portal strips + expired UI,
     // dev async WA + access card + settings field.
     const read3 = f => fs.readFileSync(path.join(ROOT, f), 'utf8').replace(/\r\n/g, '\n');
