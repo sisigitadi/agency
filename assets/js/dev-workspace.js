@@ -1796,11 +1796,8 @@
         vars.portal = link.url;
         vars.berlaku = U.magicExpiryLine(link.expires_at_ms, isEn());
         const tplText = U.waTemplateText(waTplSettings(), ctx.tplKey, isEn());
-        let msg = U.fillWaTemplate(tplText, vars);
-        msg = vars.drive ? U.appendDocumentWaLines(msg, tplText,
-            (isEn() ? ((vars.dokumen || 'Document') + ' PDF: ') : ('PDF ' + (vars.dokumen || 'dokumen') + ': ')) + vars.drive,
-            vars.berlaku, (isEn() ? 'Project portal: ' : 'Portal proyek: ') + vars.portal)
-          : U.appendMagicExpiryLine(msg, tplText, vars.berlaku);
+        const msg = vars.drive ? U.buildDocumentWaMessage(vars, isEn())
+          : U.appendMagicExpiryLine(U.fillWaTemplate(tplText, vars), tplText, vars.berlaku);
         const href = U.buildWaHref(ctx.rawWa, msg);
         U.showToast(link.manual
           ? t('dev.magic_manual_reused', 'Memakai link manual aktif, berlaku sampai {when}. Periksa pesan WhatsApp lalu kirim manual.',
@@ -3392,11 +3389,7 @@
         vars.batas = def.invoice && def.invoice.due_date ? U.formatDateDisplay(def.invoice.due_date, '') : vars.batas;
         vars.portal = link.url;
         vars.berlaku = U.magicExpiryLine(link.expires_at_ms, isEn());
-        const tplText = U.waTemplateText(waTplSettings(), 'document_ready', isEn());
-        let msg = U.fillWaTemplate(tplText, vars);
-        const driveLine = (isEn() ? (vars.dokumen + ' PDF: ') : ('PDF ' + vars.dokumen + ': ')) + meta.drive_url;
-        msg = U.appendDocumentWaLines(msg, tplText, driveLine, vars.berlaku,
-          (isEn() ? 'Project portal: ' : 'Portal proyek: ') + vars.portal);
+        const msg = U.buildDocumentWaMessage(vars, isEn());
         const href = U.buildWaHref(rawWa, msg);
         try {
           const markRes = await Api.apiCall('adminMarkDocumentSendPrepared', {

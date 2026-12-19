@@ -295,7 +295,31 @@
       const closing = [expiry, invite].filter(Boolean).join(' ');
       blocks = rest.slice(0, 1).concat(pdf, portal, rest.slice(1), closing ? [closing] : []);
     }
-    return blocks.join('\n\n').trim();
+    return blocks.join('\n\n').replace(/\bRp(?=\d)/g, 'Rp ').trim();
+  }
+
+  // Pesan WA dokumen dibangun deterministik dari data (r164), bukan
+  // dari template tersimpan: template lama/kustom yang rusak tidak
+  // boleh mengubah layout persis yang disetujui Sigit.
+  function buildDocumentWaMessage(vars, en) {
+    const v = vars || {};
+    const clean = (x) => String(x || '').replace(/\s+/g, ' ').trim();
+    const nama = clean(v.nama) || (en ? 'Mr/Mrs' : 'Bapak/Ibu');
+    const dokumen = clean(v.dokumen) || (en ? 'Document' : 'Dokumen');
+    const proyek = clean(v.proyek);
+    const total = clean(v.total).replace(/\bRp(?=\d)/g, 'Rp ');
+    const drive = clean(v.drive);
+    const portal = clean(v.portal);
+    const berlaku = clean(v.berlaku);
+    const first = en
+      ? 'Hi ' + nama + ', the ' + (proyek ? proyek + ' ' : '') + dokumen + ' is ready.' + (total ? ' The total is ' + total + '.' : '')
+      : 'Halo ' + nama + ', ' + dokumen + (proyek ? ' ' + proyek : '') + ' sudah siap.' + (total ? ' Totalnya ' + total + '.' : '');
+    const closing = [berlaku, en ? 'Just message me here if you have any questions.' : 'Kalau ada yang mau ditanyakan, chat aja ya.']
+      .filter(Boolean).join(' ');
+    return [first,
+      drive ? (en ? dokumen + ' PDF: ' : 'PDF ' + dokumen + ': ') + drive : '',
+      portal ? (en ? 'Project portal: ' : 'Portal proyek: ') + portal : '',
+      closing].filter(Boolean).join('\n\n');
   }
 
   function fillWaTemplate(text, vars) {
@@ -2676,6 +2700,7 @@
     openPrintDocumentPreview,
     appendDocumentWaLines,
     formatDocumentWaMessage,
+    buildDocumentWaMessage,
     terbilangId,
     PRINT_DOC_KINDS,
     PRINT_DOC_FOLDER,

@@ -1,3 +1,7 @@
+## Layout WA Dokumen Persis Contoh (2026-12-19, aset `r164`)
+
+- Pesan Kirim WA dokumen kini dibangun deterministik dari data proyek/dokumen, bukan dari template tersimpan di Pengaturan, sehingga template lama/kustom yang rusak tidak bisa lagi mengubah layout. Hasilnya persis contoh yang disetujui: sapaan + dokumen siap + `Totalnya Rp 1.000.000.` satu paragraf, baris kosong, `PDF Invoice: <link>`, baris kosong, `Portal proyek: <link>`, baris kosong, masa berlaku + ajakan chat satu paragraf. Tidak ada pesan yang dikirim otomatis.
+
 ## Durasi Link & Layout WA Dokumen (2026-12-19, aset `r163`, backend `2026-12-19-r123`)
 
 - **Durasi pilihan benar-benar dipakai**: pilihan durasi di kartu Akses Portal tersimpan per proyek dan dipakai link manual maupun link otomatis tombol WhatsApp; memilih 1 hari tidak lagi kembali ke bawaan 2 hari saat Kirim WA.

@@ -4429,7 +4429,7 @@ test('95. QA-06 Stage 0 attachment cache prevents cross-caller file hijacking on
     assert(oldDense.includes('\n\nLink portalnya berlaku'), 'expiry note separated plain');
     const docMsg = U2.fillWaTemplate(cfgDefaults.document_ready.id, waVars);
     assert.strictEqual(docMsg,
-      'Halo Budi, Invoice Croosfaith Devotion sudah siap. Totalnya Rp1.000.000.\n\n' +
+      'Halo Budi, Invoice Croosfaith Devotion sudah siap. Totalnya Rp 1.000.000.\n\n' +
       'PDF Invoice: https://drive.google.com/file/d/x/view\n\n' +
       'Portal proyek: https://agency.sigitadi.id/?croosfaith&k=abc\n\n' +
       'Link portalnya berlaku sampai 21 Des 2026 pukul 09.00 WIB ya. Kalau ada yang mau ditanyakan, chat aja ya.',
@@ -4437,11 +4437,17 @@ test('95. QA-06 Stage 0 attachment cache prevents cross-caller file hijacking on
     const docMsgEn = U2.fillWaTemplate(cfgDefaults.document_ready.en,
       Object.assign({}, waVars, { berlaku: 'The portal link is valid until 21 Dec 2026 at 09:00 WIB.' }));
     assert.strictEqual(docMsgEn,
-      'Hi Budi, the Croosfaith Devotion Invoice is ready. The total is Rp1.000.000.\n\n' +
+      'Hi Budi, the Croosfaith Devotion Invoice is ready. The total is Rp 1.000.000.\n\n' +
       'Invoice PDF: https://drive.google.com/file/d/x/view\n\n' +
       'Project portal: https://agency.sigitadi.id/?croosfaith&k=abc\n\n' +
       'The portal link is valid until 21 Dec 2026 at 09:00 WIB. Just message me here if you have any questions.',
       'exact approved document WA layout EN');
+    assert.strictEqual(U2.buildDocumentWaMessage(Object.assign({}, waVars, { nama: 'Edelweiss' }), false),
+      'Halo Edelweiss, Invoice Croosfaith Devotion sudah siap. Totalnya Rp 1.000.000.\n\n' +
+      'PDF Invoice: https://drive.google.com/file/d/x/view\n\n' +
+      'Portal proyek: https://agency.sigitadi.id/?croosfaith&k=abc\n\n' +
+      'Link portalnya berlaku sampai 21 Des 2026 pukul 09.00 WIB ya. Kalau ada yang mau ditanyakan, chat aja ya.',
+      'builder exact user example character-level');
     const docNoTotal = U2.fillWaTemplate(cfgDefaults.document_ready.id,
       Object.assign({}, waVars, { total: '' }));
     assert(docNoTotal.startsWith('Halo Budi, Invoice Croosfaith Devotion sudah siap.\n\nPDF Invoice: https://'),
@@ -4463,7 +4469,7 @@ test('95. QA-06 Stage 0 attachment cache prevents cross-caller file hijacking on
       'PDF Invoice: ' + waVars.drive, waVars.berlaku, 'Portal proyek: ' + waVars.portal), docMsg,
       'bare PDF/portal links regain labels in exact layout');
     assert.strictEqual(U2.appendDocumentWaLines(
-      'Halo Budi, Invoice Croosfaith Devotion sudah siap. Totalnya Rp1.000.000.\n\n' +
+      'Halo Budi, Invoice Croosfaith Devotion sudah siap. Totalnya Rp 1.000.000.\n\n' +
       'Portal proyek: https://agency.sigitadi.id/?croosfaith&k=abc\n\nKalau ada yang mau ditanyakan, chat aja ya.',
       'Halo {nama}', 'PDF Invoice: https://drive.google.com/file/d/x/view', waVars.berlaku), docMsg,
       'document WA fallback reorders to exact layout');
@@ -5189,7 +5195,7 @@ test('95. QA-06 Stage 0 attachment cache prevents cross-caller file hijacking on
     const apiSrc3 = read3('assets/js/api.js');
     assert(apiSrc3.includes('adminGetOverview: 90000') && apiSrc3.includes('adminLogin: 60000'), 'per-action timeouts');
     assert(devSrc3.includes('Server sedang bangun, mencoba lagi'), 'overview auto-retry on timeout');
-    assert(devSrc3.includes('document_ready') && devSrc3.includes('appendDocumentWaLines'), 'dev document WA wiring');
+    assert(devSrc3.includes('buildDocumentWaMessage(vars, isEn())'), 'dev document WA deterministic exact layout wiring');
     assert(devSrc3.includes('vars.dokumen =') && devSrc3.includes('[def.kind]') && !devSrc3.includes('}[kind]'), 'doc WA dokumen var uses def.kind (no kind is not defined)');
     assert(portalSrc3.includes('renderClientDocuments') && portalSrc3.includes('openClientDocument'), 'client document list + builder wiring');
     assert(idx3.includes('id="adm-doc-actions"') && idx3.includes('id="client-doc-list"') && idx3.includes('id="btn-print-sla"'), 'document markup');
