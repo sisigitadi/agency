@@ -1573,7 +1573,7 @@
     if (isEn()) {
       return U.formatWaMessage([
         '*PROJECT PORTAL ACCESS | ' + agencyName + '*',
-        'Hello ' + clientName + ', here is your private project portal access for progress, documents, and payments.',
+        'Hello ' + clientName + ', here is your project portal access.',
         '',
         'Portal link:',
         portalUrl,
@@ -1586,7 +1586,7 @@
     }
     return U.formatWaMessage([
       '*AKSES PORTAL PROYEK | ' + agencyName + '*',
-      'Halo ' + clientName + ', berikut akses portal proyek Anda untuk memantau progres, dokumen, dan pembayaran.',
+      'Halo ' + clientName + ', berikut akses portal proyek Anda.',
       '',
       'Link portal:',
       portalUrl,
@@ -2360,14 +2360,14 @@
         const stCls = iv.status === 'USED' ? 'badge-ok' : (iv.status === 'EXPIRED' ? 'badge-err' : 'badge-dark');
         const waMsg = U.formatWaMessage(isEn()
           ? ['*Private Project Brief Invitation*',
-             'Hello ' + (iv.prospect_name || 'there') + ', please complete your initial project brief through the private link below.',
+             'Hello ' + (iv.prospect_name || 'there') + ', please complete your project brief below.',
              '', 'Brief link:', invUrl,
              pinCode ? '' : null,
              pinCode ? 'Invitation PIN:' : null,
              pinCode || (hasPin ? 'Your invitation PIN is sent separately by the studio.' : null)
             ].filter(x => x !== null).join('\n')
           : ['*Undangan Brief Proyek Privat*',
-             'Halo ' + (iv.prospect_name || 'Bapak/Ibu') + ', silakan lengkapi brief awal permintaan proyek Anda melalui tautan privat berikut.',
+             'Halo ' + (iv.prospect_name || 'Bapak/Ibu') + ', silakan lengkapi brief proyek Anda di bawah ini.',
              '', 'Link brief:', invUrl,
              pinCode ? '' : null,
              pinCode ? 'PIN undangan:' : null,

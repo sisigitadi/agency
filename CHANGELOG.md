@@ -1,3 +1,8 @@
+## Kalimat WhatsApp Pendek Padat (2026-12-19, aset `r156`, backend `2026-12-19-r118`)
+
+- **Sekali baca langsung paham**: semua template WA (ID/EN) dipangkas — sapaan satu kalimat pendek, ringkasan hanya detail penting (nomor, total, batas/jatuh tempo, status seperlunya), satu blok yang dibutuhkan, lalu link. Detail berulang seperti tahap/status yang tidak menentukan tindakan dibuang.
+- Pesan akses portal dan undangan brief juga dipendekkan. Format sederhana r155 tetap: hanya judul tebal, label/bullet polos, link berdiri sendiri. Tidak ada pengiriman otomatis.
+
 ## Format Pesan WhatsApp Sederhana (2026-12-19, aset `r155`, backend `2026-12-19-r117`)
 
 - **Hanya judul yang tebal**: format WA r153 terasa berantakan karena kebanyakan tanda `*`. Sekarang hanya judul pertama yang tebal; heading bagian menjadi label polos bertitik dua (mis. `Rincian tagihan:`), rincian bullet polos (`• Total: Rp1.000.000`), label link polos di atas URL-nya, dan catatan masa berlaku tanpa miring.

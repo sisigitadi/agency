@@ -3989,7 +3989,7 @@ test('95. QA-06 Stage 0 attachment cache prevents cross-caller file hijacking on
   // invite session + PINV2 storage. Brief forwarding asserted above stays.
   const sha = (x) => crypto.createHash('sha256').update(String(x), 'utf8').digest('hex');
   assert(backendGs.includes('const DEFAULT_CLIENT_SESSION_MAX_HOURS = 12'), 'session hours default 12, editable in settings');
-  assert(backendGs.includes("const BACKEND_REVISION = '2026-12-19-r117'"));
+  assert(backendGs.includes("const BACKEND_REVISION = '2026-12-19-r118'"));
   assert(backendGs.includes('function authorizeAgencyHubDriveSharing()'), 'drive sharing auth helper present');
   assert(backendGs.includes('sharingErrorMessage_(err, diag)'), 'clear sharing-denied message with diagnostics');
   assert(backendGs.includes('DriveApp.createFile(pdfBlob)'), 'PDF created in script owner root before sharing');
@@ -4353,6 +4353,7 @@ test('95. QA-06 Stage 0 attachment cache prevents cross-caller file hijacking on
         assert(msg.includes('\n\n'), 'WA blank-line blocks: ' + k + ' ' + lang);
         assert(msg.includes('\n• '), 'WA bullets: ' + k + ' ' + lang);
         assert.strictEqual((msg.match(/\*/g) || []).length, 2, 'WA only title bold: ' + k + ' ' + lang);
+        assert(msg.length < 520, 'WA concise one-read: ' + k + ' ' + lang + ' ' + msg.length);
         assert(!msg.includes('_Link khusus') && !msg.includes('_This link'), 'WA expiry plain: ' + k + ' ' + lang);
         assert(!/\n{3,}/.test(msg), 'WA no stacked blanks: ' + k + ' ' + lang);
         assert(!/\{[a-z_]+\}/.test(msg), 'WA placeholders filled: ' + k + ' ' + lang);
@@ -4369,8 +4370,8 @@ test('95. QA-06 Stage 0 attachment cache prevents cross-caller file hijacking on
     assert(oldDense.includes('\n\nLink khusus untuk Anda'), 'expiry note separated plain');
     const emptyLink = U2.fillWaTemplate(cfgDefaults.lead_response.id,
       Object.assign({}, waVars, { portal: '', batas: '' }));
-    assert(!emptyLink.includes('Portal proyek') && !emptyLink.includes('Target Anda'),
-      'empty link/bullet headings removed');
+    assert(!emptyLink.includes('Portal proyek'),
+      'empty link heading removed');
     assert(devSrc.includes('U.formatWaMessage([') && portalSrc.includes('U.formatWaMessage(['),
       'access/invite/client-contact WA messages formatted');
     assert(devSrc.includes('rows="10" maxlength="1200" data-wa-tpl-key'), 'WA template editor tall enough');
