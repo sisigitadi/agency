@@ -1035,6 +1035,13 @@
               status_label_en: d.status_label_en
             };
           });
+          if (cloneCfg.document_handover && cloneCfg.document_handover.sharing === 'private') {
+            cloneCfg.document_handover = Object.assign({}, cloneCfg.document_handover, {
+              folder_url: '',
+              documents: (cloneCfg.document_handover.documents || []).map(d =>
+                Object.assign({}, d, { drive_url: '', copied_url: '' }))
+            });
+          }
           return cloneCfg;
         })()
       : proj.project_config;
@@ -3109,6 +3116,111 @@
         project_id: pid, document: meta, generated_documents: docs.slice() };
     }
 
+
+    if (action === 'adminPrepareDocumentHandover') {
+      const pid = String(payload.projectId || payload.project_id || '').trim().toUpperCase();
+      const proj = db.projects[pid];
+      if (!proj) return mockErr('NOT_FOUND', 'Proyek tidak ditemukan.');
+      const sharing = ['link_view', 'client_email'].indexOf(String(payload.sharing || '').trim()) >= 0
+        ? String(payload.sharing).trim() : 'link_view';
+      if (sharing === 'client_email' && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(String(proj.client_email || ''))) {
+        return mockErr('VALIDATION', 'Email klien belum valid untuk berbagi folder final.');
+      }
+      const latestStates = {};
+      Object.keys(db.latestStates || {}).forEach(k => {
+        if (k.startsWith(pid + '__')) latestStates[k.slice(pid.length + 2)] = db.latestStates[k];
+      });
+      const check = U.evaluateDocumentHandover({
+        project: proj,
+        invoices: (db.invoices || []).filter(x => x.project_id === pid),
+        submissions: db.submissions || [],
+        latestStates,
+        proposalFinalized: isMockProposalFinalized(db, proj)
+      });
+      if (!check.allSafe) {
+        return mockErr('HANDOVER_NOT_READY',
+          'Serah terima belum aman: ' + check.blockers.map(b => b.kind + ' ' + b.status).join('; ') + '.',
+          { blockers: check.blockers });
+      }
+      if (!proj.project_config) proj.project_config = {};
+      const existing = proj.project_config.document_handover || null;
+      const sameDocs = existing && existing.sharing === sharing &&
+        existing.documents.length === check.documents.length &&
+        existing.documents.every((d, i) => d.document_id === check.documents[i].id &&
+          Number(d.version) === Number(check.documents[i].version));
+      if (sameDocs) {
+        return { ok: true, backend_version: C.APP_VERSION, backend_rev: '2026-12-19-r124',
+          project_id: pid, handover: existing, already_prepared: true };
+      }
+      const packageVersion = existing ? Number(existing.package_version || 1) + 1 : 1;
+      const folderName = '06_Serah_Terima_Final' + (packageVersion > 1 ? '_v' + packageVersion : '');
+      const folderId = 'mock_handover_' + randomHex(8);
+      const copied = check.documents.map((meta, idx) => {
+        const copiedId = 'mock_handover_doc_' + randomHex(8);
+        const cleanName = String(idx + 1).padStart(2, '0') + '-' +
+          String(meta.file_name || (meta.kind + '.pdf')).replace(/[\\/:*?"<>|]+/g, '-');
+        return { kind: meta.kind, document_id: meta.id, doc_no: meta.doc_no || '',
+          title: meta.title || meta.kind, file_name: cleanName, version: meta.version,
+          invoice_no: meta.invoice_no || '', drive_file_id: meta.drive_file_id,
+          drive_url: meta.drive_url, copied_file_id: copiedId,
+          copied_url: 'https://drive.google.com/file/d/' + copiedId + '/view?usp=sharing' };
+      });
+      const history = existing && Array.isArray(existing.history) ? existing.history.slice() : [];
+      history.push({ at: now, event: existing ? 'package_replaced' : 'prepared', actor: 'Sigit',
+        note: folderName + ' · ' + copied.length + ' dokumen versi terbaru' });
+      const handover = { id: 'HND-' + randomHex(5).toUpperCase(), package_version: packageVersion,
+        status: 'prepared', sharing, folder_id: folderId, folder_name: folderName,
+        folder_url: 'https://drive.google.com/drive/folders/' + folderId,
+        documents: copied, prepared_at: now, prepared_by: 'Sigit',
+        send_prepared_at: '', received_at: '', received_by_name: '', history: history.slice(-30) };
+      proj.project_config.document_handover = handover;
+      bumpMockSyncVersion(db, pid);
+      saveMockDb(db);
+      return { ok: true, backend_version: C.APP_VERSION, backend_rev: '2026-12-19-r124',
+        project_id: pid, handover,
+        checklist: check.items.map(x => ({ kind: x.kind, status: x.status, safe: x.safe })) };
+    }
+
+    if (action === 'adminMarkHandoverSendPrepared') {
+      const pid = String(payload.projectId || payload.project_id || '').trim().toUpperCase();
+      const proj = db.projects[pid];
+      if (!proj) return mockErr('NOT_FOUND', 'Proyek tidak ditemukan.');
+      const handover = proj.project_config && proj.project_config.document_handover;
+      if (!handover) return mockErr('NOT_FOUND', 'Paket serah terima final belum disiapkan.');
+      if (handover.status !== 'received') {
+        handover.status = 'send_prepared';
+        handover.send_prepared_at = now;
+        handover.history = (handover.history || []).concat([{ at: now, event: 'send_prepared',
+          actor: 'Sigit', note: 'Pesan WhatsApp folder final + portal disiapkan' }]).slice(-30);
+        bumpMockSyncVersion(db, pid);
+        saveMockDb(db);
+      }
+      return { ok: true, backend_version: C.APP_VERSION, backend_rev: '2026-12-19-r124',
+        project_id: pid, handover };
+    }
+
+    if (action === 'confirmDocumentHandoverReceipt') {
+      const sess = verifyMockSession(db, 'client', payload.clientToken);
+      if (!sess) return mockErr('AUTH_EXPIRED', 'Sesi portal klien telah berakhir. Masukkan PIN kembali.', { authExpired: true });
+      const proj = db.projects[sess.rec.project_id];
+      if (!proj || !proj.is_portal_active) return mockErr('PORTAL_DISABLED', 'Portal proyek sedang dinonaktifkan.');
+      const handover = proj.project_config && proj.project_config.document_handover;
+      if (!handover) return mockErr('NOT_FOUND', 'Paket serah terima final belum disiapkan studio.');
+      if (handover.status !== 'received') {
+        const name = String(payload.receivedByName || payload.received_by_name || proj.client_name || 'Klien')
+          .replace(/\s+/g, ' ').trim().slice(0, 120);
+        handover.status = 'received';
+        handover.received_at = now;
+        handover.received_by_name = name;
+        handover.history = (handover.history || []).concat([{ at: now, event: 'received', actor: name,
+          note: 'Klien mengonfirmasi menerima folder dokumen final' }]).slice(-30);
+        bumpMockSyncVersion(db, proj.project_id);
+        saveMockDb(db);
+      }
+      return { ok: true, backend_version: C.APP_VERSION, backend_rev: '2026-12-19-r124',
+        project_id: proj.project_id, handover };
+    }
+
     if (action === 'adminCreateInvite') {
       const code = nextMockSeq(db.invites, 'invite_code', 'INVREQ');
       const token = randomHex(16);
@@ -3387,6 +3499,8 @@
           ? prev.project_config.shared_deliverables.map(x => Object.assign({}, x)) : [];
         nextCfg.generated_documents = Array.isArray(prev.project_config.generated_documents)
           ? prev.project_config.generated_documents.map(x => Object.assign({}, x)) : [];
+        nextCfg.document_handover = prev.project_config.document_handover
+          ? JSON.parse(JSON.stringify(prev.project_config.document_handover)) : null;
         if (nextCfg.is_archived === undefined) {
           nextCfg.is_archived = Boolean(prev.project_config.is_archived);
           nextCfg.archived_at = prev.project_config.archived_at || '';
@@ -4105,7 +4219,8 @@
     // login/overview/generate PDF tidak gagal timeout di cold start.
     const timeoutMs = { adminLogin: 60000, adminGetOverview: 90000,
       adminGenerateDocumentPdf: 90000, adminPreviewPortal: 60000,
-      adminSetDocumentSharing: 60000, adminMarkDocumentSendPrepared: 60000 }[action] || 45000;
+      adminSetDocumentSharing: 60000, adminMarkDocumentSendPrepared: 60000,
+      adminPrepareDocumentHandover: 90000, adminMarkHandoverSendPrepared: 60000 }[action] || 45000;
     const timer = setTimeout(() => controller.abort(), timeoutMs);
     try {
       let res;

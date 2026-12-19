@@ -322,6 +322,111 @@
       closing].filter(Boolean).join('\n\n');
   }
 
+
+  /* --- Serah terima dokumen final (r165) ---
+     Satu sumber logika checklist untuk UI pengembang + mock demo.
+     Backend Apps Script menegakkan aturan yang sama sebelum folder final
+     dibuat, jadi tombol aktif di UI tidak pernah jadi satu-satunya pagar. */
+  function evaluateDocumentHandover(input) {
+    const inp = input || {};
+    const proj = inp.project || {};
+    const cfg = proj.project_config || {};
+    const docs = Array.isArray(cfg.generated_documents) ? cfg.generated_documents : [];
+    const invoices = (Array.isArray(inp.invoices) ? inp.invoices : [])
+      .filter(x => x && String(x.status || '').toUpperCase() !== 'VOID');
+    const issued = invoices.filter(x => String(x.status || '').toUpperCase() !== 'DRAFT');
+    const paid = issued.filter(x => String(x.status || '').toUpperCase() === 'PAID');
+    const unpaid = invoices.filter(x => String(x.status || '').toUpperCase() !== 'PAID');
+    const review = proj.review_status || {};
+    const states = inp.latestStates || proj.latest_states || {};
+    const subs = Array.isArray(inp.submissions) ? inp.submissions : [];
+    const latestFor = (kind, invoiceNo) => docs
+      .filter(d => d && d.kind === kind &&
+        (!invoiceNo || d.invoice_no === invoiceNo || d.doc_no === invoiceNo))
+      .slice().sort((a, b) => (Number(b.version) || 0) - (Number(a.version) || 0))[0] || null;
+    const latestInvoice = issued.slice().sort((a, b) =>
+      String(b.issue_date || b.created_at || '').localeCompare(String(a.issue_date || a.created_at || '')))[0] || null;
+    const latestPaid = paid.slice().sort((a, b) =>
+      String(b.paid_at || b.issue_date || '').localeCompare(String(a.paid_at || a.issue_date || '')))[0] || null;
+    const pageDone = (page) => {
+      const rev = String(((review[page] || {}).status) || '').toUpperCase();
+      if (rev === 'APPROVED') return true;
+      if (rev === 'REVISION_NEEDED') return false;
+      const st = states[page] || {};
+      if (String(st.mode || '').toUpperCase() === 'SUBMIT' &&
+          String(st.review_status || '').toUpperCase() !== 'REVISION_NEEDED') return true;
+      return subs.some(x => x && x.project_id === proj.project_id && x.page_key === page &&
+        String(x.mode || '').toUpperCase() === 'SUBMIT' &&
+        String(x.review_status || '').toUpperCase() !== 'REVISION_NEEDED');
+    };
+    const chk = cfg.checklists || {};
+    const uatApplicable = (proj.active_pages && proj.active_pages.uat === true) ||
+      (Array.isArray(chk.uat_cases) && chk.uat_cases.length > 0) ||
+      (Array.isArray(chk.uat_design) && chk.uat_design.length > 0);
+    const defs = [
+      { kind: 'proposal', doc: latestFor('proposal'),
+        gate: (inp.proposalFinalized === true || proj.proposal_finalized === true || pageDone('proposal'))
+          ? '' : 'not_approved' },
+      { kind: 'invoice', doc: latestInvoice ? latestFor('invoice', latestInvoice.invoice_no) : null,
+        gate: !issued.length ? 'no_invoice' : (unpaid.length ? 'unpaid' : '') },
+      { kind: 'kwitansi', doc: latestPaid ? latestFor('kwitansi', latestPaid.invoice_no) : null,
+        gate: latestPaid ? '' : 'unpaid' },
+      { kind: 'sla', doc: latestFor('sla'), gate: '' },
+      { kind: 'bast', doc: latestFor('bast'), gate: pageDone('bast') ? '' : 'not_approved' },
+      { kind: 'summary', doc: latestFor('summary'), gate: '' },
+      { kind: 'uat', doc: latestFor('uat'), applicable: uatApplicable,
+        gate: !uatApplicable ? '' : (pageDone('uat') ? '' : 'not_approved') }
+    ];
+    const items = defs.map(def => {
+      let status = 'safe';
+      if (def.applicable === false) status = 'not_applicable';
+      else if (!def.doc) status = 'not_made';
+      else if (def.gate) status = def.gate;
+      else if (def.doc.pending_resend) status = 'pending_resend';
+      else if (!def.doc.drive_file_id || !def.doc.drive_url) status = 'missing_link';
+      else if (def.doc.sharing === 'private') status = 'private';
+      return {
+        kind: def.kind,
+        status,
+        safe: status === 'safe' || status === 'not_applicable',
+        document: def.doc || null,
+        invoice_no: def.kind === 'invoice' && latestInvoice ? latestInvoice.invoice_no
+          : (def.kind === 'kwitansi' && latestPaid ? latestPaid.invoice_no : '')
+      };
+    });
+    const documents = items.filter(x => x.status === 'safe' && x.document).map(x => x.document);
+    return {
+      items,
+      documents,
+      allSafe: items.every(x => x.safe) && documents.length >= 6,
+      safeCount: items.filter(x => x.safe).length,
+      totalCount: items.length,
+      blockers: items.filter(x => !x.safe).map(x => ({ kind: x.kind, status: x.status }))
+    };
+  }
+
+  // WA serah terima: personal, singkat, satu folder + satu portal.
+  function buildHandoverWaMessage(vars, en) {
+    const v = vars || {};
+    const clean = (x) => String(x || '').replace(/\s+/g, ' ').trim();
+    const nama = clean(v.nama) || (en ? 'Mr/Mrs' : 'Bapak/Ibu');
+    const proyek = clean(v.proyek);
+    const folder = clean(v.folder);
+    const portal = clean(v.portal);
+    const berlaku = clean(v.berlaku);
+    const first = en
+      ? 'Hi ' + nama + ', all final documents for ' + (proyek || 'your project') + ' are ready in one folder.'
+      : 'Halo ' + nama + ', semua dokumen final ' + (proyek || 'proyek Anda') + ' sudah siap dalam satu folder.';
+    const closing = [berlaku,
+      en ? 'Please confirm receipt in the portal. Just message me here if you have any questions.'
+         : 'Mohon konfirmasi penerimaannya di portal ya. Kalau ada yang mau ditanyakan, chat aja ya.']
+      .filter(Boolean).join(' ');
+    return [first,
+      folder ? (en ? 'Final documents folder: ' : 'Folder dokumen final: ') + folder : '',
+      portal ? (en ? 'Project portal: ' : 'Portal proyek: ') + portal : '',
+      closing].filter(Boolean).join('\n\n');
+  }
+
   function fillWaTemplate(text, vars) {
     const v = vars || {};
     const lines = String(text || '').split(/\r?\n/).map(line => {
@@ -2701,6 +2806,8 @@
     appendDocumentWaLines,
     formatDocumentWaMessage,
     buildDocumentWaMessage,
+    evaluateDocumentHandover,
+    buildHandoverWaMessage,
     terbilangId,
     PRINT_DOC_KINDS,
     PRINT_DOC_FOLDER,

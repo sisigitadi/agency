@@ -2918,6 +2918,96 @@
     } catch (e) { preview = null; }
     return U.buildPrintDocument(def.kind, buildDevDocumentModel(proj, preview, def.invoice, opts));
   }
+
+  function devHandoverCheck(proj) {
+    const ov = Api.HubState.adminOverview || {};
+    return U.evaluateDocumentHandover({
+      project: proj,
+      invoices: devDocInvoices(proj),
+      submissions: ov.submissions || [],
+      proposalFinalized: isDevProjectProposalLocked(proj, ov)
+    });
+  }
+  function devHandoverStatusText(status) {
+    const map = {
+      safe: ['dev.handover_safe', 'Aman'],
+      not_applicable: ['dev.handover_na', 'Tidak berlaku'],
+      not_made: ['dev.handover_not_made', 'PDF belum dibuat'],
+      not_approved: ['dev.handover_not_approved', 'Belum disetujui/terkirim final'],
+      unpaid: ['dev.handover_unpaid', 'Belum lunas'],
+      no_invoice: ['dev.handover_no_invoice', 'Invoice belum ada'],
+      pending_resend: ['dev.handover_pending', 'Versi baru belum dikonfirmasi kirim ulang'],
+      missing_link: ['dev.handover_missing_link', 'Link Drive belum ada'],
+      private: ['dev.handover_private', 'Berbagi masih privat']
+    };
+    const item = map[status] || map.not_made;
+    return t(item[0], item[1]);
+  }
+  function renderDevHandoverPanel(proj, labels) {
+    const check = devHandoverCheck(proj);
+    const ho = (proj.project_config && proj.project_config.document_handover) || null;
+    const currentIds = check.documents.map(d => d.id + ':v' + d.version).join('|');
+    const packageIds = ho ? (ho.documents || []).map(d => d.document_id + ':v' + d.version).join('|') : '';
+    const stalePackage = Boolean(ho && check.allSafe && currentIds !== packageIds);
+    const rows = check.items.map(item => {
+      const doc = item.document;
+      return '<div class="handover-check-row">' +
+        '<span class="handover-check-name">' + U.escapeHtml(labels[item.kind] || item.kind) +
+          (doc ? ' <span class="hint">v' + U.escapeHtml(doc.version) + '</span>' : '') + '</span>' +
+        '<span class="badge ' + (item.safe ? 'badge-ok' : 'badge-warn') + '">' +
+          U.escapeHtml(devHandoverStatusText(item.status)) + '</span></div>';
+    }).join('');
+    const previewDocs = ho && !stalePackage ? (ho.documents || []) : check.documents;
+    const preview = previewDocs.length
+      ? '<details class="doc-version-history"><summary>' +
+          U.escapeHtml(t('dev.handover_preview', 'Pratinjau isi paket ({n} dokumen)', { n: previewDocs.length })) +
+        '</summary><ol class="handover-preview-list">' + previewDocs.map(d =>
+          '<li>' + U.escapeHtml((d.file_name || d.title || d.kind) + ' · v' + d.version) + '</li>').join('') +
+        '</ol></details>' : '';
+    const history = ho && Array.isArray(ho.history) && ho.history.length
+      ? '<details class="doc-version-history"><summary>' +
+          U.escapeHtml(t('dev.handover_history', 'Riwayat serah terima ({n})', { n: ho.history.length })) +
+        '</summary><div class="handover-history">' + ho.history.slice().reverse().map(h =>
+          '<div class="doc-center-meta">' + U.escapeHtml([h.at, h.event, h.actor, h.note].filter(Boolean).join(' · ')) + '</div>').join('') +
+        '</div></details>' : '';
+    const safeFolderUrl = ho ? U.sanitizeHttpUrl(ho.folder_url || '') : '';
+    const stateText = !ho
+      ? (check.allSafe
+          ? t('dev.handover_ready', 'Semua dokumen aman. Paket final siap dibuat.')
+          : t('dev.handover_blocked', '{safe}/{total} aman. Tombol serah terima aktif setelah semua aman.',
+              { safe: check.safeCount, total: check.totalCount }))
+      : (ho.status === 'received'
+          ? t('dev.handover_received', 'Sudah diterima {name} · {when}',
+              { name: ho.received_by_name || '-', when: ho.received_at || '-' })
+          : (stalePackage
+              ? t('dev.handover_stale', 'Dokumen berubah sejak paket dibuat. Buat paket baru agar isinya versi terbaru.')
+              : t('dev.handover_prepared', 'Paket final siap · {folder} · {when}',
+                  { folder: ho.folder_name || '', when: ho.prepared_at || '-' })));
+    return '<div class="handover-panel" id="adm-handover-panel">' +
+      '<div class="doc-center-main"><span class="doc-center-title">' +
+        U.escapeHtml(t('dev.handover_title', 'Serah Terima Dokumen Final')) + '</span>' +
+        '<span class="badge ' + (check.allSafe ? 'badge-ok' : 'badge-warn') + '">' +
+          U.escapeHtml(check.safeCount + '/' + check.totalCount) + '</span></div>' +
+      '<p class="hint" style="margin:6px 0 10px;">' + U.escapeHtml(stateText) + '</p>' +
+      '<div class="handover-check-list">' + rows + '</div>' + preview + history +
+      '<div class="doc-center-actions">' +
+        '<button type="button" class="btn btn-sm btn-primary" data-handover-prepare="1"' +
+          (check.allSafe ? '' : ' disabled title="' + U.escapeHtml(t('dev.handover_blocked_title', 'Selesaikan checklist dulu')) + '"') + '>' +
+          U.escapeHtml(!ho ? t('dev.handover_btn', 'Serahkan Semua Dokumen')
+            : (stalePackage ? t('dev.handover_rebuild', 'Buat Paket Baru')
+                            : t('dev.handover_prepared_btn', 'Paket Sudah Siap'))) + '</button>' +
+        (safeFolderUrl
+          ? '<a class="btn btn-sm" href="' + U.escapeHtml(safeFolderUrl) + '" target="_blank" rel="noopener noreferrer">' +
+              U.escapeHtml(t('dev.handover_open_folder', 'Buka Folder Final')) + '</a>' +
+            '<button type="button" class="btn btn-sm" data-copy-url="' + U.escapeHtml(safeFolderUrl) +
+              '" data-copy-lbl="' + U.escapeHtml(t('dev.handover_folder_lbl', 'Folder dokumen final')) + '">' +
+              U.escapeHtml(t('dev.handover_copy_folder', 'Salin Link Folder')) + '</button>' +
+            '<button type="button" class="btn btn-sm" data-handover-wa="1">' +
+              U.escapeHtml(t('dev.handover_wa', 'Kirim WA Folder + Portal')) + '</button>'
+          : '') +
+      '</div></div>';
+  }
+
   function renderDevDocumentActions(proj) {
     const wrap = document.getElementById('adm-doc-actions');
     const card = document.getElementById('adm-doc-card');
@@ -2934,7 +3024,7 @@
       summary: isEn() ? 'Progress Summary' : 'Ringkasan Progres',
       uat: isEn() ? 'UAT Sign-off' : 'Persetujuan UAT'
     };
-    wrap.innerHTML = '<div class="doc-center-list">' + devDocDefs(proj).map(def => {
+    wrap.innerHTML = renderDevHandoverPanel(proj, labels) + '<div class="doc-center-list">' + devDocDefs(proj).map(def => {
       const meta = latestGeneratedDoc(proj, def);
       const title = labels[def.kind] + (def.invoice ? ' · ' + def.invoice.invoice_no : '');
       const shareState = meta ? t('dev.doc_share_' + meta.sharing, meta.sharing) : '';
@@ -3409,6 +3499,108 @@
             { when: U.formatDateTimeWib(link.expires_at_ms, isEn()) })
           : t('wa.magic_created', 'Magic link dibuat. Periksa pesan WhatsApp lalu kirim manual.',
             { when: U.formatDateTimeWib(link.expires_at_ms, isEn()) }));
+        if (win && href) { win.opener = null; win.location.href = href; }
+        else if (href) {
+          U.copyText(href, t('wa.magic_wa_link_lbl', 'Tautan WhatsApp'));
+          U.showToast(t('wa.magic_popup_blocked', 'Tab WhatsApp terblokir browser; tautan WhatsApp sudah disalin.'));
+        }
+      });
+    } catch (err) {
+      if (win) win.close();
+      U.showToast((isEn() ? 'Connection issue: ' : 'Kendala koneksi: ') + err.message);
+    }
+  }
+
+
+  async function handleDevHandoverPrepare(btn) {
+    const proj = selectedDevProject();
+    if (!proj) return;
+    const check = devHandoverCheck(proj);
+    if (!check.allSafe) {
+      U.showToast(t('dev.handover_blocked_title', 'Selesaikan checklist dulu'));
+      return;
+    }
+    const sharingEl = document.getElementById('adm-doc-sharing');
+    const sharing = sharingEl ? sharingEl.value : 'link_view';
+    if (sharing === 'private') {
+      U.showToast(t('dev.handover_sharing_private', 'Pilih berbagi link siapa saja atau hanya email klien dulu, folder final tidak boleh privat.'));
+      return;
+    }
+    const list = check.documents.map((d, i) => (i + 1) + '. ' + (d.file_name || d.title || d.kind) + ' v' + d.version).join('\n');
+    U.openConfirmModal({
+      title: t('dev.handover_confirm_title', 'Serahkan semua dokumen final?'),
+      desc: t('dev.handover_confirm_desc', 'Folder final dibuat berisi salinan versi terbaru berikut. File sumber dan versi lama tetap utuh.') + '\n\n' + list,
+      okLabel: t('dev.handover_btn', 'Serahkan Semua Dokumen'),
+      onConfirm: async () => {
+        await U.withButtonLock(btn, t('dev.handover_preparing', 'Menyiapkan folder final...'), async () => {
+          try {
+            const res = await Api.apiCall('adminPrepareDocumentHandover', {
+              adminToken: Api.getAdminToken(), projectId: proj.project_id, sharing
+            }, 'POST');
+            if (checkAuthExpiredResponse(res)) return;
+            if (res && res.ok && res.handover) {
+              if (!proj.project_config) proj.project_config = {};
+              proj.project_config.document_handover = res.handover;
+              renderDevDocumentActions(proj);
+              U.showToast(res.already_prepared
+                ? t('dev.handover_already', 'Paket final yang sama sudah siap, tidak dibuat duplikat.')
+                : t('dev.handover_done', 'Folder dokumen final siap. Periksa pratinjau lalu kirim WA bila sudah pas.'));
+            } else {
+              U.showToast((res && res.error) ? res.error : t('dev.handover_failed', 'Gagal menyiapkan serah terima final.'));
+            }
+          } catch (err) {
+            U.showToast((isEn() ? 'Connection issue: ' : 'Kendala koneksi: ') + err.message);
+          }
+        });
+      }
+    });
+  }
+  async function handleDevHandoverWa(btn) {
+    const proj = selectedDevProject();
+    if (!proj) return;
+    const ov = Api.HubState.adminOverview || {};
+    const ho = proj.project_config && proj.project_config.document_handover;
+    if (!ho || !ho.folder_url) {
+      U.showToast(t('dev.handover_need_package', 'Siapkan paket final dulu sebelum kirim WA.'));
+      return;
+    }
+    const rawWa = getResolvedProjectClientWa(proj, ov);
+    if (!U.buildWaHref(rawWa, 'x')) {
+      U.showToast(t('wa.no_number', 'Nomor WhatsApp klien belum ada/tidak valid.'));
+      return;
+    }
+    const page = 'bast';
+    if (magicWaMode(proj.project_id) === 'manual' && !manualMagicSessionForWa(proj, page)) {
+      U.showToast(t('dev.magic_manual_needed',
+        'Mode manual aktif. Buat dulu link manual halaman {page} di kartu Akses Portal, lalu klik lagi tombol WhatsApp.',
+        { page: pageLabelForProject(proj, page) }));
+      return;
+    }
+    const win = window.open('about:blank', '_blank');
+    try {
+      await U.withButtonLock(btn, t('wa.magic_preparing', 'Menyiapkan pesan...'), async () => {
+        const vars = projectWaVars(proj, ov, page);
+        const link = await obtainMagicLinkForWa(proj, page, vars.portal);
+        if (!link || link.authExpired) { if (win) win.close(); return; }
+        const msg = U.buildHandoverWaMessage({
+          nama: vars.nama, proyek: vars.proyek, folder: ho.folder_url,
+          portal: link.url, berlaku: U.magicExpiryLine(link.expires_at_ms, isEn())
+        }, isEn());
+        const href = U.buildWaHref(rawWa, msg);
+        try {
+          const markRes = await Api.apiCall('adminMarkHandoverSendPrepared', {
+            adminToken: Api.getAdminToken(), projectId: proj.project_id
+          }, 'POST');
+          if (markRes && markRes.ok && markRes.handover) {
+            proj.project_config.document_handover = markRes.handover;
+            renderDevDocumentActions(proj);
+          } else {
+            U.showToast(t('dev.handover_mark_failed', 'Pesan WA siap, tetapi status kirim serah terima gagal dicatat.'));
+          }
+        } catch (markErr) {
+          U.showToast(t('dev.handover_mark_failed', 'Pesan WA siap, tetapi status kirim serah terima gagal dicatat.'));
+        }
+        U.showToast(t('dev.handover_wa_ready', 'Pesan WA folder final + portal siap. Periksa lalu kirim manual.'));
         if (win && href) { win.opener = null; win.location.href = href; }
         else if (href) {
           U.copyText(href, t('wa.magic_wa_link_lbl', 'Tautan WhatsApp'));
@@ -5003,6 +5195,10 @@
       if (docReviseBtn) { handleDevDocRevise(docReviseBtn); return; }
       const docWaBtn = e.target.closest('[data-doc-wa]');
       if (docWaBtn) { handleDevDocWa(docWaBtn); return; }
+      const handoverPrepareBtn = e.target.closest('[data-handover-prepare]');
+      if (handoverPrepareBtn) { handleDevHandoverPrepare(handoverPrepareBtn); return; }
+      const handoverWaBtn = e.target.closest('[data-handover-wa]');
+      if (handoverWaBtn) { handleDevHandoverWa(handoverWaBtn); return; }
       const docRevokeBtn = e.target.closest('[data-doc-revoke]');
       if (docRevokeBtn) { handleDevDocRevoke(docRevokeBtn); return; }
 

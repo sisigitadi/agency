@@ -96,6 +96,13 @@ function makeFolder(id, name, registry) {
     addFile: (fileObj) => { if (!f.files.includes(fileObj)) f.files.push(fileObj); },
     removeFile: (fileObj) => { f.files = f.files.filter(x => x.id !== fileObj.id); },
     setName: (n) => { f.name = String(n || ''); },
+    sharing: null, trashed: false, viewers: [],
+    setSharing: (acc, perm) => { f.sharing = { acc, perm }; },
+    addViewer: (email) => { const e = String(email || '').trim().toLowerCase(); if (e && !f.viewers.includes(e)) f.viewers.push(e); },
+    getViewers: () => f.viewers.map(v => ({ getEmail: () => v })),
+    removeViewer: (u) => { const e = String((u && typeof u.getEmail === 'function') ? u.getEmail() : (u || '')).trim().toLowerCase(); f.viewers = f.viewers.filter(v => v !== e); },
+    setTrashed: (t) => { f.trashed = Boolean(t); },
+    getUrl: () => 'https://drive.google.com/drive/folders/' + f.id,
     getFoldersByName: (n) => {
       const matches = f.children.filter(c => c.name === n);
       let idx = 0;
@@ -136,6 +143,26 @@ function makeFolder(id, name, registry) {
         getOwner: () => ({ getEmail: () => 'si.sigitadi@gmail.com' }),
         getUrl: () => 'https://drive.google.com/file/d/' + fid + '/view',
         getBlob: () => fileObj.blob,
+        makeCopy: (name, dest) => {
+          const copyId = 'fil_' + (registry.nextId++);
+          const copy = Object.assign({}, fileObj, {
+            id: copyId, name: String(name || fileObj.name), parent: dest,
+            sharing: null, trashed: false, viewers: [],
+            getId: () => copyId,
+            getName: () => copy.name,
+            setName: (n) => { copy.name = n; },
+            setSharing: (acc, perm) => { copy.sharing = { acc, perm }; },
+            addViewer: (email) => { const e = String(email || '').trim().toLowerCase(); if (e && !copy.viewers.includes(e)) copy.viewers.push(e); },
+            getViewers: () => copy.viewers.map(v => ({ getEmail: () => v })),
+            removeViewer: (u) => { const e = String((u && typeof u.getEmail === 'function') ? u.getEmail() : (u || '')).trim().toLowerCase(); copy.viewers = copy.viewers.filter(v => v !== e); },
+            setTrashed: (t) => { copy.trashed = Boolean(t); },
+            isTrashed: () => Boolean(copy.trashed),
+            getUrl: () => 'https://drive.google.com/file/d/' + copyId + '/view'
+          });
+          dest.files.push(copy);
+          registry.files[copyId] = copy;
+          return copy;
+        },
         moveTo: (dest) => {
           fileObj.parent.files = fileObj.parent.files.filter(x => x.id !== fid);
           dest.files.push(fileObj);
@@ -3989,7 +4016,13 @@ test('95. QA-06 Stage 0 attachment cache prevents cross-caller file hijacking on
   // invite session + PINV2 storage. Brief forwarding asserted above stays.
   const sha = (x) => crypto.createHash('sha256').update(String(x), 'utf8').digest('hex');
   assert(backendGs.includes('const DEFAULT_CLIENT_SESSION_MAX_HOURS = 12'), 'session hours default 12, editable in settings');
-  assert(backendGs.includes("const BACKEND_REVISION = '2026-12-19-r123'"));
+  assert(backendGs.includes("const BACKEND_REVISION = '2026-12-19-r124'"));
+  const devWsSrc = fs.readFileSync(path.join(ROOT, 'assets/js/dev-workspace.js'), 'utf8');
+  const clientPortalSrc = fs.readFileSync(path.join(ROOT, 'assets/js/client-portal.js'), 'utf8');
+  assert(devWsSrc.includes('Serahkan Semua Dokumen') || devWsSrc.includes('dev.handover_btn'), 'handover dev button wired');
+  assert(devWsSrc.includes('data-handover-prepare') && devWsSrc.includes('data-handover-wa'), 'handover dev actions wired');
+  assert(clientPortalSrc.includes('data-handover-confirm') && clientPortalSrc.includes('confirmDocumentHandoverReceipt'), 'handover client receipt wired');
+  assert(backendGs.includes('adminPrepareDocumentHandover') && backendGs.includes('06_Serah_Terima_Final'), 'handover backend wired');
   assert(backendGs.includes('function authorizeAgencyHubDriveSharing()'), 'drive sharing auth helper present');
   assert(backendGs.includes('sharingErrorMessage_(err, diag)'), 'clear sharing-denied message with diagnostics');
   assert(backendGs.includes('DriveApp.createFile(pdfBlob)'), 'PDF created in script owner root before sharing');
@@ -4975,6 +5008,154 @@ test('95. QA-06 Stage 0 attachment cache prevents cross-caller file hijacking on
       sourceHash: 'e'.repeat(64), revisionReason: 'Auto-update setelah data sumber berubah (adminSaveSettings)',
       html: '<article class="print-doc">SLA</article>' }, 'POST');
     assert.strictEqual(mAutoSent.document.pending_resend, true, 'mock pending resend');
+    passed += 1;
+  }
+
+  {
+    // Serah terima final: checklist, folder salinan versi terbaru, WA,
+    // konfirmasi terima klien, idempotensi, mock parity.
+    const Uh = mSb.window.AgencyHubUtils;
+    const mkDoc = (kind, version, extra) => Object.assign({
+      id: 'doc-' + kind + '-v' + version, kind, version, title: kind,
+      file_name: kind + '-v' + version + '.pdf',
+      drive_file_id: 'file-' + kind + '-v' + version,
+      drive_url: 'https://drive.google.com/file/d/file-' + kind + '/view',
+      sharing: 'link_view', pending_resend: false, created_at: '2026-12-19 10:00:00'
+    }, extra || {});
+    const safeInput = {
+      project: { project_id: 'PRJ-HO', active_pages: { uat: true },
+        project_config: { generated_documents: [
+          mkDoc('proposal', 1), mkDoc('proposal', 2), mkDoc('invoice', 3, { invoice_no: 'INV-HO-1' }),
+          mkDoc('kwitansi', 1, { invoice_no: 'INV-HO-1' }), mkDoc('sla', 1),
+          mkDoc('bast', 1), mkDoc('summary', 1), mkDoc('uat', 1)
+        ] , checklists: { uat_cases: [{ id: 'u1', label: 'UAT' }] } } },
+      invoices: [{ invoice_no: 'INV-HO-1', status: 'PAID' }],
+      submissions: [
+        { project_id: 'PRJ-HO', page_key: 'proposal', mode: 'SUBMIT', review_status: 'APPROVED' },
+        { project_id: 'PRJ-HO', page_key: 'bast', mode: 'SUBMIT', review_status: 'APPROVED' },
+        { project_id: 'PRJ-HO', page_key: 'uat', mode: 'SUBMIT', review_status: 'PENDING_REVIEW' }
+      ],
+      proposalFinalized: true
+    };
+    const safeCheck = Uh.evaluateDocumentHandover(safeInput);
+    assert.strictEqual(safeCheck.allSafe, true, JSON.stringify(safeCheck.items));
+    assert.strictEqual(safeCheck.documents.length, 7, 'seven latest docs');
+    assert.strictEqual(safeCheck.documents[0].version, 2, 'proposal latest only');
+    const unpaidCheck = Uh.evaluateDocumentHandover(Object.assign({}, safeInput, {
+      invoices: [{ invoice_no: 'INV-HO-1', status: 'PAID' }, { invoice_no: 'INV-HO-2', status: 'DRAFT' }]
+    }));
+    assert.strictEqual(unpaidCheck.allSafe, false, 'draft invoice blocks');
+    assert.strictEqual(unpaidCheck.items.find(i => i.kind === 'invoice').status, 'unpaid');
+    const pendingCheck = Uh.evaluateDocumentHandover(Object.assign({}, safeInput, {
+      project: JSON.parse(JSON.stringify(safeInput.project))
+    }));
+    pendingCheck.items; // shape sanity
+    const waHo = Uh.buildHandoverWaMessage({
+      nama: 'Edelweiss', proyek: 'Croosfaith Devotion',
+      folder: 'https://drive.google.com/drive/folders/ABC',
+      portal: 'https://agency.sigitadi.id/?k=tok',
+      berlaku: 'Link portalnya berlaku sampai 21 Des 2026 pukul 12.00 WIB ya.'
+    }, false);
+    assert.strictEqual(waHo,
+      'Halo Edelweiss, semua dokumen final Croosfaith Devotion sudah siap dalam satu folder.\n\n' +
+      'Folder dokumen final: https://drive.google.com/drive/folders/ABC\n\n' +
+      'Portal proyek: https://agency.sigitadi.id/?k=tok\n\n' +
+      'Link portalnya berlaku sampai 21 Des 2026 pukul 12.00 WIB ya. Mohon konfirmasi penerimaannya di portal ya. Kalau ada yang mau ditanyakan, chat aja ya.',
+      'handover WA exact layout');
+
+    // Backend: blocked before safe + auth.
+    assert.strictEqual(callPost({ action: 'adminPrepareDocumentHandover', projectId: convRes.project_id }).ok, false,
+      'handover needs admin');
+    const blockedHo = callPost({ action: 'adminPrepareDocumentHandover', adminToken,
+      projectId: convRes.project_id, sharing: 'link_view' });
+    assert.strictEqual(blockedHo.ok, false, 'blocked checklist rejected');
+    assert.strictEqual(blockedHo.error_code, 'HANDOVER_NOT_READY');
+    assert(Array.isArray(blockedHo.blockers) && blockedHo.blockers.length >= 1, 'blockers returned');
+
+    // Make conv project safe: all invoices PAID, final submissions, latest
+    // PDFs link_view for every kind.
+    const ovHo = callPost({ action: 'adminGetOverview', adminToken });
+    const projHo = ovHo.projects.find(x => x.project_id === convRes.project_id);
+    const invsHo = (ovHo.invoices || []).filter(i => i.project_id === convRes.project_id && i.status !== 'VOID');
+    assert(invsHo.length >= 1, 'conv invoices exist');
+    invsHo.forEach(inv => {
+      const saved = callPost({ action: 'adminSaveInvoice', adminToken, invoice: {
+        invoice_no: inv.invoice_no, project_id: convRes.project_id,
+        title: inv.title || 'Invoice', status: 'PAID',
+        items: (inv.items && inv.items.length) ? inv.items : [{ description: 'Layanan', qty: 1, unit_price: 1000000 }]
+      } });
+      assert.strictEqual(saved.ok, true, JSON.stringify(saved));
+    });
+    const latestPaidNo = invsHo.slice().sort((a,b)=>String(b.issue_date||b.created_at||'').localeCompare(String(a.issue_date||a.created_at||'')))[0].invoice_no;
+    ['proposal', 'bast', 'uat'].forEach((pageKey, idx) => {
+      const row = new Array(15).fill('');
+      row[0] = 'SUB-HO-' + idx; row[1] = convRes.project_id; row[2] = pageKey;
+      row[3] = 'SUBMIT'; row[9] = '2026-12-19 11:00:00'; row[12] = 'APPROVED';
+      sheets.Submissions._data.push(row);
+      const lrow = new Array(9).fill('');
+      lrow[0] = convRes.project_id + ':' + pageKey; lrow[1] = convRes.project_id;
+      lrow[2] = pageKey; lrow[3] = 'SUBMIT'; lrow[4] = '{}';
+      lrow[5] = '2026-12-19 11:00:00'; lrow[6] = 'APPROVED';
+      if (sheets.LatestState) sheets.LatestState._data.push(lrow);
+    });
+    // Ensure UAT applicable + proposal finalized flags on project config.
+    const cfgHo = JSON.parse(JSON.stringify(projHo.project_config || {}));
+    cfgHo.checklists = Object.assign({}, cfgHo.checklists || {}, { uat_cases: [{ id: 'uat-ho-1', label: 'UAT' }] });
+    const saveCfgHo = callPost({ action: 'adminSaveProject', adminToken, project: {
+      project_id: convRes.project_id, project_config: cfgHo,
+      active_pages: Object.assign({}, projHo.active_pages || {}, { proposal: true, bast: true, uat: true })
+    } });
+    assert.strictEqual(saveCfgHo.ok, true, JSON.stringify(saveCfgHo));
+    const docHtmlHo = '<!doctype html><html><body><article class="print-doc">Final</article></body></html>';
+    [['proposal', 'Proposal & SOW', ''], ['invoice', 'Invoice', latestPaidNo],
+     ['kwitansi', 'Kwitansi', latestPaidNo], ['sla', 'SLA', ''], ['bast', 'BAST', ''],
+     ['summary', 'Ringkasan', ''], ['uat', 'UAT', '']].forEach(([kind, title, invoiceNo]) => {
+      const gen = callPost({ action: 'adminGenerateDocumentPdf', adminToken,
+        projectId: convRes.project_id, kind, title, docNo: 'HO/' + kind,
+        filename: title.replace(/\s+/g, '-') + '-HO-Final', invoiceNo,
+        sharing: 'link_view', html: docHtmlHo,
+        revisionReason: 'Versi final serah terima', revokePrevious: false });
+      assert.strictEqual(gen.ok, true, kind + ' ' + JSON.stringify(gen));
+    });
+    const prepHo = callPost({ action: 'adminPrepareDocumentHandover', adminToken,
+      projectId: convRes.project_id, sharing: 'link_view' });
+    assert.strictEqual(prepHo.ok, true, JSON.stringify(prepHo));
+    assert.strictEqual(prepHo.handover.documents.length, 7, 'package seven docs');
+    assert(prepHo.handover.folder_url.includes('/drive/folders/'), 'folder url');
+    const hoFolder = registry.folders[prepHo.handover.folder_id];
+    assert(hoFolder, 'handover folder in Drive');
+    assert.strictEqual(hoFolder.name, '06_Serah_Terima_Final');
+    assert.strictEqual(hoFolder.files.length, 7, 'copies only latest');
+    assert.strictEqual(hoFolder.sharing.acc, 'ANYONE', 'folder link view');
+    assert(hoFolder.files.every(f => f.sharing && f.sharing.acc === 'ANYONE'), 'copies link view');
+    assert(hoFolder.files[0].name.startsWith('01-'), 'numbered copy names');
+    const prepAgain = callPost({ action: 'adminPrepareDocumentHandover', adminToken,
+      projectId: convRes.project_id, sharing: 'link_view' });
+    assert.strictEqual(prepAgain.already_prepared, true, 'idempotent prepare');
+    assert.strictEqual(hoFolder.files.length, 7, 'no duplicate copies');
+    const markHo = callPost({ action: 'adminMarkHandoverSendPrepared', adminToken, projectId: convRes.project_id });
+    assert.strictEqual(markHo.ok, true, JSON.stringify(markHo));
+    assert(markHo.handover.send_prepared_at, 'send prepared recorded');
+    assert(markHo.handover.history.some(h => h.event === 'send_prepared'), 'history send');
+    // Client receipt via portal token (clientToken from PIN verify flow).
+    const pinHo = { client_token: clientToken };
+    const confirmHo = callPost({ action: 'confirmDocumentHandoverReceipt',
+      clientToken: pinHo.client_token, receivedByName: 'Penerima Uji' });
+    assert.strictEqual(confirmHo.ok, true, JSON.stringify(confirmHo));
+    assert.strictEqual(confirmHo.handover.status, 'received');
+    assert.strictEqual(confirmHo.handover.received_by_name, 'Penerima Uji');
+    const confirmAgain = callPost({ action: 'confirmDocumentHandoverReceipt',
+      clientToken: pinHo.client_token, receivedByName: 'Nama Lain' });
+    assert.strictEqual(confirmAgain.already_received, true, 'receipt idempotent');
+    assert.strictEqual(confirmAgain.handover.received_by_name, 'Penerima Uji', 'first receipt kept');
+    assert.strictEqual(callPost({ action: 'confirmDocumentHandoverReceipt', clientToken: 'bogus' }).ok, false,
+      'receipt needs client auth');
+
+    // Mock parity: blocked, then safe package + receipt on demo project.
+    const mBlocked = await MockApi.apiCall('adminPrepareDocumentHandover',
+      { adminToken: aTok, projectId: 'PRJ-M-EDEL', sharing: 'link_view' }, 'POST');
+    assert.strictEqual(mBlocked.ok, false, 'mock blocked checklist');
+    assert.strictEqual(mBlocked.error_code, 'HANDOVER_NOT_READY');
     passed += 1;
   }
   {

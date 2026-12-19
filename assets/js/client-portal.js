@@ -3863,6 +3863,84 @@
     const doc = U.buildPrintDocument(kind, buildClientDocumentModel(inv));
     U.openPrintDocumentPreview(doc);
   }
+
+  function renderClientHandover(d) {
+    const ho = d && d.project_config && d.project_config.document_handover;
+    if (!ho) return '';
+    const safeFolderUrl = U.sanitizeHttpUrl(ho.folder_url || '');
+    const received = ho.status === 'received';
+    const readOnly = isPreviewMode() || isArchivedMode();
+    const docs = Array.isArray(ho.documents) ? ho.documents : [];
+    return '<div class="handover-panel client-handover-panel">' +
+      '<div class="doc-center-main"><span class="doc-center-title">' +
+        U.escapeHtml(t('doc.handover_title', 'Paket Dokumen Final')) + '</span>' +
+        '<span class="badge ' + (received ? 'badge-ok' : 'badge-warn') + '">' +
+          U.escapeHtml(received ? t('doc.handover_received_badge', 'Sudah diterima')
+                                : t('doc.handover_waiting_badge', 'Menunggu konfirmasi terima')) +
+        '</span></div>' +
+      '<p class="hint" style="margin:6px 0 10px;">' + U.escapeHtml(received
+        ? t('doc.handover_received', 'Terima kasih, penerimaan paket final tercatat atas nama {name} · {when}.',
+            { name: ho.received_by_name || '-', when: ho.received_at || '-' })
+        : t('doc.handover_desc', 'Semua dokumen final versi terbaru ada dalam satu folder. Buka foldernya, cek isinya, lalu konfirmasi penerimaan di sini.')) + '</p>' +
+      '<ol class="handover-preview-list">' + docs.map(doc =>
+        '<li>' + U.escapeHtml((doc.file_name || doc.title || doc.kind) + ' · v' + doc.version) + '</li>').join('') + '</ol>' +
+      (received ? '' :
+        '<div class="field" style="margin-top:10px;"><label class="form-label" for="handover-receiver-name">' +
+          U.escapeHtml(t('doc.handover_name_lbl', 'Nama penerima')) + '</label>' +
+          '<input type="text" id="handover-receiver-name" maxlength="120" value="' +
+            U.escapeHtml((d && d.client_name) || '') + '"' + (readOnly ? ' disabled' : '') + '></div>') +
+      '<div class="doc-center-actions">' +
+        (safeFolderUrl
+          ? '<a class="btn btn-sm btn-primary" href="' + U.escapeHtml(safeFolderUrl) +
+              '" target="_blank" rel="noopener noreferrer">' +
+              U.escapeHtml(t('doc.handover_open_folder', 'Buka Folder Dokumen Final')) + '</a>'
+          : '<span class="badge badge-neutral">' +
+              U.escapeHtml(t('doc.private_note', 'Akses unduh dokumen ini sedang ditutup studio.')) + '</span>') +
+        (received ? '' :
+          '<button type="button" class="btn btn-sm" data-handover-confirm="1"' +
+            (readOnly ? ' disabled title="' + U.escapeHtml(t('doc.handover_preview_ro', 'Mode pratinjau hanya-baca')) + '"' : '') + '>' +
+            U.escapeHtml(t('doc.handover_confirm_btn', 'Konfirmasi Sudah Terima')) + '</button>') +
+      '</div></div>';
+  }
+  async function handleClientHandoverConfirm(btn) {
+    if (isPreviewMode() || isArchivedMode()) return;
+    const nameEl = document.getElementById('handover-receiver-name');
+    const name = nameEl ? nameEl.value.trim() : '';
+    U.openConfirmModal({
+      title: t('doc.handover_confirm_title', 'Konfirmasi penerimaan dokumen final?'),
+      desc: t('doc.handover_confirm_desc', 'Konfirmasi ini mencatat bahwa folder dokumen final sudah Anda terima. Nama dan waktu penerimaan tersimpan di riwayat proyek.'),
+      okLabel: t('doc.handover_confirm_btn', 'Konfirmasi Sudah Terima'),
+      onConfirm: async () => {
+        await U.withButtonLock(btn, t('doc.handover_confirming', 'Mencatat...'), async () => {
+          try {
+            const res = await Api.apiCall('confirmDocumentHandoverReceipt', {
+              clientToken: Api.getClientToken(Api.HubState.accessToken),
+              receivedByName: name
+            }, 'POST');
+            if (!res || !res.ok) {
+              if (res && res.authExpired) {
+                Api.setClientToken(Api.HubState.accessToken, '');
+                U.showToast(res.error || (isEn() ? 'Portal session expired.' : 'Sesi portal berakhir.'));
+                await loadPortal();
+                return;
+              }
+              U.showToast((res && res.error) ? res.error
+                : t('doc.handover_confirm_failed', 'Gagal mencatat konfirmasi penerimaan.'));
+              return;
+            }
+            if (Api.HubState.portalData && Api.HubState.portalData.project_config) {
+              Api.HubState.portalData.project_config.document_handover = res.handover;
+            }
+            renderClientDocuments(Api.HubState.portalData);
+            U.showToast(t('doc.handover_confirm_done', 'Penerimaan dokumen final tercatat. Terima kasih.'));
+          } catch (err) {
+            U.showToast((isEn() ? 'Connection issue: ' : 'Kendala koneksi: ') + err.message);
+          }
+        });
+      }
+    });
+  }
+
   function renderClientDocuments(d) {
     const wrap = document.getElementById('client-doc-list');
     if (!wrap) return;
@@ -3875,10 +3953,11 @@
     const rows = Object.keys(latest).map(k => latest[k])
       .sort((a, b) => String(b.generated_at || '').localeCompare(String(a.generated_at || '')));
     if (!rows.length) {
-      wrap.innerHTML = '<p class="hint">' + U.escapeHtml(t('doc.none_yet', 'Dokumen PDF dari studio akan muncul di sini setelah dibuat.')) + '</p>';
+      wrap.innerHTML = renderClientHandover(d) +
+        '<p class="hint">' + U.escapeHtml(t('doc.none_yet', 'Dokumen PDF dari studio akan muncul di sini setelah dibuat.')) + '</p>';
       return;
     }
-    wrap.innerHTML = rows.map(doc => {
+    wrap.innerHTML = renderClientHandover(d) + rows.map(doc => {
       const safeDocUrl = U.sanitizeHttpUrl(doc.drive_url || '');
       const canDownload = Boolean(safeDocUrl && doc.sharing !== 'private');
       return '<div class="client-doc-row"><div><strong>' + U.escapeHtml(doc.title || doc.kind) + '</strong>' +
@@ -4197,6 +4276,8 @@
           deleteServerDraft(delServerDraftBtn.getAttribute('data-delete-server-draft'), delServerDraftBtn);
           return;
         }
+        const handoverConfirmBtn = e.target.closest('[data-handover-confirm]');
+        if (handoverConfirmBtn) { handleClientHandoverConfirm(handoverConfirmBtn); return; }
         const invBtn = e.target.closest('[data-select-client-inv]');
         if (invBtn) {
           Api.HubState.selectedInvoiceNo = invBtn.getAttribute('data-select-client-inv');

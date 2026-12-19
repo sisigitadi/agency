@@ -4141,6 +4141,27 @@ input:disabled, select:disabled, textarea:disabled {
   white-space: normal;
   text-align: center;
 }
+
+.handover-panel {
+  border: 1.5px solid var(--line, #C8BFB3);
+  border-radius: 12px;
+  padding: 12px;
+  margin-bottom: 12px;
+  background: var(--paper, #FFFDF7);
+}
+.handover-check-list { display: grid; gap: 6px; }
+.handover-check-row {
+  display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
+  justify-content: space-between; padding: 7px 9px;
+  border: 1px dashed var(--line, #C8BFB3); border-radius: 8px;
+}
+.handover-check-name { font-weight: 700; overflow-wrap: anywhere; }
+.handover-preview-list { margin: 8px 0 0; padding-left: 22px; line-height: 1.55; overflow-wrap: anywhere; }
+.handover-history { display: grid; gap: 4px; margin-top: 6px; }
+.client-handover-panel { margin-bottom: 14px; }
+@media (max-width: 520px) {
+  .handover-check-row .badge { flex: 1 1 160px; text-align: center; }
+}
 .client-doc-row {
   display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
   justify-content: space-between; padding: 9px 0;

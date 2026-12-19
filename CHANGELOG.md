@@ -1,3 +1,11 @@
+## Serah Terima Dokumen Final (2026-12-19, aset `r165`, backend `2026-12-19-r124`)
+
+- Checklist otomatis proposal/invoice lunas/kwitansi/SLA/BAST/UAT/ringkasan dengan status per dokumen; tombol **Serahkan Semua Dokumen** hanya aktif saat semua aman (invoice draft/belum lunas, PDF belum ada, belum disetujui, privat, atau versi baru belum dikonfirmasi kirim ulang memblokir).
+- Paket final dibuat server-side ke folder Drive `06_Serah_Terima_Final` berisi salinan versi terbaru saja (bernomor urut); file sumber/versi lama utuh, paket sama tidak diduplikat, dokumen berubah membuat paket versi berikutnya.
+- Pratinjau isi paket + riwayat serah terima di ruang pengembang; WA satu pesan berisi link folder final + link portal (format personal ringkas, kirim manual).
+- Portal klien menampilkan kartu Paket Dokumen Final, tombol buka folder, daftar isi, dan **Konfirmasi Sudah Terima** (nama + waktu tercatat, idempoten, hanya-baca di mode pratinjau/arsip).
+- Mock demo paritas penuh; tidak ada pesan terkirim ke klien mana pun selama implementasi/pengujian.
+
 ## Layout WA Dokumen Persis Contoh (2026-12-19, aset `r164`)
 
 - Pesan Kirim WA dokumen kini dibangun deterministik dari data proyek/dokumen, bukan dari template tersimpan di Pengaturan, sehingga template lama/kustom yang rusak tidak bisa lagi mengubah layout. Hasilnya persis contoh yang disetujui: sapaan + dokumen siap + `Totalnya Rp 1.000.000.` satu paragraf, baris kosong, `PDF Invoice: <link>`, baris kosong, `Portal proyek: <link>`, baris kosong, masa berlaku + ajakan chat satu paragraf. Tidak ada pesan yang dikirim otomatis.
