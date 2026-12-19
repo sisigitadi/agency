@@ -5,7 +5,7 @@
  */
 
 const BACKEND_VERSION = '2.0.0';
-const BACKEND_REVISION = '2026-12-19-r124';
+const BACKEND_REVISION = '2026-12-19-r125';
 // Angka yang tampil ke klien (SLA, masa berlaku proposal, sesi portal,
 // ambang stale) TIDAK paten di kode: nilainya diatur pengembang di
 // Workspace Pengembang -> Pengaturan, tersimpan di sheet Settings, dan
@@ -4523,7 +4523,9 @@ function normalizeGeneratedDocuments_(raw) {
       source_hash: sanitizeSingleLine_(d.source_hash || '', 64).replace(/[^a-f0-9]/gi, '').toLowerCase(),
       auto_generated: d.auto_generated === true,
       send_prepared_at: sanitizeSingleLine_(d.send_prepared_at || '', 40),
-      pending_resend: d.pending_resend === true
+      pending_resend: d.pending_resend === true,
+      replaced_in_place_at: sanitizeSingleLine_(d.replaced_in_place_at || '', 40),
+      in_place_revisions: Math.max(0, Math.round(asNumber_(d.in_place_revisions, 0)))
     });
   });
   return out.filter(function (d) { return d.drive_file_id || d.id; });
@@ -11612,6 +11614,31 @@ function writeGeneratedDocuments_(project, docs) {
   project.project_config = cfg;
   return null;
 }
+// Ganti ISI file Drive yang sama (ID + link tidak berubah) lewat Drive API
+// upload media PATCH. Dipakai saat dokumen yang sudah terkirim harus
+// dikoreksi (mis. stempel + tanda tangan belum ada di PDF lama) tanpa
+// mengubah link yang sudah diterima klien. Berbagi/akses tidak disentuh.
+function replaceDriveFileContent_(fileId, pdfBlob) {
+  const id = String(fileId || '').trim();
+  if (!id) throw new Error('ID file Drive kosong.');
+  const resp = UrlFetchApp.fetch(
+    'https://www.googleapis.com/upload/drive/v3/files/' + encodeURIComponent(id) +
+      '?uploadType=media&supportsAllDrives=true',
+    {
+      method: 'patch',
+      contentType: 'application/pdf',
+      payload: pdfBlob.getBytes(),
+      headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() },
+      muteHttpExceptions: true
+    });
+  const code = resp.getResponseCode();
+  let parsed = null;
+  try { parsed = JSON.parse(resp.getContentText() || '{}'); } catch (e) { parsed = null; }
+  if (code < 200 || code >= 300 || !parsed || String(parsed.id || '') !== id) {
+    throw new Error('Gagal memperbarui isi file Drive yang sama (HTTP ' + code + '). Link lama tidak diubah.');
+  }
+  return parsed;
+}
 function handleAdminGenerateDocumentPdf_(body) {
   if (!verifyAdminToken_(body.adminToken)) {
     return errOut_('AUTH_EXPIRED', 'Sesi pengembang telah berakhir. Silakan masuk ulang.', { authExpired: true });
@@ -11637,6 +11664,8 @@ function handleAdminGenerateDocumentPdf_(body) {
   const revisionReason = sanitizeSingleLine_(body.revisionReason || body.revision_reason || '', 240);
   const revokePrevious = body.revokePrevious === true || body.revoke_previous === true;
   const autoUpdate = body.autoUpdate === true || body.auto_update === true;
+  const replaceInPlace = body.replaceInPlace === true || body.replace_in_place === true;
+  const replaceDocumentId = sanitizeSingleLine_(body.replaceDocumentId || body.replace_document_id || '', 64);
   const sourceHash = sanitizeSingleLine_(body.sourceHash || body.source_hash || '', 64)
     .replace(/[^a-f0-9]/gi, '').toLowerCase();
 
@@ -11672,6 +11701,55 @@ function handleAdminGenerateDocumentPdf_(body) {
         return errOut_('DOC_LOCKED', 'Dokumen sudah disetujui/dibayar dan tidak diperbarui otomatis. Gunakan addendum atau invoice baru.');
       }
       autoPolicy = latestSame.send_prepared_at ? 'sent_pending_resend' : 'unsent_auto';
+    }
+    if (replaceInPlace && !autoUpdate) {
+      // Koreksi dokumen yang link-nya sudah terkirim (mis. pasang stempel +
+      // tanda tangan yang belum ada di PDF lama): isi file Drive yang sama
+      // diganti, ID/link/nama file/versi/berbagi TIDAK berubah, tidak ada
+      // versi baru dan tidak ada link yang dicabut.
+      const target = (replaceDocumentId
+        ? same.filter(function (d) { return d.id === replaceDocumentId; })[0]
+        : latestSame) || null;
+      if (!target || !target.drive_file_id) {
+        return errOut_('VALIDATION', 'Dokumen yang mau diperbarui di file yang sama tidak ditemukan. Buat PDF dulu.');
+      }
+      let replaceBlob;
+      try {
+        replaceBlob = Utilities.newBlob(html, 'text/html',
+          String(target.file_name || 'dokumen.pdf').replace(/\.pdf$/i, '.html')).getAs('application/pdf');
+      } catch (err) {
+        return errOut_('INTERNAL', 'Gagal mengubah dokumen menjadi PDF: ' + err.message);
+      }
+      replaceBlob.setName(target.file_name || 'dokumen.pdf');
+      try {
+        replaceDriveFileContent_(target.drive_file_id, replaceBlob);
+      } catch (err) {
+        return errOut_('INTERNAL', String((err && err.message) || err));
+      }
+      const replacedAt = nowWib_();
+      target.generated_at = replacedAt;
+      target.replaced_in_place_at = replacedAt;
+      target.in_place_revisions = Math.max(0, Math.round(asNumber_(target.in_place_revisions, 0))) + 1;
+      target.revision_reason = revisionReason;
+      target.title = title || target.title;
+      target.doc_no = docNo || target.doc_no;
+      target.invoice_no = invoiceNo || target.invoice_no;
+      target.project_name = projectName || target.project_name;
+      if (verifyHash) target.verify_hash = verifyHash;
+      target.status_label = statusLabel;
+      target.status_label_en = statusLabelEn;
+      if (/^[a-f0-9]{64}$/.test(sourceHash)) target.source_hash = sourceHash;
+      target.auto_generated = false;
+      target.pending_resend = false;
+      const replaceWriteErr = writeGeneratedDocuments_(project, docs);
+      if (replaceWriteErr) return replaceWriteErr;
+      return {
+        ok: true, backend_version: BACKEND_VERSION, backend_rev: BACKEND_REVISION,
+        project_id: projectId, document: target, auto_policy: 'replaced_in_place',
+        replaced_in_place: true, superseded_versions: [], revoked_versions: [],
+        revoke_warnings: [], placement_warning: '',
+        generated_documents: normalizeGeneratedDocuments_(docs)
+      };
     }
     const version = same.reduce(function (mx, d) { return Math.max(mx, d.version || 0); }, 0) + 1;
     const fileName = baseName.replace(/\.pdf$/i, '') + '-v' + version + '.pdf';

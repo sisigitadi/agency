@@ -3099,6 +3099,8 @@
           filename: doc.filename, projectName: doc.projectName || '', invoiceNo: def.invoice ? def.invoice.invoice_no : '',
           sharing: sharing, html: doc.standaloneHtml,
           revisionReason: o.reason || '', revokePrevious: Boolean(o.revokePrevious),
+          replaceInPlace: Boolean(o.replaceInPlace),
+          replaceDocumentId: o.replaceDocumentId || '',
           autoUpdate: Boolean(o.autoUpdate), sourceHash: sourceHash,
           verifyToken: doc.verifyToken || '', statusLabel: doc.statusLabel || '',
           statusLabelEn: doc.statusLabelEn || ''
@@ -3292,6 +3294,10 @@
           '<textarea id="doc-revise-reason" class="form-textarea" rows="2" maxlength="240" placeholder="' +
           U.escapeHtml(t('dev.doc_reason_ph', 'Contoh: koreksi nama brand dan tanggal jatuh tempo')) + '"></textarea></div>' +
           '<label class="hint" style="display:flex;gap:8px;align-items:flex-start;">' +
+          '<input type="checkbox" id="doc-revise-replace"' + (meta.send_prepared_at ? ' checked' : '') + '> <span>' +
+          U.escapeHtml(t('dev.doc_replace_in_place', 'Perbarui file yang sama, link tidak berubah (untuk koreksi dokumen yang sudah terkirim, mis. pasang stempel + tanda tangan).')) +
+          '</span></label>' +
+          '<label class="hint" style="display:flex;gap:8px;align-items:flex-start;">' +
           '<input type="checkbox" id="doc-revise-revoke" checked> <span>' +
           U.escapeHtml(t('dev.doc_revoke_old', 'Cabut link versi lama supaya klien tidak membuka versi basi (file tetap tersimpan di Drive).')) +
           '</span></label>'
@@ -3311,6 +3317,17 @@
         U.escapeHtml(meta ? t('dev.doc_revise_save', 'Simpan Versi Baru') : t('dev.doc_generate', 'Buat PDF ke Drive')) +
       '</button>';
     const saveBtn = document.getElementById('btn-doc-revise-save');
+    const replaceEl = document.getElementById('doc-revise-replace');
+    const syncReplace = () => {
+      const revokeEl = document.getElementById('doc-revise-revoke');
+      const on = Boolean(replaceEl && replaceEl.checked);
+      if (revokeEl) revokeEl.disabled = on;
+      if (meta) saveBtn.textContent = on
+        ? t('dev.doc_replace_save', 'Simpan di File yang Sama')
+        : t('dev.doc_revise_save', 'Simpan Versi Baru');
+    };
+    if (replaceEl) replaceEl.addEventListener('change', syncReplace);
+    syncReplace();
     const syncSave = () => {
       const reasonEl = document.getElementById('doc-revise-reason');
       const ackEl = document.getElementById('doc-revise-ack');
@@ -3339,6 +3356,8 @@
     if (!def || def.disabled) { closeDocRevise(); return; }
     const reasonEl = document.getElementById('doc-revise-reason');
     const revokeEl = document.getElementById('doc-revise-revoke');
+    const replaceEl = document.getElementById('doc-revise-replace');
+    const replaceInPlace = Boolean(replaceEl && replaceEl.checked);
     const reason = reasonEl ? reasonEl.value.trim() : '';
     // Ambil data terbaru tepat sebelum simpan agar tidak basi.
     const freshDoc = await fetchDevDocument(proj, def);
@@ -3349,10 +3368,15 @@
       renderDocReviseForm();
       const r2 = document.getElementById('doc-revise-reason');
       if (r2) r2.value = reason;
+      const rp2 = document.getElementById('doc-revise-replace');
+      if (rp2) { rp2.checked = replaceInPlace; rp2.dispatchEvent(new Event('change')); }
       return;
     }
     const res = await generateDevDocument(saveBtn, proj, def, {
-      doc: freshDoc, reason, revokePrevious: Boolean(revokeEl && revokeEl.checked)
+      doc: freshDoc, reason,
+      revokePrevious: !replaceInPlace && Boolean(revokeEl && revokeEl.checked),
+      replaceInPlace,
+      replaceDocumentId: replaceInPlace && st.meta ? st.meta.id : ''
     });
     if (!res || !res.ok || !res.document) return;
     const els = docReviseEls();
@@ -3361,7 +3385,9 @@
     els.title.textContent = t('dev.doc_revise_done', 'Dokumen tersimpan');
     els.body.innerHTML =
       '<div class="alert alert-ok"><strong>' + U.escapeHtml(
-        t('dev.doc_revise_saved', '{name} versi {v} tersimpan di Drive.', { name: res.document.title, v: res.document.version })) +
+        (res.replaced_in_place
+          ? t('dev.doc_replace_saved', '{name} versi {v} diperbarui di file yang sama. Link Drive tetap sama, tidak perlu kirim ulang.', { name: res.document.title, v: res.document.version })
+          : t('dev.doc_revise_saved', '{name} versi {v} tersimpan di Drive.', { name: res.document.title, v: res.document.version }))) +
       '</strong></div>' +
       '<ul style="margin:0;padding-left:18px;">' +
       (sup ? '<li>' + U.escapeHtml(t('dev.doc_revise_superseded', 'Versi lama {list} resmi digantikan versi ini.', { list: sup })) + '</li>' : '') +

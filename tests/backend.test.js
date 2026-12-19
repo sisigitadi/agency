@@ -280,8 +280,16 @@ const ctx = {
     Access: { ANYONE_WITH_LINK: 'ANYONE', PRIVATE: 'PRIVATE' },
     Permission: { VIEW: 'VIEW', NONE: 'NONE' }
   },
+  ScriptApp: { getOAuthToken: () => 'mock-oauth-token' },
   UrlFetchApp: {
     fetch: (url, opts) => {
+      const driveUp = String(url).match(/upload\/drive\/v3\/files\/([^?]+)/);
+      if (driveUp) {
+        const fid = decodeURIComponent(driveUp[1]);
+        sentTelegram.push({ url, driveReplaceId: fid, method: opts.method });
+        if (registry.files[fid]) registry.files[fid].blob = { mimeType: 'application/pdf', replaced: true };
+        return { getResponseCode: () => 200, getContentText: () => JSON.stringify({ id: fid }) };
+      }
       sentTelegram.push({ url, payload: JSON.parse(opts.payload) });
       return { getResponseCode: () => 200, getContentText: () => JSON.stringify({ ok: true }) };
     }
@@ -4016,7 +4024,7 @@ test('95. QA-06 Stage 0 attachment cache prevents cross-caller file hijacking on
   // invite session + PINV2 storage. Brief forwarding asserted above stays.
   const sha = (x) => crypto.createHash('sha256').update(String(x), 'utf8').digest('hex');
   assert(backendGs.includes('const DEFAULT_CLIENT_SESSION_MAX_HOURS = 12'), 'session hours default 12, editable in settings');
-  assert(backendGs.includes("const BACKEND_REVISION = '2026-12-19-r124'"));
+  assert(backendGs.includes("const BACKEND_REVISION = '2026-12-19-r125'"));
   const devWsSrc = fs.readFileSync(path.join(ROOT, 'assets/js/dev-workspace.js'), 'utf8');
   const clientPortalSrc = fs.readFileSync(path.join(ROOT, 'assets/js/client-portal.js'), 'utf8');
   assert(devWsSrc.includes('Serahkan Semua Dokumen') || devWsSrc.includes('dev.handover_btn'), 'handover dev button wired');
@@ -4956,6 +4964,28 @@ test('95. QA-06 Stage 0 attachment cache prevents cross-caller file hijacking on
       revisionReason: 'Auto-update setelah data sumber berubah (adminSaveInvoice)' });
     assert.strictEqual(autoLocked.ok, false, 'receipt auto locked');
     assert.strictEqual(autoLocked.error_code, 'DOC_LOCKED', 'locked code');
+    // Perbarui file yang sama: stempel+TTD masuk, link/ID/versi/nama tetap.
+    const beforeReplace = genDoc2.document;
+    const replaced = callPost({ action: 'adminGenerateDocumentPdf', adminToken, projectId: convRes.project_id,
+      kind: 'invoice', title: 'Tagihan / Invoice', docNo: 'INV-TEST-001',
+      filename: 'Invoice-INV-TEST-001-Demo', invoiceNo: 'INV-TEST-001',
+      sharing: 'link_view', html: docHtml.replace('Invoice demo', 'Invoice demo print-doc-sig-stamp'),
+      revisionReason: 'Pasang stempel dan tanda tangan', replaceInPlace: true,
+      replaceDocumentId: beforeReplace.id,
+      verifyToken: 'ReplaceVerifyToken123456', statusLabel: 'BELUM DIBAYAR', statusLabelEn: 'UNPAID' });
+    assert.strictEqual(replaced.ok, true, JSON.stringify(replaced));
+    assert.strictEqual(replaced.replaced_in_place, true, 'replaced in place flag');
+    assert.strictEqual(replaced.document.drive_file_id, beforeReplace.drive_file_id, 'drive file id unchanged');
+    assert.strictEqual(replaced.document.drive_url, beforeReplace.drive_url, 'drive link unchanged');
+    assert.strictEqual(replaced.document.version, beforeReplace.version, 'version unchanged');
+    assert.strictEqual(replaced.document.file_name, beforeReplace.file_name, 'file name unchanged');
+    assert.strictEqual(replaced.document.sharing, beforeReplace.sharing, 'sharing unchanged');
+    assert.strictEqual(replaced.superseded_versions.length, 0, 'nothing superseded');
+    assert.strictEqual(replaced.revoked_versions.length, 0, 'nothing revoked');
+    assert.strictEqual(replaced.document.in_place_revisions, 1, 'in-place revision counted');
+    assert(replaced.document.replaced_in_place_at, 'replaced timestamp recorded');
+    assert.strictEqual(registry.files[beforeReplace.drive_file_id].blob.replaced, true, 'drive content replaced');
+    assert.strictEqual(callPost({ action: 'verifyDocument', code: 'ReplaceVerifyToken123456' }).found, true, 'new verify token works');
     passed += 1;
   }
   {
@@ -5008,6 +5038,17 @@ test('95. QA-06 Stage 0 attachment cache prevents cross-caller file hijacking on
       sourceHash: 'e'.repeat(64), revisionReason: 'Auto-update setelah data sumber berubah (adminSaveSettings)',
       html: '<article class="print-doc">SLA</article>' }, 'POST');
     assert.strictEqual(mAutoSent.document.pending_resend, true, 'mock pending resend');
+    const mReplaced = await MockApi.apiCall('adminGenerateDocumentPdf', { adminToken: aTok,
+      projectId: 'PRJ-M-EDEL', kind: 'proposal', title: 'Proposal & SOW', docNo: 'SOW/MOCK',
+      filename: 'Proposal-SOW-MOCK-Demo', sharing: 'link_view',
+      html: '<article class="print-doc">Proposal print-doc-sig-stamp</article>',
+      revisionReason: 'Pasang stempel dan tanda tangan', replaceInPlace: true,
+      replaceDocumentId: mDoc2.document.id }, 'POST');
+    assert.strictEqual(mReplaced.ok, true, JSON.stringify(mReplaced));
+    assert.strictEqual(mReplaced.replaced_in_place, true, 'mock replaced flag');
+    assert.strictEqual(mReplaced.document.drive_file_id, mDoc2.document.drive_file_id, 'mock drive id unchanged');
+    assert.strictEqual(mReplaced.document.drive_url, mDoc2.document.drive_url, 'mock drive link unchanged');
+    assert.strictEqual(mReplaced.document.version, 2, 'mock version unchanged');
     passed += 1;
   }
 

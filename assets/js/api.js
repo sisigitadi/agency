@@ -3034,6 +3034,34 @@
         if (locked) return mockErr('DOC_LOCKED', 'Dokumen sudah disetujui/dibayar dan tidak diperbarui otomatis. Gunakan addendum atau invoice baru.');
         autoPolicy = latestSame.send_prepared_at ? 'sent_pending_resend' : 'unsent_auto';
       }
+      if ((payload.replaceInPlace === true || payload.replace_in_place === true) && !autoUpdate) {
+        const replaceId = String(payload.replaceDocumentId || payload.replace_document_id || '').trim();
+        const target = (replaceId ? same.find(d => d.id === replaceId) : latestSame) || null;
+        if (!target || !target.drive_file_id) {
+          return mockErr('VALIDATION', 'Dokumen yang mau diperbarui di file yang sama tidak ditemukan. Buat PDF dulu.');
+        }
+        target.generated_at = now;
+        target.replaced_in_place_at = now;
+        target.in_place_revisions = (Number(target.in_place_revisions) || 0) + 1;
+        target.revision_reason = revisionReason;
+        target.title = String(payload.title || target.title);
+        target.doc_no = docNo || target.doc_no;
+        target.invoice_no = invoiceNo || target.invoice_no;
+        if (/^[A-Za-z0-9]{16,80}$/.test(String(payload.verifyToken || ''))) {
+          target.verify_hash = sha256Hex(String(payload.verifyToken));
+        }
+        target.status_label = String(payload.statusLabel || '').slice(0, 40);
+        target.status_label_en = String(payload.statusLabelEn || '').slice(0, 40);
+        if (/^[a-f0-9]{64}$/.test(sourceHash)) target.source_hash = sourceHash;
+        target.auto_generated = false;
+        target.pending_resend = false;
+        bumpMockSyncVersion(db, pid);
+        saveMockDb(db);
+        return { ok: true, backend_version: C.APP_VERSION, backend_rev: '2026-12-19-r125',
+          project_id: pid, document: target, auto_policy: 'replaced_in_place',
+          replaced_in_place: true, superseded_versions: [], revoked_versions: [],
+          revoke_warnings: [], generated_documents: docs.slice() };
+      }
       const version = same.reduce((mx, d) => Math.max(mx, Number(d.version) || 0), 0) + 1;
       const baseName = String(payload.filename || ('Dokumen-' + pid)).replace(/\.pdf$/i, '')
         .replace(/[^A-Za-z0-9._-]+/g, '-').replace(/^-+|-+$/g, '') || ('Dokumen-' + pid);

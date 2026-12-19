@@ -1,3 +1,9 @@
+## Stempel + TTD Invoice, Link Tetap (2026-12-19, aset `r166`, backend `2026-12-19-r125`)
+
+- PDF invoice lama yang terkirim belum memuat stempel + tanda tangan karena dibuat sebelum stempel resmi masuk template (r148). Template invoice/pratinjau/PDF Drive sekarang selalu memuat stempel bulat Agency Hub Portal + tanda tangan Sigit Adi Irianto, S.Kom. di blok Diterbitkan oleh.
+- Modal Revisi Dokumen mendapat pilihan **Perbarui file yang sama, link tidak berubah** (bawaan aktif untuk dokumen yang sudah disiapkan kirim): isi file Drive yang sama diganti lewat Drive API, jadi ID file, link Drive, nama file, versi, dan berbagi tidak berubah; tidak ada versi baru, tidak ada link dicabut, dan tidak perlu kirim ulang ke klien. Alasan revisi tetap wajib dan tercatat (`replaced_in_place_at`, `in_place_revisions`).
+- Mock demo paritas; tidak ada pesan terkirim ke klien selama implementasi/pengujian.
+
 ## Serah Terima Dokumen Final (2026-12-19, aset `r165`, backend `2026-12-19-r124`)
 
 - Checklist otomatis proposal/invoice lunas/kwitansi/SLA/BAST/UAT/ringkasan dengan status per dokumen; tombol **Serahkan Semua Dokumen** hanya aktif saat semua aman (invoice draft/belum lunas, PDF belum ada, belum disetujui, privat, atau versi baru belum dikonfirmasi kirim ulang memblokir).
