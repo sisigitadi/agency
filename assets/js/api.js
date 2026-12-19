@@ -2939,6 +2939,28 @@
       if (same.length && !revisionReason) {
         return mockErr('VALIDATION', 'Alasan revisi wajib diisi saat membuat versi dokumen baru.');
       }
+      const autoUpdate = payload.autoUpdate === true || payload.auto_update === true;
+      const sourceHash = String(payload.sourceHash || payload.source_hash || '').trim().toLowerCase();
+      const latestSame = same.slice().sort((a, b) => (Number(b.version) || 0) - (Number(a.version) || 0))[0] || null;
+      let autoPolicy = 'manual';
+      if (autoUpdate) {
+        if (!latestSame) return mockErr('VALIDATION', 'Auto-update hanya untuk dokumen yang sudah pernah dibuat.');
+        if (!/^[a-f0-9]{64}$/.test(sourceHash)) return mockErr('VALIDATION', 'Hash data sumber auto-update tidak valid.');
+        if (latestSame.source_hash && latestSame.source_hash === sourceHash) {
+          return { ok: true, backend_version: C.APP_VERSION, backend_rev: '2026-12-19-r115',
+            project_id: pid, document: latestSame, auto_policy: 'unchanged', auto_skipped: true,
+            generated_documents: docs.slice() };
+        }
+        const invForPolicy = (kind === 'invoice' || kind === 'kwitansi')
+          ? (db.invoices || []).find(x => x.project_id === pid &&
+              (x.invoice_no === invoiceNo || x.invoice_no === docNo)) : null;
+        const revStatus = String(((proj.review_status || {}).proposal || {}).status || '').toUpperCase();
+        const locked = kind === 'kwitansi' ||
+          (kind === 'proposal' && (revStatus === 'APPROVED' || proj.proposal_finalized === true)) ||
+          (kind === 'invoice' && invForPolicy && String(invForPolicy.status || '').toUpperCase() === 'PAID');
+        if (locked) return mockErr('DOC_LOCKED', 'Dokumen sudah disetujui/dibayar dan tidak diperbarui otomatis. Gunakan addendum atau invoice baru.');
+        autoPolicy = latestSame.send_prepared_at ? 'sent_pending_resend' : 'unsent_auto';
+      }
       const version = same.reduce((mx, d) => Math.max(mx, Number(d.version) || 0), 0) + 1;
       const baseName = String(payload.filename || ('Dokumen-' + pid)).replace(/\.pdf$/i, '')
         .replace(/[^A-Za-z0-9._-]+/g, '-').replace(/^-+|-+$/g, '') || ('Dokumen-' + pid);
@@ -2954,7 +2976,10 @@
         verify_hash: /^[A-Za-z0-9]{16,80}$/.test(String(payload.verifyToken || '')) ? sha256Hex(String(payload.verifyToken)) : '',
         status_label: String(payload.statusLabel || '').slice(0, 40),
         status_label_en: String(payload.statusLabelEn || '').slice(0, 40),
-        revision_reason: revisionReason, superseded_by: 0, superseded_at: ''
+        revision_reason: revisionReason, superseded_by: 0, superseded_at: '',
+        source_hash: /^[a-f0-9]{64}$/.test(sourceHash) ? sourceHash : '',
+        auto_generated: autoUpdate, send_prepared_at: '',
+        pending_resend: autoPolicy === 'sent_pending_resend'
       };
       const supersededVersions = [];
       const revokedVersions = [];
@@ -2974,12 +2999,27 @@
       if (!proj.drive_folder_id) proj.drive_folder_id = 'mock_project_folder_' + pid;
       saveMockDb(db);
       return { ok: true, backend_version: C.APP_VERSION, backend_rev: '2026-12-16-r111',
-        project_id: pid, document: meta, generated_documents: docs.slice(),
+        project_id: pid, document: meta, auto_policy: autoPolicy, generated_documents: docs.slice(),
         superseded_versions: supersededVersions, revoked_versions: revokedVersions, revoke_warnings: [],
         project_drive_folder_id: proj.drive_folder_id,
         client_docs_root_folder_id: db.settings.CLIENT_DOCS_ROOT_FOLDER_ID,
         client_docs_root_folder_name: 'Agency Hub Studio \u2014 Proyek & Dokumen Klien',
         client_docs_root_url: 'https://drive.google.com/drive/folders/' + db.settings.CLIENT_DOCS_ROOT_FOLDER_ID };
+    }
+
+    if (action === 'adminMarkDocumentSendPrepared') {
+      const pid = String(payload.projectId || payload.project_id || '').trim().toUpperCase();
+      const proj = db.projects[pid];
+      if (!proj) return mockErr('NOT_FOUND', 'Proyek tidak ditemukan.');
+      const docs = (proj.project_config && proj.project_config.generated_documents) || [];
+      const meta = docs.find(d => d.id === String(payload.documentId || payload.document_id || payload.id || ''));
+      if (!meta) return mockErr('NOT_FOUND', 'Dokumen tidak ditemukan.');
+      meta.send_prepared_at = now;
+      meta.pending_resend = false;
+      bumpMockSyncVersion(db, pid);
+      saveMockDb(db);
+      return { ok: true, backend_version: C.APP_VERSION, backend_rev: '2026-12-19-r115',
+        project_id: pid, document: meta, generated_documents: docs.slice() };
     }
 
     if (action === 'adminSetDocumentSharing') {
@@ -3997,7 +4037,7 @@
     // login/overview/generate PDF tidak gagal timeout di cold start.
     const timeoutMs = { adminLogin: 60000, adminGetOverview: 90000,
       adminGenerateDocumentPdf: 90000, adminPreviewPortal: 60000,
-      adminSetDocumentSharing: 60000 }[action] || 45000;
+      adminSetDocumentSharing: 60000, adminMarkDocumentSendPrepared: 60000 }[action] || 45000;
     const timer = setTimeout(() => controller.abort(), timeoutMs);
     try {
       let res;
@@ -4053,6 +4093,7 @@
     setIntakeToken,
     getClientToken,
     setClientToken,
+    sha256Hex,
     apiCall
   };
 })(window);

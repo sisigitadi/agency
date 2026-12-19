@@ -33,6 +33,24 @@
     return (I18n && typeof I18n.trLabel === 'function') ? I18n.trLabel(value) : value;
   }
 
+  const DOC_AUTO_SOURCE_ACTIONS = ['adminSaveProject', 'adminSaveInvoice',
+    'adminSaveMilestones', 'adminSaveSettings', 'adminSetPageReview'];
+  if (Api && typeof Api.apiCall === 'function' && !Api.__docAutoWrapped) {
+    const originalApiCall = Api.apiCall;
+    Api.__docAutoWrapped = true;
+    Api.apiCall = async function (action, payload, method) {
+      const res = await originalApiCall(action, payload, method);
+      if (res && res.ok && DOC_AUTO_SOURCE_ACTIONS.indexOf(action) >= 0) {
+        const pid = (payload && (payload.projectId || payload.project_id ||
+            (payload.invoice && payload.invoice.project_id) ||
+            (payload.project && payload.project.project_id))) ||
+          (selectedDevProject() && selectedDevProject().project_id) || '';
+        if (pid) scheduleDocumentAutoUpdate(pid, action);
+      }
+      return res;
+    };
+  }
+
   const PROTECTED_BLUEPRINTS = [
     'COMPANY_PROFILE',
     'LANDING_PAGE',
@@ -2628,7 +2646,7 @@
       '<p class="hint">' + U.escapeHtml(t('dev.doc_history_hint', 'Semua versi tersimpan; cabut berbagi bisa per versi. Portal klien hanya menampilkan versi terbaru.')) + '</p>' +
       rows + '</details>';
   }
-  function buildDevDocumentModel(proj, preview, invoice) {
+  function buildDevDocumentModel(proj, preview, invoice, opts) {
     const ov = Api.HubState.adminOverview || {};
     const s = ov.settings || {};
     const p = preview && preview.ok ? preview : {};
@@ -2661,10 +2679,12 @@
       developer_bank: p.developer_bank || getDeveloperBankDefault(),
       client_numbers: p.client_numbers || U.clientNumbers(s),
       margin_notes: p.margin_notes || proj.margin_notes || cfg.margin_notes || [],
+      generated_at: (opts && opts.fingerprint) ? '2000-01-01T00:00:00.000Z' : '',
+      verify_token: (opts && opts.fingerprint) ? 'FingerprintVerifyToken123456' : '',
       updated_at: p.updated_at || proj.updated_at || ''
     };
   }
-  async function fetchDevDocument(proj, def) {
+  async function fetchDevDocument(proj, def, opts) {
     let preview = null;
     try {
       const res = await Api.apiCall('adminPreviewPortal', {
@@ -2673,7 +2693,7 @@
       if (checkAuthExpiredResponse(res)) return null;
       if (res && res.ok) preview = res;
     } catch (e) { preview = null; }
-    return U.buildPrintDocument(def.kind, buildDevDocumentModel(proj, preview, def.invoice));
+    return U.buildPrintDocument(def.kind, buildDevDocumentModel(proj, preview, def.invoice, opts));
   }
   function renderDevDocumentActions(proj) {
     const wrap = document.getElementById('adm-doc-actions');
@@ -2702,10 +2722,17 @@
           ' · ' + (meta.file_name || '')
         : t('dev.doc_not_made', 'Belum dibuat') + ' · ' + (U.PRINT_DOC_FOLDER[def.kind] || '');
       const dis = def.disabled ? ' disabled title="' + U.escapeHtml(def.disabled) + '"' : '';
+      const lockText = meta ? devDocLockInfo(proj, def) : '';
+      const autoBadges = meta
+        ? (meta.pending_resend ? '<span class="badge badge-warn">' + U.escapeHtml(t('dev.doc_pending_resend', 'Versi baru siap, konfirmasi kirim ulang')) + '</span>' : '') +
+          (lockText ? '<span class="badge badge-warn">' + U.escapeHtml(t('dev.doc_auto_locked', 'Terkunci, tidak auto-update')) + '</span>' : '') +
+          (meta.auto_generated ? '<span class="badge badge-neutral">' + U.escapeHtml(t('dev.doc_auto_generated', 'Auto-update')) + '</span>' : '') +
+          (meta.send_prepared_at && !meta.pending_resend ? '<span class="badge badge-neutral">' + U.escapeHtml(t('dev.doc_send_prepared', 'Sudah disiapkan kirim')) + '</span>' : '')
+        : '';
       return '<div class="doc-center-row">' +
         '<div class="doc-center-main"><span class="doc-center-title">' + U.escapeHtml(title) + '</span>' +
           (meta ? '<span class="badge badge-ok">v' + U.escapeHtml(meta.version) + '</span>'
-                : '<span class="badge badge-neutral">' + U.escapeHtml(t('dev.doc_not_made', 'Belum dibuat')) + '</span>') +
+                : '<span class="badge badge-neutral">' + U.escapeHtml(t('dev.doc_not_made', 'Belum dibuat')) + '</span>') + autoBadges +
         '</div>' +
         '<div class="doc-center-meta">' + U.escapeHtml(def.disabled || metaText) + '</div>' +
         '<div class="doc-center-actions">' +
@@ -2716,7 +2743,9 @@
             U.escapeHtml(t('dev.doc_preview', 'Pratinjau')) + '</button>' +
           '<button type="button" class="btn btn-sm" data-doc-wa="' + def.kind + '"' +
             (def.disabled || !meta ? ' disabled title="' + U.escapeHtml(def.disabled || t('dev.doc_need_pdf', 'Buat PDF ke Drive dulu sebelum kirim WA.')) + '"' : '') + '>' +
-            U.escapeHtml(t('dev.doc_send_wa', 'Kirim WA')) + '</button>' +
+            U.escapeHtml(meta && meta.pending_resend
+              ? t('dev.doc_resend_wa', 'Konfirmasi Kirim Ulang')
+              : t('dev.doc_send_wa', 'Kirim WA')) + '</button>' +
         '</div>' + renderDocVersionHistory(proj, def) + '</div>';
     }).join('') + '</div>';
   }
@@ -2741,6 +2770,13 @@
     if (!doc) return null;
     const sharingEl = document.getElementById('adm-doc-sharing');
     const sharing = sharingEl ? sharingEl.value : 'link_view';
+    let sourceHash = o.sourceHash || '';
+    if (!sourceHash && Api.sha256Hex) {
+      try {
+        const fpDoc = await fetchDevDocument(proj, def, { fingerprint: true });
+        if (fpDoc) sourceHash = Api.sha256Hex(fpDoc.standaloneHtml || fpDoc.html || '');
+      } catch (e) { sourceHash = ''; }
+    }
     let result = null;
     await U.withButtonLock(btn, t('dev.doc_generating', 'Membuat PDF...'), async () => {
       try {
@@ -2750,6 +2786,7 @@
           filename: doc.filename, projectName: doc.projectName || '', invoiceNo: def.invoice ? def.invoice.invoice_no : '',
           sharing: sharing, html: doc.standaloneHtml,
           revisionReason: o.reason || '', revokePrevious: Boolean(o.revokePrevious),
+          autoUpdate: Boolean(o.autoUpdate), sourceHash: sourceHash,
           verifyToken: doc.verifyToken || '', statusLabel: doc.statusLabel || '',
           statusLabelEn: doc.statusLabelEn || ''
         }, 'POST');
@@ -2778,7 +2815,7 @@
             if (openEl && safeRootUrl) openEl.href = safeRootUrl;
           }
           renderDevDocumentActions(proj);
-          U.showToast(t('dev.doc_generated', 'PDF {name} tersimpan di Drive ({folder}).',
+          if (!o.quiet) U.showToast(t('dev.doc_generated', 'PDF {name} tersimpan di Drive ({folder}).',
             { name: res.document.file_name, folder: res.document.folder_name }) +
             (res.placement_warning ? ' ' + res.placement_warning : ''));
         } else {
@@ -2790,6 +2827,67 @@
     });
     return result;
   }
+  /* --- Auto-update PDF hybrid: debounce setelah data sumber disimpan.
+     Belum terkirim: versi baru otomatis + link lama dicabut. Sudah pernah
+     disiapkan kirim: versi baru disiapkan, link lama tetap aktif, kirim
+     ulang wajib konfirmasi. Disetujui/dibayar: tidak auto-update. --- */
+  let docAutoTimer = null;
+  let docAutoRunning = false;
+  const docAutoQueue = new Map();
+  function scheduleDocumentAutoUpdate(projectId, sourceAction) {
+    if (!projectId || !Api.getAdminToken()) return;
+    docAutoQueue.set(projectId, sourceAction || 'source-save');
+    if (docAutoTimer) clearTimeout(docAutoTimer);
+    docAutoTimer = setTimeout(runDocumentAutoUpdate, 2500);
+  }
+  async function runDocumentAutoUpdate() {
+    if (docAutoRunning) {
+      docAutoTimer = setTimeout(runDocumentAutoUpdate, 2500);
+      return;
+    }
+    const queued = Array.from(docAutoQueue.entries());
+    docAutoQueue.clear();
+    if (!queued.length) return;
+    docAutoRunning = true;
+    try {
+      await loadAdminOverview({ preserveForms: true, silent: true });
+      for (const [projectId, sourceAction] of queued) {
+        const ov = Api.HubState.adminOverview || {};
+        const proj = (ov.projects || []).find(p => p.project_id === projectId);
+        if (!proj) continue;
+        for (const def of devDocDefs(proj)) {
+          if (def.disabled) continue;
+          const meta = latestGeneratedDoc(proj, def);
+          if (!meta) continue;
+          if (devDocLockInfo(proj, def)) continue;
+          const fpDoc = await fetchDevDocument(proj, def, { fingerprint: true });
+          if (!fpDoc || !Api.sha256Hex) continue;
+          const sourceHash = Api.sha256Hex(fpDoc.standaloneHtml || fpDoc.html || '');
+          if (meta.source_hash && meta.source_hash === sourceHash) continue;
+          const validation = devDocValidation(proj, def, fpDoc);
+          if (validation.errors.length) continue;
+          const sentBefore = Boolean(meta.send_prepared_at);
+          const res = await generateDevDocument(null, proj, def, {
+            autoUpdate: true, sourceHash, quiet: true,
+            reason: t('dev.doc_auto_reason', 'Auto-update setelah data sumber berubah ({action})', { action: sourceAction }),
+            revokePrevious: !sentBefore
+          });
+          if (res && res.ok && res.document && !res.auto_skipped) {
+            U.showToast(res.document.pending_resend
+              ? t('dev.doc_auto_pending', '{title} v{v} siap. Periksa lalu konfirmasi kirim ulang.', { title: res.document.title, v: res.document.version })
+              : t('dev.doc_auto_done', '{title} otomatis diperbarui ke v{v}.', { title: res.document.title, v: res.document.version }));
+          }
+        }
+        renderDevDocumentActions(proj);
+      }
+    } catch (err) {
+      U.showToast(t('dev.doc_auto_failed', 'Auto-update PDF gagal: {error}', { error: err.message || err }));
+    } finally {
+      docAutoRunning = false;
+      if (docAutoQueue.size) docAutoTimer = setTimeout(runDocumentAutoUpdate, 2500);
+    }
+  }
+
   /* --- Satu flow Revisi Dokumen: cek data -> alasan -> pratinjau -> simpan
      versi baru -> pilihan kirim. Versi lama resmi digantikan; link lama
      bisa sekalian dicabut. Dokumen yang sudah disetujui/dibayar dikunci
@@ -3027,6 +3125,19 @@
     if (!def || def.disabled) return;
     const meta = latestGeneratedDoc(proj, def);
     if (!meta || !meta.drive_url) { U.showToast(t('dev.doc_need_pdf', 'Buat PDF ke Drive dulu sebelum kirim WA.')); return; }
+    if (meta.pending_resend && !btn.getAttribute('data-resend-confirmed')) {
+      U.openConfirmModal({
+        title: t('dev.doc_resend_title', 'Kirim ulang versi baru?'),
+        desc: t('dev.doc_resend_desc', '{title} v{v} disiapkan otomatis setelah data berubah. Link versi lama masih aktif sampai Anda mengirim ulang. Periksa pratinjau bila perlu, lalu konfirmasi untuk membuka WhatsApp.', { title: meta.title || def.kind, v: meta.version }),
+        okLabel: t('dev.doc_resend_ok', 'Ya, siapkan kirim ulang'),
+        onConfirm: async () => {
+          btn.setAttribute('data-resend-confirmed', '1');
+          try { await handleDevDocWa(btn); }
+          finally { btn.removeAttribute('data-resend-confirmed'); }
+        }
+      });
+      return;
+    }
     const rawWa = getResolvedProjectClientWa(proj, ov);
     if (!U.buildWaHref(rawWa, 'x')) { U.showToast(t('wa.no_number', 'Nomor WhatsApp klien belum ada/tidak valid.')); return; }
     const page = U.PRINT_DOC_PAGE[def.kind] || 'kickoff';
@@ -3060,6 +3171,19 @@
         const driveLine = (isEn() ? 'PDF document: ' : 'Dokumen PDF: ') + meta.drive_url;
         msg = U.appendDocumentWaLines(msg, tplText, driveLine, vars.berlaku);
         const href = U.buildWaHref(rawWa, msg);
+        try {
+          const markRes = await Api.apiCall('adminMarkDocumentSendPrepared', {
+            adminToken: Api.getAdminToken(), projectId: proj.project_id, documentId: meta.id
+          }, 'POST');
+          if (markRes && markRes.ok) {
+            proj.project_config.generated_documents = markRes.generated_documents || proj.project_config.generated_documents;
+            renderDevDocumentActions(proj);
+          } else {
+            U.showToast(t('dev.doc_mark_sent_failed', 'Pesan WA siap, tetapi status kirim dokumen gagal dicatat.'));
+          }
+        } catch (markErr) {
+          U.showToast(t('dev.doc_mark_sent_failed', 'Pesan WA siap, tetapi status kirim dokumen gagal dicatat.'));
+        }
         setSessionMagicLink(proj.project_id, {
           url: vars.portal, page: page, expires_at_ms: res.magic_link_expires_at_ms
         });

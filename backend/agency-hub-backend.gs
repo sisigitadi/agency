@@ -5,7 +5,7 @@
  */
 
 const BACKEND_VERSION = '2.0.0';
-const BACKEND_REVISION = '2026-12-19-r114';
+const BACKEND_REVISION = '2026-12-19-r115';
 // Angka yang tampil ke klien (SLA, masa berlaku proposal, sesi portal,
 // ambang stale) TIDAK paten di kode: nilainya diatur pengembang di
 // Workspace Pengembang -> Pengaturan, tersimpan di sheet Settings, dan
@@ -4221,7 +4221,11 @@ function normalizeGeneratedDocuments_(raw) {
       status_label_en: sanitizeSingleLine_(d.status_label_en || '', 40),
       revision_reason: sanitizeSingleLine_(d.revision_reason || '', 240),
       superseded_by: Math.max(0, Math.round(asNumber_(d.superseded_by, 0))),
-      superseded_at: sanitizeSingleLine_(d.superseded_at || '', 40)
+      superseded_at: sanitizeSingleLine_(d.superseded_at || '', 40),
+      source_hash: sanitizeSingleLine_(d.source_hash || '', 64).replace(/[^a-f0-9]/gi, '').toLowerCase(),
+      auto_generated: d.auto_generated === true,
+      send_prepared_at: sanitizeSingleLine_(d.send_prepared_at || '', 40),
+      pending_resend: d.pending_resend === true
     });
   });
   return out.filter(function (d) { return d.drive_file_id || d.id; });
@@ -11183,6 +11187,9 @@ function handleAdminGenerateDocumentPdf_(body) {
   const statusLabelEn = sanitizeSingleLine_(body.statusLabelEn || body.status_label_en || '', 40);
   const revisionReason = sanitizeSingleLine_(body.revisionReason || body.revision_reason || '', 240);
   const revokePrevious = body.revokePrevious === true || body.revoke_previous === true;
+  const autoUpdate = body.autoUpdate === true || body.auto_update === true;
+  const sourceHash = sanitizeSingleLine_(body.sourceHash || body.source_hash || '', 64)
+    .replace(/[^a-f0-9]/gi, '').toLowerCase();
 
   const res = withScriptLock_(function () {
     const project = findProjectRow_(projectId);
@@ -11194,6 +11201,28 @@ function handleAdminGenerateDocumentPdf_(body) {
     });
     if (same.length && !revisionReason) {
       return errOut_('VALIDATION', 'Alasan revisi wajib diisi saat membuat versi dokumen baru.');
+    }
+    const latestSame = same.slice().sort(function (a, b) { return (b.version || 0) - (a.version || 0); })[0] || null;
+    let autoPolicy = 'manual';
+    if (autoUpdate) {
+      if (!latestSame) return errOut_('VALIDATION', 'Auto-update hanya untuk dokumen yang sudah pernah dibuat.');
+      if (!/^[a-f0-9]{64}$/.test(sourceHash)) return errOut_('VALIDATION', 'Hash data sumber auto-update tidak valid.');
+      if (latestSame.source_hash && latestSame.source_hash === sourceHash) {
+        return { ok: true, backend_version: BACKEND_VERSION, backend_rev: BACKEND_REVISION,
+          project_id: projectId, document: latestSame, auto_policy: 'unchanged', auto_skipped: true,
+          generated_documents: docs };
+      }
+      const invForPolicy = (kind === 'invoice' || kind === 'kwitansi')
+        ? getInvoicesForProject_(projectId, true, false).find(function (x) {
+            return x.invoice_no === invoiceNo || x.invoice_no === docNo;
+          }) : null;
+      const locked = kind === 'kwitansi' ||
+        (kind === 'proposal' && isProposalFinalizedOnServer_(project)) ||
+        (kind === 'invoice' && invForPolicy && String(invForPolicy.status || '').toUpperCase() === 'PAID');
+      if (locked) {
+        return errOut_('DOC_LOCKED', 'Dokumen sudah disetujui/dibayar dan tidak diperbarui otomatis. Gunakan addendum atau invoice baru.');
+      }
+      autoPolicy = latestSame.send_prepared_at ? 'sent_pending_resend' : 'unsent_auto';
     }
     const version = same.reduce(function (mx, d) { return Math.max(mx, d.version || 0); }, 0) + 1;
     const fileName = baseName.replace(/\.pdf$/i, '') + '-v' + version + '.pdf';
@@ -11245,7 +11274,10 @@ function handleAdminGenerateDocumentPdf_(body) {
       sharing: appliedSharing, generated_at: nowWib_(), generated_by: 'Sigit',
       invoice_no: invoiceNo, project_name: projectName, verify_hash: verifyHash,
       status_label: statusLabel, status_label_en: statusLabelEn,
-      revision_reason: revisionReason, superseded_by: 0, superseded_at: ''
+      revision_reason: revisionReason, superseded_by: 0, superseded_at: '',
+      source_hash: /^[a-f0-9]{64}$/.test(sourceHash) ? sourceHash : '',
+      auto_generated: autoUpdate, send_prepared_at: '',
+      pending_resend: autoPolicy === 'sent_pending_resend'
     };
     // Versi lama dokumen yang sama resmi digantikan versi ini; opsional
     // link berbaginya sekalian dicabut agar klien tidak membuka versi basi.
@@ -11280,7 +11312,7 @@ function handleAdminGenerateDocumentPdf_(body) {
       (tree.docsRoot ? tree.docsRoot.getId() : '');
     return {
       ok: true, backend_version: BACKEND_VERSION, backend_rev: BACKEND_REVISION,
-      project_id: projectId, document: meta,
+      project_id: projectId, document: meta, auto_policy: autoPolicy,
       superseded_versions: supersededVersions,
       revoked_versions: revokedVersions,
       revoke_warnings: revokeWarnings,
@@ -11348,6 +11380,30 @@ function handleVerifyDocument_(body) {
     }
   }
   return Object.assign(base, { found: false });
+}
+
+function handleAdminMarkDocumentSendPrepared_(body) {
+  if (!verifyAdminToken_(body.adminToken)) {
+    return errOut_('AUTH_EXPIRED', 'Sesi pengembang telah berakhir. Silakan masuk ulang.', { authExpired: true });
+  }
+  const projectId = normalizeProjectId_(body.projectId || body.project_id || '');
+  const docId = sanitizeSingleLine_(body.documentId || body.document_id || body.id || '', 64);
+  if (!projectId || !docId) return errOut_('VALIDATION', 'Proyek dan dokumen wajib diisi.');
+  const res = withScriptLock_(function () {
+    const project = findProjectRow_(projectId);
+    if (!project) return errOut_('NOT_FOUND', 'Proyek tidak ditemukan.');
+    const docs = normalizeGeneratedDocuments_((project.project_config || {}).generated_documents);
+    const meta = docs.find(function (d) { return d.id === docId; });
+    if (!meta) return errOut_('NOT_FOUND', 'Dokumen tidak ditemukan.');
+    meta.send_prepared_at = nowWib_();
+    meta.pending_resend = false;
+    const writeErr = writeGeneratedDocuments_(project, docs);
+    if (writeErr) return writeErr;
+    return { ok: true, backend_version: BACKEND_VERSION, backend_rev: BACKEND_REVISION,
+      project_id: projectId, document: meta, generated_documents: normalizeGeneratedDocuments_(docs) };
+  });
+  if (res && res.ok) res.sync_version = bumpSyncVersion_(projectId);
+  return res;
 }
 
 function handleAdminSetDocumentSharing_(body) {
@@ -11690,6 +11746,7 @@ function doPost(e) {
     if (action === 'adminRestoreMagicLink') return jsonOut_(handleAdminRestoreMagicLink_(body));
     if (action === 'verifyDocument') return jsonOut_(handleVerifyDocument_(body));
     if (action === 'adminGenerateDocumentPdf') return jsonOut_(handleAdminGenerateDocumentPdf_(body));
+    if (action === 'adminMarkDocumentSendPrepared') return jsonOut_(handleAdminMarkDocumentSendPrepared_(body));
     if (action === 'adminSetDocumentSharing') return jsonOut_(handleAdminSetDocumentSharing_(body));
     if (action === 'adminCreateInvite') return jsonOut_(handleAdminCreateInvite_(body));
     if (action === 'adminUpdateInvite') return jsonOut_(handleAdminUpdateInvite_(body));

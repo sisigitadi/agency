@@ -1,3 +1,9 @@
+## Auto-Update PDF Hybrid (2026-12-19, aset `r152`, backend `2026-12-19-r115`)
+
+- **Auto-update setelah data sumber disimpan**: Dokumen yang sudah pernah dibuat diperiksa dengan debounce 2,5 detik setelah simpan proyek/invoice/milestone/pengaturan/review. Hash isi deterministik mencegah versi baru bila isi tidak berubah; alasan sistem tercatat di riwayat versi.
+- **Belum terkirim vs sudah terkirim**: Belum pernah disiapkan kirim WA, versi baru otomatis aktif dan link lama dicabut. Sudah pernah disiapkan kirim, versi baru disiapkan sebagai `pending_resend`, link lama tetap aktif, dan kirim ulang wajib konfirmasi eksplisit. Status disiapkan kirim dicatat saat pesan WA dibuka, bukan diklaim terkirim.
+- **Terkunci**: Proposal disetujui, invoice lunas, dan kwitansi tidak diperbarui otomatis di frontend, backend, maupun mock; panduan addendum/invoice baru tetap tampil. Tidak ada pesan klien yang dikirim otomatis.
+
 ## Flow Revisi Dokumen Klien Satu Tombol (2026-12-19, aset `r151`, backend `2026-12-19-r114`)
 
 - **Satu flow Revisi Dokumen (mode Pengembang)**: Daftar Dokumen Klien kini ringkas — satu tombol utama **Revisi Dokumen** (atau **Buat Dokumen** bila belum ada), **Pratinjau**, dan **Kirim WA**; buka/salin/cabut per versi tetap di Riwayat versi. Modal revisi menampilkan ringkasan dokumen, hasil validasi data (nama klien, nomor/nominal/jatuh tempo invoice, email berbagi, field kosong, nomor WA), pratinjau, lalu simpan versi baru dan pilihan kirim WA sekarang atau nanti.

@@ -3989,7 +3989,7 @@ test('95. QA-06 Stage 0 attachment cache prevents cross-caller file hijacking on
   // invite session + PINV2 storage. Brief forwarding asserted above stays.
   const sha = (x) => crypto.createHash('sha256').update(String(x), 'utf8').digest('hex');
   assert(backendGs.includes('const DEFAULT_CLIENT_SESSION_MAX_HOURS = 12'), 'session hours default 12, editable in settings');
-  assert(backendGs.includes("const BACKEND_REVISION = '2026-12-19-r114'"));
+  assert(backendGs.includes("const BACKEND_REVISION = '2026-12-19-r115'"));
   assert(backendGs.includes('function authorizeAgencyHubDriveSharing()'), 'drive sharing auth helper present');
   assert(backendGs.includes('sharingErrorMessage_(err, diag)'), 'clear sharing-denied message with diagnostics');
   assert(backendGs.includes('DriveApp.createFile(pdfBlob)'), 'PDF created in script owner root before sharing');
@@ -4696,6 +4696,43 @@ test('95. QA-06 Stage 0 attachment cache prevents cross-caller file hijacking on
       kind: 'invoice', html: docHtml }).ok, false, 'generate doc needs admin');
     assert.strictEqual(callPost({ action: 'adminGenerateDocumentPdf', adminToken, projectId: convRes.project_id,
       kind: 'bogus', html: docHtml }).ok, false, 'unknown kind rejected');
+    const hashA = 'a'.repeat(64); const hashB = 'b'.repeat(64); const hashC = 'c'.repeat(64);
+    const autoUnsent = callPost({ action: 'adminGenerateDocumentPdf', adminToken, projectId: convRes.project_id,
+      kind: 'sla', title: 'SLA', docNo: 'SOW/TEST', filename: 'SLA-SOW-TEST-Demo',
+      sharing: 'link_view', html: docHtml, autoUpdate: true, sourceHash: hashA,
+      revisionReason: 'Auto-update setelah data sumber berubah (adminSaveProject)', revokePrevious: true });
+    assert.strictEqual(autoUnsent.ok, true, JSON.stringify(autoUnsent));
+    assert.strictEqual(autoUnsent.auto_policy, 'unsent_auto', 'unsent auto policy');
+    assert.strictEqual(autoUnsent.document.pending_resend, false, 'unsent no pending resend');
+    assert.strictEqual(autoUnsent.document.source_hash, hashA, 'source hash stored');
+    const autoSame = callPost({ action: 'adminGenerateDocumentPdf', adminToken, projectId: convRes.project_id,
+      kind: 'sla', title: 'SLA', docNo: 'SOW/TEST', filename: 'SLA-SOW-TEST-Demo',
+      sharing: 'link_view', html: docHtml, autoUpdate: true, sourceHash: hashA,
+      revisionReason: 'Auto-update setelah data sumber berubah (adminSaveProject)' });
+    assert.strictEqual(autoSame.auto_skipped, true, 'unchanged hash skipped');
+    assert.strictEqual(autoSame.document.version, autoUnsent.document.version, 'unchanged no new version');
+    const markSent = callPost({ action: 'adminMarkDocumentSendPrepared', adminToken,
+      projectId: convRes.project_id, documentId: autoUnsent.document.id });
+    assert.strictEqual(markSent.ok, true, JSON.stringify(markSent));
+    assert(markSent.document.send_prepared_at, 'send prepared recorded');
+    const autoSent = callPost({ action: 'adminGenerateDocumentPdf', adminToken, projectId: convRes.project_id,
+      kind: 'sla', title: 'SLA', docNo: 'SOW/TEST', filename: 'SLA-SOW-TEST-Demo',
+      sharing: 'link_view', html: docHtml, autoUpdate: true, sourceHash: hashB,
+      revisionReason: 'Auto-update setelah data sumber berubah (adminSaveSettings)', revokePrevious: false });
+    assert.strictEqual(autoSent.auto_policy, 'sent_pending_resend', 'sent auto policy');
+    assert.strictEqual(autoSent.document.pending_resend, true, 'sent pending resend');
+    assert.strictEqual(autoSent.generated_documents.find(d => d.kind === 'sla' && d.version === autoUnsent.document.version).sharing,
+      'link_view', 'sent old link stays active');
+    const genReceipt = callPost({ action: 'adminGenerateDocumentPdf', adminToken, projectId: convRes.project_id,
+      kind: 'kwitansi', title: 'Kwitansi', docNo: 'INV-TEST-001', filename: 'Kwitansi-INV-TEST-001-Demo',
+      invoiceNo: 'INV-TEST-001', sharing: 'private', html: docHtml });
+    assert.strictEqual(genReceipt.ok, true, JSON.stringify(genReceipt));
+    const autoLocked = callPost({ action: 'adminGenerateDocumentPdf', adminToken, projectId: convRes.project_id,
+      kind: 'kwitansi', title: 'Kwitansi', docNo: 'INV-TEST-001', filename: 'Kwitansi-INV-TEST-001-Demo',
+      invoiceNo: 'INV-TEST-001', sharing: 'private', html: docHtml, autoUpdate: true, sourceHash: hashC,
+      revisionReason: 'Auto-update setelah data sumber berubah (adminSaveInvoice)' });
+    assert.strictEqual(autoLocked.ok, false, 'receipt auto locked');
+    assert.strictEqual(autoLocked.error_code, 'DOC_LOCKED', 'locked code');
     passed += 1;
   }
   {
@@ -4729,6 +4766,25 @@ test('95. QA-06 Stage 0 attachment cache prevents cross-caller file hijacking on
     const mOvDoc = await MockApi.apiCall('adminGetOverview', { adminToken: aTok }, 'POST');
     assert(mOvDoc.settings.WA_TEMPLATES.document_ready.id.includes('{drive}'), 'mock document template');
     assert(mOvDoc.settings.WA_TEMPLATES.document_ready.id.includes('{dokumen}'), 'mock dokumen placeholder');
+    const mSla = await MockApi.apiCall('adminGenerateDocumentPdf', { adminToken: aTok,
+      projectId: 'PRJ-M-EDEL', kind: 'sla', title: 'SLA', docNo: 'SOW/MOCK',
+      filename: 'SLA-SOW-MOCK-Demo', sharing: 'link_view',
+      html: '<article class="print-doc">SLA</article>' }, 'POST');
+    const mAuto = await MockApi.apiCall('adminGenerateDocumentPdf', { adminToken: aTok,
+      projectId: 'PRJ-M-EDEL', kind: 'sla', title: 'SLA', docNo: 'SOW/MOCK',
+      filename: 'SLA-SOW-MOCK-Demo', sharing: 'link_view', autoUpdate: true,
+      sourceHash: 'd'.repeat(64), revisionReason: 'Auto-update setelah data sumber berubah (adminSaveProject)',
+      revokePrevious: true, html: '<article class="print-doc">SLA</article>' }, 'POST');
+    assert.strictEqual(mAuto.auto_policy, 'unsent_auto', 'mock unsent auto');
+    const mMark = await MockApi.apiCall('adminMarkDocumentSendPrepared', { adminToken: aTok,
+      projectId: 'PRJ-M-EDEL', documentId: mAuto.document.id }, 'POST');
+    assert(mMark.document.send_prepared_at, 'mock send prepared');
+    const mAutoSent = await MockApi.apiCall('adminGenerateDocumentPdf', { adminToken: aTok,
+      projectId: 'PRJ-M-EDEL', kind: 'sla', title: 'SLA', docNo: 'SOW/MOCK',
+      filename: 'SLA-SOW-MOCK-Demo', sharing: 'link_view', autoUpdate: true,
+      sourceHash: 'e'.repeat(64), revisionReason: 'Auto-update setelah data sumber berubah (adminSaveSettings)',
+      html: '<article class="print-doc">SLA</article>' }, 'POST');
+    assert.strictEqual(mAutoSent.document.pending_resend, true, 'mock pending resend');
     passed += 1;
   }
   {
@@ -4930,6 +4986,7 @@ test('95. QA-06 Stage 0 attachment cache prevents cross-caller file hijacking on
     assert(idx3.includes('id="gate-magic-notice"') && idx3.includes('id="btn-magic-request-wa"'), 'gate expired notice markup');
     assert(idx3.includes('id="adm-magic-link-days"'), 'settings validity field');
     assert(devSrc3.includes('renderDevDocumentActions') && devSrc3.includes('adminGenerateDocumentPdf') && devSrc3.includes('adminSetDocumentSharing'), 'dev document centre wiring');
+    assert(devSrc3.includes('scheduleDocumentAutoUpdate') && devSrc3.includes('DOC_AUTO_SOURCE_ACTIONS') && devSrc3.includes('adminMarkDocumentSendPrepared') && devSrc3.includes('pending_resend'), 'doc auto-update hybrid wiring');
     assert(devSrc3.includes('renderDocVersionHistory') && devSrc3.includes('generatedDocsFor'), 'per-version history + revoke wiring');
     assert(devSrc3.includes('client_docs_root_url') && devSrc3.includes('adm-open-dev-drive-link'), 'settings archive link wiring');
     assert(!devSrc3.includes("adminLogin', { password, includeOverview: true }"), 'login split from overview (cold-start timeout)');
