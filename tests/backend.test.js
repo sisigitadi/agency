@@ -4024,7 +4024,7 @@ test('95. QA-06 Stage 0 attachment cache prevents cross-caller file hijacking on
   // invite session + PINV2 storage. Brief forwarding asserted above stays.
   const sha = (x) => crypto.createHash('sha256').update(String(x), 'utf8').digest('hex');
   assert(backendGs.includes('const DEFAULT_CLIENT_SESSION_MAX_HOURS = 12'), 'session hours default 12, editable in settings');
-  assert(backendGs.includes("const BACKEND_REVISION = '2026-12-20-r126'"));
+  assert(backendGs.includes("const BACKEND_REVISION = '2026-12-20-r127'"));
   const devWsSrc = fs.readFileSync(path.join(ROOT, 'assets/js/dev-workspace.js'), 'utf8');
   const clientPortalSrc = fs.readFileSync(path.join(ROOT, 'assets/js/client-portal.js'), 'utf8');
   assert(devWsSrc.includes('Serahkan Semua Dokumen') || devWsSrc.includes('dev.handover_btn'), 'handover dev button wired');
@@ -4954,13 +4954,28 @@ test('95. QA-06 Stage 0 attachment cache prevents cross-caller file hijacking on
     assert.strictEqual(autoSent.document.pending_resend, true, 'sent pending resend');
     assert.strictEqual(autoSent.generated_documents.find(d => d.kind === 'sla' && d.version === autoUnsent.document.version).sharing,
       'link_view', 'sent old link stays active');
-    const genReceipt = callPost({ action: 'adminGenerateDocumentPdf', adminToken, projectId: convRes.project_id,
+    // Gerbang fase 2: kwitansi invoice belum lunas/tidak ada diblokir keras.
+    const genReceiptBlocked = callPost({ action: 'adminGenerateDocumentPdf', adminToken, projectId: convRes.project_id,
       kind: 'kwitansi', title: 'Kwitansi', docNo: 'INV-TEST-001', filename: 'Kwitansi-INV-TEST-001-Demo',
       invoiceNo: 'INV-TEST-001', sharing: 'private', html: docHtml });
+    assert.strictEqual(genReceiptBlocked.ok, false, 'kwitansi unpaid blocked');
+    assert.strictEqual(genReceiptBlocked.error_code, 'DOC_GATE', 'kwitansi gate code');
+    const ovReceipt = callPost({ action: 'adminGetOverview', adminToken });
+    const invReceipt = (ovReceipt.invoices || []).find(i => i.project_id === convRes.project_id && i.status !== 'VOID');
+    assert(invReceipt, 'conv invoice for receipt');
+    const payReceipt = callPost({ action: 'adminSaveInvoice', adminToken, invoice: {
+      invoice_no: invReceipt.invoice_no, project_id: convRes.project_id,
+      title: invReceipt.title || 'Invoice', status: 'PAID',
+      items: (invReceipt.items && invReceipt.items.length) ? invReceipt.items
+        : [{ description: 'Layanan', qty: 1, unit_price: 1000000 }] } });
+    assert.strictEqual(payReceipt.ok, true, JSON.stringify(payReceipt));
+    const genReceipt = callPost({ action: 'adminGenerateDocumentPdf', adminToken, projectId: convRes.project_id,
+      kind: 'kwitansi', title: 'Kwitansi', docNo: 'KWT-TEST-001', filename: 'Kwitansi-TEST-Demo',
+      invoiceNo: invReceipt.invoice_no, sharing: 'private', html: docHtml });
     assert.strictEqual(genReceipt.ok, true, JSON.stringify(genReceipt));
     const autoLocked = callPost({ action: 'adminGenerateDocumentPdf', adminToken, projectId: convRes.project_id,
-      kind: 'kwitansi', title: 'Kwitansi', docNo: 'INV-TEST-001', filename: 'Kwitansi-INV-TEST-001-Demo',
-      invoiceNo: 'INV-TEST-001', sharing: 'private', html: docHtml, autoUpdate: true, sourceHash: hashC,
+      kind: 'kwitansi', title: 'Kwitansi', docNo: 'KWT-TEST-001', filename: 'Kwitansi-TEST-Demo',
+      invoiceNo: invReceipt.invoice_no, sharing: 'private', html: docHtml, autoUpdate: true, sourceHash: hashC,
       revisionReason: 'Auto-update setelah data sumber berubah (adminSaveInvoice)' });
     assert.strictEqual(autoLocked.ok, false, 'receipt auto locked');
     assert.strictEqual(autoLocked.error_code, 'DOC_LOCKED', 'locked code');
@@ -5068,7 +5083,7 @@ test('95. QA-06 Stage 0 attachment cache prevents cross-caller file hijacking on
         project_config: { generated_documents: [
           mkDoc('proposal', 1), mkDoc('proposal', 2), mkDoc('invoice', 3, { invoice_no: 'INV-HO-1' }),
           mkDoc('kwitansi', 1, { invoice_no: 'INV-HO-1' }), mkDoc('sla', 1),
-          mkDoc('bast', 1), mkDoc('summary', 1), mkDoc('uat', 1)
+          mkDoc('bast', 1), mkDoc('summary', 1), mkDoc('onesheet', 1), mkDoc('uat', 1)
         ] , checklists: { uat_cases: [{ id: 'u1', label: 'UAT' }] } } },
       invoices: [{ invoice_no: 'INV-HO-1', status: 'PAID' }],
       submissions: [
@@ -5080,7 +5095,7 @@ test('95. QA-06 Stage 0 attachment cache prevents cross-caller file hijacking on
     };
     const safeCheck = Uh.evaluateDocumentHandover(safeInput);
     assert.strictEqual(safeCheck.allSafe, true, JSON.stringify(safeCheck.items));
-    assert.strictEqual(safeCheck.documents.length, 7, 'seven latest docs');
+    assert.strictEqual(safeCheck.documents.length, 8, 'eight latest docs incl onesheet');
     assert.strictEqual(safeCheck.documents[0].version, 2, 'proposal latest only');
     const unpaidCheck = Uh.evaluateDocumentHandover(Object.assign({}, safeInput, {
       invoices: [{ invoice_no: 'INV-HO-1', status: 'PAID' }, { invoice_no: 'INV-HO-2', status: 'DRAFT' }]
@@ -5150,30 +5165,34 @@ test('95. QA-06 Stage 0 attachment cache prevents cross-caller file hijacking on
     const docHtmlHo = '<!doctype html><html><body><article class="print-doc">Final</article></body></html>';
     [['proposal', 'Proposal & SOW', ''], ['invoice', 'Invoice', latestPaidNo],
      ['kwitansi', 'Kwitansi', latestPaidNo], ['sla', 'SLA', ''], ['bast', 'BAST', ''],
-     ['summary', 'Ringkasan', ''], ['uat', 'UAT', '']].forEach(([kind, title, invoiceNo]) => {
+     ['summary', 'Ringkasan', ''], ['onesheet', 'Ringkasan Satu Halaman', ''], ['uat', 'UAT', '']].forEach(([kind, title, invoiceNo]) => {
       const gen = callPost({ action: 'adminGenerateDocumentPdf', adminToken,
         projectId: convRes.project_id, kind, title, docNo: 'HO/' + kind,
         filename: title.replace(/\s+/g, '-') + '-HO-Final', invoiceNo,
         sharing: 'link_view', html: docHtmlHo,
+        snapshot: kind === 'onesheet'
+          ? { client_name: 'Klien Uji', live_url: 'https://contoh.id', warranty_end_date: '2027-01-20', has_stamp: true, status_label: 'FINAL' }
+          : { client_name: 'Klien Uji', has_stamp: true },
+        standardVersion: 2,
         revisionReason: 'Versi final serah terima', revokePrevious: false });
       assert.strictEqual(gen.ok, true, kind + ' ' + JSON.stringify(gen));
     });
     const prepHo = callPost({ action: 'adminPrepareDocumentHandover', adminToken,
       projectId: convRes.project_id, sharing: 'link_view' });
     assert.strictEqual(prepHo.ok, true, JSON.stringify(prepHo));
-    assert.strictEqual(prepHo.handover.documents.length, 7, 'package seven docs');
+    assert.strictEqual(prepHo.handover.documents.length, 8, 'package eight docs incl onesheet');
     assert(prepHo.handover.folder_url.includes('/drive/folders/'), 'folder url');
     const hoFolder = registry.folders[prepHo.handover.folder_id];
     assert(hoFolder, 'handover folder in Drive');
     assert.strictEqual(hoFolder.name, '06_Serah_Terima_Final');
-    assert.strictEqual(hoFolder.files.length, 7, 'copies only latest');
+    assert.strictEqual(hoFolder.files.length, 8, 'copies only latest');
     assert.strictEqual(hoFolder.sharing.acc, 'ANYONE', 'folder link view');
     assert(hoFolder.files.every(f => f.sharing && f.sharing.acc === 'ANYONE'), 'copies link view');
     assert(hoFolder.files[0].name.startsWith('01-'), 'numbered copy names');
     const prepAgain = callPost({ action: 'adminPrepareDocumentHandover', adminToken,
       projectId: convRes.project_id, sharing: 'link_view' });
     assert.strictEqual(prepAgain.already_prepared, true, 'idempotent prepare');
-    assert.strictEqual(hoFolder.files.length, 7, 'no duplicate copies');
+    assert.strictEqual(hoFolder.files.length, 8, 'no duplicate copies');
     const markHo = callPost({ action: 'adminMarkHandoverSendPrepared', adminToken, projectId: convRes.project_id });
     assert.strictEqual(markHo.ok, true, JSON.stringify(markHo));
     assert(markHo.handover.send_prepared_at, 'send prepared recorded');
@@ -5256,7 +5275,8 @@ test('95. QA-06 Stage 0 attachment cache prevents cross-caller file hijacking on
     // Keadaan beres: semua PDF ada, paket final sama persis, sudah diterima.
     const doneQ = Uk.evaluateWorkQueue({
       project: { project_id: 'PRJ-KERJA-OK', active_pages: {},
-        milestones: { phases: [{ title: 'Serah Terima', page_key: 'bast', status: 'DONE' }] },
+        milestones: { urls: { live: 'https://contoh.id' },
+          phases: [{ title: 'Serah Terima', page_key: 'bast', status: 'DONE' }] },
         review_status: { proposal: { status: 'APPROVED' }, bast: { status: 'APPROVED' }, uat: { status: 'APPROVED' } },
         project_config: {
           generated_documents: [
@@ -5264,8 +5284,10 @@ test('95. QA-06 Stage 0 attachment cache prevents cross-caller file hijacking on
             mkKDoc('invoice', 1, { invoice_no: 'INV-OK-1' }),
             mkKDoc('kwitansi', 1, { invoice_no: 'INV-OK-1' }),
             mkKDoc('sla', 1), mkKDoc('bast', 1, { send_prepared_at: '2026-12-20 10:00:00' }),
-            mkKDoc('summary', 1), mkKDoc('uat', 1, { send_prepared_at: '2026-12-20 10:00:00' })
+            mkKDoc('summary', 1), mkKDoc('onesheet', 1),
+            mkKDoc('uat', 1, { send_prepared_at: '2026-12-20 10:00:00' })
           ],
+          warranty_end_date: '2027-01-20',
           document_handover: { status: 'received', sharing: 'link_view',
             folder_url: 'https://drive.google.com/drive/folders/final',
             documents: [
@@ -5275,6 +5297,7 @@ test('95. QA-06 Stage 0 attachment cache prevents cross-caller file hijacking on
               { kind: 'sla', invoice_no: '', version: 1 },
               { kind: 'bast', invoice_no: '', version: 1 },
               { kind: 'summary', invoice_no: '', version: 1 },
+              { kind: 'onesheet', invoice_no: '', version: 1 },
               { kind: 'uat', invoice_no: '', version: 1 }
             ] }
         } },
@@ -5350,7 +5373,7 @@ test('95. QA-06 Stage 0 attachment cache prevents cross-caller file hijacking on
     assert(idxKerja.includes('id="btn-return-kerja"'), 'tombol kembali dari panik ada');
     assert(idxKerja.includes('data-dev-tab="dev-leads"') && idxKerja.includes('data-dev-tab="dev-settings"'),
       'tab lama tidak dihapus');
-    assert(idxKerja.includes('20261220r169'), 'aset r167');
+    assert(idxKerja.includes('20261220r170'), 'aset r170');
     const devKerjaSrc = fs.readFileSync(path.join(ROOT, 'assets/js/dev-workspace.js'), 'utf8');
     assert(devKerjaSrc.includes('Menunggu Lo') && devKerjaSrc.includes('Menunggu Klien'), 'urutan antrean Kerja');
     assert(devKerjaSrc.includes('data-doc-invoice'), 'tombol PDF per invoice termin');
@@ -5359,6 +5382,206 @@ test('95. QA-06 Stage 0 attachment cache prevents cross-caller file hijacking on
     const cssKerja = fs.readFileSync(path.join(ROOT, 'assets/styles.css'), 'utf8');
     assert(cssKerja.includes('.kerja-item') && cssKerja.includes('overflow-wrap: anywhere'),
       'CSS Kerja anti geser menyamping');
+    passed += 1;
+  }
+  {
+    // Fase 2 (r170): antrean Siap Pratinjau, gerbang validasi, ringkasan
+    // satu halaman, standar dokumen lama, folder final anti-basi.
+    // Ulangi kejadian 20 Des: invoice DP tanpa PDF, kwitansi nyangkut di
+    // luar paket final, folder final basi, klien sudah tanda tangan tapi
+    // PDF masih DRAF, kwitansi lama tanpa stempel.
+    const U2 = mSb.window.AgencyHubUtils;
+    const mk2 = (kind, version, extra) => Object.assign({
+      id: 'f2-' + kind + '-v' + version, kind, version, title: kind,
+      file_name: kind + '-v' + version + '.pdf',
+      drive_file_id: 'f2file-' + kind + '-v' + version,
+      drive_url: 'https://drive.google.com/file/d/f2-' + kind + '/view',
+      sharing: 'link_view', pending_resend: false
+    }, extra || {});
+    const replay2 = U2.evaluateWorkQueue({
+      project: { project_id: 'PRJ-FASE2', client_name: 'Klien Uji', active_pages: { bast: true },
+        milestones: { urls: { live: '' }, phases: [
+          { title: 'Serah Terima', page_key: 'bast', status: 'IN_PROGRESS' } ] },
+        review_status: { bast: { status: 'APPROVED' } },
+        project_config: {
+          generated_documents: [
+            mk2('invoice', 1, { invoice_no: 'INV-F2-2', status_label: 'BELUM LUNAS' }),
+            mk2('kwitansi', 1, { invoice_no: 'INV-F2-2', status_label: 'LUNAS', has_stamp: false }),
+            mk2('bast', 1, { status_label: 'DRAFT', send_prepared_at: '2026-12-20 09:00:00' })
+          ],
+          document_handover: { status: 'prepared', sharing: 'link_view',
+            folder_url: 'https://drive.google.com/drive/folders/final2',
+            documents: [
+              { kind: 'invoice', invoice_no: 'INV-F2-2', version: 1 },
+              { kind: 'bast', invoice_no: '', version: 1 }
+            ] }
+        } },
+      invoices: [
+        { invoice_no: 'INV-F2-1', status: 'PAID', issue_date: '2026-12-01' },
+        { invoice_no: 'INV-F2-2', status: 'PAID', issue_date: '2026-12-15' }
+      ],
+      submissions: []
+    });
+    const ready = replay2.dev.filter(d => d.ready_preview);
+    assert(ready.some(d => d.code === 'invoice_pdf_missing' && d.invoice_no === 'INV-F2-1' &&
+      d.action === 'doc_issue' && /Siap Pratinjau/.test(d.text_id)), 'DP tanpa PDF siap pratinjau');
+    assert(ready.some(d => d.code === 'kwitansi_missing' && d.invoice_no === 'INV-F2-1'),
+      'kwitansi DP disiapkan');
+    assert(ready.some(d => d.code === 'doc_status_stale' && d.kind === 'invoice'),
+      'PDF invoice lunas masih BELUM LUNAS tertangkap');
+    assert(ready.some(d => d.code === 'doc_standard_outdated' && d.kind === 'kwitansi' &&
+      /stempel/.test(d.text_id)), 'kwitansi lama tanpa stempel ditandai + generate ulang');
+    assert(ready.some(d => d.code === 'doc_final_missing' && d.kind === 'bast'),
+      'sudah tanda tangan tapi PDF DRAF -> FINAL siap pratinjau');
+    assert(ready.some(d => d.code === 'final_package_stale' && d.action === 'final_sync' &&
+      /kwitansi belum masuk/.test(d.text_id)), 'kwitansi nyangkut + sinkron final siap pratinjau');
+    assert(ready.some(d => d.code === 'doc_pdf_missing' && d.kind === 'onesheet' &&
+      /terblokir/.test(d.text_id)), 'onesheet disiapkan, terblokir live/garansi kosong');
+
+    // Gerbang: blokir keras vs peringatan kuning + sorotan berisiko/berubah.
+    const gateProj = { project_id: 'PRJ-FASE2', client_name: '', project_config: {},
+      milestones: { urls: {} }, review_status: {} };
+    const invBad = { invoice_no: 'INV-F2-9', status: 'UNPAID', issue_date: '2026-12-20',
+      items: [{ description: 'A', qty: 1, unit_price: 1000000 }], grand_total: 2000000 };
+    const gateBad = U2.evaluateDocumentGate({ kind: 'kwitansi', project: gateProj, invoice: invBad, doc: {} });
+    assert.strictEqual(gateBad.can_issue, false, 'gate blocks');
+    ['client_empty', 'total_mismatch', 'kwitansi_unpaid'].forEach(code =>
+      assert(gateBad.errors.some(e => e.code === code), 'hard block ' + code));
+    assert(gateBad.highlights.some(h => h.key === 'client_name' && h.state === 'error'), 'highlight client');
+    assert(gateBad.highlights.some(h => h.key === 'total' && h.state === 'error'), 'highlight total');
+    assert(gateBad.highlights.some(h => h.key === 'has_stamp'), 'highlight stamp');
+    const gateFinal = U2.evaluateDocumentGate({ kind: 'bast',
+      project: Object.assign({}, gateProj, { client_name: 'Klien' }),
+      doc: { statusLabel: 'FINAL' }, requireFinal: true });
+    assert(gateFinal.errors.some(e => e.code === 'final_unsigned'), 'FINAL unsigned blocked');
+    const gateYellow = U2.evaluateDocumentGate({ kind: 'invoice',
+      project: Object.assign({}, gateProj, { client_name: 'Klien' }),
+      invoice: { invoice_no: 'INV-F2-10', status: 'UNPAID', issue_date: '2026-12-20',
+        items: [{ description: 'A', qty: 1, unit_price: 1000000 }], grand_total: 1000000 },
+      doc: { statusLabel: 'BELUM LUNAS' } });
+    assert.strictEqual(gateYellow.can_issue, true, 'yellow warnings do not block');
+    assert(gateYellow.warnings.some(w => w.code === 'due_empty'), 'due date yellow');
+    const gateChanged = U2.evaluateDocumentGate({ kind: 'invoice',
+      project: Object.assign({}, gateProj, { client_name: 'Nama Baru' }),
+      invoice: { invoice_no: 'INV-F2-10', status: 'PAID', issue_date: '2026-12-20', due_date: '2026-12-27',
+        items: [{ description: 'A', qty: 1, unit_price: 1500000 }], grand_total: 1500000 },
+      doc: { statusLabel: 'LUNAS' },
+      meta: { version: 1, snapshot: { client_name: 'Nama Lama', total: 1000000,
+        issue_date: '2026-12-20', due_date: '2026-12-27', has_stamp: false, status_label: 'BELUM LUNAS' } } });
+    assert(gateChanged.highlights.some(h => h.key === 'client_name' && h.state === 'changed'), 'changed client highlighted');
+    assert(gateChanged.highlights.some(h => h.key === 'total' && h.state === 'changed'), 'changed total highlighted');
+    assert(gateChanged.highlights.some(h => h.key === 'has_stamp' && h.state === 'changed'), 'stamp fixed highlighted');
+
+    // Ringkasan satu halaman: builder ID/EN, nomor SA, FINAL hanya bila
+    // live + garansi ada, branding + stempel penanggung jawab tetap.
+    const oneModel = {
+      project_id: 'PRJ-202612-099', client_name: 'Klien Uji', brand_name: 'Brand Uji',
+      client_email: 'klien@contoh.id', agency_whatsapp: '6281200000000',
+      commercial: { developer_contact: '6281200000000' },
+      project_config: { deliverables: [{ code: 'D1', name: 'Website company profile' }],
+        shared_deliverables: [{ name: 'Formulir kontak' }], warranty_end_date: '2027-01-20' },
+      milestones: { urls: { live: 'https://branduji.id' }, phases: [
+        { title: 'Serah Terima', status: 'DONE', enabled: true } ] },
+      generated_at: '2026-12-20T03:00:00.000Z'
+    };
+    const oneDoc = U2.buildPrintDocument('onesheet', oneModel);
+    assert.strictEqual(oneDoc.title, 'Ringkasan Proyek Satu Halaman');
+    assert(/^SA\/RSH\/099\/XII\/2026$/.test(oneDoc.docNo), 'SA numbering onesheet: ' + oneDoc.docNo);
+    assert.strictEqual(oneDoc.statusLabel, 'FINAL');
+    assert(oneDoc.html.includes('https://branduji.id'), 'live link in onesheet');
+    assert(oneDoc.html.includes('20 Jan 2027'), 'warranty end in onesheet');
+    assert(oneDoc.html.includes('Website company profile'), 'work done in onesheet');
+    assert(oneDoc.html.includes('6281200000000'), 'contact in onesheet');
+    assert(oneDoc.html.includes('Agency Hub Portal') && oneDoc.html.includes('Sigit Adi Irianto, S.Kom.'),
+      'branding rules kept');
+    assert(oneDoc.html.includes('print-doc-sig-stamp'), 'stamp in onesheet');
+    const oneEn = U2.buildPrintDocument('onesheet', Object.assign({}, oneModel, { en: true }));
+    assert.strictEqual(oneEn.title, 'One-Page Project Summary');
+    const oneBlocked = U2.buildPrintDocument('onesheet', Object.assign({}, oneModel, {
+      milestones: { urls: {}, phases: [] },
+      project_config: { deliverables: [], warranty_end_date: '' } }));
+    assert.strictEqual(oneBlocked.statusLabel, 'DRAFT', 'onesheet draft without live/warranty');
+    assert(oneBlocked.warnings.length >= 2, 'onesheet warnings live+warranty');
+    const gateOne = U2.evaluateDocumentGate({ kind: 'onesheet',
+      project: { client_name: 'Klien', project_config: {}, milestones: { urls: {} } }, doc: oneBlocked });
+    assert(gateOne.errors.some(e => e.code === 'live_empty') &&
+      gateOne.errors.some(e => e.code === 'warranty_empty'), 'onesheet gate blocks empty live/warranty');
+    assert(gateOne.highlights.some(h => h.key === 'live_url' && h.state === 'error'), 'highlight live');
+    assert(gateOne.highlights.some(h => h.key === 'warranty_end_date' && h.state === 'error'), 'highlight warranty');
+
+    // Backend proyek tes: garansi tersimpan + tidak tertimpa simpan proyek,
+    // revisi dokumen -> paket final sinkron versi terbaru (anti-basi),
+    // daftar portal sama persis sumbernya dengan paket final.
+    const warr = callPost({ action: 'adminSetWarrantyEndDate', adminToken,
+      projectId: convRes.project_id, warrantyEndDate: '2027-01-20' });
+    assert.strictEqual(warr.ok, true, JSON.stringify(warr));
+    assert.strictEqual(callPost({ action: 'adminSetWarrantyEndDate', adminToken: 'bogus',
+      projectId: convRes.project_id, warrantyEndDate: '2027-01-20' }).ok, false, 'warranty needs admin');
+    assert.strictEqual(callPost({ action: 'adminSetWarrantyEndDate', adminToken,
+      projectId: convRes.project_id, warrantyEndDate: '20-01-2027' }).ok, false, 'warranty date format');
+    const revSummary = callPost({ action: 'adminGenerateDocumentPdf', adminToken,
+      projectId: convRes.project_id, kind: 'summary', title: 'Ringkasan Progres',
+      docNo: 'SA/RKP/001/XII/2026', filename: 'Ringkasan-Progres-Fase2',
+      sharing: 'link_view',
+      html: '<!doctype html><html><body><article class="print-doc">Ringkasan v2</article></body></html>',
+      snapshot: { client_name: 'Klien Uji', has_stamp: true, status_label: 'FINAL' },
+      standardVersion: 2,
+      revisionReason: 'Revisi fase 2 uji anti-basi', revokePrevious: false });
+    assert.strictEqual(revSummary.ok, true, JSON.stringify(revSummary));
+    assert.strictEqual(revSummary.document.has_stamp, true, 'stamp recorded');
+    assert.strictEqual(revSummary.document.standard_version, 2, 'standard version recorded');
+    assert(revSummary.document.snapshot && revSummary.document.snapshot.client_name, 'snapshot recorded');
+    const syncHo = callPost({ action: 'adminPrepareDocumentHandover', adminToken,
+      projectId: convRes.project_id, sharing: 'link_view' });
+    assert.strictEqual(syncHo.ok, true, JSON.stringify(syncHo));
+    const pkgSummary = syncHo.handover.documents.find(d => d.kind === 'summary');
+    assert.strictEqual(pkgSummary.version, revSummary.document.version, 'final package synced to latest summary');
+    assert(syncHo.handover.documents.some(d => d.kind === 'onesheet'), 'onesheet joins final package');
+    const portalF2 = callPost({ action: 'getPortalState', clientToken });
+    assert.strictEqual(portalF2.ok, true, JSON.stringify(portalF2));
+    assert.strictEqual(portalF2.project_config.warranty_end_date, '2027-01-20', 'warranty survives');
+    const portalHo = portalF2.project_config.document_handover;
+    assert(portalHo && portalHo.documents.length === syncHo.handover.documents.length,
+      'portal package list identical source');
+    assert(portalHo.documents.every((d, i) =>
+      d.kind === syncHo.handover.documents[i].kind &&
+      Number(d.version) === Number(syncHo.handover.documents[i].version)),
+      'portal versions identical to final folder');
+    assert((portalF2.project_config.generated_documents || []).some(d => d.kind === 'onesheet'),
+      'onesheet joins portal document list');
+
+    // Mock parity: gerbang onesheet + garansi.
+    const mOneBlocked = await MockApi.apiCall('adminGenerateDocumentPdf', { adminToken: aTok,
+      projectId: 'PRJ-M-EDEL', kind: 'onesheet', title: 'Ringkasan Proyek Satu Halaman',
+      docNo: 'SA/RSH/001/XII/2026', filename: 'Ringkasan-Satu-Halaman-Demo',
+      sharing: 'link_view',
+      html: '<article class="print-doc">Ringkasan</article>',
+      snapshot: { client_name: 'Klien Demo', live_url: '', warranty_end_date: '', has_stamp: true } }, 'POST');
+    assert.strictEqual(mOneBlocked.ok, false, 'mock onesheet gate');
+    assert.strictEqual(mOneBlocked.error_code, 'DOC_GATE');
+    const mWarr = await MockApi.apiCall('adminSetWarrantyEndDate', { adminToken: aTok,
+      projectId: 'PRJ-M-EDEL', warrantyEndDate: '2027-01-20' }, 'POST');
+    assert.strictEqual(mWarr.ok, true, JSON.stringify(mWarr));
+    const mOne = await MockApi.apiCall('adminGenerateDocumentPdf', { adminToken: aTok,
+      projectId: 'PRJ-M-EDEL', kind: 'onesheet', title: 'Ringkasan Proyek Satu Halaman',
+      docNo: 'SA/RSH/001/XII/2026', filename: 'Ringkasan-Satu-Halaman-Demo',
+      sharing: 'link_view',
+      html: '<article class="print-doc">Ringkasan</article>',
+      snapshot: { client_name: 'Klien Demo', live_url: 'https://contoh.id',
+        warranty_end_date: '2027-01-20', has_stamp: true, status_label: 'FINAL' },
+      standardVersion: 2, revisionReason: 'Terbit ringkasan satu halaman' }, 'POST');
+    assert.strictEqual(mOne.ok, true, JSON.stringify(mOne));
+    assert.strictEqual(mOne.document.has_stamp, true, 'mock stamp recorded');
+
+    // Statis UI fase 2.
+    const devF2 = fs.readFileSync(path.join(ROOT, 'assets/js/dev-workspace.js'), 'utf8');
+    assert(devF2.includes('Pratinjau & Terbitkan') && devF2.includes('doc-gate-highlights'),
+      'preview-issue + highlights wired');
+    assert(devF2.includes('adminSetWarrantyEndDate') && devF2.includes('data-kerja-final-sync'),
+      'warranty + final sync wired');
+    assert(devF2.includes('Ringkasan Proyek Satu Halaman'), 'onesheet label dev');
+    const cssF2 = fs.readFileSync(path.join(ROOT, 'assets/styles.css'), 'utf8');
+    assert(cssF2.includes('.doc-gate-highlights'), 'highlight CSS');
     passed += 1;
   }
   {

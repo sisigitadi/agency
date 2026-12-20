@@ -2998,7 +2998,7 @@
       const kind = String(payload.kind || '').trim().toLowerCase();
       const folders = { proposal: '01_Brief_&_Proposal', sla: '01_Brief_&_Proposal',
         invoice: '03_Invoices_&_Payments', kwitansi: '03_Invoices_&_Payments',
-        bast: '05_Deliverables_BAST', summary: '05_Deliverables_BAST', uat: '05_Deliverables_BAST' };
+        bast: '05_Deliverables_BAST', summary: '05_Deliverables_BAST', onesheet: '05_Deliverables_BAST', uat: '05_Deliverables_BAST' };
       if (!folders[kind]) return mockErr('VALIDATION', 'Jenis dokumen tidak dikenal.');
       const html = String(payload.html || '');
       if (!html || html.indexOf('print-doc') < 0 || html.length > 900000) {
@@ -3008,6 +3008,39 @@
         ? String(payload.sharing).trim() : 'link_view';
       if (sharing === 'client_email' && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(String(proj.client_email || ''))) {
         return mockErr('VALIDATION', 'Email klien belum valid untuk berbagi dokumen.');
+      }
+      // Gerbang validasi fase 2: paritas mock blokir keras backend.
+      if (!String(proj.client_name || '').trim()) {
+        return mockErr('DOC_GATE', 'Nama klien kosong — dokumen tidak boleh terbit.');
+      }
+      const gateInvNo = String(payload.invoiceNo || payload.invoice_no || '').trim();
+      const gateDocNo = String(payload.docNo || payload.doc_no || '').trim();
+      if (kind === 'kwitansi' || kind === 'invoice') {
+        const gateInv = (db.invoices || []).find(x => x.project_id === pid &&
+          (x.invoice_no === gateInvNo || x.invoice_no === gateDocNo)) || null;
+        if (kind === 'kwitansi' && (!gateInv || String(gateInv.status || '').toUpperCase() !== 'PAID')) {
+          return mockErr('DOC_GATE', 'Kwitansi hanya untuk invoice yang sudah lunas (PAID).');
+        }
+        if (gateInv && Array.isArray(gateInv.items) && gateInv.items.length && Number(gateInv.grand_total) > 0) {
+          const itemSub = gateInv.items.reduce((sum, it) => sum + (Number(it.qty) || 0) * (Number(it.unit_price) || 0), 0);
+          const sub = Number(gateInv.subtotal) || itemSub;
+          const computed = Math.max(0, sub - (Number(gateInv.discount) || 0)) * (1 + (Number(gateInv.tax_pct) || 0) / 100);
+          if (Math.abs(computed - Number(gateInv.grand_total)) > 1) {
+            return mockErr('DOC_GATE', 'Total invoice tidak cocok dengan rincian item. Perbaiki invoice dulu.');
+          }
+        }
+      }
+      if (kind === 'onesheet') {
+        const snap = payload.snapshot || {};
+        const liveGate = String(snap.live_url || ((proj.milestones || {}).urls || {}).live || '').trim();
+        const warrGate = String(snap.warranty_end_date ||
+          (proj.project_config && proj.project_config.warranty_end_date) || '').trim();
+        if (!liveGate) return mockErr('DOC_GATE', 'Tautan live kosong — ringkasan satu halaman tidak boleh terbit.');
+        if (!warrGate) return mockErr('DOC_GATE', 'Tanggal akhir garansi kosong — ringkasan satu halaman tidak boleh terbit.');
+      }
+      if (String(payload.statusLabel || '').toUpperCase() === 'FINAL' &&
+          (html.indexOf('Belum ditandatangani') >= 0 || html.indexOf('Not signed yet') >= 0)) {
+        return mockErr('DOC_GATE', 'Dokumen FINAL tidak boleh terbit tanpa tanda tangan klien tercatat.');
       }
       if (!proj.project_config) proj.project_config = {};
       if (!Array.isArray(proj.project_config.generated_documents)) proj.project_config.generated_documents = [];
@@ -3063,6 +3096,11 @@
         if (/^[a-f0-9]{64}$/.test(sourceHash)) target.source_hash = sourceHash;
         target.auto_generated = false;
         target.pending_resend = false;
+        target.has_stamp = true;
+        if (Number(payload.standardVersion || payload.standard_version) > 0) {
+          target.standard_version = Math.round(Number(payload.standardVersion || payload.standard_version));
+        }
+        if (payload.snapshot) target.snapshot = JSON.parse(JSON.stringify(payload.snapshot));
         bumpMockSyncVersion(db, pid);
         saveMockDb(db);
         return { ok: true, backend_version: C.APP_VERSION, backend_rev: '2026-12-19-r125',
@@ -3088,7 +3126,10 @@
         revision_reason: revisionReason, superseded_by: 0, superseded_at: '',
         source_hash: /^[a-f0-9]{64}$/.test(sourceHash) ? sourceHash : '',
         auto_generated: autoUpdate, send_prepared_at: '',
-        pending_resend: autoPolicy === 'sent_pending_resend'
+        pending_resend: autoPolicy === 'sent_pending_resend',
+        has_stamp: true,
+        standard_version: Math.max(0, Math.round(Number(payload.standardVersion || payload.standard_version) || 0)),
+        snapshot: payload.snapshot ? JSON.parse(JSON.stringify(payload.snapshot)) : null
       };
       const supersededVersions = [];
       const revokedVersions = [];
@@ -3541,6 +3582,11 @@
           ? prev.project_config.decision_log.map(x => Object.assign({}, x)) : [];
         nextCfg.dev_view_events = Array.isArray(prev.project_config.dev_view_events)
           ? prev.project_config.dev_view_events.map(x => Object.assign({}, x)) : [];
+        if (nextCfg.warranty_end_date === undefined) {
+          nextCfg.warranty_end_date = prev.project_config.warranty_end_date || '';
+          nextCfg.warranty_updated_by = prev.project_config.warranty_updated_by || '';
+          nextCfg.warranty_updated_at = prev.project_config.warranty_updated_at || '';
+        }
         if (nextCfg.is_archived === undefined) {
           nextCfg.is_archived = Boolean(prev.project_config.is_archived);
           nextCfg.archived_at = prev.project_config.archived_at || '';
@@ -4123,6 +4169,28 @@
       bumpMockSyncVersion(db, pid);
       saveMockDb(db);
       return { ok: true, backend_version: C.APP_VERSION, project_id: pid, margin_notes: notes, note: newNote, sync_version: getMockSyncVersion(db, pid) };
+    }
+
+    // Fase 2: tanggal akhir garansi ringkasan satu halaman (paritas mock).
+    if (action === 'adminSetWarrantyEndDate') {
+      const pid = String(payload.projectId || '').trim().toUpperCase();
+      const proj = db.projects[pid];
+      if (!proj) return mockErr('NOT_FOUND', 'Proyek ' + pid + ' tidak ditemukan.');
+      const date = String(payload.warrantyEndDate || payload.warranty_end_date || '').trim();
+      if (date && !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+        return mockErr('VALIDATION', 'Tanggal akhir garansi harus format YYYY-MM-DD.');
+      }
+      if (!proj.project_config) proj.project_config = {};
+      proj.project_config.warranty_end_date = date;
+      proj.project_config.warranty_updated_by = String(payload.actor || 'Sigit').trim().slice(0, 80) || 'Sigit';
+      proj.project_config.warranty_updated_at = now;
+      proj.updated_at = now;
+      bumpMockSyncVersion(db, pid);
+      saveMockDb(db);
+      return { ok: true, backend_version: C.APP_VERSION, project_id: pid,
+        warranty_end_date: date,
+        warranty_updated_by: proj.project_config.warranty_updated_by,
+        warranty_updated_at: now, sync_version: getMockSyncVersion(db, pid) };
     }
 
     // Tab Kerja fase 1 (r167): paritas mock catatan keputusan + panik.

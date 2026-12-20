@@ -374,6 +374,9 @@
       { kind: 'sla', doc: latestFor('sla'), gate: '' },
       { kind: 'bast', doc: latestFor('bast'), gate: pageDone('bast') ? '' : 'not_approved' },
       { kind: 'summary', doc: latestFor('summary'), gate: '' },
+      { kind: 'onesheet', doc: latestFor('onesheet'),
+        applicable: Boolean(latestFor('onesheet') || pageDone('bast') || cfg.document_handover),
+        gate: '' },
       { kind: 'uat', doc: latestFor('uat'), applicable: uatApplicable,
         gate: !uatApplicable ? '' : (pageDone('uat') ? '' : 'not_approved') }
     ];
@@ -428,6 +431,8 @@
       .filter(x => x && (!proj.project_id || x.project_id === proj.project_id));
     const review = proj.review_status || {};
     const ho = cfg.document_handover || null;
+    const liveUrl = String(((proj.milestones || {}).urls || {}).live || cfg.live_url || '').trim();
+    const warrantyEnd = String(cfg.warranty_end_date || '').trim();
     const archived = Boolean(proj.is_archived || cfg.is_archived);
     const latestFor = (kind, invoiceNo) => docs
       .filter(d => d && d.kind === kind &&
@@ -463,7 +468,7 @@
       invoice_doc: latestFor('invoice', inv.invoice_no),
       kwitansi_doc: latestFor('kwitansi', inv.invoice_no)
     }));
-    const docKinds = ['proposal', 'sla', 'bast', 'summary', 'uat'];
+    const docKinds = ['proposal', 'sla', 'bast', 'summary', 'onesheet', 'uat'];
     const documents = docKinds.map(kind => ({ kind, document: latestFor(kind) }));
 
     if (!archived) {
@@ -481,15 +486,31 @@
         }
         if (!row.invoice_doc || !row.invoice_doc.drive_url) {
           addDev('invoice_pdf_missing',
-            'PDF invoice ' + no + ' belum dibuat ke Drive.',
-            'Invoice ' + no + ' PDF has not been generated to Drive yet.',
-            { kind: 'invoice', invoice_no: no, action: 'doc_pdf' });
+            'Siap Pratinjau: PDF invoice ' + no + ' belum diterbitkan. Sistem sudah menyiapkan datanya; pratinjau lalu terbitkan satu klik.',
+            'Ready to Preview: invoice ' + no + ' PDF is not issued yet. Preview it and issue in one click.',
+            { kind: 'invoice', invoice_no: no, action: 'doc_issue', ready_preview: true });
+        } else if (st === 'PAID' && row.invoice_doc.status_label &&
+            ['LUNAS', 'PAID'].indexOf(String(row.invoice_doc.status_label).toUpperCase()) < 0) {
+          addDev('doc_status_stale',
+            'Siap Pratinjau: PDF invoice ' + no + ' masih berstatus ' + row.invoice_doc.status_label +
+              ' padahal sudah lunas. Terbitkan versi terbaru dari pratinjau.',
+            'Ready to Preview: invoice ' + no + ' PDF still says ' + row.invoice_doc.status_label +
+              ' although it is paid. Issue the latest version from preview.',
+            { kind: 'invoice', invoice_no: no, action: 'doc_issue', ready_preview: true });
         }
         if (st === 'PAID' && (!row.kwitansi_doc || !row.kwitansi_doc.drive_url)) {
           addDev('kwitansi_missing',
-            'Invoice ' + no + ' sudah lunas tapi kwitansinya belum dibuat.',
-            'Invoice ' + no + ' is paid but its receipt has not been generated yet.',
-            { kind: 'kwitansi', invoice_no: no, action: 'doc_pdf' });
+            'Siap Pratinjau: invoice ' + no + ' sudah lunas, kwitansinya sudah disiapkan sistem. Pratinjau lalu terbitkan satu klik.',
+            'Ready to Preview: invoice ' + no + ' is paid and its receipt is prepared. Preview it and issue in one click.',
+            { kind: 'kwitansi', invoice_no: no, action: 'doc_issue', ready_preview: true });
+        } else if (st === 'PAID' && row.kwitansi_doc && row.kwitansi_doc.status_label &&
+            ['LUNAS', 'PAID'].indexOf(String(row.kwitansi_doc.status_label).toUpperCase()) < 0) {
+          addDev('doc_status_stale',
+            'Siap Pratinjau: kwitansi invoice ' + no + ' masih berstatus ' + row.kwitansi_doc.status_label +
+              '. Terbitkan ulang dari pratinjau agar sesuai standar.',
+            'Ready to Preview: receipt for invoice ' + no + ' still says ' + row.kwitansi_doc.status_label +
+              '. Re-issue it from preview to meet the standard.',
+            { kind: 'kwitansi', invoice_no: no, action: 'doc_issue', ready_preview: true });
         }
         if (st !== 'PAID' && (inv.has_payment_proof || inv.payment_proof_url)) {
           addDev('payment_proof_review',
@@ -510,16 +531,43 @@
         const kind = row.kind;
         const doc = row.document;
         const label = { proposal: 'Proposal & SOW', sla: 'SLA', bast: 'BAST',
-          summary: 'Ringkasan Progres', uat: 'Persetujuan UAT' }[kind] || kind;
+          summary: 'Ringkasan Progres', onesheet: 'Ringkasan Proyek Satu Halaman',
+          uat: 'Persetujuan UAT' }[kind] || kind;
         const demanded = (kind === 'proposal' && (inp.proposalFinalized === true || pageApproved('proposal'))) ||
           (kind === 'bast' && bastApproved) ||
           (kind === 'uat' && pageApproved('uat')) ||
-          ((kind === 'sla' || kind === 'summary') && (bastApproved || Boolean(ho)));
+          ((kind === 'sla' || kind === 'summary' || kind === 'onesheet') && (bastApproved || Boolean(ho)));
         if (!doc && demanded) {
+          const missingBits = kind === 'onesheet'
+            ? [!liveUrl ? 'tautan live kosong' : '', !warrantyEnd ? 'tanggal akhir garansi kosong' : ''].filter(Boolean)
+            : [];
           addDev('doc_pdf_missing',
-            'PDF ' + label + ' belum dibuat padahal tahapnya sudah jalan.',
-            label + ' PDF has not been generated yet although its stage is underway.',
-            { kind, action: 'doc_pdf' });
+            'Siap Pratinjau: ' + label + ' sudah disiapkan sistem dan belum diterbitkan.' +
+              (missingBits.length ? ' Terbit terblokir sampai ' + missingBits.join(' dan ') + ' diisi.' : ' Pratinjau lalu terbitkan satu klik.'),
+            'Ready to Preview: ' + label + ' is prepared and not issued yet.' +
+              (missingBits.length ? ' Issuing is blocked until the live link and warranty end date are filled in.' : ' Preview it and issue in one click.'),
+            { kind, action: 'doc_issue', ready_preview: true });
+        }
+        // Sudah ditandatangani/disetujui tapi PDF masih DRAF: versi FINAL
+        // disiapkan sistem, tinggal pratinjau + satu klik terbit.
+        const signedKind = kind === 'proposal' ? (inp.proposalFinalized === true || pageApproved('proposal'))
+          : (kind === 'bast' ? bastApproved : (kind === 'uat' ? pageApproved('uat') : false));
+        if (doc && signedKind && doc.status_label &&
+            String(doc.status_label).toUpperCase() !== 'FINAL') {
+          addDev('doc_final_missing',
+            'Siap Pratinjau: ' + label + ' sudah ditandatangani/disetujui tapi PDF v' + (doc.version || 1) +
+              ' masih ' + doc.status_label + '. Versi FINAL sudah disiapkan; pratinjau lalu terbitkan satu klik.',
+            'Ready to Preview: ' + label + ' is signed/approved but PDF v' + (doc.version || 1) +
+              ' still says ' + doc.status_label + '. The FINAL version is prepared; preview and issue in one click.',
+            { kind, action: 'doc_issue', ready_preview: true });
+        }
+        if (kind === 'onesheet' && doc && (!liveUrl || !warrantyEnd)) {
+          addDev('onesheet_data_missing',
+            'Ringkasan Proyek Satu Halaman sudah terbit tapi ' +
+              [!liveUrl ? 'tautan live' : '', !warrantyEnd ? 'tanggal akhir garansi' : ''].filter(Boolean).join(' dan ') +
+              ' sekarang kosong. Isi dulu, lalu terbitkan ulang dari pratinjau.',
+            'The one-page project summary is issued but the live link and/or warranty end date is now empty. Fill them in, then re-issue from preview.',
+            { kind, action: 'doc_issue', ready_preview: true });
         }
         if (doc && (kind === 'proposal' || kind === 'bast' || kind === 'uat') &&
             !pageApproved(kind === 'proposal' ? 'proposal' : kind)) {
@@ -547,6 +595,16 @@
         if (seenDoc[key]) return;
         seenDoc[key] = true;
         const label = (doc.title || doc.kind) + (doc.invoice_no ? ' ' + doc.invoice_no : '');
+        const stampMissing = doc.has_stamp === false ||
+          (doc.snapshot && doc.snapshot.has_stamp === false);
+        if (stampMissing) {
+          addDev('doc_standard_outdated',
+            'Siap Pratinjau: ' + label + ' v' + (doc.version || 1) +
+              ' tidak memenuhi standar dokumen sekarang (stempel/tanda tangan penanggung jawab tidak ada). Generate ulang lewat pratinjau yang sama.',
+            'Ready to Preview: ' + label + ' v' + (doc.version || 1) +
+              ' does not meet the current document standard (responsible-party stamp/signature missing). Regenerate it through the same preview.',
+            { kind: doc.kind, invoice_no: doc.invoice_no || '', action: 'doc_issue', ready_preview: true });
+        }
         if (doc.pending_resend) {
           addDev('doc_pending_resend',
             label + ' v' + (doc.version || 1) + ' versi baru siap, belum dikonfirmasi kirim ulang.',
@@ -589,9 +647,11 @@
         });
         if (mismatches.length) {
           addDev('final_package_stale',
-            'Folder final basi: ' + mismatches.join('; ') + '. Buat paket baru agar isinya versi terbaru.',
-            'Final folder is stale: ' + mismatches.join('; ') + '. Rebuild the package so it holds the latest versions.',
-            { action: 'handover' });
+            'Siap Pratinjau: folder final basi (' + mismatches.join('; ') +
+              '). Sinkronisasi paket sudah disiapkan; pratinjau isinya lalu sinkronkan satu klik agar folder final dan portal sama persis versi terbaru.',
+            'Ready to Preview: final folder is stale (' + mismatches.join('; ') +
+              '). Package sync is prepared; preview its contents and sync in one click so the final folder and portal hold identical latest versions.',
+            { action: 'final_sync', ready_preview: true });
         }
         if (ho.sharing === 'private' || !ho.folder_url) {
           addDev('final_package_private',
@@ -654,6 +714,134 @@
       invoices: invoiceRows, documents,
       dev_count: dev.length, client_count: client.length
     };
+  }
+
+
+  /* --- Gerbang validasi dokumen fase 2 (r170, rencana 5 + 6.6) ---
+     Blokir keras hanya yang pasti salah: nama klien kosong, total tidak
+     cocok rincian, kwitansi invoice belum lunas, FINAL tanpa tanda
+     tangan, ringkasan satu halaman tanpa tautan live/akhir garansi.
+     Sisanya peringatan kuning yang boleh dilewati dengan alasan
+     tercatat. Pratinjau menonjolkan field berisiko/berubah: nama
+     klien, nominal, tanggal, status tanda tangan, stempel, tautan
+     live + garansi. Snapshot disimpan di metadata saat terbit supaya
+     revisi berikutnya bisa menunjukkan persis apa yang berubah. */
+  const DOC_STANDARD_VERSION = 2;
+  function evaluateDocumentGate(input) {
+    const inp = input || {};
+    const kind = String(inp.kind || '').toLowerCase();
+    const proj = inp.project || {};
+    const cfg = proj.project_config || {};
+    const inv = inp.invoice || null;
+    const doc = inp.doc || null;
+    const meta = inp.meta || null;
+    const states = inp.latestStates || proj.latest_states || {};
+    const errors = [];
+    const warnings = [];
+    const err = (code, id, en) => errors.push({ code, text_id: id, text_en: en });
+    const warnG = (code, id, en) => warnings.push({ code, text_id: id, text_en: en });
+    const clientName = String(inp.clientName !== undefined ? inp.clientName : (proj.client_name || '')).trim();
+    if (!clientName) err('client_empty', 'Nama klien kosong — dokumen tidak boleh terbit.', 'Client name is empty — the document must not be issued.');
+
+    const items = inv && Array.isArray(inv.items) ? inv.items : [];
+    const itemSubtotal = items.reduce((sum, it) => sum + (Number(it.qty) || 0) * (Number(it.unit_price) || 0), 0);
+    const subtotal = Number(inv && inv.subtotal) || itemSubtotal;
+    const discount = Number(inv && inv.discount) || 0;
+    const tax = Math.max(0, subtotal - discount) * (Number(inv && inv.tax_pct) || 0) / 100;
+    const computedTotal = Math.max(0, subtotal - discount + tax);
+    const statedTotal = Number(inv && inv.grand_total) || 0;
+    const total = statedTotal || computedTotal;
+    if ((kind === 'invoice' || kind === 'kwitansi')) {
+      if (!inv) err('invoice_missing', 'Invoice belum dipilih.', 'No invoice selected.');
+      else {
+        if (!String(inv.invoice_no || '').trim()) err('invoice_no_empty', 'Nomor invoice kosong.', 'Invoice number is empty.');
+        if (!(total > 0)) err('amount_empty', 'Nominal harus lebih dari Rp0.', 'Amount must be more than Rp0.');
+        if (items.length && statedTotal && Math.abs(computedTotal - statedTotal) > 1) {
+          err('total_mismatch',
+            'Total tidak cocok dengan rincian: rincian ' + formatIdr(computedTotal) + ', total tercatat ' + formatIdr(statedTotal) + '. Perbaiki invoice dulu.',
+            'Total does not match the line items: items ' + formatIdr(computedTotal) + ', recorded total ' + formatIdr(statedTotal) + '. Fix the invoice first.');
+        }
+        if (kind === 'kwitansi' && String(inv.status || '').toUpperCase() !== 'PAID') {
+          err('kwitansi_unpaid', 'Kwitansi hanya untuk invoice yang sudah lunas (PAID).', 'A receipt can only be issued for a paid invoice.');
+        }
+        if (kind === 'invoice' && !inv.due_date) warnG('due_empty', 'Tanggal jatuh tempo invoice belum diisi.', 'Invoice due date is empty.');
+        if (kind === 'kwitansi' && !inv.paid_at) warnG('paid_date_empty', 'Tanggal lunas belum tercatat.', 'Paid date is not recorded.');
+      }
+    }
+
+    const pageForKind = { proposal: 'proposal', sla: 'proposal', bast: 'bast', uat: 'uat' }[kind] || '';
+    const st = pageForKind ? (states[pageForKind] || {}) : {};
+    const payload = st.payload || {};
+    const signer = String(payload.signatureTypedName || st.signature_name || payload.picName ||
+      payload.receiverName || payload.testerName || '').trim();
+    const reviewApproved = pageForKind &&
+      String(((proj.review_status || {})[pageForKind] || {}).status || '').toUpperCase() === 'APPROVED';
+    const signed = Boolean(signer || payload.signatureStoredInDrive || payload.signatureDataUrl ||
+      payload.agreed || reviewApproved || inp.signed === true);
+    const wantsFinal = inp.requireFinal === true ||
+      (doc && String(doc.statusLabel || '').toUpperCase() === 'FINAL');
+    if (pageForKind && wantsFinal && !signed) {
+      err('final_unsigned', 'Dokumen FINAL tidak boleh terbit tanpa tanda tangan/persetujuan klien tercatat.',
+        'A FINAL document must not be issued without a recorded client signature/approval.');
+    } else if (pageForKind && !signed) {
+      warnG('unsigned', 'Tanda tangan klien belum tercatat; dokumen terbit sebagai DRAF yang jujur.',
+        'Client signature is not recorded yet; the document issues as an honest DRAFT.');
+    }
+
+    const liveUrl = String(inp.liveUrl !== undefined ? inp.liveUrl
+      : (((proj.milestones || {}).urls || {}).live || cfg.live_url || '')).trim();
+    const warrantyEnd = String(inp.warrantyEnd !== undefined ? inp.warrantyEnd
+      : (cfg.warranty_end_date || '')).trim();
+    if (kind === 'onesheet') {
+      if (!liveUrl) err('live_empty', 'Tautan live kosong — ringkasan satu halaman tidak boleh terbit.', 'Live link is empty — the one-page summary must not be issued.');
+      if (!warrantyEnd) err('warranty_empty', 'Tanggal akhir garansi kosong — ringkasan satu halaman tidak boleh terbit.', 'Warranty end date is empty — the one-page summary must not be issued.');
+    }
+
+    (doc && Array.isArray(doc.warnings) ? doc.warnings : []).forEach(w =>
+      warnG('field_empty', 'Field kosong tercetak "-": ' + w, 'Empty field prints as "-": ' + w));
+
+    const snapshot = {
+      client_name: clientName,
+      total: (kind === 'invoice' || kind === 'kwitansi') ? Math.round(total) : 0,
+      issue_date: String((inv && inv.issue_date) || ''),
+      due_date: String((inv && inv.due_date) || ''),
+      paid_at: String((inv && inv.paid_at) || ''),
+      signed: signed,
+      has_stamp: true,
+      status_label: doc ? String(doc.statusLabel || '') : '',
+      live_url: kind === 'onesheet' ? liveUrl : '',
+      warranty_end_date: kind === 'onesheet' ? warrantyEnd : ''
+    };
+    const prev = meta && meta.snapshot && typeof meta.snapshot === 'object' ? meta.snapshot : null;
+    const changed = (key) => !meta ? 'new' : (!prev ? 'risk' : (String(prev[key]) !== String(snapshot[key]) ? 'changed' : 'same'));
+    const highlights = [];
+    const hl = (key, labelId, labelEn, value, state) =>
+      highlights.push({ key, label_id: labelId, label_en: labelEn, value: String(value || '-'), state: state || changed(key) });
+    hl('client_name', 'Nama klien', 'Client name', clientName || '(kosong)', clientName ? changed('client_name') : 'error');
+    if (kind === 'invoice' || kind === 'kwitansi') {
+      hl('total', 'Nominal total', 'Total amount', formatIdr(total) +
+        (items.length && statedTotal && Math.abs(computedTotal - statedTotal) > 1 ? ' ≠ rincian ' + formatIdr(computedTotal) : ''),
+        errors.some(e => e.code === 'total_mismatch') ? 'error' : changed('total'));
+      hl('issue_date', 'Tanggal terbit', 'Issue date', (inv && inv.issue_date) || '-');
+      if (kind === 'invoice') hl('due_date', 'Jatuh tempo', 'Due date', (inv && inv.due_date) || '-', inv && inv.due_date ? changed('due_date') : 'warn');
+      if (kind === 'kwitansi') hl('paid_at', 'Tanggal lunas', 'Paid date', (inv && inv.paid_at) || '-', inv && inv.paid_at ? changed('paid_at') : 'warn');
+    }
+    if (kind === 'onesheet') {
+      hl('live_url', 'Tautan live', 'Live link', liveUrl || '(kosong)', liveUrl ? changed('live_url') : 'error');
+      hl('warranty_end_date', 'Garansi sampai', 'Warranty until', warrantyEnd || '(kosong)', warrantyEnd ? changed('warranty_end_date') : 'error');
+    }
+    if (pageForKind) {
+      hl('signed', 'Tanda tangan klien', 'Client signature',
+        signed ? ('Sudah ditandatangani' + (signer ? ' · ' + signer : '')) : 'Belum ditandatangani',
+        signed ? changed('signed') : (wantsFinal ? 'error' : 'warn'));
+    }
+    hl('has_stamp', 'Stempel + tanda tangan penanggung jawab', 'Responsible-party stamp + signature',
+      'Ada di dokumen ini' + (meta && (meta.has_stamp === false || (prev && prev.has_stamp === false)) ? ' (versi lama tidak ada)' : ''),
+      meta && (meta.has_stamp === false || (prev && prev.has_stamp === false)) ? 'changed' : changed('has_stamp'));
+    hl('status_label', 'Status dokumen', 'Document status', snapshot.status_label || '-', changed('status_label'));
+
+    return { errors, warnings, highlights, snapshot, can_issue: errors.length === 0,
+      standard_version: DOC_STANDARD_VERSION };
   }
 
   // WA serah terima: personal, singkat, satu folder + satu portal.
@@ -1712,15 +1900,15 @@
   // cetak browser, dan HTML yang dikirim ke backend untuk PDF Drive.
   // Hanya memakai data existing; field kosong jadi peringatan, bukan
   // karangan. Tidak pernah mencetak undefined/null/NaN.
-  const PRINT_DOC_KINDS = ['proposal', 'invoice', 'kwitansi', 'sla', 'bast', 'summary', 'uat'];
+  const PRINT_DOC_KINDS = ['proposal', 'invoice', 'kwitansi', 'sla', 'bast', 'summary', 'onesheet', 'uat'];
   const PRINT_DOC_FOLDER = {
     proposal: '01_Brief_&_Proposal', sla: '01_Brief_&_Proposal',
     invoice: '03_Invoices_&_Payments', kwitansi: '03_Invoices_&_Payments',
-    bast: '05_Deliverables_BAST', summary: '05_Deliverables_BAST', uat: '05_Deliverables_BAST'
+    bast: '05_Deliverables_BAST', summary: '05_Deliverables_BAST', onesheet: '05_Deliverables_BAST', uat: '05_Deliverables_BAST'
   };
   const PRINT_DOC_PAGE = {
     proposal: 'proposal', invoice: 'invoice', kwitansi: 'invoice',
-    sla: 'bast', bast: 'bast', summary: 'kickoff', uat: 'uat'
+    sla: 'bast', bast: 'bast', summary: 'kickoff', onesheet: 'bast', uat: 'uat'
   };
   function docText(v) {
     const s = String(v === undefined || v === null ? '' : v).trim();
@@ -1768,7 +1956,7 @@
   // Invoice yang sudah terbit TIDAK diubah nomornya (rujukan pembayaran).
   // Nomor SOW lama (com.sow_number) hanya referensi, bukan nomor dokumen.
   function documentNumberFor(kind, projectId, prefix, dateRaw, invoiceNo) {
-    const kindCode = { proposal: 'PROP', sla: 'SLA', bast: 'BAST', kwitansi: 'KWT', uat: 'UAT', summary: 'RKP' }[kind] || '';
+    const kindCode = { proposal: 'PROP', sla: 'SLA', bast: 'BAST', kwitansi: 'KWT', uat: 'UAT', summary: 'RKP', onesheet: 'RSH' }[kind] || '';
     if (!kindCode) return '';
     const cleanPrefix = (docText(prefix) || 'SA').toUpperCase().replace(/[^A-Z0-9-]/g, '').slice(0, 12) || 'SA';
     const romanMonths = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII'];
@@ -1795,7 +1983,7 @@
     const L = en ? {
       proposal: 'Proposal & Statement of Work', invoice: 'Invoice', kwitansi: 'Payment Receipt',
       sla: 'Service Level Agreement (SLA)', bast: 'Handover Report (BAST)',
-      summary: 'Project Progress Summary', uat: 'UAT Sign-off Summary',
+      summary: 'Project Progress Summary', onesheet: 'One-Page Project Summary', uat: 'UAT Sign-off Summary',
       docNo: 'Document No.', date: 'Date', client: 'Client', brand: 'Brand / Project',
       project: 'Project', studio: 'Studio', contact: 'Contact', status: 'Status',
       scopeIn: 'Included Work', scopeOut: 'Out of Scope', deliverables: 'Deliverables',
@@ -1834,11 +2022,11 @@
       party1: 'First Party (Provider)', party2: 'Second Party (Client)',
       picStudio: 'Person in Charge', signDate: 'Date', generalTerms: 'General Terms',
       acceptance: 'Acceptance Statement', preparedBy: 'Prepared by', receivedBy: 'Received by',
-      nextStep: 'Next Step', payRef: 'Please quote the invoice number in the transfer reference.'
+      nextStep: 'Next Step', workDone: 'Work Completed', liveLink: 'Live Link', warrantyUntil: 'Warranty Until', contactUs: 'Contact', warnLive: 'live link is empty', warnWarranty: 'warranty end date is empty', payRef: 'Please quote the invoice number in the transfer reference.'
     } : {
       proposal: 'Proposal & Kesepakatan Kerja (SOW)', invoice: 'Tagihan / Invoice', kwitansi: 'Kwitansi Pembayaran',
       sla: 'Perjanjian Tingkat Layanan (SLA)', bast: 'Berita Acara Serah Terima (BAST)',
-      summary: 'Ringkasan Progres Proyek', uat: 'Ringkasan Persetujuan UAT',
+      summary: 'Ringkasan Progres Proyek', onesheet: 'Ringkasan Proyek Satu Halaman', uat: 'Ringkasan Persetujuan UAT',
       docNo: 'Nomor Dokumen', date: 'Tanggal', client: 'Klien', brand: 'Brand / Proyek',
       project: 'Proyek', studio: 'Studio', contact: 'Kontak', status: 'Status',
       scopeIn: 'Pekerjaan yang Termasuk', scopeOut: 'Di Luar Ruang Lingkup', deliverables: 'Hasil Pekerjaan',
@@ -1877,7 +2065,7 @@
       party1: 'Pihak Pertama (Penyedia Jasa)', party2: 'Pihak Kedua (Klien)',
       picStudio: 'Penanggung Jawab', signDate: 'Tanggal', generalTerms: 'Ketentuan Umum',
       acceptance: 'Pernyataan Penerimaan', preparedBy: 'Disiapkan oleh', receivedBy: 'Penerima',
-      nextStep: 'Langkah Berikutnya', payRef: 'Mohon cantumkan nomor invoice pada berita/keterangan transfer.'
+      nextStep: 'Langkah Berikutnya', workDone: 'Pekerjaan yang Sudah Dikerjakan', liveLink: 'Tautan Live', warrantyUntil: 'Garansi Sampai', contactUs: 'Cara Menghubungi', warnLive: 'tautan live kosong', warnWarranty: 'tanggal akhir garansi kosong', payRef: 'Mohon cantumkan nomor invoice pada berita/keterangan transfer.'
     };
     const k = PRINT_DOC_KINDS.indexOf(kind) >= 0 ? kind : 'summary';
     const cfg = m.project_config || m.config || {};
@@ -1923,7 +2111,7 @@
       const p = st.payload || {};
       const name = docText(p.signatureTypedName || st.signature_name || p.picName || p.receiverName || p.testerName);
       const when = docText(p.signatureUpdatedAt || st.updated_at);
-      if (!name && !p.signatureStoredInDrive && !p.signatureDataUrl) return L.notSigned;
+      if (!name && !p.signatureStoredInDrive && !p.signatureDataUrl && !p.agreed) return L.notSigned;
       const how = p.signatureStoredInDrive ? L.storedDrive : (p.signatureMode === 'type' ? L.typedSig : L.signed);
       return [name, how, when ? docDate(when, en) : ''].filter(Boolean).join(' · ');
     };
@@ -2146,6 +2334,38 @@
               : 'Berdasarkan hasil pengujian di atas, hasil pekerjaan dinyatakan diterima dan memenuhi kasus uji yang disepakati. Hal di luar kasus uji di atas mengikuti ruang lingkup proposal dan proses permintaan perubahan.')
         : (en ? 'The work is not yet declared accepted because not all test cases have passed. Fixes follow the notes above and will be retested.'
               : 'Hasil pekerjaan belum dinyatakan diterima karena belum semua kasus uji dinyatakan lulus. Perbaikan mengikuti catatan di atas dan akan diuji ulang.')) + '</p>');
+    } else if (k === 'onesheet') {
+      // Ringkasan satu halaman untuk klien (fase 2): pekerjaan selesai,
+      // tautan live, akhir garansi, cara menghubungi. Hanya dari data
+      // tercatat; live/garansi kosong = peringatan + gerbang memblokir.
+      const liveUrl = docText(m.live_url || m.liveUrl ||
+        ((m.milestones && m.milestones.urls) || {}).live || cfg.live_url ||
+        statePayload('bast').storeUrl);
+      const warrantyEnd = docText(m.warranty_end_date || m.warrantyEnd || cfg.warranty_end_date);
+      warn(!liveUrl, L.warnLive);
+      warn(!warrantyEnd, L.warnWarranty);
+      const donePhases = phases.filter(ph => ph && ph.enabled !== false &&
+        String(ph.status || '').toUpperCase() === 'DONE')
+        .map(ph => docText(ph.title)).filter(Boolean);
+      const workItems = deliverables.map(d => d.name).concat(shared);
+      body += '<p class="print-doc-intro">' + esc(en
+        ? 'One page to keep: what was done, where to open it, how long the warranty runs, and how to reach us.'
+        : 'Satu halaman untuk disimpan: pekerjaan yang sudah dikerjakan, tautan live-nya, masa garansi sampai kapan, dan cara menghubungi kami.') + '</p>';
+      body += section(L.workDone, ul(workItems.length ? workItems : donePhases));
+      body += section(L.liveLink + ' & ' + L.warranty, kv([
+        [L.liveLink, liveUrl
+          ? '<a href="' + esc(liveUrl) + '">' + esc(liveUrl) + '</a>' : val('')],
+        [L.warrantyUntil, esc(docDate(warrantyEnd, en))],
+        [L.status, esc(en ? 'Handed over' : 'Sudah diserahterimakan')]
+      ]));
+      body += section(L.contactUs, kv([
+        [L.contact, val(com.developer_contact || m.agency_whatsapp)],
+        [L.email, val('x@sigitadi.id')],
+        [L.studio, val(agency)]
+      ]));
+      body += '<p class="print-doc-note">' + esc(en
+        ? 'Warranty covers fixes for issues in the delivered work until the date above; new features follow a written change request.'
+        : 'Garansi mencakup perbaikan kendala pada hasil pekerjaan yang diserahkan sampai tanggal di atas; fitur baru mengikuti permintaan perubahan tertulis.') + '</p>';
     } else {
       warn(!phases.length, L.warnMilestones);
       const paidTotal = invoices.filter(x => String(x.status || '').toUpperCase() === 'PAID')
@@ -2209,7 +2429,7 @@
     } else if (k === 'kwitansi') {
       signatures = '<div class="print-doc-signatures is-single">' +
         sigBlock(L.receivedBy + ',', signerName, signerRole, '', STUDIO_SEAL_DATA_URI) + '</div>';
-    } else if (k === 'summary') {
+    } else if (k === 'summary' || k === 'onesheet') {
       signatures = '<div class="print-doc-signatures is-single">' +
         sigBlock(L.preparedBy + ':', signerName, signerRole, '', STUDIO_SEAL_DATA_URI) + '</div>';
     } else {
@@ -2255,6 +2475,11 @@
         watermarkId = 'FINAL'; watermarkEn = 'FINAL';
       }
     } else if (k === 'summary') { watermarkId = 'FINAL'; watermarkEn = 'FINAL'; }
+    else if (k === 'onesheet') {
+      const liveOk = docText(m.live_url || m.liveUrl || ((m.milestones && m.milestones.urls) || {}).live || cfg.live_url || statePayload('bast').storeUrl);
+      const warrOk = docText(m.warranty_end_date || m.warrantyEnd || cfg.warranty_end_date);
+      if (liveOk && warrOk) { watermarkId = 'FINAL'; watermarkEn = 'FINAL'; }
+    }
     const watermark = en ? watermarkEn : watermarkId;
     const statusLabelId = watermarkId;
     const statusLabelEn = watermarkEn;
@@ -2293,7 +2518,7 @@
     // Proposal-SA-PROP-003-XII-2026-<Nama-Proyek>-vN.pdf (versi ditambah backend).
     const projectName = brand || client || projectId || 'Proyek';
     const kindFileLabel = { proposal: 'Proposal', invoice: 'Invoice', kwitansi: 'Kwitansi',
-      sla: 'SLA', bast: 'BAST', summary: 'Ringkasan-Progres', uat: 'Persetujuan-UAT' }[k] || 'Dokumen';
+      sla: 'SLA', bast: 'BAST', summary: 'Ringkasan-Progres', onesheet: 'Ringkasan-Satu-Halaman', uat: 'Persetujuan-UAT' }[k] || 'Dokumen';
     const filename = (kindFileLabel + '-' + docSlug(docNo) + '-' +
       docSlug(projectName).slice(0, 48).replace(/-+$/, '')).slice(0, 120).replace(/-+$/, '');
     const wmClass = watermarkId === 'LUNAS' ? ' is-paid'
@@ -3059,6 +3284,8 @@
     buildDocumentWaMessage,
     evaluateDocumentHandover,
     evaluateWorkQueue,
+    evaluateDocumentGate,
+    DOC_STANDARD_VERSION,
     buildHandoverWaMessage,
     terbilangId,
     PRINT_DOC_KINDS,

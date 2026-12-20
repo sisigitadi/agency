@@ -4316,3 +4316,11 @@ input:disabled, select:disabled, textarea:disabled {
 
 /* Banner stale antrean: bentang penuh grid ringkasan, teks membungkus utuh. */
 #dev-stale-summary { grid-column: 1 / -1; min-width: 0; overflow-wrap: anywhere; white-space: normal; }
+
+/* Fase 2: sorotan field berisiko/berubah pada pratinjau terbit dokumen */
+.doc-gate-highlights { border: 1px solid #B45309; background: #FFFBEB; border-radius: 8px; padding: 10px 12px; margin: 10px 0; }
+.doc-gate-highlights ul { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 6px; }
+.doc-gate-highlights li { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: space-between; min-width: 0; overflow-wrap: anywhere; }
+.doc-gate-highlights li > span:first-child { flex: 1 1 200px; min-width: 0; overflow-wrap: anywhere; }
+.doc-gate-error { color: #991B1B; }
+@media (max-width: 639px) { .doc-gate-highlights li .badge { flex: 1 1 120px; text-align: center; } }

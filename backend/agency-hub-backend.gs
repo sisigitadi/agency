@@ -5,7 +5,7 @@
  */
 
 const BACKEND_VERSION = '2.0.0';
-const BACKEND_REVISION = '2026-12-20-r126';
+const BACKEND_REVISION = '2026-12-20-r127';
 // Angka yang tampil ke klien (SLA, masa berlaku proposal, sesi portal,
 // ambang stale) TIDAK paten di kode: nilainya diatur pengembang di
 // Workspace Pengembang -> Pengaturan, tersimpan di sheet Settings, dan
@@ -4483,12 +4483,27 @@ function normalizeSharedDeliverables_(raw) {
 }
 
 
-const GENERATED_DOC_KINDS = ['proposal', 'invoice', 'kwitansi', 'sla', 'bast', 'summary', 'uat'];
+const GENERATED_DOC_KINDS = ['proposal', 'invoice', 'kwitansi', 'sla', 'bast', 'summary', 'onesheet', 'uat'];
 const GENERATED_DOC_FOLDERS = {
   proposal: '01_Brief_&_Proposal', sla: '01_Brief_&_Proposal',
   invoice: '03_Invoices_&_Payments', kwitansi: '03_Invoices_&_Payments',
-  bast: '05_Deliverables_BAST', summary: '05_Deliverables_BAST', uat: '05_Deliverables_BAST'
+  bast: '05_Deliverables_BAST', summary: '05_Deliverables_BAST', onesheet: '05_Deliverables_BAST', uat: '05_Deliverables_BAST'
 };
+function normalizeDocumentSnapshot_(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  return {
+    client_name: sanitizeSingleLine_(raw.client_name || '', 120),
+    total: Math.max(0, Math.round(asNumber_(raw.total, 0))),
+    issue_date: sanitizeSingleLine_(raw.issue_date || '', 40),
+    due_date: sanitizeSingleLine_(raw.due_date || '', 40),
+    paid_at: sanitizeSingleLine_(raw.paid_at || '', 40),
+    signed: raw.signed === true,
+    has_stamp: raw.has_stamp === false ? false : true,
+    status_label: sanitizeSingleLine_(raw.status_label || '', 40),
+    live_url: sanitizeHttpUrl_(raw.live_url || '', false),
+    warranty_end_date: sanitizeSingleLine_(raw.warranty_end_date || '', 20)
+  };
+}
 function normalizeGeneratedDocuments_(raw) {
   if (!Array.isArray(raw)) return [];
   const out = [];
@@ -4525,7 +4540,10 @@ function normalizeGeneratedDocuments_(raw) {
       send_prepared_at: sanitizeSingleLine_(d.send_prepared_at || '', 40),
       pending_resend: d.pending_resend === true,
       replaced_in_place_at: sanitizeSingleLine_(d.replaced_in_place_at || '', 40),
-      in_place_revisions: Math.max(0, Math.round(asNumber_(d.in_place_revisions, 0)))
+      in_place_revisions: Math.max(0, Math.round(asNumber_(d.in_place_revisions, 0))),
+      has_stamp: d.has_stamp === false ? false : (d.has_stamp === true ? true : null),
+      standard_version: Math.max(0, Math.round(asNumber_(d.standard_version, 0))),
+      snapshot: normalizeDocumentSnapshot_(d.snapshot)
     });
   });
   return out.filter(function (d) { return d.drive_file_id || d.id; });
@@ -4641,6 +4659,9 @@ function normalizeProjectConfig_(rawJson, fallbackBlueprint) {
       document_handover: null,
       decision_log: [],
       dev_view_events: [],
+      warranty_end_date: '',
+      warranty_updated_by: '',
+      warranty_updated_at: '',
       drive_folder_custom: false,
       is_archived: false,
       archived_at: ''
@@ -4742,6 +4763,10 @@ function normalizeProjectConfig_(rawJson, fallbackBlueprint) {
     document_handover: normalizeDocumentHandover_(parsed.document_handover),
     decision_log: normalizeDecisionLog_(parsed.decision_log),
     dev_view_events: normalizeDevViewEvents_(parsed.dev_view_events),
+    warranty_end_date: /^\d{4}-\d{2}-\d{2}$/.test(asString_(parsed.warranty_end_date || '').trim())
+      ? asString_(parsed.warranty_end_date).trim() : '',
+    warranty_updated_by: sanitizeSingleLine_(parsed.warranty_updated_by || '', 80),
+    warranty_updated_at: sanitizeSingleLine_(parsed.warranty_updated_at || '', 40),
     is_archived: Boolean(parsed.is_archived),
     archived_at: asString_(parsed.archived_at || '')
   };
@@ -9634,6 +9659,11 @@ function handleAdminSaveProject_(body) {
       projectConfig.document_handover = normalizeDocumentHandover_(existing.project_config.document_handover);
       projectConfig.decision_log = normalizeDecisionLog_(existing.project_config.decision_log);
       projectConfig.dev_view_events = normalizeDevViewEvents_(existing.project_config.dev_view_events);
+      if (p.project_config === undefined || p.project_config.warranty_end_date === undefined) {
+        projectConfig.warranty_end_date = existing.project_config.warranty_end_date || '';
+        projectConfig.warranty_updated_by = existing.project_config.warranty_updated_by || '';
+        projectConfig.warranty_updated_at = existing.project_config.warranty_updated_at || '';
+      }
       if (p.project_config === undefined || p.project_config.is_archived === undefined) {
         projectConfig.is_archived = Boolean(existing.project_config.is_archived);
         projectConfig.archived_at = existing.project_config.archived_at || '';
@@ -11378,6 +11408,29 @@ function handleAdminRecordDevViewEvent_(body) {
   return res;
 }
 
+
+/* --- Fase 2: tanggal akhir garansi untuk ringkasan satu halaman --- */
+function handleAdminSetWarrantyEndDate_(body) {
+  if (!verifyAdminToken_(body.adminToken)) {
+    return errOut_('AUTH_EXPIRED', 'Sesi pengembang telah berakhir. Silakan masuk ulang.', { authExpired: true });
+  }
+  const projectId = normalizeProjectId_(body.projectId || '');
+  const date = asString_(body.warrantyEndDate || body.warranty_end_date || '').trim();
+  if (!projectId) return errOut_('VALIDATION', 'Kode proyek wajib diisi.');
+  if (date && !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+    return errOut_('VALIDATION', 'Tanggal akhir garansi harus format YYYY-MM-DD.');
+  }
+  const res = writeProjectConfigField_(projectId, function (cfg) {
+    cfg.warranty_end_date = date;
+    cfg.warranty_updated_by = sanitizeSingleLine_(body.actor || 'Sigit', 80) || 'Sigit';
+    cfg.warranty_updated_at = nowWib_();
+    return { warranty_end_date: cfg.warranty_end_date,
+      warranty_updated_by: cfg.warranty_updated_by, warranty_updated_at: cfg.warranty_updated_at };
+  });
+  if (res && res.ok) res.sync_version = bumpSyncVersion_(projectId);
+  return res;
+}
+
 function handleAdminAddProjectNote_(body) {
   if (!verifyAdminToken_(body.adminToken)) {
     return errOut_('AUTH_EXPIRED', 'Sesi pengembang telah berakhir. Silakan masuk ulang.', { authExpired: true });
@@ -11838,10 +11891,48 @@ function handleAdminGenerateDocumentPdf_(body) {
   const replaceDocumentId = sanitizeSingleLine_(body.replaceDocumentId || body.replace_document_id || '', 64);
   const sourceHash = sanitizeSingleLine_(body.sourceHash || body.source_hash || '', 64)
     .replace(/[^a-f0-9]/gi, '').toLowerCase();
+  const snapshot = normalizeDocumentSnapshot_(body.snapshot);
+  const standardVersion = Math.max(0, Math.round(asNumber_(body.standardVersion || body.standard_version, 0)));
 
   const res = withScriptLock_(function () {
     const project = findProjectRow_(projectId);
     if (!project) return errOut_('NOT_FOUND', 'Proyek tidak ditemukan.');
+    // Gerbang validasi fase 2 (rencana 6.6): blokir keras ditegakkan
+    // ulang di server, bukan hanya tombol mati di UI.
+    if (!asString_(project.client_name || '').trim()) {
+      return errOut_('DOC_GATE', 'Nama klien kosong — dokumen tidak boleh terbit.');
+    }
+    if (kind === 'kwitansi' || kind === 'invoice') {
+      const gateInv = getInvoicesForProject_(projectId, true, false).find(function (x) {
+        return x.invoice_no === invoiceNo || x.invoice_no === docNo;
+      }) || null;
+      if (kind === 'kwitansi' && (!gateInv || String(gateInv.status || '').toUpperCase() !== 'PAID')) {
+        return errOut_('DOC_GATE', 'Kwitansi hanya untuk invoice yang sudah lunas (PAID).');
+      }
+      if (gateInv && Array.isArray(gateInv.items) && gateInv.items.length && Number(gateInv.grand_total) > 0) {
+        const itemSub = gateInv.items.reduce(function (sum, it) {
+          return sum + (Number(it.qty) || 0) * (Number(it.unit_price) || 0);
+        }, 0);
+        const sub = Number(gateInv.subtotal) || itemSub;
+        const computed = Math.max(0, sub - (Number(gateInv.discount) || 0)) *
+          (1 + (Number(gateInv.tax_pct) || 0) / 100);
+        if (Math.abs(computed - Number(gateInv.grand_total)) > 1) {
+          return errOut_('DOC_GATE', 'Total invoice tidak cocok dengan rincian item. Perbaiki invoice dulu.');
+        }
+      }
+    }
+    if (kind === 'onesheet') {
+      const cfgGate = project.project_config || {};
+      const liveGate = (snapshot && snapshot.live_url) ||
+        sanitizeHttpUrl_(((project.milestones || {}).urls || {}).live || '', false);
+      const warrGate = (snapshot && snapshot.warranty_end_date) || cfgGate.warranty_end_date || '';
+      if (!liveGate) return errOut_('DOC_GATE', 'Tautan live kosong — ringkasan satu halaman tidak boleh terbit.');
+      if (!warrGate) return errOut_('DOC_GATE', 'Tanggal akhir garansi kosong — ringkasan satu halaman tidak boleh terbit.');
+    }
+    if (String(statusLabel).toUpperCase() === 'FINAL' &&
+        (html.indexOf('Belum ditandatangani') >= 0 || html.indexOf('Not signed yet') >= 0)) {
+      return errOut_('DOC_GATE', 'Dokumen FINAL tidak boleh terbit tanpa tanda tangan klien tercatat.');
+    }
     const settings = getSettingsMap_();
     const docs = normalizeGeneratedDocuments_((project.project_config || {}).generated_documents);
     const same = docs.filter(function (d) {
@@ -11911,6 +12002,9 @@ function handleAdminGenerateDocumentPdf_(body) {
       if (/^[a-f0-9]{64}$/.test(sourceHash)) target.source_hash = sourceHash;
       target.auto_generated = false;
       target.pending_resend = false;
+      target.has_stamp = true;
+      if (standardVersion) target.standard_version = standardVersion;
+      if (snapshot) target.snapshot = snapshot;
       const replaceWriteErr = writeGeneratedDocuments_(project, docs);
       if (replaceWriteErr) return replaceWriteErr;
       return {
@@ -11974,7 +12068,8 @@ function handleAdminGenerateDocumentPdf_(body) {
       revision_reason: revisionReason, superseded_by: 0, superseded_at: '',
       source_hash: /^[a-f0-9]{64}$/.test(sourceHash) ? sourceHash : '',
       auto_generated: autoUpdate, send_prepared_at: '',
-      pending_resend: autoPolicy === 'sent_pending_resend'
+      pending_resend: autoPolicy === 'sent_pending_resend',
+      has_stamp: true, standard_version: standardVersion, snapshot: snapshot
     };
     // Versi lama dokumen yang sama resmi digantikan versi ini; opsional
     // link berbaginya sekalian dicabut agar klien tidak membuka versi basi.
@@ -12203,6 +12298,9 @@ function evaluateDocumentHandover_(project) {
     { kind: 'sla', doc: latestFor('sla', ''), gate: '' },
     { kind: 'bast', doc: latestFor('bast', ''), gate: pageDone('bast') ? '' : 'not_approved' },
     { kind: 'summary', doc: latestFor('summary', ''), gate: '' },
+    { kind: 'onesheet', doc: latestFor('onesheet', ''),
+      applicable: Boolean(latestFor('onesheet', '') || pageDone('bast') || cfg.document_handover),
+      gate: '' },
     { kind: 'uat', doc: latestFor('uat', ''), applicable: uatApplicable,
       gate: !uatApplicable ? '' : (pageDone('uat') ? '' : 'not_approved') }
   ];
@@ -12242,7 +12340,7 @@ function writeDocumentHandover_(project, handover) {
 }
 function handoverBlockerText_(blockers) {
   const labels = { proposal: 'Proposal', invoice: 'Invoice', kwitansi: 'Kwitansi', sla: 'SLA',
-    bast: 'BAST', summary: 'Ringkasan', uat: 'UAT' };
+    bast: 'BAST', summary: 'Ringkasan', onesheet: 'Ringkasan Satu Halaman', uat: 'UAT' };
   const reasons = { not_made: 'PDF belum dibuat', not_approved: 'belum disetujui/terkirim final',
     unpaid: 'belum lunas', no_invoice: 'invoice belum ada', pending_resend: 'versi baru belum dikonfirmasi kirim ulang',
     missing_link: 'link Drive belum ada', private: 'berbagi masih privat' };
@@ -12700,6 +12798,7 @@ function doPost(e) {
     if (action === 'adminAddDecisionLog') return jsonOut_(handleAdminAddDecisionLog_(body));
     if (action === 'adminUpdateDecisionLog') return jsonOut_(handleAdminUpdateDecisionLog_(body));
     if (action === 'adminRecordDevViewEvent') return jsonOut_(handleAdminRecordDevViewEvent_(body));
+    if (action === 'adminSetWarrantyEndDate') return jsonOut_(handleAdminSetWarrantyEndDate_(body));
     if (action === 'adminUpdateProjectNote') return jsonOut_(handleAdminUpdateProjectNote_(body));
     if (action === 'adminDeleteProjectNote') return jsonOut_(handleAdminDeleteProjectNote_(body));
     if (action === 'adminSetProjectArchived') return jsonOut_(handleAdminSetProjectArchived_(body));
