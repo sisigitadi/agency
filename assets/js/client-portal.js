@@ -3602,28 +3602,147 @@
                 : 'Perubahan tercatat sebagai permintaan revisi untuk persetujuan tim kami; data yang sudah disetujui tidak pernah ditimpa diam-diam.') +
         '</span>';
       const rcBtn = document.getElementById('btn-request-change');
-      if (rcBtn) rcBtn.addEventListener('click', async () => {
-        const req = window.prompt(isEn() ? 'What change do you need on this stage?' : 'Perubahan apa yang Anda butuhkan pada tahap ini?');
-        if (!req || !String(req).trim()) return;
-        rcBtn.disabled = true;
-        try {
-          const res = await Api.apiCall('clientRequestChange', {
-            clientToken: Api.getClientToken(Api.HubState.accessToken),
-            pageKey, request: String(req).trim()
-          }, 'POST');
-          U.showToast(res && res.ok
-            ? (isEn() ? 'Change request recorded. Our team will review it.' : 'Permintaan perubahan tercatat. Tim kami akan meninjaunya.')
-            : ((res && res.error) || (isEn() ? 'Failed to record the request.' : 'Gagal mencatat permintaan.')));
-        } catch (e) {
-          U.showToast(isEn() ? 'Failed to record the request.' : 'Gagal mencatat permintaan.');
-        } finally { rcBtn.disabled = false; }
-      });
+      if (rcBtn) rcBtn.addEventListener('click', () => openChangeRequestModal(pageKey, data));
     }
     renderPortalNav();
     renderClientNextActionBar(data);
     if (!isCustom && Api.HubState.sigPads[pageKey] && sigModes[pageKey] === 'draw' && !(savedDriveSig[pageKey] && savedDriveSig[pageKey].stored)) {
       setTimeout(() => Api.HubState.sigPads[pageKey].resize(), 30);
     }
+  }
+
+
+  // r181: Minta Perubahan — form modal rapi (bukan window.prompt).
+  // Langkah 1 isi, langkah 2 konfirmasi ringkasan, lalu kirim.
+  // Toast sukses punya Urungkan (batalkan permintaan yang baru tercatat).
+  function openChangeRequestModal(pageKey, data) {
+    const en = isEn();
+    const L = en ? {
+      title: 'Request a Change',
+      sub: 'Stage: ' + getPageLabel(pageKey, data),
+      note: 'This stage is finished and kept as a read-only archive. Tell us what needs to change; our team will review it first. Approved data is never overwritten silently.',
+      what: 'What needs to change?',
+      whatHint: 'Be specific, e.g. which text, number, or document part.',
+      whatErr: 'Please describe what needs to change.',
+      reason: 'Reason for the change',
+      reasonHint: 'Optional, but it helps our team decide faster.',
+      urgency: 'Urgency (optional)',
+      urg: ['', 'Normal', 'Soon', 'Urgent'],
+      back: 'Back', review: 'Review & Send', edit: 'Back to Edit',
+      confirmNote: 'Please check once more before sending. This request will be recorded for our team to approve.',
+      send: 'Yes, Send Request', sending: 'Sending...',
+      close: 'Close',
+      recorded: 'Change request recorded. Our team will review it.',
+      undo: 'Undo', undone: 'Change request cancelled.',
+      fail: 'Failed to record the request.'
+    } : {
+      title: 'Minta Perubahan',
+      sub: 'Tahap: ' + getPageLabel(pageKey, data),
+      note: 'Tahap ini sudah selesai dan tersimpan sebagai arsip hanya-baca. Sampaikan apa yang perlu diubah; tim kami meninjaunya dulu. Data yang sudah disetujui tidak pernah ditimpa diam-diam.',
+      what: 'Apa yang perlu diubah?',
+      whatHint: 'Sebutkan yang spesifik, misalnya teks, angka, atau bagian dokumen mana.',
+      whatErr: 'Isi dulu apa yang perlu diubah.',
+      reason: 'Alasan perubahan',
+      reasonHint: 'Opsional, tapi membantu tim kami memutuskan lebih cepat.',
+      urgency: 'Urgensi (opsional)',
+      urg: ['', 'Normal', 'Segera', 'Mendesak'],
+      back: 'Kembali', review: 'Periksa & Kirim', edit: 'Kembali Ubah',
+      confirmNote: 'Periksa sekali lagi sebelum dikirim. Permintaan ini tercatat untuk persetujuan tim kami.',
+      send: 'Ya, Kirim Permintaan', sending: 'Mengirim...',
+      close: 'Tutup',
+      recorded: 'Permintaan perubahan tercatat. Tim kami akan meninjaunya.',
+      undo: 'Urungkan', undone: 'Permintaan perubahan dibatalkan.',
+      fail: 'Gagal mencatat permintaan.'
+    };
+    const $ = id => document.getElementById(id);
+    $('change-request-title').textContent = L.title;
+    $('change-request-sub').textContent = L.sub;
+    $('change-request-note').textContent = L.note;
+    $('change-request-what-label').textContent = L.what;
+    $('change-request-what-hint').textContent = L.whatHint;
+    $('change-request-reason-label').textContent = L.reason;
+    $('change-request-reason-hint').textContent = L.reasonHint;
+    $('change-request-urgency-label').textContent = L.urgency;
+    $('change-request-confirm-note').textContent = L.confirmNote;
+    $('btn-close-change-request').textContent = L.close;
+    $('btn-change-request-back').textContent = L.back;
+    $('btn-change-request-review').textContent = L.review;
+    $('btn-change-request-edit').textContent = L.edit;
+    $('btn-change-request-send').textContent = L.send;
+    const urgSel = $('change-request-urgency');
+    Array.from(urgSel.options).forEach((opt, i) => { opt.textContent = L.urg[i] || ''; });
+    const whatEl = $('change-request-what');
+    const reasonEl = $('change-request-reason');
+    const errEl = $('change-request-what-error');
+    whatEl.value = ''; reasonEl.value = ''; urgSel.value = '';
+    errEl.textContent = ''; errEl.classList.add('hidden');
+    whatEl.closest('.field').classList.remove('has-error');
+    $('change-request-form-step').classList.remove('hidden');
+    $('change-request-confirm-step').classList.add('hidden');
+    const close = () => U.closeModalAccessible('change-request-modal');
+    $('btn-close-change-request').onclick = close;
+    $('btn-change-request-back').onclick = close;
+    $('btn-change-request-edit').onclick = () => {
+      $('change-request-confirm-step').classList.add('hidden');
+      $('change-request-form-step').classList.remove('hidden');
+      whatEl.focus();
+    };
+    $('btn-change-request-review').onclick = () => {
+      if (!whatEl.value.trim()) {
+        errEl.textContent = L.whatErr;
+        errEl.classList.remove('hidden');
+        whatEl.closest('.field').classList.add('has-error');
+        whatEl.focus();
+        return;
+      }
+      errEl.classList.add('hidden');
+      whatEl.closest('.field').classList.remove('has-error');
+      const urgText = urgSel.value ? L.urg[urgSel.selectedIndex] : '';
+      const rows = [[L.what, whatEl.value.trim()]];
+      if (reasonEl.value.trim()) rows.push([L.reason, reasonEl.value.trim()]);
+      if (urgText) rows.push([L.urgency.replace(/ \(.*\)$/, ''), urgText]);
+      $('change-request-summary').innerHTML = rows.map(r =>
+        '<div><dt>' + U.escapeHtml(r[0]) + '</dt><dd>' + U.escapeHtml(r[1]) + '</dd></div>').join('');
+      $('change-request-form-step').classList.add('hidden');
+      $('change-request-confirm-step').classList.remove('hidden');
+      $('btn-change-request-send').focus();
+    };
+    $('btn-change-request-send').onclick = async () => {
+      const sendBtn = $('btn-change-request-send');
+      sendBtn.disabled = true;
+      sendBtn.textContent = L.sending;
+      try {
+        const parts = [whatEl.value.trim()];
+        if (reasonEl.value.trim()) parts.push((en ? 'Reason: ' : 'Alasan: ') + reasonEl.value.trim());
+        if (urgSel.value) parts.push((en ? 'Urgency: ' : 'Urgensi: ') + L.urg[urgSel.selectedIndex]);
+        const res = await Api.apiCall('clientRequestChange', {
+          clientToken: Api.getClientToken(Api.HubState.accessToken),
+          pageKey, request: parts.join(' | ').slice(0, 500)
+        }, 'POST');
+        if (res && res.ok) {
+          close();
+          U.showToast(L.recorded, {
+            durationMs: 8000,
+            actionLabel: L.undo,
+            onAction: async () => {
+              const undoRes = await Api.apiCall('clientCancelChangeRequest', {
+                clientToken: Api.getClientToken(Api.HubState.accessToken),
+                entryId: res.entry_id
+              }, 'POST');
+              U.showToast(undoRes && undoRes.ok ? L.undone : L.fail);
+            }
+          });
+        } else {
+          U.showToast((res && res.error) || L.fail);
+        }
+      } catch (e) {
+        U.showToast(L.fail);
+      } finally {
+        sendBtn.disabled = false;
+        sendBtn.textContent = L.send;
+      }
+    };
+    U.openModalAccessible('change-request-modal', 'change-request-what');
   }
 
   function setPageActionButtonsDisabled(pageKey, disabled) {

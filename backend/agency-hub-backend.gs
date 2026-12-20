@@ -5,7 +5,7 @@
  */
 
 const BACKEND_VERSION = '2.0.0';
-const BACKEND_REVISION = '2026-12-20-r136';
+const BACKEND_REVISION = '2026-12-20-r137';
 // Angka yang tampil ke klien (SLA, masa berlaku proposal, sesi portal,
 // ambang stale) TIDAK paten di kode: nilainya diatur pengembang di
 // Workspace Pengembang -> Pengaturan, tersimpan di sheet Settings, dan
@@ -12115,6 +12115,27 @@ function handleClientRequestChange_(body) {
   return res;
 }
 
+
+function handleClientCancelChangeRequest_(body) {
+  const sess = verifyClientToken_(body.clientToken);
+  if (!sess) return errOut_('AUTH_EXPIRED', 'Sesi portal klien telah berakhir. Masukkan PIN proyek ulang.', { authExpired: true });
+  const entryId = sanitizeSingleLine_(body.entryId || '', 40);
+  if (!entryId) return errOut_('VALIDATION', 'Permintaan tidak ditemukan.');
+  const pre = findProjectByAccessToken_(sess.access_token);
+  if (!pre || !pre.is_portal_active) return errOut_('PORTAL_DISABLED', 'Portal proyek tidak ditemukan atau sedang dinonaktifkan.');
+  if (!validateClientPinVersion_(sess, pre)) return errOut_('AUTH_EXPIRED', 'PIN portal telah diperbarui. Silakan masuk ulang menggunakan PIN baru.', { authExpired: true });
+  const res = writeProjectConfigField_(pre.project_id, function (cfg) {
+    const log = normalizeDecisionLog_(cfg.decision_log);
+    const idx = log.findIndex(e => e.id === entryId && e.recorded_by === 'Klien' && e.decision === 'PENDING');
+    if (idx === -1) return { ok: false, error: 'Permintaan tidak ditemukan atau sudah diputuskan.' };
+    log.splice(idx, 1);
+    cfg.decision_log = log;
+    return { cancelled: entryId };
+  });
+  if (res && res.ok) res.sync_version = bumpSyncVersion_(pre.project_id);
+  return res;
+}
+
 function handleAdminAddDecisionLog_(body) {
   if (!verifyAdminToken_(body.adminToken)) {
     return errOut_('AUTH_EXPIRED', 'Sesi pengembang telah berakhir. Silakan masuk ulang.', { authExpired: true });
@@ -14547,6 +14568,7 @@ function doPost(e) {
     if (action === 'getPortalSyncStatus') return jsonOut_(handleGetPortalSyncStatus_(body));
     if (action === 'saveSubmission') return jsonOut_(handleSaveSubmission_(body));
     if (action === 'clientRequestChange') return jsonOut_(handleClientRequestChange_(body));
+    if (action === 'clientCancelChangeRequest') return jsonOut_(handleClientCancelChangeRequest_(body));
     if (action === 'deleteClientDraft') return jsonOut_(handleDeleteClientDraft_(body));
     if (action === 'uploadClientAsset') return jsonOut_(handleUploadClientAsset_(body));
     if (action === 'updateClientAsset') return jsonOut_(handleUpdateClientAsset_(body));

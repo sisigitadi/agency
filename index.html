@@ -122,7 +122,7 @@
   <link
     href="https://fonts.googleapis.com/css2?family=Jost:wght@400;500;600;700&family=Source+Serif+4:opsz,wght@8..60,400;8..60,600&family=IBM+Plex+Mono:wght@400;500&family=Caveat:wght@500;600&display=swap"
     rel="stylesheet">
-  <link rel="stylesheet" href="assets/styles.css?v=20261220r180">
+  <link rel="stylesheet" href="assets/styles.css?v=20261220r181">
   <link rel="stylesheet" href="assets/demo-guide.css?v=20261218r147">
 </head>
 
@@ -3062,6 +3062,53 @@
     </div>
   </div>
 
+  <div id="change-request-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="change-request-title">
+    <div class="modal-panel narrow change-request-panel">
+      <div class="card-head">
+        <div>
+          <h2 id="change-request-title">Minta Perubahan</h2>
+          <p class="card-sub" id="change-request-sub"></p>
+        </div>
+        <button type="button" class="btn btn-sm" id="btn-close-change-request">Tutup</button>
+      </div>
+      <div id="change-request-form-step">
+        <p class="change-request-note" id="change-request-note"></p>
+        <div class="field">
+          <label for="change-request-what" id="change-request-what-label">Apa yang perlu diubah?</label>
+          <textarea id="change-request-what" rows="4" maxlength="500"></textarea>
+          <span class="hint" id="change-request-what-hint"></span>
+          <span class="field-error hidden" id="change-request-what-error"></span>
+        </div>
+        <div class="field">
+          <label for="change-request-reason" id="change-request-reason-label">Alasan perubahan</label>
+          <textarea id="change-request-reason" rows="3" maxlength="500"></textarea>
+          <span class="hint" id="change-request-reason-hint"></span>
+        </div>
+        <div class="field">
+          <label for="change-request-urgency" id="change-request-urgency-label">Urgensi (opsional)</label>
+          <select id="change-request-urgency">
+            <option value=""></option>
+            <option value="normal"></option>
+            <option value="soon"></option>
+            <option value="urgent"></option>
+          </select>
+        </div>
+        <div class="actions-row change-request-actions">
+          <button type="button" class="btn" id="btn-change-request-back">Kembali</button>
+          <button type="button" class="btn btn-primary" id="btn-change-request-review">Periksa &amp; Kirim</button>
+        </div>
+      </div>
+      <div id="change-request-confirm-step" class="hidden">
+        <p class="change-request-note" id="change-request-confirm-note"></p>
+        <dl class="change-request-summary" id="change-request-summary"></dl>
+        <div class="actions-row change-request-actions">
+          <button type="button" class="btn" id="btn-change-request-edit">Kembali Ubah</button>
+          <button type="button" class="btn btn-primary" id="btn-change-request-send">Ya, Kirim Permintaan</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <div id="doc-revise-modal" class="modal-backdrop" role="dialog" aria-modal="true"
     aria-labelledby="doc-revise-title">
     <div class="modal-panel">
@@ -3153,7 +3200,7 @@
        memuat urutan modul yang sama seperti sebelumnya; async=false menjaga
        urutan eksekusi, dan app.js siap bila DOMContentLoaded sudah lewat. -->
   <script id="agency-script-loader">
-    window.__AGENCY_ASSET_VERSION__ = '20261220r180';
+    window.__AGENCY_ASSET_VERSION__ = '20261220r181';
     (function () {
       var files = ['assets/js/config.js', 'assets/js/currency.js', 'assets/js/i18n.js',
            'assets/js/qrcode.js', 'assets/js/ui-utils.js', 'assets/js/api.js',

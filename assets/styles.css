@@ -4447,3 +4447,18 @@ input:disabled, select:disabled, textarea:disabled {
    bersama, sama seperti isian yang dinonaktifkan. */
 .portal-page[data-readonly="1"] .sig-canvas { opacity: .55; }
 .portal-page[data-readonly="1"] .check-label { opacity: .75; }
+
+/* r181: Minta Perubahan — field-note paper form */
+.change-request-panel { background: var(--paper); }
+.change-request-panel .card-head { margin-bottom: 6px; }
+.change-request-note { font-size: 13.5px; line-height: 1.55; color: var(--ink-soft); margin: 0 0 16px; }
+#change-request-form-step, #change-request-confirm-step { display: flex; flex-direction: column; gap: 14px; }
+#change-request-form-step.hidden, #change-request-confirm-step.hidden { display: none; }
+.change-request-actions { justify-content: space-between; gap: 10px; margin-top: 4px; flex-wrap: wrap; }
+.change-request-actions .btn { min-height: 44px; }
+.change-request-summary { margin: 0; border: 1.5px solid var(--ink); background: var(--card); padding: 14px 16px; display: flex; flex-direction: column; gap: 12px; }
+.change-request-summary dt { font-size: 12px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); margin-bottom: 3px; }
+.change-request-summary dd { margin: 0; font-size: 14.5px; line-height: 1.55; color: var(--ink); white-space: pre-wrap; overflow-wrap: anywhere; }
+@media (max-width: 480px) {
+  .change-request-actions .btn { flex: 1 1 auto; }
+}

@@ -2768,6 +2768,20 @@
       return { ok: true, entry_id: entry.id, decision: 'PENDING' };
     }
 
+
+    if (action === 'clientCancelChangeRequest') {
+      const sess = verifyMockSession(db, 'client', payload.clientToken);
+      if (!sess) return { ok: false, error: 'Sesi portal berakhir.', authExpired: true };
+      const proj = db.projects.find(p => p.access_token === sess.access_token);
+      if (!proj) return { ok: false, error: 'Proyek tidak ditemukan.' };
+      const log = Array.isArray(proj.project_config.decision_log) ? proj.project_config.decision_log : [];
+      const idx = log.findIndex(e => e.id === String(payload.entryId || '') && e.recorded_by === 'Klien' && e.decision === 'PENDING');
+      if (idx === -1) return { ok: false, error: 'Permintaan tidak ditemukan atau sudah diputuskan.' };
+      log.splice(idx, 1);
+      saveMockDb(db);
+      return { ok: true, cancelled: String(payload.entryId || '') };
+    }
+
     if (action === 'addSharedDeliverable' || action === 'deleteSharedDeliverable') {
       // Daftar hasil pekerjaan bersama: pengembang & klien sama-sama bisa
       // tambah; hapus hanya item sendiri. Item = sudah disepakati tetapi
