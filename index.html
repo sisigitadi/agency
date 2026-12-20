@@ -122,7 +122,7 @@
   <link
     href="https://fonts.googleapis.com/css2?family=Jost:wght@400;500;600;700&family=Source+Serif+4:opsz,wght@8..60,400;8..60,600&family=IBM+Plex+Mono:wght@400;500&family=Caveat:wght@500;600&display=swap"
     rel="stylesheet">
-  <link rel="stylesheet" href="assets/styles.css?v=20261220r174">
+  <link rel="stylesheet" href="assets/styles.css?v=20261220r175">
   <link rel="stylesheet" href="assets/demo-guide.css?v=20261218r147">
 </head>
 
@@ -557,6 +557,7 @@
           <div id="portal-archived-desc" style="margin-top:4px;" data-i18n="archive.banner_desc">Proyek ini telah
             selesai dan diarsipkan sebagai catatan garansi &amp; riwayat resmi. Formulir pengisian dinonaktifkan.</div>
         </div>
+        <div id="portal-holiday-banner" class="alert alert-warn hidden no-print" role="status" style="margin-bottom:14px;"></div>
         <div id="client-next-action-bar" class="next-action-banner tape-note hidden no-print" role="status">
           <span id="client-next-action-text"></span>
           <button type="button" class="btn btn-sm btn-primary hidden" id="btn-client-next-action"
@@ -578,6 +579,7 @@
                   Ringkasan</button>
               </div>
             </div>
+            <div id="portal-home-wrap" class="portal-home"></div>
             <div id="kickoff-links-wrap">
               <h2 class="font-display" style="font-size:15px; margin:0 0 10px;" data-i18n="kickoff.links_title">Tautan
                 Kerja &amp; Pratinjau Proyek</h2>
@@ -588,7 +590,7 @@
                 Lapangan Studio (Margin Notes)</h2>
               <div id="kickoff-margin-notes-list"></div>
             </div>
-            <div id="client-docs-wrap" style="margin-bottom:18px;">
+            <div id="client-docs-wrap" class="hidden" style="margin-bottom:18px;">
               <h2 class="font-display" style="font-size:15px; margin:0 0 6px;" data-i18n="doc.client_title">Dokumen Proyek (PDF)</h2>
               <p class="hint" style="margin:0 0 10px;" data-i18n="doc.client_sub">Unduh bebas untuk arsip Anda. Link dokumen tidak kedaluwarsa mengikuti link portal; hanya berhenti bila studio mencabut akses berbaginya.</p>
               <div id="client-doc-list"></div>
@@ -1462,6 +1464,30 @@
           </div>
         </section>
 
+        <section id="page-dokumen" class="portal-page hidden" role="tabpanel" aria-label="Dokumen">
+          <div class="card card-folded">
+            <div class="card-head">
+              <div>
+                <h1 id="dokumen-title">Dokumen</h1>
+                <div class="card-sub" id="dokumen-sub">Unduh bebas untuk arsip Anda. Daftar ini sama persis dengan isi folder final.</div>
+              </div>
+            </div>
+            <div id="client-doc-list-final"></div>
+          </div>
+        </section>
+
+        <section id="page-bantuan" class="portal-page hidden" role="tabpanel" aria-label="Bantuan">
+          <div class="card card-folded">
+            <div class="card-head">
+              <div>
+                <h1 id="bantuan-title">Bantuan</h1>
+                <div class="card-sub" id="bantuan-sub">Ada pertanyaan soal proyek? Hubungi studio lewat kanal resmi di bawah.</div>
+              </div>
+            </div>
+            <div id="bantuan-body"></div>
+          </div>
+        </section>
+
         <nav id="client-pager-bar" class="client-pager-bar no-print hidden" data-i18n-aria="nav.client_pager_aria"
           aria-label="Navigasi langkah sebelumnya dan berikutnya">
           <button type="button" class="btn client-pager-btn" id="btn-client-page-prev">
@@ -1796,6 +1822,11 @@
                 placeholder="Contoh: PRJ-2026-BRANDX">
               <label for="adm-new-project-blueprint" style="margin-top:8px;" data-i18n="dev.new_bp_label">Jenis Layanan / Template Awal</label>
               <select id="adm-new-project-blueprint"></select>
+              <label for="adm-new-project-language" style="margin-top:8px;">Bahasa Proyek (Portal + Dokumen)</label>
+              <select id="adm-new-project-language">
+                <option value="id" selected>Bahasa Indonesia</option>
+                <option value="en">English</option>
+              </select>
               <div class="hint" style="margin-top:4px;" data-i18n="dev.new_bp_hint">Menentukan tahap, menu portal, field data, dan model pembayaran proyek manual ini.</div></div>
             <div class="field" style="justify-content:flex-end;"><button type="button" class="btn btn-dark"
                 id="btn-create-project" data-i18n="dev.create_proj_btn">+ Buat Proyek Baru</button></div>
@@ -2959,6 +2990,11 @@
       </div>
       <div class="field" style="margin-bottom:10px;"><label for="conv-lead-bp" data-i18n="modal.conv_bp_lbl">Pilih
           Template Paket Layanan</label><select id="conv-lead-bp"></select></div>
+      <div class="field" style="margin-bottom:10px;"><label for="conv-lead-language">Bahasa Proyek (Portal + Dokumen)</label>
+        <select id="conv-lead-language">
+          <option value="id" selected>Bahasa Indonesia</option>
+          <option value="en">English</option>
+        </select></div>
       <div class="field" style="margin-bottom:10px;"><label for="conv-lead-price" data-i18n="modal.conv_price_lbl">Nilai
           Penawaran Awal (Hasil Discovery Brief)</label><input type="text" id="conv-lead-price"
           data-i18n-placeholder="modal.conv_price_ph" placeholder="Kosongkan / mis. Rp 6.000.000"></div>
@@ -3128,7 +3164,7 @@
        memuat urutan modul yang sama seperti sebelumnya; async=false menjaga
        urutan eksekusi, dan app.js siap bila DOMContentLoaded sudah lewat. -->
   <script id="agency-script-loader">
-    window.__AGENCY_ASSET_VERSION__ = '20261220r174';
+    window.__AGENCY_ASSET_VERSION__ = '20261220r175';
     (function () {
       var files = ['assets/js/config.js', 'assets/js/currency.js', 'assets/js/i18n.js',
            'assets/js/qrcode.js', 'assets/js/ui-utils.js', 'assets/js/api.js',

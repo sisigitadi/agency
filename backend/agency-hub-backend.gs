@@ -5,7 +5,7 @@
  */
 
 const BACKEND_VERSION = '2.0.0';
-const BACKEND_REVISION = '2026-12-20-r131';
+const BACKEND_REVISION = '2026-12-20-r132';
 // Angka yang tampil ke klien (SLA, masa berlaku proposal, sesi portal,
 // ambang stale) TIDAK paten di kode: nilainya diatur pengembang di
 // Workspace Pengembang -> Pengaturan, tersimpan di sheet Settings, dan
@@ -4432,6 +4432,7 @@ function buildProjectConfigFromBlueprint_(bp) {
       stages: cust ? cust.stages : defaultMilestones_().phases
     }),
     gate_overrides: [], stage_history: [],
+    project_language: 'id', renewal_ack: {},
     domain_end_date: '', hosting_end_date: '', renewal_na: {},
     renewal_updated_by: '', renewal_updated_at: '',
     routing_question: cust ? cust.routing_question : '', page_labels: cust ? cust.page_labels : {}, brief_answers: {}, routing_answer: '',
@@ -4696,6 +4697,7 @@ function normalizeProjectConfig_(rawJson, fallbackBlueprint) {
       dev_view_events: [],
       stage_template: fallback.stage_template || null,
       gate_overrides: [], stage_history: [],
+      project_language: 'id', renewal_ack: {},
       domain_end_date: '', hosting_end_date: '', renewal_na: {},
       renewal_updated_by: '', renewal_updated_at: '',
       warranty_end_date: '',
@@ -4809,6 +4811,10 @@ function normalizeProjectConfig_(rawJson, fallbackBlueprint) {
       ? asString_(parsed.domain_end_date).trim() : '',
     hosting_end_date: /^\d{4}-\d{2}-\d{2}$/.test(asString_(parsed.hosting_end_date || '').trim())
       ? asString_(parsed.hosting_end_date).trim() : '',
+    project_language: normalizeProjectLanguage_(parsed.project_language),
+    project_language_by: sanitizeSingleLine_(parsed.project_language_by || '', 80),
+    project_language_at: sanitizeSingleLine_(parsed.project_language_at || '', 40),
+    renewal_ack: normalizeRenewalAck_(parsed.renewal_ack),
     renewal_na: normalizeRenewalNa_(parsed.renewal_na, parsed),
     renewal_updated_by: sanitizeSingleLine_(parsed.renewal_updated_by || '', 80),
     renewal_updated_at: sanitizeSingleLine_(parsed.renewal_updated_at || '', 40),
@@ -7466,6 +7472,9 @@ function buildPortalPayload_(settings, project, requestedPage, isPreview) {
     delete workProject.project_config.stage_history;
     // Audit tidak-berlaku tanggal akhir khusus developer.
     delete workProject.project_config.renewal_na;
+    delete workProject.project_config.renewal_ack;
+    delete workProject.project_config.project_language_by;
+    delete workProject.project_config.project_language_at;
   }
   if (!isPreview && workProject.project_config && workProject.project_config.document_handover) {
     const ho = normalizeDocumentHandover_(workProject.project_config.document_handover);
@@ -7496,6 +7505,8 @@ function buildPortalPayload_(settings, project, requestedPage, isPreview) {
     agency_whatsapp: canRevealStudioWa ? sanitizeSingleLine_(settings.AGENCY_WHATSAPP || '', 32) : '',
     proposal_agreed_for_contact: canRevealStudioWa,
     proposal_finalized: isProposalFinalizedOnServer_(workProject, latestStates.proposal && latestStates.proposal.mode),
+    project_language: projectLanguageOf_(workProject),
+    holiday_mode: (function () { const h = holidayModeState_(settings); return { active: h.active, until: h.until, notice_id: h.notice_id, notice_en: h.notice_en }; })(),
     project_id: workProject.project_id,
     source_request_id: workProject.source_request_id,
     blueprint_id: workProject.blueprint_id,
@@ -7881,6 +7892,11 @@ function handleSaveSubmission_(body) {
     }
   });
 
+  if (mode === 'SUBMIT' && (sigStoredInDrive || signatureName)) {
+    recordDeveloperNotification_('signature_received',
+      { project_id: writeRes.projectId, client_name: clientName },
+      { page_key: pageKey });
+  }
   bumpSyncVersion_(writeRes.projectId);
   const refreshedProject = findProjectRow_(writeRes.projectId);
   const refreshedStates = refreshedProject ? getLatestStatesForProject_(refreshedProject.project_id, refreshedProject.active_pages, true) : {};
@@ -8949,6 +8965,10 @@ function buildAdminOverview_() {
     submissions: submissions,
     invoices: allInvoices,
     stale_queue: staleQueue,
+    developer_notifications: getDeveloperNotifications_(settings).slice().reverse(),
+    holiday_mode: holidayModeState_(settings),
+    renewal_reminders: evaluateRenewalReminders_(projects),
+    notification_summary: buildNotificationSummary_('morning', '', { settings: settings, projects: projects, invoices: allInvoices }),
     assets: getAssetsForProject_('*', false)
   };
 }
@@ -9480,6 +9500,7 @@ function handleAdminConvertLeadToProject_(body) {
       price_agreed: false
     };
     const projectConfig = buildProjectConfigFromBlueprint_(bp);
+    projectConfig.project_language = normalizeProjectLanguage_(opts.project_language || opts.language);
     const leadPayload = (lead.payload && typeof lead.payload === 'object') ? lead.payload : {};
     if (leadPayload.brief_answers && typeof leadPayload.brief_answers === 'object' && !Array.isArray(leadPayload.brief_answers)) {
       const forwardedBrief = {};
@@ -9727,6 +9748,12 @@ function handleAdminSaveProject_(body) {
       }
       projectConfig.renewal_updated_by = existing.project_config.renewal_updated_by || '';
       projectConfig.renewal_updated_at = existing.project_config.renewal_updated_at || '';
+      if (p.project_config === undefined || p.project_config.project_language === undefined) {
+        projectConfig.project_language = normalizeProjectLanguage_(existing.project_config.project_language);
+        projectConfig.project_language_by = existing.project_config.project_language_by || '';
+        projectConfig.project_language_at = existing.project_config.project_language_at || '';
+      }
+      projectConfig.renewal_ack = normalizeRenewalAck_(existing.project_config.renewal_ack);
       // Tidak-berlaku hanya berubah lewat adminSetRenewalDates.
       projectConfig.renewal_na = normalizeRenewalNa_(
         existing.project_config.renewal_na, projectConfig);
@@ -10862,7 +10889,8 @@ function handleAdminSaveInvoice_(body) {
       project: project,
       invoiceNo: invoiceNo,
       mappedInv: mappedInv,
-      milestones: updatedMs
+      milestones: updatedMs,
+      prev_status: existingInv ? existingInv.status : ''
     };
   });
 
@@ -10873,6 +10901,10 @@ function handleAdminSaveInvoice_(body) {
     emailStatus = sendInvoiceReceiptToClient_(settings, writeRes.project, writeRes.mappedInv);
   }
 
+  if (status === 'PAID' && writeRes.prev_status !== 'PAID') {
+    recordDeveloperNotification_('payment_received', writeRes.project,
+      { invoice_no: writeRes.invoiceNo });
+  }
   bumpSyncVersion_(writeRes.project.project_id);
 
   return {
@@ -11203,6 +11235,332 @@ function setSettingValuesBatch_(sheet, updatesMap) {
     } else {
       sheet.appendRow([k, val, '']);
     }
+  });
+}
+
+/* --- Fase 5 portal simple + notifikasi (r132, rencana 7 + 8) ---
+   Bahasa per proyek (bawaan ID proyek lama), mode libur/sakit,
+   log notifikasi developer (tanda tangan + pembayaran cair langsung
+   dengan langkah berikutnya + tautan pratinjau tab Kerja), rangkuman
+   pagi/sore Menunggu Lo, pengingat perpanjangan garansi/domain/
+   hosting. Semua khusus developer: tidak ada pesan otomatis ke
+   klien; pengiriman ke Sigit mengikuti laporan WhatsApp Muse yang
+   sudah disetujui, sistem mencatat + menampilkan. */
+function normalizeProjectLanguage_(raw) {
+  return asString_(raw || '').trim().toLowerCase() === 'en' ? 'en' : 'id';
+}
+function projectLanguageOf_(project) {
+  const cfg = (project && project.project_config) || {};
+  return normalizeProjectLanguage_(cfg.project_language || (project && project.project_language) || '');
+}
+function normalizeRenewalAck_(raw) {
+  const out = {};
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
+  ['warranty', 'domain', 'hosting'].forEach(function (k) {
+    const e = raw[k];
+    if (!e || typeof e !== 'object') return;
+    const end = asString_(e.end_date || '').trim();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(end)) return;
+    out[k] = { end_date: end,
+      by: sanitizeSingleLine_(e.by || 'Sigit', 80),
+      at: sanitizeSingleLine_(e.at || '', 40) };
+  });
+  return out;
+}
+function normalizeHolidayMode_(raw) {
+  const h = (raw && typeof raw === 'object' && !Array.isArray(raw)) ? raw : {};
+  const until = asString_(h.until || '').trim();
+  return {
+    until: /^\d{4}-\d{2}-\d{2}$/.test(until) ? until : '',
+    hold_urgent: h.hold_urgent === true,
+    set_by: sanitizeSingleLine_(h.set_by || '', 80),
+    set_at: sanitizeSingleLine_(h.set_at || '', 40)
+  };
+}
+function todayWibIso_() {
+  return Utilities.formatDate(new Date(), 'Asia/Jakarta', 'yyyy-MM-dd');
+}
+function holidayModeState_(settings, todayIso) {
+  const h = normalizeHolidayMode_(parseJsonSafe_(
+    (settings && settings.HOLIDAY_MODE_JSON) || '{}', {}));
+  const today = /^\d{4}-\d{2}-\d{2}$/.test(asString_(todayIso || '').trim())
+    ? asString_(todayIso).trim() : todayWibIso_();
+  const active = Boolean(h.until) && today <= h.until;
+  const daysLeft = h.until
+    ? Math.round((Date.parse(h.until + 'T00:00:00Z') -
+        Date.parse(today + 'T00:00:00Z')) / 86400000) : null;
+  return {
+    active: active, until: h.until, expired: Boolean(h.until) && !active,
+    hold_urgent: h.hold_urgent, hold_non_urgent: active,
+    urgent_immediate: !active || !h.hold_urgent,
+    notice_id: active
+      ? 'Sedang tidak aktif sampai ' + h.until +
+        '. Portal dan pembayaran tetap bisa dilakukan; pesan tetap diterima dan dibalas setelah tanggal tersebut.'
+      : '',
+    notice_en: active
+      ? 'Currently inactive until ' + h.until +
+        '. The portal and payments still work; messages are received and answered after that date.'
+      : '',
+    developer_reminder: active && daysLeft !== null && daysLeft <= 1,
+    set_by: h.set_by, set_at: h.set_at
+  };
+}
+function getDeveloperNotifications_(settings) {
+  const list = parseJsonSafe_(
+    (settings && settings.DEVELOPER_NOTIFICATIONS_JSON) || '[]', []);
+  return Array.isArray(list) ? list.filter(function (e) {
+    return e && typeof e === 'object' && e.id && e.type;
+  }).slice(-100) : [];
+}
+function notificationEventModel_(type, project, extra) {
+  const pid = asString_((project && project.project_id) ||
+    (extra && extra.project_id) || '').trim();
+  const name = sanitizeSingleLine_((project &&
+    (project.brand_name || project.client_name)) || pid, 120);
+  const page = asString_((extra && extra.page_key) || '').trim();
+  const invoiceNo = asString_((extra && extra.invoice_no) || '').trim();
+  const isSig = type === 'signature_received';
+  return {
+    id: 'NTF-' + generateRandomHex_(6).toUpperCase(),
+    type: isSig ? 'signature_received' : 'payment_received',
+    project_id: pid, project_name: name,
+    page_key: page, invoice_no: invoiceNo,
+    at: nowWib_(), immediate: true, developer_only: true,
+    read_at: '', ack_by: '',
+    next_step_id: isSig
+      ? 'Periksa tanda tangan' + (page ? ' halaman ' + page : '') +
+        ', lalu terbitkan versi FINAL dokumennya dari antrean Siap Pratinjau.'
+      : 'Pembayaran' + (invoiceNo ? ' invoice ' + invoiceNo : '') +
+        ' cair. Periksa lalu terbitkan kwitansi + versi LUNAS dari antrean Siap Pratinjau.',
+    preview_link: '?developer=1&tab=kerja' +
+      (pid ? '&project=' + encodeURIComponent(pid) : '') + '#siap-pratinjau'
+  };
+}
+function recordDeveloperNotification_(type, project, extra) {
+  try {
+    const settings = getSettingsMap_();
+    const holiday = holidayModeState_(settings);
+    const ev = notificationEventModel_(type, project, extra);
+    ev.held = Boolean(holiday.active && !holiday.urgent_immediate);
+    const list = getDeveloperNotifications_(settings);
+    list.push(ev);
+    const ss = getPortalSpreadsheet_();
+    const sheet = ensureSheet_(ss, PORTAL_SHEETS.SETTINGS, HEADERS_SETTINGS);
+    setSettingValuesBatch_(sheet, {
+      DEVELOPER_NOTIFICATIONS_JSON: JSON.stringify(list.slice(-100))
+    });
+    SpreadsheetApp.flush();
+    return ev;
+  } catch (err) {
+    return null;
+  }
+}
+function evaluateRenewalReminders_(projects, todayIso) {
+  const today = /^\d{4}-\d{2}-\d{2}$/.test(asString_(todayIso || '').trim())
+    ? asString_(todayIso).trim() : todayWibIso_();
+  const labels = { warranty: 'garansi', domain: 'domain', hosting: 'hosting' };
+  const out = [];
+  (Array.isArray(projects) ? projects : []).forEach(function (proj) {
+    if (!proj) return;
+    const cfg = proj.project_config || {};
+    const na = normalizeRenewalNa_(cfg.renewal_na, cfg);
+    const ack = normalizeRenewalAck_(cfg.renewal_ack);
+    ['warranty', 'domain', 'hosting'].forEach(function (kind) {
+      if (na[kind]) return;
+      const end = asString_(cfg[kind + '_end_date'] || '').trim();
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(end)) return;
+      const days = Math.round((Date.parse(end + 'T00:00:00Z') -
+        Date.parse(today + 'T00:00:00Z')) / 86400000);
+      if (!isFinite(days) || days > 30) return;
+      if (ack[kind] && ack[kind].end_date === end) return;
+      const by = asString_(cfg.renewal_updated_by || cfg.warranty_updated_by || '').trim();
+      const at = asString_(cfg.renewal_updated_at || cfg.warranty_updated_at || '').trim();
+      out.push({
+        project_id: asString_(proj.project_id || ''),
+        project_name: sanitizeSingleLine_(proj.brand_name || proj.client_name || proj.project_id || '', 120),
+        kind: kind, label_id: labels[kind], end_date: end, days_left: days,
+        level: days < 0 ? 'overdue' : (days <= 7 ? 'week' : 'month'),
+        source: 'tanggal akhir ' + labels[kind] + ' tercatat di proyek' +
+          (by ? ' oleh ' + by : '') + (at ? ' pada ' + at : ''),
+        developer_only: true, client_message: false
+      });
+    });
+  });
+  return out.sort(function (a, b) {
+    return a.days_left - b.days_left ||
+      String(a.project_id).localeCompare(String(b.project_id));
+  });
+}
+function listAllProjectsForNotifications_() {
+  const ss = getPortalSpreadsheet_();
+  const sheet = ss.getSheetByName(PORTAL_SHEETS.PROJECTS);
+  if (!sheet || sheet.getLastRow() < 2) return [];
+  const blueprints = getAllBlueprints_();
+  const col = getHeaderColMap_(sheet, HEADERS_PROJECTS);
+  const rows = sheet.getDataRange().getValues();
+  const out = [];
+  for (let i = 1; i < rows.length; i++) {
+    const pid = asString_(rows[i][colIdx_(col, 'project_id', COL_AH_PROJECTS.PROJECT_ID)]).trim();
+    if (!pid) continue;
+    const bpId = asString_(rows[i][colIdx_(col, 'blueprint_id', COL_AH_PROJECTS.BLUEPRINT_ID)]).trim();
+    let bp = blueprints[0] || getDefaultBlueprintsSeed_()[0];
+    for (let b = 0; b < blueprints.length; b++) {
+      if (blueprints[b].blueprint_id === normalizeBlueprintId_(bpId)) { bp = blueprints[b]; break; }
+    }
+    out.push(mapProjectRow_(rows[i], i + 1, col, bp));
+  }
+  return out;
+}
+// Rangkuman pagi/sore: antrean Menunggu Lo diringkas dari kiriman
+// menunggu tinjauan, bukti bayar menunggu verifikasi, pengingat
+// perpanjangan, dan notifikasi langsung belum dibaca. Sore hanya
+// bila berubah sejak pagi (sidik jari) atau menunggu >1 hari; mode
+// libur menahan non-mendesak. Khusus developer, tanpa kirim klien.
+function buildNotificationSummary_(period, morningFingerprint, preloaded) {
+  const settings = (preloaded && preloaded.settings) || getSettingsMap_();
+  const holiday = holidayModeState_(settings);
+  const projects = (preloaded && preloaded.projects) || listAllProjectsForNotifications_();
+  const renewal = evaluateRenewalReminders_(projects);
+  const events = getDeveloperNotifications_(settings);
+  const queue = [];
+  projects.forEach(function (proj) {
+    const review = proj.review_status || {};
+    Object.keys(review).forEach(function (page) {
+      if (review[page] && review[page].status === 'PENDING_REVIEW') {
+        queue.push({ code: 'review_pending', project_id: proj.project_id,
+          kind: page, since: review[page].reviewed_at || proj.updated_at || '' });
+      }
+    });
+  });
+  ((preloaded && preloaded.invoices) || getInvoicesForProject_('*', true, false)).forEach(function (inv) {
+    if (inv && String(inv.status || '').toUpperCase() === 'VERIFYING') {
+      queue.push({ code: 'payment_proof_review', project_id: inv.project_id,
+        invoice_no: inv.invoice_no, since: inv.updated_at || inv.created_at || '' });
+    }
+  });
+  const fingerprint = queue.map(function (q) {
+    return q.code + ':' + q.project_id + ':' + (q.invoice_no || q.kind || '');
+  }).concat(renewal.map(function (r) {
+    return 'renewal:' + r.project_id + ':' + r.kind + ':' + r.end_date;
+  })).sort().join('|');
+  const nowMs = Date.now();
+  const waitingOverDay = queue.some(function (q) {
+    const t = q.since ? Date.parse(String(q.since).replace(' ', 'T')) : NaN;
+    return isFinite(t) && (nowMs - t) > 86400000;
+  });
+  const per = period === 'evening' ? 'evening' : 'morning';
+  let send = queue.length > 0 || renewal.length > 0;
+  let reason = send ? 'waiting_items' : 'nothing_waiting';
+  if (per === 'evening' && send) {
+    const changed = asString_(morningFingerprint || '') !== fingerprint;
+    if (!changed && !waitingOverDay) { send = false; reason = 'unchanged_since_morning'; }
+    else reason = changed ? 'changed_since_morning' : 'waiting_over_a_day';
+  }
+  const held = Boolean(holiday.active) && send;
+  if (held) { send = false; reason = 'holiday_hold'; }
+  return {
+    period: per, send: send, held: held, reason: reason,
+    fingerprint: fingerprint, queue: queue, renewal: renewal,
+    waiting_count: queue.length, renewal_count: renewal.length,
+    waiting_over_day: waitingOverDay, holiday: holiday,
+    urgent_events: events.filter(function (e) {
+      return e.immediate && !e.read_at &&
+        (!holiday.active || holiday.urgent_immediate);
+    }),
+    held_events: events.filter(function (e) {
+      return e.immediate && !e.read_at && holiday.active &&
+        !holiday.urgent_immediate;
+    }),
+    developer_only: true, client_message: false,
+    delivery: 'existing_whatsapp_reporting'
+  };
+}
+function handleAdminGetNotifications_(body) {
+  if (!verifyAdminToken_(body.adminToken)) {
+    return errOut_('AUTH_EXPIRED', 'Sesi pengembang telah berakhir. Silakan masuk ulang.', { authExpired: true });
+  }
+  const settings = getSettingsMap_();
+  return {
+    ok: true, backend_version: BACKEND_VERSION, backend_rev: BACKEND_REVISION,
+    notifications: getDeveloperNotifications_(settings).slice().reverse(),
+    holiday: holidayModeState_(settings),
+    summary_morning: buildNotificationSummary_('morning', ''),
+    summary_evening: buildNotificationSummary_('evening',
+      asString_(body.morningFingerprint || ''))
+  };
+}
+function handleAdminAckNotification_(body) {
+  if (!verifyAdminToken_(body.adminToken)) {
+    return errOut_('AUTH_EXPIRED', 'Sesi pengembang telah berakhir. Silakan masuk ulang.', { authExpired: true });
+  }
+  const id = asString_(body.notificationId || body.id || '').trim();
+  if (!id) return errOut_('VALIDATION', 'ID notifikasi wajib diisi.');
+  const settings = getSettingsMap_();
+  const list = getDeveloperNotifications_(settings);
+  let found = null;
+  list.forEach(function (e) {
+    if (e.id === id) { e.read_at = nowWib_(); e.ack_by = 'Sigit'; found = e; }
+  });
+  if (!found) return errOut_('NOT_FOUND', 'Notifikasi tidak ditemukan.');
+  const ss = getPortalSpreadsheet_();
+  const sheet = ensureSheet_(ss, PORTAL_SHEETS.SETTINGS, HEADERS_SETTINGS);
+  setSettingValuesBatch_(sheet, {
+    DEVELOPER_NOTIFICATIONS_JSON: JSON.stringify(list.slice(-100))
+  });
+  SpreadsheetApp.flush();
+  return { ok: true, backend_version: BACKEND_VERSION, notification: found };
+}
+function handleAdminSetHolidayMode_(body) {
+  if (!verifyAdminToken_(body.adminToken)) {
+    return errOut_('AUTH_EXPIRED', 'Sesi pengembang telah berakhir. Silakan masuk ulang.', { authExpired: true });
+  }
+  const until = asString_(body.until || '').trim();
+  if (until && !/^\d{4}-\d{2}-\d{2}$/.test(until)) {
+    return errOut_('VALIDATION', 'Tanggal akhir mode libur/sakit harus YYYY-MM-DD atau kosong untuk mematikan.');
+  }
+  const value = normalizeHolidayMode_({
+    until: until, hold_urgent: body.holdUrgent === true,
+    set_by: 'Sigit', set_at: nowWib_()
+  });
+  const ss = getPortalSpreadsheet_();
+  const sheet = ensureSheet_(ss, PORTAL_SHEETS.SETTINGS, HEADERS_SETTINGS);
+  setSettingValuesBatch_(sheet, { HOLIDAY_MODE_JSON: JSON.stringify(value) });
+  SpreadsheetApp.flush();
+  bumpSyncVersion_();
+  return { ok: true, backend_version: BACKEND_VERSION,
+    holiday: holidayModeState_(getSettingsMap_()) };
+}
+function handleAdminSetProjectLanguage_(body) {
+  if (!verifyAdminToken_(body.adminToken)) {
+    return errOut_('AUTH_EXPIRED', 'Sesi pengembang telah berakhir. Silakan masuk ulang.', { authExpired: true });
+  }
+  const projectId = normalizeProjectId_(body.projectId || '');
+  if (!projectId) return errOut_('VALIDATION', 'Kode proyek wajib diisi.');
+  const lang = normalizeProjectLanguage_(body.language || body.projectLanguage);
+  return writeProjectConfigField_(projectId, function (cfg) {
+    cfg.project_language = lang;
+    cfg.project_language_by = 'Sigit';
+    cfg.project_language_at = nowWib_();
+    return { project_language: lang };
+  });
+}
+function handleAdminAckRenewal_(body) {
+  if (!verifyAdminToken_(body.adminToken)) {
+    return errOut_('AUTH_EXPIRED', 'Sesi pengembang telah berakhir. Silakan masuk ulang.', { authExpired: true });
+  }
+  const projectId = normalizeProjectId_(body.projectId || '');
+  const kind = asString_(body.kind || '').trim().toLowerCase();
+  if (!projectId || ['warranty', 'domain', 'hosting'].indexOf(kind) === -1) {
+    return errOut_('VALIDATION', 'Proyek dan jenis perpanjangan (garansi/domain/hosting) wajib valid.');
+  }
+  return writeProjectConfigField_(projectId, function (cfg) {
+    const end = asString_(cfg[kind + '_end_date'] || '').trim();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(end)) {
+      return errOut_('VALIDATION', 'Tanggal akhir ' + kind + ' belum tercatat.');
+    }
+    cfg.renewal_ack = normalizeRenewalAck_(cfg.renewal_ack);
+    cfg.renewal_ack[kind] = { end_date: end, by: 'Sigit', at: nowWib_() };
+    return { renewal_ack: cfg.renewal_ack };
   });
 }
 
@@ -13936,6 +14294,11 @@ function doPost(e) {
     if (action === 'adminAdvanceStage') return jsonOut_(handleAdminAdvanceStage_(body));
     if (action === 'adminEvaluateStageGates') return jsonOut_(handleAdminEvaluateStageGates_(body));
     if (action === 'adminSetRenewalDates') return jsonOut_(handleAdminSetRenewalDates_(body));
+    if (action === 'adminGetNotifications') return jsonOut_(handleAdminGetNotifications_(body));
+    if (action === 'adminAckNotification') return jsonOut_(handleAdminAckNotification_(body));
+    if (action === 'adminSetHolidayMode') return jsonOut_(handleAdminSetHolidayMode_(body));
+    if (action === 'adminSetProjectLanguage') return jsonOut_(handleAdminSetProjectLanguage_(body));
+    if (action === 'adminAckRenewal') return jsonOut_(handleAdminAckRenewal_(body));
     if (action === 'adminUpdateProjectNote') return jsonOut_(handleAdminUpdateProjectNote_(body));
     if (action === 'adminDeleteProjectNote') return jsonOut_(handleAdminDeleteProjectNote_(body));
     if (action === 'adminSetProjectArchived') return jsonOut_(handleAdminSetProjectArchived_(body));

@@ -880,6 +880,14 @@
       global.AgencyHubApp.refreshDevPwaInstallUi();
     }
     U.setSyncBadge(Api.HubState.isLiveApi ? 'sync.connected' : 'sync.local', Api.HubState.isLiveApi ? 'sync-live' : 'sync-local');
+    try {
+      const qs = new URLSearchParams(global.location ? global.location.search : '');
+      const deepProject = String(qs.get('project') || '').trim().toUpperCase();
+      if (deepProject) devExplicitProjectId = deepProject;
+      if (String(qs.get('tab') || '').toLowerCase() === 'kerja') {
+        Api.HubState.activeDevTab = 'dev-kerja';
+      }
+    } catch (e) { }
     switchDevTab(Api.HubState.activeDevTab || 'dev-kerja');
     startDevAutoSync();
   }
@@ -2893,7 +2901,7 @@
     // Metadata dokumen terbaru selalu dari overview agar status tidak basi.
     cfg.generated_documents = (proj.project_config && proj.project_config.generated_documents) || cfg.generated_documents || [];
     return {
-      en: isEn(),
+      en: U.projectLanguageOf(proj) === 'en',
       agency_name: p.agency_name || s.AGENCY_NAME || C.DEFAULT_AGENCY_NAME,
       agency_tagline: p.agency_tagline || s.AGENCY_TAGLINE || '',
       document_about_id: p.document_about_id || s.DOCUMENT_ABOUT_ID || '',
@@ -3198,6 +3206,114 @@
         U.escapeHtml(en ? 'Fill End Dates' : 'Isi Tanggal Akhir') + '</button>';
     }
     return '';
+  }
+
+  /* Fase 5 developer: notifikasi langsung + rangkuman pagi/sore,
+     pengingat perpanjangan, mode libur/sakit, bahasa per proyek.
+     Khusus developer; pengiriman ke Sigit lewat laporan WhatsApp
+     Muse yang sudah disetujui, tidak ada pesan otomatis ke klien. */
+  function kerjaPhase5SectionHtml(proj) {
+    const en = isEn();
+    const ov = Api.HubState.adminOverview || {};
+    const notifs = (ov.developer_notifications || [])
+      .filter(n => !n.project_id || n.project_id === proj.project_id)
+      .slice(0, 8);
+    const holiday = ov.holiday_mode || { active: false, until: '' };
+    const summary = ov.notification_summary || {};
+    const renewal = (ov.renewal_reminders || [])
+      .filter(r => r.project_id === proj.project_id);
+    const lang = U.projectLanguageOf(proj);
+    const notifRows = notifs.length ? notifs.map(n =>
+      '<li class="kerja-item"><span class="kerja-item-text">' +
+      '<strong>' + U.escapeHtml(n.type === 'signature_received'
+        ? (en ? 'Signature received' : 'Tanda tangan masuk')
+        : (en ? 'Payment received' : 'Pembayaran cair')) + '</strong> · ' +
+      U.escapeHtml(n.at || '') + (n.held
+        ? ' <span class="badge badge-neutral">' +
+          U.escapeHtml(en ? 'held (holiday)' : 'ditahan (libur)') + '</span>' : '') +
+      '<br><span class="hint">' + U.escapeHtml(n.next_step_id || '') + '</span></span>' +
+      '<span class="kerja-item-actions">' +
+      '<a class="btn btn-sm btn-primary" href="' + U.escapeHtml(n.preview_link || '?developer=1&tab=kerja') + '">' +
+      U.escapeHtml(en ? 'Open preview queue' : 'Buka antrean pratinjau') + '</a>' +
+      (n.read_at ? '<span class="badge badge-ok">' +
+          U.escapeHtml(en ? 'read' : 'sudah dibaca') + '</span>'
+        : '<button type="button" class="btn btn-sm" data-kerja-notif-ack="' +
+          U.escapeHtml(n.id) + '">' +
+          U.escapeHtml(en ? 'Mark read' : 'Tandai dibaca') + '</button>') +
+      '</span></li>').join('')
+      : '<li class="kerja-item"><span class="kerja-item-text hint">' +
+        U.escapeHtml(en
+          ? 'No signature/payment notifications yet for this project.'
+          : 'Belum ada notifikasi tanda tangan/pembayaran untuk proyek ini.') +
+        '</span></li>';
+    const renewalRows = renewal.map(r =>
+      '<li class="kerja-item"><span class="kerja-item-text">' +
+      U.escapeHtml((en ? 'Renewal: ' : 'Perpanjangan: ') + r.label_id +
+        ' · ' + r.end_date + ' · ' + r.source) + '</span>' +
+      '<span class="kerja-item-actions"><button type="button" class="btn btn-sm" ' +
+      'data-kerja-renewal-ack="' + U.escapeHtml(r.kind) + '">' +
+      U.escapeHtml(en ? 'Handled' : 'Sudah ditindaklanjuti') +
+      '</button></span></li>').join('');
+    return '<section class="kerja-section" id="siap-pratinjau" aria-label="Notifikasi">' +
+      '<h2 class="kerja-h2">' + U.escapeHtml(en
+        ? 'Notifications, Holiday Mode & Project Language (developer only)'
+        : 'Notifikasi, Mode Libur & Bahasa Proyek (khusus developer)') + '</h2>' +
+      '<p class="hint kerja-muted">' + U.escapeHtml(en
+        ? 'Signature + payment events are recorded immediately with the next step and preview link; delivery to you follows the approved WhatsApp reporting. Morning summary: ' +
+          (summary.waiting_count || 0) + ' waiting, ' + (summary.renewal_count || 0) +
+          ' renewal reminder(s). Evening summary only when changed or waiting over a day.'
+        : 'Peristiwa tanda tangan + pembayaran tercatat langsung dengan langkah berikutnya dan tautan pratinjau; pengiriman ke lo mengikuti laporan WhatsApp yang sudah disetujui. Rangkuman pagi: ' +
+          (summary.waiting_count || 0) + ' menunggu, ' + (summary.renewal_count || 0) +
+          ' pengingat perpanjangan. Rangkuman sore hanya bila berubah atau menunggu lebih dari sehari.') +
+      '</p><ul class="kerja-list">' + notifRows + renewalRows + '</ul>' +
+      '<div class="kerja-dec-form" style="margin-top:10px;">' +
+        '<div class="field"><label for="kerja-project-language">' +
+          U.escapeHtml(en ? 'Project language (portal + documents)' : 'Bahasa proyek (portal + dokumen)') +
+          '</label><select id="kerja-project-language">' +
+          '<option value="id"' + (lang === 'id' ? ' selected' : '') + '>Bahasa Indonesia</option>' +
+          '<option value="en"' + (lang === 'en' ? ' selected' : '') + '>English</option>' +
+          '</select></div>' +
+        '<div class="field"><label for="kerja-holiday-until">' +
+          U.escapeHtml(en ? 'Holiday/sick mode until' : 'Mode libur/sakit sampai') +
+          '</label><input type="date" id="kerja-holiday-until" value="' +
+          U.escapeHtml(holiday.until || '') + '">' +
+          '<label class="kerja-renewal-na"><input type="checkbox" id="kerja-holiday-hold-urgent"' +
+          (holiday.hold_urgent ? ' checked' : '') + '> ' +
+          U.escapeHtml(en ? 'Also hold signature/payment alerts'
+            : 'Tahan juga notifikasi tanda tangan/pembayaran') + '</label>' +
+          (holiday.active ? '<p class="hint kerja-muted">' + U.escapeHtml(
+            (en ? 'Active until ' : 'Aktif sampai ') + holiday.until +
+            (holiday.developer_reminder
+              ? (en ? ' — ends soon.' : ' — sebentar lagi berakhir.') : '.')) + '</p>' : '') +
+        '</div>' +
+        '<div class="kerja-dec-actions">' +
+          '<button type="button" class="btn btn-sm" id="btn-kerja-language-save">' +
+            U.escapeHtml(en ? 'Save Language' : 'Simpan Bahasa') + '</button>' +
+          '<button type="button" class="btn btn-sm" id="btn-kerja-holiday-save">' +
+            U.escapeHtml(en ? 'Save Holiday Mode' : 'Simpan Mode Libur') + '</button>' +
+          (holiday.until ? '<button type="button" class="btn btn-sm" id="btn-kerja-holiday-off">' +
+            U.escapeHtml(en ? 'Turn Off' : 'Matikan') + '</button>' : '') +
+        '</div></div></section>';
+  }
+
+  async function handleKerjaPhase5Action(btn, action, payload, okMsg) {
+    await U.withButtonLock(btn, isEn() ? 'Saving...' : 'Menyimpan...', async () => {
+      try {
+        const res = await Api.apiCall(action,
+          Object.assign({ adminToken: Api.getAdminToken() }, payload), 'POST');
+        if (checkAuthExpiredResponse(res)) return;
+        if (!res || !res.ok) {
+          U.showToast((res && res.error) ? res.error
+            : (isEn() ? 'Failed to save.' : 'Gagal menyimpan.'));
+          return;
+        }
+        await loadAdminOverview({ preserveForms: true });
+        renderDevKerja();
+        U.showToast(okMsg);
+      } catch (err) {
+        U.showToast((isEn() ? 'Connection issue: ' : 'Kendala koneksi: ') + err.message);
+      }
+    });
   }
 
   function renderDevKerja() {
@@ -3517,6 +3633,7 @@
         U.escapeHtml(en ? 'Waiting on Client' : 'Menunggu Klien') +
         ' <span class="badge badge-neutral">' + q.client_count + '</span></h2>' +
         clientList + '</section>' +
+      kerjaPhase5SectionHtml(proj) +
       '<section class="kerja-section"><h2 class="kerja-h2">' +
         U.escapeHtml(en ? 'Stages & Work Links' : 'Tahapan & Tautan Kerja') + '</h2>' +
         '<ul class="kerja-list">' + stageRows + '</ul>' + advanceHtml +
@@ -6170,6 +6287,46 @@
       if (e.target.closest('#btn-kerja-preview-client')) { previewAsClient(); return; }
       const kerjaWarrantyBtn = e.target.closest('#btn-kerja-warranty-save');
       if (kerjaWarrantyBtn) { handleKerjaWarrantySave(kerjaWarrantyBtn); return; }
+      const kerjaNotifAck = e.target.closest('[data-kerja-notif-ack]');
+      if (kerjaNotifAck) {
+        handleKerjaPhase5Action(kerjaNotifAck, 'adminAckNotification',
+          { notificationId: kerjaNotifAck.getAttribute('data-kerja-notif-ack') },
+          isEn() ? 'Notification marked read.' : 'Notifikasi ditandai dibaca.');
+        return;
+      }
+      const kerjaRenewalAck = e.target.closest('[data-kerja-renewal-ack]');
+      if (kerjaRenewalAck) {
+        const projAck = selectedDevProject();
+        handleKerjaPhase5Action(kerjaRenewalAck, 'adminAckRenewal',
+          { projectId: projAck && projAck.project_id,
+            kind: kerjaRenewalAck.getAttribute('data-kerja-renewal-ack') },
+          isEn() ? 'Renewal marked handled.' : 'Perpanjangan ditandai ditindaklanjuti.');
+        return;
+      }
+      if (e.target.closest('#btn-kerja-language-save')) {
+        const projLang = selectedDevProject();
+        const selLang = document.getElementById('kerja-project-language');
+        handleKerjaPhase5Action(e.target.closest('#btn-kerja-language-save'),
+          'adminSetProjectLanguage',
+          { projectId: projLang && projLang.project_id,
+            language: selLang ? selLang.value : 'id' },
+          isEn() ? 'Project language saved.' : 'Bahasa proyek tersimpan.');
+        return;
+      }
+      if (e.target.closest('#btn-kerja-holiday-save') ||
+          e.target.closest('#btn-kerja-holiday-off')) {
+        const off = Boolean(e.target.closest('#btn-kerja-holiday-off'));
+        const untilEl = document.getElementById('kerja-holiday-until');
+        const holdEl = document.getElementById('kerja-holiday-hold-urgent');
+        handleKerjaPhase5Action(
+          e.target.closest('#btn-kerja-holiday-save') ||
+            e.target.closest('#btn-kerja-holiday-off'),
+          'adminSetHolidayMode',
+          { until: off ? '' : (untilEl ? untilEl.value : ''),
+            holdUrgent: Boolean(holdEl && holdEl.checked) },
+          isEn() ? 'Holiday mode saved.' : 'Mode libur tersimpan.');
+        return;
+      }
       const kerjaRenewalBtn = e.target.closest('#btn-kerja-renewal-save');
       if (kerjaRenewalBtn) { handleKerjaRenewalSave(kerjaRenewalBtn); return; }
       const kerjaAdvanceBtn = e.target.closest('#btn-kerja-stage-advance');
@@ -6974,7 +7131,8 @@
               project_id: document.getElementById('conv-lead-custom-pid').value.trim().toUpperCase(),
               blueprint_id: targetBpId,
               package_price: document.getElementById('conv-lead-price').value.trim(),
-              active_pages: C.activePagesForBlueprint(targetBpId)
+              active_pages: C.activePagesForBlueprint(targetBpId),
+              project_language: U.normalizeProjectLanguage((document.getElementById('conv-lead-language') || {}).value)
             }
           }, 'POST');
           if (checkAuthExpiredResponse(res)) return;
@@ -7574,6 +7732,7 @@
                 payment_terms: U.getDefaultPaymentTerms(isEn() ? 'en' : 'id'),
                 price_agreed: false
               },
+              project_config: { project_language: U.normalizeProjectLanguage((document.getElementById('adm-new-project-language') || {}).value) },
               milestones: { urls: {}, phases: C.milestonesForBlueprint(bp.blueprint_id) }
             }
           }, 'POST');

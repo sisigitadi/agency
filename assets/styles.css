@@ -4386,3 +4386,49 @@ input:disabled, select:disabled, textarea:disabled {
   .kerja-advance .btn { flex: 1 1 140px; justify-content: center; text-align: center; }
   .kerja-check .btn { flex: 1 1 130px; justify-content: center; text-align: center; }
 }
+
+/* Fase 5 portal simple: beranda tiga hal + peta perjalanan.
+   Mode terang, mobile ~390px tanpa geser menyamping. */
+.portal-home { margin-bottom: 18px; min-width: 0; }
+.portal-home-grid {
+  display: grid; gap: 12px; min-width: 0;
+  grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr));
+}
+.portal-home-card {
+  border: 1px solid var(--line, #E3D9C6); border-radius: 12px;
+  background: #FFFDF6; padding: 14px; min-width: 0; overflow-wrap: anywhere;
+}
+.portal-home-action { border-color: #F59E0B; background: #FFFBEB; }
+.portal-home-label {
+  font-size: 12px; font-weight: 700; letter-spacing: .04em;
+  text-transform: uppercase; color: #6B5D43; margin-bottom: 8px;
+}
+.portal-home-title { display: block; font-size: 17px; margin-bottom: 6px; overflow-wrap: anywhere; }
+.portal-home-action-row {
+  display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
+  justify-content: space-between; padding: 6px 0; min-width: 0;
+}
+.portal-home-action-row .btn { min-height: 44px; }
+.portal-journey { margin-top: 14px; min-width: 0; }
+.portal-journey-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.portal-journey-item {
+  display: flex; flex-wrap: wrap; gap: 8px 10px; align-items: center;
+  border: 1px solid var(--line, #E3D9C6); border-radius: 10px;
+  padding: 10px 12px; background: #FFFDF6; min-width: 0;
+}
+.portal-journey-item.is-locked { opacity: .55; background: #F7F2E7; }
+.portal-journey-item.is-current { border-color: #F59E0B; background: #FFFBEB; }
+.portal-journey-dot {
+  flex: 0 0 auto; width: 12px; height: 12px; border-radius: 50%;
+  border: 2px solid #B8A888; background: #fff;
+}
+.portal-journey-item.is-done .portal-journey-dot { background: #2E7D32; border-color: #2E7D32; }
+.portal-journey-item.is-current .portal-journey-dot { background: #F59E0B; border-color: #F59E0B; }
+.portal-journey-text { flex: 1 1 200px; min-width: 0; overflow-wrap: anywhere; }
+.portal-journey-item .btn { min-height: 44px; }
+@media (max-width: 520px) {
+  .portal-home-grid { grid-template-columns: 1fr; }
+  .portal-journey-item .btn, .portal-home-action-row .btn {
+    flex: 1 1 130px; justify-content: center; text-align: center;
+  }
+}

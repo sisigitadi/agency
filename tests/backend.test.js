@@ -4038,7 +4038,7 @@ test('95. QA-06 Stage 0 attachment cache prevents cross-caller file hijacking on
   // invite session + PINV2 storage. Brief forwarding asserted above stays.
   const sha = (x) => crypto.createHash('sha256').update(String(x), 'utf8').digest('hex');
   assert(backendGs.includes('const DEFAULT_CLIENT_SESSION_MAX_HOURS = 12'), 'session hours default 12, editable in settings');
-  assert(backendGs.includes("const BACKEND_REVISION = '2026-12-20-r131'"));
+  assert(backendGs.includes("const BACKEND_REVISION = '2026-12-20-r132'"));
   const devWsSrc = fs.readFileSync(path.join(ROOT, 'assets/js/dev-workspace.js'), 'utf8');
   const clientPortalSrc = fs.readFileSync(path.join(ROOT, 'assets/js/client-portal.js'), 'utf8');
   assert(devWsSrc.includes('Serahkan Semua Dokumen') || devWsSrc.includes('dev.handover_btn'), 'handover dev button wired');
@@ -5400,7 +5400,7 @@ test('95. QA-06 Stage 0 attachment cache prevents cross-caller file hijacking on
     assert(idxKerja.includes('id="btn-return-kerja"'), 'tombol kembali dari panik ada');
     assert(idxKerja.includes('data-dev-tab="dev-leads"') && idxKerja.includes('data-dev-tab="dev-settings"'),
       'tab lama tidak dihapus');
-    assert(idxKerja.includes('20261220r174'), 'aset r174');
+    assert(idxKerja.includes('20261220r175'), 'aset r175');
     const devKerjaSrc = fs.readFileSync(path.join(ROOT, 'assets/js/dev-workspace.js'), 'utf8');
     assert(devKerjaSrc.includes('Menunggu Lo') && devKerjaSrc.includes('Menunggu Klien'), 'urutan antrean Kerja');
     assert(devKerjaSrc.includes('data-doc-invoice'), 'tombol PDF per invoice termin');
@@ -6377,7 +6377,7 @@ test('95. QA-06 Stage 0 attachment cache prevents cross-caller file hijacking on
 
     // Statis UI fase 3.
     const idx3 = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
-    assert(idx3.includes('20261220r174'), 'aset r174');
+    assert(idx3.includes('20261220r175'), 'aset r175');
     const dev3 = fs.readFileSync(path.join(ROOT, 'assets/js/dev-workspace.js'), 'utf8');
     ['btn-kerja-stage-advance', 'btn-kerja-stage-override', 'btn-kerja-stage-back',
      'kerja-override-reason', 'kerja-domain-end', 'kerja-hosting-end',
@@ -6875,6 +6875,225 @@ test('95. QA-06 Stage 0 attachment cache prevents cross-caller file hijacking on
     const css4 = fs.readFileSync(path.join(ROOT, 'assets', 'styles.css'), 'utf8');
     assert(css4.includes('.print-doc-terbilang') && css4.includes('counter(pages)'),
       'css terbilang + page numbers');
+    passed += 1;
+  }
+
+  {
+    // Fase 5 portal simple + notifikasi (r175/r132, rencana 7+8,
+    // uji penerimaan 7, 19, 20, 22, 27, 30).
+    const noop5 = () => {};
+    const ls5 = {};
+    const win5 = {
+      location: { search: '?api=mock', href: 'http://127.0.0.1/?api=mock', origin: 'http://127.0.0.1', pathname: '/' },
+      addEventListener: noop5, dispatchEvent: noop5, navigator: { language: 'id-ID' },
+      sessionStorage: { getItem: k => ls5[k] || null, setItem: (k, v) => { ls5[k] = String(v); }, removeItem: k => { delete ls5[k]; } },
+      localStorage: { getItem: k => ls5[k] || null, setItem: (k, v) => { ls5[k] = String(v); }, removeItem: k => { delete ls5[k]; } },
+      URL, URLSearchParams
+    };
+    win5.window = win5;
+    win5.document = { documentElement: { lang: 'id' }, getElementById: () => null,
+      querySelector: () => null, querySelectorAll: () => [], addEventListener: noop5,
+      createElement: () => ({ classList: { add: noop5, remove: noop5, toggle: noop5 }, setAttribute: noop5, style: {} }) };
+    const sb5 = vm.createContext({ window: win5, document: win5.document, navigator: win5.navigator,
+      sessionStorage: win5.sessionStorage, localStorage: win5.localStorage,
+      URL, URLSearchParams, AbortController, TextEncoder,
+      CustomEvent: function (t, o) { this.type = t; this.detail = o && o.detail; },
+      console, setTimeout, clearTimeout, crypto: require('crypto').webcrypto });
+    ['config.js', 'currency.js', 'i18n.js', 'ui-utils.js', 'api.js'].forEach((fname) => {
+      vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'assets', 'js', fname), 'utf8'), sb5, { filename: fname });
+    });
+    const U5 = sb5.window.AgencyHubUtils;
+    const Mock5 = sb5.window.AgencyHubApi;
+
+    // Uji 22: prioritas link portal tindakan > progres > final.
+    const landA5 = U5.resolvePortalLanding({ actionPages: ['bast'], allDone: true, currentPage: 'uat' });
+    assert.strictEqual(landA5.page, 'bast', 'landing action first');
+    assert.strictEqual(landA5.reason, 'action');
+    const landP5 = U5.resolvePortalLanding({ actionPages: [], currentPage: 'data', latestPage: 'proposal' });
+    assert.strictEqual(landP5.page, 'data', 'landing running progress');
+    const landF5 = U5.resolvePortalLanding({ actionPages: [], allDone: true, currentPage: 'bast' });
+    assert.strictEqual(landF5.page, 'dokumen', 'landing final summary');
+    assert.strictEqual(landF5.reason, 'final');
+    // Uji 7: peta perjalanan selesai/sekarang/terkunci + alasan.
+    const journey5 = U5.buildJourneyMap([
+      { key: 'proposal', title: 'Proposal', done: true },
+      { key: 'invoice', title: 'Tagihan', current: true },
+      { key: 'golive', title: 'Go-Live' },
+      { key: 'bast', title: 'Serah Terima' }
+    ], { unpaid: true });
+    assert.deepStrictEqual(Array.from(journey5.map(x => x.state)),
+      ['done', 'current', 'locked', 'locked'], 'journey states');
+    assert.strictEqual(journey5[3].reason_id, 'Menunggu pelunasan', 'journey locked reason');
+    // Uji 20: bahasa per proyek, bawaan ID, glosarium berpasangan.
+    assert.strictEqual(U5.projectLanguageOf({ project_config: {} }), 'id', 'default ID');
+    assert.strictEqual(U5.projectLanguageOf({ project_config: { project_language: 'en' } }), 'en');
+    assert.strictEqual(U5.portalTerm('documents', true), 'Documents');
+    assert.strictEqual(U5.portalTerm('documents', false), 'Dokumen');
+    // Uji 27: renewal sebulan/7 hari, N/A dihormati, ack menghentikan,
+    // khusus developer tanpa pesan klien.
+    const inDays = n => new Date(Date.now() + n * 86400000).toISOString().slice(0, 10);
+    const rem5 = U5.evaluateRenewalReminders([{
+      project_id: 'PRJ-T5', client_name: 'Tes',
+      project_config: { domain_end_date: inDays(20), hosting_end_date: '',
+        warranty_end_date: inDays(5),
+        renewal_na: { hosting: { by: 'Sigit', at: '2026-12-20' } },
+        renewal_updated_by: 'Sigit', renewal_updated_at: '2026-12-20' }
+    }]);
+    assert.strictEqual(rem5.length, 2, 'renewal month+week, NA skipped');
+    assert.strictEqual(rem5[0].level, 'week');
+    assert(rem5.every(r => r.developer_only && r.client_message === false && r.source.includes('Sigit')),
+      'renewal developer only with source');
+    const remAck5 = U5.evaluateRenewalReminders([{
+      project_id: 'PRJ-T5',
+      project_config: { domain_end_date: inDays(20),
+        renewal_ack: { domain: { end_date: inDays(20), by: 'Sigit', at: 'x' } } }
+    }]);
+    assert.strictEqual(remAck5.length, 0, 'renewal ack stops reminder');
+    const queue5 = U5.evaluateWorkQueue({
+      project: { project_id: 'PRJ-T5', project_config: {
+        domain_end_date: inDays(10), generated_documents: [] },
+        milestones: { phases: [] }, review_status: {} },
+      invoices: [], submissions: [] });
+    assert(queue5.dev.some(x => x.code === 'renewal_domain_reminder'),
+      'renewal surfaces in Menunggu Lo');
+    // Uji 19: notifikasi langsung + rangkuman sore diam bila tak berubah.
+    const ev5 = U5.notificationEventModel('payment_received',
+      { project_id: 'PRJ-T5', client_name: 'Tes' }, { invoice_no: 'INV-5' });
+    assert(ev5.immediate && ev5.next_step_id.includes('kwitansi') &&
+      ev5.preview_link.includes('tab=kerja') && ev5.preview_link.includes('PRJ-T5'),
+      'payment event next step + preview link');
+    const morning5 = U5.evaluateNotificationSummary({
+      period: 'morning', queue: [{ code: 'review_pending', project_id: 'PRJ-T5', kind: 'uat' }] });
+    assert.strictEqual(morning5.send, true, 'morning summary sends');
+    const eveningSame5 = U5.evaluateNotificationSummary({
+      period: 'evening', queue: [{ code: 'review_pending', project_id: 'PRJ-T5', kind: 'uat' }],
+      morningFingerprint: morning5.fingerprint });
+    assert.strictEqual(eveningSame5.send, false, 'evening silent when unchanged');
+    const eveningOld5 = U5.evaluateNotificationSummary({
+      period: 'evening',
+      queue: [{ code: 'review_pending', project_id: 'PRJ-T5', kind: 'uat',
+        since: new Date(Date.now() - 2 * 86400000).toISOString() }],
+      morningFingerprint: morning5.fingerprint });
+    assert.strictEqual(eveningOld5.send, true, 'evening sends when waiting >1 day');
+    // Uji 30: mode libur jujur, non-mendesak ditahan, urgensi tetap
+    // langsung secara bawaan, berakhir otomatis.
+    const hol5 = U5.holidayModeState({ until: inDays(3) });
+    assert(hol5.active && hol5.hold_non_urgent && hol5.urgent_immediate &&
+      hol5.notice_id.includes('Portal dan pembayaran tetap bisa dilakukan'),
+      'holiday notice + urgent immediate');
+    assert.strictEqual(U5.holidayModeState({ until: inDays(-1) }).active, false,
+      'holiday auto-expires');
+    const held5 = U5.evaluateNotificationSummary({
+      period: 'morning', queue: [{ code: 'x', project_id: 'PRJ-T5' }],
+      holiday: hol5, events: [ev5] });
+    assert(held5.held && !held5.send && held5.urgent_events.length === 1,
+      'holiday holds summary, urgent still immediate');
+
+    // Backend: bahasa proyek, holiday, notifikasi pembayaran cair.
+    const ov5 = callPost({ action: 'adminGetOverview', adminToken });
+    assert.strictEqual(ov5.ok, true, JSON.stringify(ov5).slice(0, 200));
+    assert(Array.isArray(ov5.developer_notifications) && ov5.holiday_mode &&
+      Array.isArray(ov5.renewal_reminders) && ov5.notification_summary,
+      'overview phase5 fields');
+    const proj5 = (ov5.projects || [])[0];
+    assert(proj5, 'backend project exists');
+    const lang5 = callPost({ action: 'adminSetProjectLanguage', adminToken,
+      projectId: proj5.project_id, language: 'en' });
+    assert.strictEqual(lang5.project_language, 'en', 'backend set language EN');
+    const langBack5 = callPost({ action: 'adminSetProjectLanguage', adminToken,
+      projectId: proj5.project_id, language: 'id' });
+    assert.strictEqual(langBack5.project_language, 'id', 'backend language restored ID');
+    const holSet5 = callPost({ action: 'adminSetHolidayMode', adminToken,
+      until: inDays(2), holdUrgent: false });
+    assert(holSet5.holiday.active && holSet5.holiday.urgent_immediate,
+      'backend holiday active');
+    const holOff5 = callPost({ action: 'adminSetHolidayMode', adminToken, until: '' });
+    assert.strictEqual(holOff5.holiday.active, false, 'backend holiday off');
+    const inv5 = callPost({ action: 'adminSaveInvoice', adminToken, invoice: {
+      project_id: proj5.project_id, title: 'Fase 5 tes notifikasi',
+      items: [{ description: 'Tes', qty: 1, unit_price: 1000 }],
+      status: 'UNPAID' } });
+    assert.strictEqual(inv5.ok, true, JSON.stringify(inv5).slice(0, 200));
+    const paid5 = callPost({ action: 'adminSaveInvoice', adminToken, invoice: {
+      project_id: proj5.project_id, invoice_no: inv5.invoice_no,
+      title: 'Fase 5 tes notifikasi',
+      items: [{ description: 'Tes', qty: 1, unit_price: 1000 }],
+      status: 'PAID' } });
+    assert.strictEqual(paid5.ok, true, JSON.stringify(paid5).slice(0, 200));
+    const notif5 = callPost({ action: 'adminGetNotifications', adminToken });
+    const payEv5 = (notif5.notifications || []).find(n =>
+      n.type === 'payment_received' && n.invoice_no === inv5.invoice_no);
+    assert(payEv5 && payEv5.next_step_id.includes('kwitansi') &&
+      payEv5.preview_link.includes('tab=kerja'),
+      'backend payment notification recorded');
+    const ack5 = callPost({ action: 'adminAckNotification', adminToken,
+      notificationId: payEv5.id });
+    assert(ack5.ok && ack5.notification.read_at, 'backend notification ack');
+
+    // Mock paritas: proyek EN, portal bahasa EN + holiday, pembayaran.
+    const setup5 = await Mock5.apiCall('adminSetupPassword',
+      { password: 'AdminMockPassword95', agencyName: 'Studio Test' }, 'POST');
+    const aTok5 = setup5.adminToken;
+    await Mock5.apiCall('adminSaveProject', { adminToken: aTok5, project: {
+      project_id: 'PRJ-M-P5', client_name: 'Mock Phase Five',
+      blueprint_id: 'COMPANY_PROFILE', access_pin: '654321',
+      commercial: { package_price: 'Rp 2.000.000' },
+      active_pages: { kickoff: true, proposal: true, invoice: true, data: true },
+      project_config: { project_language: 'en',
+        domain_end_date: inDays(15), renewal_updated_by: 'Sigit' }
+    } }, 'POST');
+    await Mock5.apiCall('adminSetHolidayMode',
+      { adminToken: aTok5, until: inDays(2) }, 'POST');
+    const cli5 = await Mock5.apiCall('verifyClientPin',
+      { accessToken: 'mock-phase-five', clientPin: '654321', includePortal: true }, 'POST');
+    assert.strictEqual(cli5.ok, true, JSON.stringify(cli5).slice(0, 200));
+    assert.strictEqual(cli5.portal.project_language, 'en', 'mock portal EN');
+    assert(cli5.portal.holiday_mode.active &&
+      cli5.portal.holiday_mode.notice_en.includes('portal and payments still work'),
+      'mock portal holiday notice EN');
+    assert(!cli5.portal.project_config.renewal_ack, 'mock dev fields filtered');
+    const mInv5 = await Mock5.apiCall('adminSaveInvoice', { adminToken: aTok5,
+      invoice: { project_id: 'PRJ-M-P5', title: 'Phase five',
+        items: [{ description: 'Tes', qty: 1, unit_price: 1000 }],
+        status: 'PAID' } }, 'POST');
+    assert.strictEqual(mInv5.ok, true, JSON.stringify(mInv5).slice(0, 200));
+    const mNotif5 = await Mock5.apiCall('adminGetNotifications',
+      { adminToken: aTok5 }, 'POST');
+    assert((mNotif5.notifications || []).some(n =>
+      n.type === 'payment_received' && n.project_id === 'PRJ-M-P5'),
+      'mock payment notification');
+    assert(mNotif5.summary_morning.held === true,
+      'mock summary held during holiday');
+    const mOv5 = await Mock5.apiCall('adminGetOverview',
+      { adminToken: aTok5 }, 'POST');
+    assert((mOv5.renewal_reminders || []).some(r =>
+      r.project_id === 'PRJ-M-P5' && r.kind === 'domain'),
+      'mock renewal reminder in overview');
+    const mAck5 = await Mock5.apiCall('adminAckRenewal',
+      { adminToken: aTok5, projectId: 'PRJ-M-P5', kind: 'domain' }, 'POST');
+    assert.strictEqual(mAck5.ok, true, 'mock renewal ack');
+    await Mock5.apiCall('adminSetHolidayMode',
+      { adminToken: aTok5, until: '' }, 'POST');
+
+    // Statis UI portal simple + developer.
+    const portal5 = fs.readFileSync(path.join(ROOT, 'assets/js/client-portal.js'), 'utf8');
+    ['portal-home-wrap', 'your_action', 'renderPortalHome',
+     'portalLandingPage', 'applyProjectLanguage', 'renderHolidayBanner',
+     "'progres', 'dokumen', 'bantuan'", 'Tahap ini sudah selesai']
+      .forEach(needle => assert(portal5.includes(needle), 'portal UI: ' + needle));
+    const html5 = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+    ['page-dokumen', 'page-bantuan', 'portal-home-wrap',
+     'portal-holiday-banner', 'adm-new-project-language', 'conv-lead-language',
+     '20261220r175'].forEach(needle =>
+      assert(html5.includes(needle), 'html phase5: ' + needle));
+    const dev5b = fs.readFileSync(path.join(ROOT, 'assets/js/dev-workspace.js'), 'utf8');
+    ['kerjaPhase5SectionHtml', 'adminSetHolidayMode', 'adminSetProjectLanguage',
+     'data-kerja-notif-ack', 'data-kerja-renewal-ack',
+     'U.projectLanguageOf(proj)'].forEach(needle =>
+      assert(dev5b.includes(needle), 'dev UI phase5: ' + needle));
+    const css5 = fs.readFileSync(path.join(ROOT, 'assets/styles.css'), 'utf8');
+    assert(css5.includes('.portal-journey-item.is-locked') &&
+      css5.includes('@media (max-width: 520px)'), 'portal css mobile');
     passed += 1;
   }
 

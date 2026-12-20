@@ -1251,6 +1251,24 @@
       });
     }
 
+    // Fase 5 (rencana 8): pengingat perpanjangan garansi/domain/hosting
+    // masuk Menunggu Lo developer saja, 1 bulan sebelum berakhir lalu
+    // diulang lebih dekat (7 hari / lewat) bila belum ditindaklanjuti.
+    // N/A dihormati; tidak ada pesan otomatis ke klien.
+    evaluateRenewalReminders([proj], inp.today).forEach(rem => {
+      addDev('renewal_' + rem.kind + '_reminder',
+        'Pengingat perpanjangan: ' + rem.label_id + ' berakhir ' + rem.end_date +
+          ' (' + (rem.days_left < 0 ? 'sudah lewat ' + Math.abs(rem.days_left) + ' hari'
+            : rem.days_left === 0 ? 'hari ini' : rem.days_left + ' hari lagi') +
+          '). Sumber: ' + rem.source + '. Penawaran ke klien keputusan lo, tidak otomatis.',
+        'Renewal reminder: ' + rem.label_en + ' ends ' + rem.end_date +
+          ' (' + (rem.days_left < 0 ? Math.abs(rem.days_left) + ' day(s) overdue'
+            : rem.days_left === 0 ? 'today' : rem.days_left + ' day(s) left') +
+          '). Source: ' + rem.source + '. Offering renewal to the client is your call, never automatic.',
+        { action: 'renewal', renewal_kind: rem.kind, end_date: rem.end_date,
+          days_left: rem.days_left, renewal_level: rem.level });
+    });
+
     const gate = archived ? 'archived'
       : dev.length ? 'blocked_dev'
       : client.length ? 'waiting_client'
@@ -1263,6 +1281,250 @@
     };
   }
 
+
+  /* --- Fase 5 portal simple + notifikasi (r175, rencana 7 + 8) ---
+     Fungsi murni bersama UI/mock/tes; backend punya cerminnya.
+     Portal: tiga hal utama + peta perjalanan, link mendarat menurut
+     prioritas tindakan > progres berjalan/terakhir > ringkasan final.
+     Bahasa per proyek dipilih di awal (bawaan ID untuk proyek lama),
+     dokumen + portal hanya bahasa itu, glosarium ID/EN berpasangan.
+     Notifikasi hanya ke developer: tanda tangan + pembayaran cair
+     langsung dengan langkah berikutnya + tautan pratinjau; sisanya
+     rangkuman pagi/sore (sore hanya bila berubah / menunggu >1 hari).
+     Pengingat perpanjangan 1 bulan lalu 7 hari, N/A dihormati.
+     Mode libur/sakit: portal jujur tidak aktif sampai tanggalnya,
+     non-mendesak ditahan, tanda tangan/pembayaran tetap langsung
+     kecuali developer memilih menahannya juga; berakhir otomatis. */
+  const PORTAL_GLOSSARY = {
+    progress: ['Progres', 'Progress'],
+    documents: ['Dokumen', 'Documents'],
+    help: ['Bantuan', 'Help'],
+    current_stage: ['Tahap sekarang', 'Current stage'],
+    your_action: ['Yang perlu Anda lakukan', 'What you need to do'],
+    journey: ['Perjalanan proyek', 'Project journey'],
+    done: ['Selesai', 'Done'],
+    running: ['Sedang berjalan', 'In progress'],
+    locked: ['Belum dibuka', 'Not open yet'],
+    download: ['Unduh', 'Download'],
+    paid: ['Lunas', 'Paid'],
+    due_date: ['Jatuh tempo', 'Due date'],
+    sign: ['Tanda tangan', 'Sign'],
+    pay: ['Bayar', 'Pay'],
+    warranty_until: ['Garansi sampai', 'Warranty until'],
+    final_summary: ['Ringkasan & dokumen final', 'Final summary & documents'],
+    waiting_payment: ['Menunggu pelunasan', 'Waiting for final payment'],
+    waiting_previous: ['Menunggu tahap sebelumnya selesai', 'Waiting for the previous stage to finish'],
+    waiting_review: ['Menunggu peninjauan', 'Waiting for review']
+  };
+  function portalTerm(key, en) {
+    const pair = PORTAL_GLOSSARY[key];
+    return pair ? pair[en ? 1 : 0] : key;
+  }
+  function normalizeProjectLanguage(raw) {
+    return String(raw || '').trim().toLowerCase() === 'en' ? 'en' : 'id';
+  }
+  function projectLanguageOf(project) {
+    const p = project || {};
+    const cfg = p.project_config || {};
+    return normalizeProjectLanguage(
+      cfg.project_language || p.project_language || cfg.language || '');
+  }
+  // Prioritas link portal (keputusan 13): tindakan klien menunggu dulu,
+  // lalu progres berjalan/terakhir diperbarui, lalu ringkasan final.
+  function resolvePortalLanding(input) {
+    const inp = input || {};
+    const actions = (Array.isArray(inp.actionPages) ? inp.actionPages : [])
+      .filter(Boolean);
+    if (actions.length) return { page: actions[0], reason: 'action' };
+    if (inp.allDone) {
+      return { page: inp.documentsPage || 'dokumen', reason: 'final' };
+    }
+    const current = String(inp.currentPage || '').trim();
+    if (current) return { page: current, reason: 'progress' };
+    const latest = String(inp.latestPage || '').trim();
+    if (latest) return { page: latest, reason: 'progress' };
+    return { page: inp.progressPage || 'progres', reason: 'progress' };
+  }
+  // Peta perjalanan: selesai / sekarang / terkunci redup + alasan singkat.
+  function buildJourneyMap(stages, ctx) {
+    const list = Array.isArray(stages) ? stages : [];
+    const c = ctx || {};
+    let seenCurrent = false;
+    return list.map((st, idx) => {
+      const s = st || {};
+      let state = 'locked';
+      if (s.done) state = 'done';
+      else if (s.current && !seenCurrent) { state = 'current'; seenCurrent = true; }
+      else if (!seenCurrent && !list.slice(0, idx).some(x => x && !x.done)) {
+        state = 'current'; seenCurrent = true;
+      }
+      let reasonId = String(s.reason_id || s.reason || '').trim();
+      let reasonEn = String(s.reason_en || '').trim();
+      if (state === 'locked' && !reasonId) {
+        if (c.unpaid && ['golive', 'bast', 'handover'].indexOf(String(s.key || '')) !== -1) {
+          reasonId = portalTerm('waiting_payment', false);
+          reasonEn = portalTerm('waiting_payment', true);
+        } else if (s.active === false) {
+          reasonId = 'Dibuka setelah tahap berjalan selesai';
+          reasonEn = 'Opens after the current stage finishes';
+        } else {
+          reasonId = portalTerm('waiting_previous', false);
+          reasonEn = portalTerm('waiting_previous', true);
+        }
+      }
+      return {
+        key: String(s.key || ''), title: String(s.title || s.key || ''),
+        state, active: s.active !== false,
+        reason_id: state === 'locked' ? reasonId : '',
+        reason_en: state === 'locked' ? (reasonEn || reasonId) : ''
+      };
+    });
+  }
+  const RENEWAL_LABELS = {
+    warranty: ['garansi', 'warranty'],
+    domain: ['domain', 'domain'],
+    hosting: ['hosting', 'hosting']
+  };
+  function daysBetweenIso(fromIso, toIso) {
+    const a = Date.parse(String(fromIso || '').slice(0, 10) + 'T00:00:00Z');
+    const b = Date.parse(String(toIso || '').slice(0, 10) + 'T00:00:00Z');
+    if (!isFinite(a) || !isFinite(b)) return null;
+    return Math.round((b - a) / 86400000);
+  }
+  // Pengingat perpanjangan developer saja: <=30 hari (sebulan), diulang
+  // <=7 hari dan saat lewat, selama belum ditindaklanjuti (renewal_ack
+  // untuk tanggal berakhir yang sama). N/A dan tanggal kosong dilewati.
+  function evaluateRenewalReminders(projects, todayIso) {
+    const today = /^\d{4}-\d{2}-\d{2}$/.test(String(todayIso || '').trim())
+      ? String(todayIso).trim()
+      : new Date().toISOString().slice(0, 10);
+    const out = [];
+    (Array.isArray(projects) ? projects : []).forEach(proj => {
+      if (!proj) return;
+      const cfg = proj.project_config || {};
+      const na = normalizeRenewalNa(cfg.renewal_na, cfg);
+      const ack = (cfg.renewal_ack && typeof cfg.renewal_ack === 'object')
+        ? cfg.renewal_ack : {};
+      ['warranty', 'domain', 'hosting'].forEach(kind => {
+        if (na[kind]) return;
+        const end = String(cfg[kind + '_end_date'] || '').trim();
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(end)) return;
+        const days = daysBetweenIso(today, end);
+        if (days === null || days > 30) return;
+        const ackEntry = ack[kind];
+        if (ackEntry && String(ackEntry.end_date || '') === end) return;
+        const by = String(cfg.renewal_updated_by || cfg.warranty_updated_by || '').trim();
+        const at = String(cfg.renewal_updated_at || cfg.warranty_updated_at || '').trim();
+        out.push({
+          project_id: String(proj.project_id || ''),
+          project_name: String(proj.brand_name || proj.client_name || proj.project_id || ''),
+          kind, label_id: RENEWAL_LABELS[kind][0], label_en: RENEWAL_LABELS[kind][1],
+          end_date: end, days_left: days,
+          level: days < 0 ? 'overdue' : (days <= 7 ? 'week' : 'month'),
+          source: 'tanggal akhir ' + RENEWAL_LABELS[kind][0] + ' tercatat di proyek' +
+            (by ? ' oleh ' + by : '') + (at ? ' pada ' + at : ''),
+          developer_only: true, client_message: false
+        });
+      });
+    });
+    return out.sort((a, b) => a.days_left - b.days_left ||
+      String(a.project_id).localeCompare(String(b.project_id)));
+  }
+  function holidayModeState(raw, todayIso) {
+    const h = (raw && typeof raw === 'object') ? raw : {};
+    const until = /^\d{4}-\d{2}-\d{2}$/.test(String(h.until || '').trim())
+      ? String(h.until).trim() : '';
+    const today = /^\d{4}-\d{2}-\d{2}$/.test(String(todayIso || '').trim())
+      ? String(todayIso).trim() : new Date().toISOString().slice(0, 10);
+    const active = Boolean(until) && today <= until;
+    const holdUrgent = h.hold_urgent === true;
+    const untilId = until ? formatDateDisplay(until, until) : '';
+    return {
+      active, until, expired: Boolean(until) && !active,
+      hold_urgent: holdUrgent,
+      hold_non_urgent: active,
+      urgent_immediate: !active || !holdUrgent,
+      notice_id: active
+        ? 'Sedang tidak aktif sampai ' + untilId +
+          '. Portal dan pembayaran tetap bisa dilakukan; pesan tetap diterima dan dibalas setelah tanggal tersebut.'
+        : '',
+      notice_en: active
+        ? 'Currently inactive until ' + untilId +
+          '. The portal and payments still work; messages are received and answered after that date.'
+        : '',
+      developer_reminder: active && daysBetweenIso(today, until) !== null &&
+        daysBetweenIso(today, until) <= 1
+    };
+  }
+  // Peristiwa notifikasi developer: langkah berikutnya + tautan
+  // pratinjau (tab Kerja antrean Siap Pratinjau proyek itu).
+  function notificationEventModel(type, project, extra) {
+    const p = project || {};
+    const pid = String(p.project_id || (extra && extra.project_id) || '');
+    const name = String(p.brand_name || p.client_name || pid || '');
+    const page = String((extra && extra.page_key) || '');
+    const invoiceNo = String((extra && extra.invoice_no) || '');
+    const isSig = type === 'signature_received';
+    return {
+      type: isSig ? 'signature_received' : 'payment_received',
+      project_id: pid, project_name: name,
+      page_key: page, invoice_no: invoiceNo,
+      immediate: true, developer_only: true,
+      next_step_id: isSig
+        ? 'Periksa tanda tangan' + (page ? ' halaman ' + page : '') +
+          ', lalu terbitkan versi FINAL dokumennya dari antrean Siap Pratinjau.'
+        : 'Pembayaran' + (invoiceNo ? ' invoice ' + invoiceNo : '') +
+          ' cair. Periksa lalu terbitkan kwitansi + versi LUNAS dari antrean Siap Pratinjau.',
+      next_step_en: isSig
+        ? 'Review the signature' + (page ? ' on page ' + page : '') +
+          ', then issue the FINAL document version from the Ready to Preview queue.'
+        : 'Payment' + (invoiceNo ? ' for invoice ' + invoiceNo : '') +
+          ' received. Review it, then issue the receipt + PAID version from the Ready to Preview queue.',
+      preview_link: '?developer=1&tab=kerja' +
+        (pid ? '&project=' + encodeURIComponent(pid) : '') + '#siap-pratinjau'
+    };
+  }
+  // Rangkuman pagi/sore Menunggu Lo. Sore hanya dikirim bila berubah
+  // sejak pagi atau ada yang menunggu >1 hari; mode libur menahan
+  // non-mendesak (digabung sesudah mode berakhir).
+  function evaluateNotificationSummary(input) {
+    const inp = input || {};
+    const queue = Array.isArray(inp.queue) ? inp.queue : [];
+    const renewal = Array.isArray(inp.renewal) ? inp.renewal : [];
+    const events = Array.isArray(inp.events) ? inp.events : [];
+    const holiday = inp.holiday && typeof inp.holiday === 'object'
+      ? inp.holiday : holidayModeState(null);
+    const nowMs = inp.now ? Date.parse(inp.now) : Date.now();
+    const fingerprint = queue.map(q => String(q.code || '') + ':' +
+      String(q.project_id || '') + ':' + String(q.invoice_no || q.kind || ''))
+      .concat(renewal.map(r => 'renewal:' + r.project_id + ':' + r.kind + ':' + r.end_date))
+      .sort().join('|');
+    const waitingOverDay = queue.some(q => {
+      const since = q && (q.since || q.created_at || q.updated_at);
+      const t = since ? Date.parse(since) : NaN;
+      return isFinite(t) && isFinite(nowMs) && (nowMs - t) > 86400000;
+    });
+    const period = inp.period === 'evening' ? 'evening' : 'morning';
+    let send = queue.length > 0 || renewal.length > 0;
+    let reason = send ? 'waiting_items' : 'nothing_waiting';
+    if (period === 'evening' && send) {
+      const changed = String(inp.morningFingerprint || '') !== fingerprint;
+      if (!changed && !waitingOverDay) { send = false; reason = 'unchanged_since_morning'; }
+      else reason = changed ? 'changed_since_morning' : 'waiting_over_a_day';
+    }
+    const held = Boolean(holiday.active) && send;
+    if (held) { send = false; reason = 'holiday_hold'; }
+    return {
+      period, send, held, reason, fingerprint,
+      waiting_count: queue.length, renewal_count: renewal.length,
+      waiting_over_day: waitingOverDay,
+      urgent_events: events.filter(e => e && e.immediate &&
+        (!holiday.active || holiday.urgent_immediate)),
+      held_events: events.filter(e => e && e.immediate &&
+        holiday.active && !holiday.urgent_immediate),
+      developer_only: true, client_message: false
+    };
+  }
 
   /* --- Gerbang validasi dokumen fase 2 (r170, rencana 5 + 6.6) ---
      Blokir keras hanya yang pasti salah: nama klien kosong, total tidak
@@ -4112,6 +4374,16 @@
     buildStageTemplate,
     evaluateStageGates,
     normalizeRenewalNa,
+    PORTAL_GLOSSARY,
+    portalTerm,
+    normalizeProjectLanguage,
+    projectLanguageOf,
+    resolvePortalLanding,
+    buildJourneyMap,
+    evaluateRenewalReminders,
+    holidayModeState,
+    notificationEventModel,
+    evaluateNotificationSummary,
     STAGE_TEMPLATE_VERSION,
     STAGE_FAMILY_TEMPLATES,
     DOC_STANDARD_VERSION,

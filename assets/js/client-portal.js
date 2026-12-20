@@ -2798,6 +2798,283 @@
     }
   }
 
+  /* --- Fase 5 portal simple (r175, rencana 7) ---
+     Beranda tiga hal utama (tahap sekarang, yang perlu Anda lakukan
+     bila ada, dokumen sama persis folder final) + peta perjalanan.
+     Navigasi menyusut Progres/Dokumen/Bantuan; halaman tahap hanya
+     tampil saat relevan (tindakan menunggu / tahap berjalan), tahap
+     selesai dibuka dari peta perjalanan dan menunjukkan status
+     selesai, bukan form kosong. Bahasa mengikuti bahasa proyek. */
+  const PORTAL_SIMPLE_PAGES = ['progres', 'dokumen', 'bantuan'];
+
+  function clientActionPages(data) {
+    if (!data || !data.active_pages) return [];
+    const visible = getVisibleClientPages(data);
+    const states = data.latest_states || {};
+    const rev = data.review_status || {};
+    const invoices = Array.isArray(data.invoices)
+      ? data.invoices.filter(x => x.status !== 'DRAFT' && x.status !== 'VOID') : [];
+    const actions = [];
+    visible.forEach(p => {
+      if (p.key === 'kickoff') return;
+      if (rev[p.key] && rev[p.key].status === 'REVISION_NEEDED') {
+        actions.push({ page: p.key, kind: 'revision' });
+        return;
+      }
+      if (p.isCustom && isCustomInvoiceStage(p)) {
+        const m = findMatchingInvoicesForStage(p.key, p, data);
+        const list = m.matched.length ? m.matched : m.all;
+        if (list.some(inv => inv.status === 'UNPAID' || inv.status === 'OVERDUE')) {
+          actions.push({ page: p.key, kind: 'pay' });
+        }
+        return;
+      }
+      if (p.key === 'invoice') {
+        const m = findMatchingInvoicesForStage('invoice', p, data);
+        const list = m.matched.length ? m.matched : m.all;
+        if (list.some(inv => inv.status === 'UNPAID' || inv.status === 'OVERDUE')) {
+          actions.push({ page: 'invoice', kind: 'pay' });
+        }
+        return;
+      }
+      if (['proposal', 'data', 'uat', 'golive', 'bast'].indexOf(p.key) !== -1 &&
+          (!states[p.key] || states[p.key].mode !== 'SUBMIT') &&
+          !isClientPageStageDone(p.key, data)) {
+        actions.push({ page: p.key,
+          kind: p.key === 'data' ? 'fill' : 'sign' });
+      }
+    });
+    return actions;
+  }
+
+  function portalJourneyStages(data) {
+    const msVis = getVisibleClientMilestones(data);
+    const activePages = (data && data.active_pages) || {};
+    const invoices = Array.isArray(data && data.invoices) ? data.invoices : [];
+    const unpaid = invoices.some(inv =>
+      inv.status === 'UNPAID' || inv.status === 'OVERDUE');
+    const stages = msVis.visible.map(item => ({
+      key: item.linkedKey || '',
+      title: tl(U.stripOrderPrefix
+        ? U.stripOrderPrefix(String(item.phase.title || item.phase.phase || ''))
+        : String(item.phase.title || '')),
+      done: item.isDone,
+      current: item.isInProgress,
+      active: !item.linkedKey || activePages[item.linkedKey] !== false
+    }));
+    return { journey: U.buildJourneyMap(stages, { unpaid }), unpaid };
+  }
+
+  function portalAllDone(data) {
+    const msVis = getVisibleClientMilestones(data);
+    return Boolean(data && (data.is_archived ||
+      (msVis.visible.length && msVis.visible.every(x => x.isDone))));
+  }
+
+  function portalLandingPage(data, requested) {
+    const req = String(requested || '').trim().toLowerCase();
+    const actions = clientActionPages(data);
+    if (actions.length) {
+      return U.resolvePortalLanding({
+        actionPages: actions.map(a => a.page) }).page;
+    }
+    if (PORTAL_SIMPLE_PAGES.indexOf(req) !== -1) return req;
+    if (req && getOrderedClientStages(data).some(p => p.key === req) &&
+        isClientPageStageDone(req, data)) return req;
+    const curMs = currentMilestoneInfo(data);
+    const visible = getVisibleClientPages(data);
+    const currentPage = curMs && curMs.page_key &&
+      visible.some(p => p.key === curMs.page_key) && curMs.page_key !== 'kickoff'
+      ? curMs.page_key : '';
+    const states = (data && data.latest_states) || {};
+    const latest = Object.keys(states)
+      .filter(k => visible.some(p => p.key === k))
+      .sort((a, b) => String(states[b].updated_at || '')
+        .localeCompare(String(states[a].updated_at || '')))[0] || '';
+    return U.resolvePortalLanding({
+      actionPages: [], allDone: portalAllDone(data),
+      currentPage, latestPage: latest,
+      documentsPage: 'dokumen', progressPage: 'progres'
+    }).page;
+  }
+
+  function relevantStageTabs(data) {
+    const visible = getVisibleClientPages(data);
+    const keep = {};
+    clientActionPages(data).forEach(a => { keep[a.page] = true; });
+    const curMs = currentMilestoneInfo(data);
+    if (curMs && curMs.page_key) keep[curMs.page_key] = true;
+    if (Api.HubState.currentPage) keep[Api.HubState.currentPage] = true;
+    return visible.filter(p => p.key !== 'kickoff' && keep[p.key]);
+  }
+
+  function portalDocRowsHtml(data) {
+    const docs = ((data && data.project_config &&
+      data.project_config.generated_documents) || []).slice();
+    const latest = {};
+    docs.forEach(doc => {
+      const key = doc.kind + '|' + (doc.invoice_no || doc.doc_no || '');
+      if (!latest[key] || (Number(doc.version) || 0) >
+          (Number(latest[key].version) || 0)) latest[key] = doc;
+    });
+    const rows = Object.keys(latest).map(k => latest[k])
+      .sort((a, b) => String(b.generated_at || '')
+        .localeCompare(String(a.generated_at || '')));
+    if (!rows.length) {
+      return '<p class="hint">' + U.escapeHtml(isEn()
+        ? 'Project documents will appear here once issued.'
+        : 'Dokumen proyek akan muncul di sini setelah diterbitkan.') + '</p>';
+    }
+    return rows.map(doc => {
+      const url = U.sanitizeHttpUrl(doc.drive_url || '');
+      const can = Boolean(url && doc.sharing !== 'private');
+      return '<div class="client-doc-row"><div><strong>' +
+        U.escapeHtml(doc.title || doc.kind) + '</strong>' +
+        '<div class="hint">' + U.escapeHtml(
+          [doc.doc_no, doc.file_name, doc.generated_at]
+            .filter(Boolean).join(' · ')) + '</div></div>' +
+        (can
+          ? '<a class="btn btn-sm btn-primary" href="' + U.escapeHtml(url) +
+            '" target="_blank" rel="noopener noreferrer">' +
+            U.escapeHtml(U.portalTerm('download', isEn())) + '</a>'
+          : '<span class="badge badge-neutral">' + U.escapeHtml(isEn()
+              ? 'Download is currently closed by the studio.'
+              : 'Unduhan sedang ditutup studio.') + '</span>') +
+        '</div>';
+    }).join('');
+  }
+
+  function renderPortalHome(data) {
+    const wrap = document.getElementById('portal-home-wrap');
+    if (!wrap || !data) return;
+    const en = isEn();
+    const term = key => U.portalTerm(key, en);
+    const curMs = currentMilestoneInfo(data);
+    const allDone = portalAllDone(data);
+    const actions = clientActionPages(data);
+    const journey = portalJourneyStages(data).journey;
+    const warranty = data.project_config &&
+      data.project_config.warranty_end_date;
+    const currentCard = '<div class="portal-home-card">' +
+      '<div class="portal-home-label">' + U.escapeHtml(term('current_stage')) + '</div>' +
+      '<strong class="portal-home-title">' + U.escapeHtml(allDone
+        ? term('final_summary')
+        : (curMs && curMs.title ? curMs.title
+          : (en ? 'Getting started' : 'Memulai proyek'))) + '</strong>' +
+      '<div class="hint">' + U.escapeHtml(allDone
+        ? (en ? 'All stages are complete. Your final documents are below.'
+              : 'Semua tahap selesai. Dokumen final Anda ada di bawah.')
+        : (actions.length
+            ? (en ? 'Waiting on you — see below.' : 'Menunggu Anda — lihat di bawah.')
+            : (en ? 'Being worked on by Sigit. Nothing needed from you right now.'
+                  : 'Sedang dikerjakan Sigit. Tidak ada yang perlu Anda lakukan saat ini.'))) +
+      (warranty ? ' ' + U.escapeHtml(term('warranty_until') + ': ' +
+        U.formatDateDisplay(warranty, warranty) + '.') : '') +
+      '</div></div>';
+    const actionCard = actions.length
+      ? '<div class="portal-home-card portal-home-action">' +
+        '<div class="portal-home-label">' + U.escapeHtml(term('your_action')) + '</div>' +
+        actions.map(a =>
+          '<div class="portal-home-action-row"><span>' +
+          U.escapeHtml(getPageLabel(a.page, data)) + '</span>' +
+          '<button type="button" class="btn btn-sm btn-primary" data-home-open="' +
+          U.escapeHtml(a.page) + '">' + U.escapeHtml(
+            a.kind === 'pay' ? term('pay')
+              : a.kind === 'sign' ? term('sign')
+              : (en ? 'Open' : 'Buka')) + '</button></div>').join('') +
+        '</div>'
+      : '';
+    const docsCard = '<div class="portal-home-card">' +
+      '<div class="portal-home-label">' + U.escapeHtml(term('documents')) + '</div>' +
+      '<div id="portal-home-docs">' + portalDocRowsHtml(data) + '</div>' +
+      '<button type="button" class="btn btn-sm" data-home-open="dokumen">' +
+      U.escapeHtml(en ? 'Open all documents' : 'Buka semua dokumen') +
+      '</button></div>';
+    const journeyHtml = '<div class="portal-journey">' +
+      '<div class="portal-home-label">' + U.escapeHtml(term('journey')) + '</div>' +
+      '<ol class="portal-journey-list">' + journey.map(st => {
+        const openable = st.state !== 'locked' && st.key &&
+          getVisibleClientPages(data).some(p => p.key === st.key);
+        const badge = st.state === 'done' ? term('done')
+          : st.state === 'current' ? term('running') : term('locked');
+        return '<li class="portal-journey-item is-' + st.state + '">' +
+          '<span class="portal-journey-dot" aria-hidden="true"></span>' +
+          '<span class="portal-journey-text"><strong>' +
+          U.escapeHtml(st.title) + '</strong> ' +
+          '<span class="badge ' + (st.state === 'done' ? 'badge-ok'
+            : st.state === 'current' ? 'badge-warn' : 'badge-neutral') + '">' +
+          U.escapeHtml(badge) + '</span>' +
+          (st.state === 'locked' && (en ? st.reason_en : st.reason_id)
+            ? '<span class="hint"> ' + U.escapeHtml(
+                en ? st.reason_en : st.reason_id) + '</span>' : '') +
+          '</span>' +
+          (openable
+            ? '<button type="button" class="btn btn-sm" data-home-open="' +
+              U.escapeHtml(st.key) + '">' +
+              U.escapeHtml(en ? 'Open' : 'Buka') + '</button>' : '') +
+          '</li>';
+      }).join('') + '</ol></div>';
+    wrap.innerHTML = '<div class="portal-home-grid">' + currentCard +
+      actionCard + docsCard + '</div>' + journeyHtml;
+  }
+
+  function renderPortalHelp(data) {
+    const body = document.getElementById('bantuan-body');
+    if (!body || !data) return;
+    const en = isEn();
+    const title = document.getElementById('bantuan-title');
+    const sub = document.getElementById('bantuan-sub');
+    if (title) title.textContent = U.portalTerm('help', en);
+    if (sub) sub.textContent = en
+      ? 'Questions about the project? Contact the studio through the official channels below.'
+      : 'Ada pertanyaan soal proyek? Hubungi studio lewat kanal resmi di bawah.';
+    const email = String(data.agency_email || '').trim();
+    const waAllowed = Boolean(data.proposal_agreed_for_contact);
+    const waRaw = waAllowed ? String(data.agency_whatsapp || '').trim() : '';
+    const waMsg = en ? 'Hello, I have a question about the project.'
+      : 'Halo, saya mau tanya soal proyeknya.';
+    const waHref = waRaw ? U.buildWaHref(waRaw, waMsg) : '';
+    body.innerHTML = '<div class="actions-row">' +
+      (email ? '<a class="btn" href="mailto:' + U.escapeHtml(email) + '">' +
+        U.escapeHtml((en ? 'Official email: ' : 'Email resmi: ') + email) + '</a>' : '') +
+      (waHref ? '<a class="btn btn-primary" target="_blank" rel="noopener noreferrer" href="' +
+        U.escapeHtml(waHref) + '">WhatsApp</a>' : '') +
+      '</div>' + (!waAllowed
+        ? '<p class="hint" style="margin-top:10px;">' + U.escapeHtml(en
+            ? 'Developer WhatsApp opens after you agree to the Proposal & Work Agreement.'
+            : 'WhatsApp pengembang terbuka setelah Anda menyetujui Proposal & Kesepakatan Kerja.') + '</p>'
+        : '');
+    const docTitle = document.getElementById('dokumen-title');
+    const docSub = document.getElementById('dokumen-sub');
+    if (docTitle) docTitle.textContent = U.portalTerm('documents', en);
+    if (docSub) docSub.textContent = en
+      ? 'Download freely for your archive. This list matches the final folder exactly.'
+      : 'Unduh bebas untuk arsip Anda. Daftar ini sama persis dengan isi folder final.';
+  }
+
+  function renderHolidayBanner(data) {
+    const banner = document.getElementById('portal-holiday-banner');
+    if (!banner) return;
+    const h = data && data.holiday_mode;
+    if (!h || !h.active) { banner.classList.add('hidden'); banner.textContent = ''; return; }
+    banner.textContent = isEn() ? (h.notice_en || h.notice_id || '')
+      : (h.notice_id || '');
+    banner.classList.remove('hidden');
+  }
+
+  function applyProjectLanguage(data) {
+    if (!data || isPreviewMode()) return;
+    const lang = U.normalizeProjectLanguage(
+      data.project_language ||
+      (data.project_config && data.project_config.project_language));
+    document.querySelectorAll('#client-workspace-view [data-toggle-lang]')
+      .forEach(btn => btn.classList.add('hidden'));
+    if (I18n && typeof I18n.getLang === 'function' &&
+        I18n.getLang() !== lang && typeof I18n.setLang === 'function') {
+      I18n.setLang(lang);
+    }
+  }
+
   function renderPortalNav() {
     const navEl = document.getElementById('portal-nav-tabs');
     const data = Api.HubState.portalData;
@@ -2808,7 +3085,27 @@
       return;
     }
     const activeList = getVisibleClientPages(data);
-    navEl.innerHTML = activeList.map(p => {
+    const simpleNav = !isPreviewMode();
+    const navPages = simpleNav
+      ? [{ key: 'progres', simple: true }]
+          .concat(relevantStageTabs(data))
+          .concat([{ key: 'dokumen', simple: true }, { key: 'bantuan', simple: true }])
+      : activeList;
+    navEl.innerHTML = navPages.map(p => {
+      if (p.simple) {
+        const isActiveSimple = Api.HubState.currentPage === p.key ||
+          (p.key === 'progres' && Api.HubState.currentPage === 'kickoff');
+        const lblSimple = U.portalTerm(
+          p.key === 'progres' ? 'progress' : p.key === 'dokumen' ? 'documents' : 'help',
+          isEn());
+        return '<button type="button" role="tab" tabindex="' + (isActiveSimple ? '0' : '-1') +
+          '" aria-selected="' + (isActiveSimple ? 'true' : 'false') +
+          '" aria-controls="page-' + (p.key === 'progres' ? 'kickoff' : p.key) +
+          '" class="nav-tab' + (isActiveSimple ? ' active' : '') +
+          '" data-nav-page="' + p.key + '">' +
+          '<span class="nav-tab-short">' + U.escapeHtml(lblSimple) + '</span>' +
+          '<span class="nav-tab-full">' + U.escapeHtml(lblSimple) + '</span></button>';
+      }
       const st = data.latest_states && data.latest_states[p.key];
       const rev = data.review_status && data.review_status[p.key];
       let dotCls = '';
@@ -2846,7 +3143,7 @@
         activeBtn.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
       } catch (e) { }
     }
-    renderClientPager(activeList);
+    renderClientPager(PORTAL_SIMPLE_PAGES.indexOf(Api.HubState.currentPage) !== -1 ? [] : activeList);
   }
 
   function showPortalSyncBanner(show) {
@@ -3172,6 +3469,22 @@
   function switchPortalPage(pageKey) {
     clientInvoiceShowAllOverride = false;
     const data = Api.HubState.portalData;
+    if (PORTAL_SIMPLE_PAGES.indexOf(pageKey) !== -1 && data) {
+      document.getElementById('gate-locked').classList.add('hidden');
+      document.getElementById('portal-pages-wrap').classList.remove('hidden');
+      Api.HubState.currentPage = pageKey;
+      const sectionId = pageKey === 'progres' ? 'page-kickoff' : 'page-' + pageKey;
+      document.querySelectorAll('#portal-pages-wrap .portal-page').forEach(sec => {
+        sec.classList.toggle('hidden', sec.id !== sectionId);
+      });
+      renderPortalHome(data);
+      renderPortalHelp(data);
+      renderHolidayBanner(data);
+      renderPortalNav();
+      renderClientNextActionBar(data);
+      updateClientFirstStageChromeVisibility(data);
+      return;
+    }
     const orderedAll = getOrderedClientStages(data);
     const stageMeta = orderedAll.find(p => p.key === pageKey) || null;
     const isDevEnabled = Boolean(stageMeta && stageMeta.active === true);
@@ -3252,6 +3565,23 @@
                     : 'Tahapan ini telah dijadwalkan dalam linimasa proyek dan akan dimulai setelah tahap sebelumnya rampung.'));
         }
       }
+    }
+    const doneBannerId = 'portal-stage-done-banner';
+    let doneBanner = document.getElementById(doneBannerId);
+    if (!doneBanner) {
+      doneBanner = document.createElement('div');
+      doneBanner.id = doneBannerId;
+      doneBanner.className = 'alert alert-info no-print';
+      doneBanner.style.marginBottom = '14px';
+      const wrapEl = document.getElementById('portal-pages-wrap');
+      if (wrapEl) wrapEl.insertBefore(doneBanner, wrapEl.children[2] || null);
+    }
+    const stageDone = isClientPageStageDone(pageKey, data);
+    doneBanner.classList.toggle('hidden', !stageDone);
+    if (stageDone) {
+      doneBanner.textContent = isEn()
+        ? 'This stage is complete. The submitted record below is kept as-is.'
+        : 'Tahap ini sudah selesai. Catatan yang terkirim di bawah tersimpan apa adanya.';
     }
     renderPortalNav();
     renderClientNextActionBar(data);
@@ -3436,6 +3766,7 @@
       Api.HubState.isLiveApi ? 'sync-live' : 'sync-local'
     );
 
+    applyProjectLanguage(res);
     resetClientFormsForProject();
     renderDynamicProjectConfig(res);
 
@@ -3449,6 +3780,9 @@
 
     prefillClientContactDefaults(res);
     renderClientKickoff(res);
+    renderPortalHome(res);
+    renderPortalHelp(res);
+    renderHolidayBanner(res);
     renderClientDocuments(res);
     renderClientAssetsList();
     renderClientStudioContactBar(res);
@@ -3460,11 +3794,17 @@
 
     const visiblePages = getVisibleClientPages(res);
     const orderedAll = getOrderedClientStages(res);
-    if (Api.HubState.requestedPage && orderedAll.some(p => p.key === Api.HubState.requestedPage)) {
-      switchPortalPage(Api.HubState.requestedPage);
+    if (res.preview || Api.HubState.isPreviewingClient) {
+      if (Api.HubState.requestedPage && orderedAll.some(p => p.key === Api.HubState.requestedPage)) {
+        switchPortalPage(Api.HubState.requestedPage);
+      } else {
+        const firstActive = visiblePages[0] || C.PAGES.find(p => res.active_pages && res.active_pages[p.key] === true);
+        switchPortalPage(firstActive ? firstActive.key : 'kickoff');
+      }
     } else {
-      const firstActive = visiblePages[0] || C.PAGES.find(p => res.active_pages && res.active_pages[p.key] === true);
-      switchPortalPage(firstActive ? firstActive.key : 'kickoff');
+      // Link portal (magic/plain) mendarat menurut prioritas fase 5:
+      // tindakan menunggu > progres berjalan/terakhir > final.
+      switchPortalPage(portalLandingPage(res, Api.HubState.requestedPage));
     }
     renderClientNextActionBar(res);
 
@@ -3943,7 +4283,8 @@
 
   function renderClientDocuments(d) {
     const wrap = document.getElementById('client-doc-list');
-    if (!wrap) return;
+    const finalWrap = document.getElementById('client-doc-list-final');
+    if (!wrap && !finalWrap) return;
     const docs = ((d && d.project_config && d.project_config.generated_documents) || []).slice();
     const latest = {};
     docs.forEach(doc => {
@@ -3953,11 +4294,13 @@
     const rows = Object.keys(latest).map(k => latest[k])
       .sort((a, b) => String(b.generated_at || '').localeCompare(String(a.generated_at || '')));
     if (!rows.length) {
-      wrap.innerHTML = renderClientHandover(d) +
+      const emptyHtml = renderClientHandover(d) +
         '<p class="hint">' + U.escapeHtml(t('doc.none_yet', 'Dokumen PDF dari studio akan muncul di sini setelah dibuat.')) + '</p>';
+      if (wrap) wrap.innerHTML = emptyHtml;
+      if (finalWrap) finalWrap.innerHTML = emptyHtml;
       return;
     }
-    wrap.innerHTML = renderClientHandover(d) + rows.map(doc => {
+    const docsHtml = renderClientHandover(d) + rows.map(doc => {
       const safeDocUrl = U.sanitizeHttpUrl(doc.drive_url || '');
       const canDownload = Boolean(safeDocUrl && doc.sharing !== 'private');
       return '<div class="client-doc-row"><div><strong>' + U.escapeHtml(doc.title || doc.kind) + '</strong>' +
@@ -3968,6 +4311,8 @@
           : '<span class="badge badge-neutral">' + U.escapeHtml(t('doc.private_note', 'Akses unduh dokumen ini sedang ditutup studio.')) + '</span>') +
         '</div>';
     }).join('');
+    if (wrap) wrap.innerHTML = docsHtml;
+    if (finalWrap) finalWrap.innerHTML = docsHtml;
   }
 
   function triggerIsolatedPrint(pageKey) {
@@ -4105,6 +4450,10 @@
   function bindClientPortalEvents() {
     renderPinGateHint();
     global.addEventListener('agencyhub:lang-changed', renderPinGateHint);
+    document.addEventListener('click', (e) => {
+      const homeBtn = e.target.closest && e.target.closest('[data-home-open]');
+      if (homeBtn) switchPortalPage(homeBtn.getAttribute('data-home-open'));
+    });
     const portalTabs = document.getElementById('portal-nav-tabs');
     portalTabs.addEventListener('click', (e) => {
       const btn = e.target.closest('[data-nav-page]');
@@ -4919,6 +5268,10 @@
       renderPortalNav();
       renderReviewBanners(d);
       renderClientKickoff(d);
+      renderPortalHome(d);
+      renderPortalHelp(d);
+      renderHolidayBanner(d);
+      renderClientDocuments(d);
       renderClientAssetsList();
       renderClientStudioContactBar(d);
       renderClientInvoices(d);
@@ -4948,6 +5301,9 @@
     renderCrAndDataDynamicLists,
     stopClientAutoSync,
     getVisibleClientMilestones,
+    clientActionPages,
+    portalLandingPage,
+    portalJourneyStages,
     isClientPageStageDone,
     getCustomStageEffectiveStatus,
     getClientBrandDisplayName,

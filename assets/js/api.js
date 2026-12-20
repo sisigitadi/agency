@@ -1037,6 +1037,60 @@
       { lock_type: lockType, missing });
   }
 
+  /* Fase 5 mock paritas backend r132: bahasa per proyek, holiday,
+     log notifikasi developer, rangkuman pagi/sore, renewal. */
+  function mockHolidayState(db) {
+    let raw = {};
+    try { raw = JSON.parse((db.settings && db.settings.HOLIDAY_MODE_JSON) || '{}'); } catch (e) { raw = {}; }
+    return U.holidayModeState(raw);
+  }
+  function mockNotifications(db) {
+    let list = [];
+    try { list = JSON.parse((db.settings && db.settings.DEVELOPER_NOTIFICATIONS_JSON) || '[]'); } catch (e) { list = []; }
+    return Array.isArray(list) ? list.filter(e => e && e.id && e.type).slice(-100) : [];
+  }
+  function mockRecordNotification(db, type, proj, extra) {
+    const ev = Object.assign(
+      U.notificationEventModel(type, proj || {}, extra || {}),
+      { id: 'NTF-' + randomHex(6).toUpperCase(), at: mockNowStr(),
+        read_at: '', ack_by: '' });
+    const holiday = mockHolidayState(db);
+    ev.held = Boolean(holiday.active && !holiday.urgent_immediate);
+    const list = mockNotifications(db);
+    list.push(ev);
+    db.settings.DEVELOPER_NOTIFICATIONS_JSON = JSON.stringify(list.slice(-100));
+    return ev;
+  }
+  function mockNotificationSummary(db, period, morningFingerprint) {
+    const projects = Object.keys(db.projects || {}).map(k => db.projects[k]);
+    const queue = [];
+    projects.forEach(proj => {
+      const review = proj.review_status || {};
+      Object.keys(review).forEach(page => {
+        if (review[page] && review[page].status === 'PENDING_REVIEW') {
+          queue.push({ code: 'review_pending', project_id: proj.project_id,
+            kind: page, since: review[page].reviewed_at || proj.updated_at || '' });
+        }
+      });
+    });
+    (db.invoices || []).forEach(inv => {
+      if (inv && String(inv.status || '').toUpperCase() === 'VERIFYING') {
+        queue.push({ code: 'payment_proof_review', project_id: inv.project_id,
+          invoice_no: inv.invoice_no, since: inv.updated_at || inv.created_at || '' });
+      }
+    });
+    const summary = U.evaluateNotificationSummary({
+      period, queue, renewal: U.evaluateRenewalReminders(projects),
+      events: mockNotifications(db).filter(e => !e.read_at),
+      holiday: mockHolidayState(db), morningFingerprint: morningFingerprint || ''
+    });
+    summary.queue = queue;
+    summary.renewal = U.evaluateRenewalReminders(projects);
+    summary.holiday = mockHolidayState(db);
+    summary.delivery = 'existing_whatsapp_reporting';
+    return summary;
+  }
+
   function buildMockPortalPayload(db, origProj, requestedPage, isPreview) {
     const proj = Object.assign({}, origProj, {
       active_pages: Object.assign({}, origProj.active_pages || {}),
@@ -1120,6 +1174,9 @@
       delete clientProjectConfig.gate_overrides;
       delete clientProjectConfig.stage_history;
       delete clientProjectConfig.renewal_na;
+      delete clientProjectConfig.renewal_ack;
+      delete clientProjectConfig.project_language_by;
+      delete clientProjectConfig.project_language_at;
     }
 
     return {
@@ -1141,6 +1198,8 @@
       agency_whatsapp: canRevealStudioWa ? (db.settings.AGENCY_WHATSAPP || '') : '',
       proposal_agreed_for_contact: canRevealStudioWa,
       proposal_finalized: isMockProposalFinalized(db, proj),
+      project_language: U.projectLanguageOf(proj),
+      holiday_mode: (() => { const h = mockHolidayState(db); return { active: h.active, until: h.until, notice_id: h.notice_id, notice_en: h.notice_en }; })(),
       project_id: proj.project_id,
       source_request_id: proj.source_request_id || '',
       blueprint_id: proj.blueprint_id,
@@ -2343,6 +2402,9 @@
           proj.commercial.price_agreement_revoked = false;
         }
       }
+      if (mode === 'SUBMIT' && (sigStoredInDrive || payload.signatureName)) {
+        mockRecordNotification(db, 'signature_received', proj, { page_key: pageKey });
+      }
       proj.updated_at = now;
       bumpMockSyncVersion(db, proj.project_id);
       saveMockDb(db);
@@ -2932,6 +2994,10 @@
         }),
         leads: db.leads,
         projects: safeProjects,
+        developer_notifications: mockNotifications(db).slice().reverse(),
+        holiday_mode: mockHolidayState(db),
+        renewal_reminders: U.evaluateRenewalReminders(safeProjects),
+        notification_summary: mockNotificationSummary(db, 'morning', ''),
         submissions: safeSubs,
         invoices: db.invoices,
         assets: db.assets
@@ -3635,6 +3701,7 @@
             routing_question: cust.routing_question, page_labels: cust.page_labels
           } : {};
         })(), {
+          project_language: U.normalizeProjectLanguage(opts.project_language || opts.language),
           brief_answers: (lead.payload && lead.payload.brief_answers) || {},
           routing_answer: (lead.payload && lead.payload.routing_answer) || '',
           in_scope: bp.scope.in_scope.slice(),
@@ -3761,6 +3828,14 @@
         // adminSetRenewalDates (paritas backend).
         nextCfg.renewal_na = U.normalizeRenewalNa(
           prev.project_config.renewal_na, nextCfg);
+        if (!p.project_config || p.project_config.project_language === undefined) {
+          nextCfg.project_language = U.normalizeProjectLanguage(prev.project_config.project_language);
+          nextCfg.project_language_by = prev.project_config.project_language_by || '';
+          nextCfg.project_language_at = prev.project_config.project_language_at || '';
+        } else {
+          nextCfg.project_language = U.normalizeProjectLanguage(nextCfg.project_language);
+        }
+        nextCfg.renewal_ack = prev.project_config.renewal_ack || {};
         nextCfg.renewal_updated_by = prev.project_config.renewal_updated_by || '';
         nextCfg.renewal_updated_at = prev.project_config.renewal_updated_at || '';
         if (nextCfg.is_archived === undefined) {
@@ -4120,6 +4195,9 @@
         term_code: inv.term_code || '',
         preserveExistingEnabled: Boolean(existing && (existing.status === status || (status !== 'DRAFT' && status !== 'VOID' && existing.status !== 'DRAFT' && existing.status !== 'VOID')))
       });
+      if (status === 'PAID' && (!existing || existing.status !== 'PAID')) {
+        mockRecordNotification(db, 'payment_received', db.projects[pid], { invoice_no: no });
+      }
       bumpMockSyncVersion(db, pid);
       saveMockDb(db);
       return { ok: true, backend_version: C.APP_VERSION, invoice_no: no, grand_total: grand, status, email_status: 'MOCK_OK' };
@@ -4481,6 +4559,69 @@
         renewal_na: proj.project_config.renewal_na,
         renewal_updated_by: proj.project_config.renewal_updated_by,
         renewal_updated_at: now, sync_version: getMockSyncVersion(db, pid) };
+    }
+    if (action === 'adminGetNotifications') {
+      return { ok: true, backend_version: C.APP_VERSION,
+        notifications: mockNotifications(db).slice().reverse(),
+        holiday: mockHolidayState(db),
+        summary_morning: mockNotificationSummary(db, 'morning', ''),
+        summary_evening: mockNotificationSummary(db, 'evening', payload.morningFingerprint || '') };
+    }
+    if (action === 'adminAckNotification') {
+      const list = mockNotifications(db);
+      const found = list.find(e => e.id === String(payload.notificationId || payload.id || ''));
+      if (!found) return mockErr('NOT_FOUND', 'Notifikasi tidak ditemukan.');
+      found.read_at = now; found.ack_by = 'Sigit';
+      db.settings.DEVELOPER_NOTIFICATIONS_JSON = JSON.stringify(list.slice(-100));
+      saveMockDb(db);
+      return { ok: true, backend_version: C.APP_VERSION, notification: found };
+    }
+    if (action === 'adminSetHolidayMode') {
+      const until = String(payload.until || '').trim();
+      if (until && !/^\d{4}-\d{2}-\d{2}$/.test(until)) {
+        return mockErr('VALIDATION', 'Tanggal akhir mode libur/sakit harus YYYY-MM-DD atau kosong.');
+      }
+      db.settings.HOLIDAY_MODE_JSON = JSON.stringify({
+        until, hold_urgent: payload.holdUrgent === true,
+        set_by: 'Sigit', set_at: now });
+      bumpMockSyncVersion(db);
+      saveMockDb(db);
+      return { ok: true, backend_version: C.APP_VERSION, holiday: mockHolidayState(db) };
+    }
+    if (action === 'adminSetProjectLanguage') {
+      const pid = String(payload.projectId || '').trim().toUpperCase();
+      const proj = db.projects[pid];
+      if (!proj) return mockErr('NOT_FOUND', 'Proyek tidak ditemukan.');
+      if (!proj.project_config) proj.project_config = {};
+      proj.project_config.project_language =
+        U.normalizeProjectLanguage(payload.language || payload.projectLanguage);
+      proj.project_config.project_language_by = 'Sigit';
+      proj.project_config.project_language_at = now;
+      proj.updated_at = now;
+      bumpMockSyncVersion(db, pid);
+      saveMockDb(db);
+      return { ok: true, backend_version: C.APP_VERSION, project_id: pid,
+        project_language: proj.project_config.project_language };
+    }
+    if (action === 'adminAckRenewal') {
+      const pid = String(payload.projectId || '').trim().toUpperCase();
+      const kind = String(payload.kind || '').trim().toLowerCase();
+      const proj = db.projects[pid];
+      if (!proj || ['warranty', 'domain', 'hosting'].indexOf(kind) === -1) {
+        return mockErr('VALIDATION', 'Proyek dan jenis perpanjangan wajib valid.');
+      }
+      if (!proj.project_config) proj.project_config = {};
+      const end = String(proj.project_config[kind + '_end_date'] || '').trim();
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(end)) {
+        return mockErr('VALIDATION', 'Tanggal akhir ' + kind + ' belum tercatat.');
+      }
+      if (!proj.project_config.renewal_ack) proj.project_config.renewal_ack = {};
+      proj.project_config.renewal_ack[kind] = { end_date: end, by: 'Sigit', at: now };
+      proj.updated_at = now;
+      bumpMockSyncVersion(db, pid);
+      saveMockDb(db);
+      return { ok: true, backend_version: C.APP_VERSION, project_id: pid,
+        renewal_ack: proj.project_config.renewal_ack };
     }
     if (action === 'adminAdvanceStage') {
       const pid = String(payload.projectId || payload.project_id || '').trim().toUpperCase();
