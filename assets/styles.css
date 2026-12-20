@@ -4313,3 +4313,6 @@ input:disabled, select:disabled, textarea:disabled {
   .kerja-item-actions .btn, .kerja-links .btn { flex: 1 1 130px; justify-content: center; text-align: center; }
   .kerja-panic-btn { flex: 1 1 100%; }
 }
+
+/* Banner stale antrean: bentang penuh grid ringkasan, teks membungkus utuh. */
+#dev-stale-summary { grid-column: 1 / -1; min-width: 0; overflow-wrap: anywhere; white-space: normal; }

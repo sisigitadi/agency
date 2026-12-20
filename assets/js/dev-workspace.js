@@ -3106,7 +3106,11 @@
       return '<button type="button" class="btn btn-sm btn-primary" data-doc-revise="' +
         U.escapeHtml(item.kind) + '"' +
         (item.invoice_no ? ' data-doc-invoice="' + U.escapeHtml(item.invoice_no) + '"' : '') + '>' +
-        U.escapeHtml(en ? 'Generate PDF' : 'Buat PDF') + '</button>';
+        U.escapeHtml(item.kind === 'kwitansi'
+          ? (en ? 'Generate Receipt' : 'Buat Kwitansi')
+          : item.kind === 'invoice'
+            ? (en ? 'Generate Invoice PDF' : 'Buat PDF Invoice')
+            : (en ? 'Generate PDF' : 'Buat PDF')) + '</button>';
     }
     if (item.action === 'doc_wa' && item.kind) {
       return '<button type="button" class="btn btn-sm" data-doc-wa="' + U.escapeHtml(item.kind) + '">' +
