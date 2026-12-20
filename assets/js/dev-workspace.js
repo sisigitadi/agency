@@ -2732,7 +2732,7 @@
       title: isEn() ? 'Delete this deliverable?' : 'Hapus hasil pekerjaan ini?',
       desc: isEn()
         ? ('"' + item.name + '" will be removed from the shared list for you and the client. You can undo right after.')
-        : ('"' + item.name + '" akan dihapus dari daftar bersama untuk Anda dan klien. Masih bisa diurungkan setelahnya.'),
+        : ('"' + item.name + '" akan dihapus dari daftar bersama untuk kamu dan klien. Masih bisa diurungkan setelahnya.'),
       okLabel: isEn() ? 'Yes, delete' : 'Ya, hapus',
       danger: true,
       onConfirm: async () => {
@@ -3120,7 +3120,7 @@
     }).join('') + '</div>';
   }
 /* --- Tab Kerja fase 1 (r167): satu layar monitor per proyek di atas
-     data yang sama dengan tab lama. Urutan: baris ringkas, Perlu Tindakan Anda,
+     data yang sama dengan tab lama. Urutan: baris ringkas, Menunggu kamu,
      Menunggu Klien (redup), detail tahap+dokumen+invoice per termin,
      tautan kerja, catatan keputusan + riwayat. Tab lama tidak dihapus;
      tombol panik kembali ke tab lama dan tercatat siapa/kapan. --- */
@@ -3667,8 +3667,8 @@
                 U.escapeHtml(t('dev.handover_wa', 'Kirim WA Folder + Portal')) + '</button>' +
             '</div>' +
             '<p class="hint kerja-muted">' + U.escapeHtml(en
-              ? 'The final package is not ready yet, so there is no folder link to send. Prepare it from the Documents section / Needs Your Action once the checklist is safe.'
-              : 'Paket final belum siap, jadi belum ada link folder untuk dikirim. Siapkan dari bagian Dokumen / Perlu Tindakan Anda setelah checklist aman.') + '</p>')) +
+              ? 'The final package is not ready yet, so there is no folder link to send. Prepare it from the Documents section / Waiting on you once the checklist is safe.'
+              : 'Paket final belum siap, jadi belum ada link folder untuk dikirim. Siapkan dari bagian Dokumen / Menunggu kamu setelah checklist aman.') + '</p>')) +
       '</section>';
   }
 
@@ -3807,7 +3807,7 @@
     const stageTitle = q.current_stage ? tl(q.current_stage.title || q.current_stage.phase || '-') : '-';
     const gateText = {
       blocked_dev: en ? 'Next stage: blocked — ' + q.dev_count + ' waiting on you'
-        : 'Tahap berikutnya: terkunci — ' + q.dev_count + ' memerlukan tindakan Anda',
+        : 'Tahap berikutnya: terkunci — ' + q.dev_count + ' menunggu kamu',
       waiting_client: en ? 'Next stage: waiting on client' : 'Tahap berikutnya: menunggu klien',
       ready: en ? 'Next stage: ready' : 'Tahap berikutnya: siap lanjut',
       done: en ? 'All stages done' : 'Semua tahap selesai',
@@ -3842,7 +3842,7 @@
             kerjaItemActionHtml(item) + '</li>').join('') + '</ul>'
       : '<div class="kerja-done" role="status">' +
           U.escapeHtml(en ? 'All clear. Nothing is waiting on you for this project.'
-            : 'Beres. Tidak ada yang memerlukan tindakan Anda di proyek ini.') + '</div>';
+            : 'Beres. Tidak ada yang menunggu kamu di proyek ini.') + '</div>';
     const clientList = q.client.length
       ? '<ul class="kerja-list kerja-list-muted">' + q.client.map(item =>
           '<li class="kerja-item"><span class="kerja-item-text">' +
@@ -4118,8 +4118,8 @@
     };
 
     wrap.innerHTML = header + summary +
-      '<section class="kerja-section" aria-label="Perlu Tindakan Anda"><h2 class="kerja-h2">' +
-        U.escapeHtml(en ? 'Needs Your Action' : 'Perlu Tindakan Anda') +
+      '<section class="kerja-section" aria-label="Menunggu kamu"><h2 class="kerja-h2">' +
+        U.escapeHtml(en ? 'Waiting on you' : 'Menunggu kamu') +
         ' <span class="badge ' + (q.dev_count ? 'badge-warn' : 'badge-ok') + '">' + q.dev_count + '</span></h2>' +
         devList + '</section>' +
       '<section class="kerja-section kerja-muted" aria-label="Menunggu Klien"><h2 class="kerja-h2">' +
@@ -4365,7 +4365,7 @@
   }
 
   // Setujui review yang nyangkut PENDING_REVIEW langsung dari
-  // Perlu Tindakan Anda (audit Edelweiss 20 Des), tanpa berburu tab lama.
+  // Menunggu kamu (audit Edelweiss 20 Des), tanpa berburu tab lama.
   async function handleKerjaReviewApprove(btn) {
     const proj = selectedDevProject();
     if (!proj || !btn) return;
@@ -4627,10 +4627,10 @@
                 }
               } else if (!o.quiet) {
                 U.showToast(isEn()
-                  ? 'Document issued. Final folder sync is waiting in Needs Your Action (checklist not safe yet).'
-                  : 'Dokumen terbit. Sinkronisasi folder final menunggu di Perlu Tindakan Anda (checklist belum aman).');
+                  ? 'Document issued. Final folder sync is waiting in Waiting on you (checklist not safe yet).'
+                  : 'Dokumen terbit. Sinkronisasi folder final menunggu di Menunggu kamu (checklist belum aman).');
               }
-            } catch (syncErr) { /* antrean Perlu Tindakan Anda tetap menangkapnya */ }
+            } catch (syncErr) { /* antrean Menunggu kamu tetap menangkapnya */ }
           }
           if (!o.quiet) U.showToast(t('dev.doc_generated', 'PDF {name} tersimpan di Drive ({folder}).',
             { name: res.document.file_name, folder: res.document.folder_name }) +
@@ -4699,7 +4699,7 @@
           }
         }
         renderDevDocumentActions(proj);
-        // Antrean Perlu Tindakan Anda harus langsung mencerminkan hasil
+        // Antrean Menunggu kamu harus langsung mencerminkan hasil
         // auto-update (folder final basi / review nyangkut), bukan
         // menunggu render berikutnya.
         renderDevKerja();

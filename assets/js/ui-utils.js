@@ -886,7 +886,7 @@
     };
   }
 
-/* --- Tab Kerja fase 1 (r167): daftar Perlu Tindakan Anda / Menunggu Klien
+/* --- Tab Kerja fase 1 (r167): daftar Menunggu kamu / Menunggu Klien
      diturunkan dari data asli, bukan centang manual. Fungsi murni ini
      satu sumber logika untuk UI pengembang + tes; ia hanya membaca
      metadata yang sudah ada (invoice, generated_documents, kiriman,
@@ -994,7 +994,7 @@
         }
         if (st !== 'PAID' && (inv.has_payment_proof || inv.payment_proof_url)) {
           addDev('payment_proof_review',
-            'Bukti bayar invoice ' + no + ' menunggu verifikasi Anda.',
+            'Bukti bayar invoice ' + no + ' menunggu verifikasi kamu.',
             'Payment proof for invoice ' + no + ' is waiting for your verification.',
             { kind: 'invoice', invoice_no: no, action: 'invoices' });
         } else if (st !== 'PAID') {
@@ -1193,7 +1193,7 @@
       // Audit Edelweiss 20 Des: uat/golive/bast PENDING_REVIEW sejak
       // 11:15 tidak terlihat karena antrean lama hanya membaca
       // kiriman, padahal milestone sudah DONE dan dokumen FINAL.
-      // Item ini membawa aksi Setujui langsung di Perlu Tindakan Anda.
+      // Item ini membawa aksi Setujui langsung di Menunggu kamu.
       const pendingPages = {};
       subs.forEach(s => {
         if (String(s.mode || '').toUpperCase() === 'SUBMIT' &&
@@ -1216,7 +1216,7 @@
           String(ph.page_key || '').toLowerCase() === page) || null;
         const stageDone = Boolean(stage && stage.status === 'DONE');
         addDev('submission_review',
-          'Review halaman ' + page + ' masih PENDING_REVIEW menunggu persetujuan Anda.' +
+          'Review halaman ' + page + ' masih PENDING_REVIEW menunggu persetujuanmu.' +
             (stageDone
               ? ' Inkonsisten: tahap ' + (stage.title || page) + ' sudah DONE, jadi review ini nyangkut tidak terlihat.'
               : ''),
@@ -1253,7 +1253,7 @@
 
     // Fase 3: gerbang tahap dihitung dari data yang sama; kerja yang
     // sudah jalan sebelum DP hijau = penanda kuning + pengingat harian
-    // di Perlu Tindakan Anda sampai checklist DP beres (rencana 3.2).
+    // di Menunggu kamu sampai checklist DP beres (rencana 3.2).
     const stageGates = evaluateStageGates({
       project: proj, invoices: invoicesAll, submissions: subs,
       latestStates: inp.latestStates, proposalFinalized: inp.proposalFinalized
@@ -1274,7 +1274,7 @@
     }
 
     // Fase 5 (rencana 8): pengingat perpanjangan garansi/domain/hosting
-    // masuk Perlu Tindakan Anda developer saja, 1 bulan sebelum berakhir lalu
+    // masuk Menunggu kamu developer saja, 1 bulan sebelum berakhir lalu
     // diulang lebih dekat (7 hari / lewat) bila belum ditindaklanjuti.
     // N/A dihormati; tidak ada pesan otomatis ke klien.
     evaluateRenewalReminders([proj], inp.today).forEach(rem => {
@@ -1282,7 +1282,7 @@
         'Pengingat perpanjangan: ' + rem.label_id + ' berakhir ' + rem.end_date +
           ' (' + (rem.days_left < 0 ? 'sudah lewat ' + Math.abs(rem.days_left) + ' hari'
             : rem.days_left === 0 ? 'hari ini' : rem.days_left + ' hari lagi') +
-          '). Sumber: ' + rem.source + '. Penawaran ke klien keputusan Anda, tidak otomatis.',
+          '). Sumber: ' + rem.source + '. Penawaran ke klien keputusanmu, tidak otomatis.',
         'Renewal reminder: ' + rem.label_en + ' ends ' + rem.end_date +
           ' (' + (rem.days_left < 0 ? Math.abs(rem.days_left) + ' day(s) overdue'
             : rem.days_left === 0 ? 'today' : rem.days_left + ' day(s) left') +
@@ -1501,7 +1501,7 @@
         (pid ? '&project=' + encodeURIComponent(pid) : '') + '#siap-pratinjau'
     };
   }
-  // Rangkuman pagi/sore Perlu Tindakan Anda. Sore hanya dikirim bila berubah
+  // Rangkuman pagi/sore Menunggu kamu. Sore hanya dikirim bila berubah
   // sejak pagi atau ada yang menunggu >1 hari; mode libur menahan
   // non-mendesak (digabung sesudah mode berakhir).
   function evaluateNotificationSummary(input) {

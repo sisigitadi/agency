@@ -5,7 +5,7 @@
  */
 
 const BACKEND_VERSION = '2.0.0';
-const BACKEND_REVISION = '2026-12-20-r139';
+const BACKEND_REVISION = '2026-12-20-r140';
 // Angka yang tampil ke klien (SLA, masa berlaku proposal, sesi portal,
 // ambang stale) TIDAK paten di kode: nilainya diatur pengembang di
 // Workspace Pengembang -> Pengaturan, tersimpan di sheet Settings, dan
@@ -11299,7 +11299,7 @@ function setSettingValuesBatch_(sheet, updatesMap) {
    Bahasa per proyek (bawaan ID proyek lama), mode libur/sakit,
    log notifikasi developer (tanda tangan + pembayaran cair langsung
    dengan langkah berikutnya + tautan pratinjau tab Kerja), rangkuman
-   pagi/sore Perlu Tindakan Anda, pengingat perpanjangan garansi/domain/
+   pagi/sore Menunggu kamu, pengingat perpanjangan garansi/domain/
    hosting. Semua khusus developer: tidak ada pesan otomatis ke
    klien; pengiriman ke Sigit lewat email developer + popup/badge
    tab Kerja (r133), WhatsApp otomatis tidak dipakai. */
@@ -11493,7 +11493,7 @@ function sendDeveloperSummaryEmail_(period, opts) {
     lines.push('Tanggal: ' + today + ' (Asia/Jakarta)');
     lines.push('');
     if ((summary.queue || []).length) {
-      lines.push('Perlu Tindakan Anda (' + summary.queue.length + '):');
+      lines.push('Menunggu kamu (' + summary.queue.length + '):');
       summary.queue.forEach(function (q) {
         lines.push('- ' + q.code + ' · proyek ' + q.project_id +
           (q.invoice_no ? ' · invoice ' + q.invoice_no : '') +
@@ -11692,7 +11692,7 @@ function listAllProjectsForNotifications_() {
   }
   return out;
 }
-// Rangkuman pagi/sore: antrean Perlu Tindakan Anda diringkas dari kiriman
+// Rangkuman pagi/sore: antrean Menunggu kamu diringkas dari kiriman
 // menunggu tinjauan, bukti bayar menunggu verifikasi, pengingat
 // perpanjangan, dan notifikasi langsung belum dibaca. Sore hanya
 // bila berubah sejak pagi (sidik jari) atau menunggu >1 hari; mode
@@ -13568,7 +13568,7 @@ function replaceDriveFileContent_(fileId, pdfBlob) {
 // Sekarang backend yang menjamin: salinan di folder final diganti
 // versi terbaru (atau ditambah bila belum masuk), daftar + riwayat
 // diperbarui, dan bila salin gagal paket ditandai sync_pending
-// supaya Perlu Tindakan Anda menampilkan "folder final basi" — tidak pernah
+// supaya Menunggu kamu menampilkan "folder final basi" — tidak pernah
 // basi diam-diam. Mengembalikan null bila belum ada paket final.
 function syncHandoverAfterDocument_(project, meta) {
   const cfg = project.project_config || {};
@@ -13631,7 +13631,7 @@ function syncHandoverAfterDocument_(project, meta) {
     return { handover: normalizeDocumentHandover_(ho), synced: false,
       warning: 'Dokumen terbit, tetapi folder final belum tersinkron (' +
         meta.kind + ' v' + meta.version + '): ' + note +
-        ' Item folder final basi menunggu di Perlu Tindakan Anda.' };
+        ' Item folder final basi menunggu di Menunggu kamu.' };
   }
 }
 function handleAdminGenerateDocumentPdf_(body) {
