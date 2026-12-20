@@ -1557,7 +1557,7 @@
   // Versi templat dokumen (fase 4, rencana 6.8): dicatat di footer PDF
   // dan metadata generated_documents. Mengubah templat tidak mengubah
   // dokumen yang sudah terbit; perbaikan berlaku penerbitan berikutnya.
-  const DOC_TEMPLATE_VERSION = 'v4-2026-12-20';
+  const DOC_TEMPLATE_VERSION = 'v5-2026-12-20';
   function evaluateDocumentGate(input) {
     const inp = input || {};
     const kind = String(inp.kind || '').toLowerCase();
@@ -3567,8 +3567,12 @@
       const stampCls2 = watermarkId === 'FINAL' ? '' : ' is-neutral';
       stamp = '<div class="print-doc-stamp' + stampCls2 + '">' + esc(watermark) + '</div>';
     }
-    const wmClass = watermarkId === 'LUNAS' ? ' is-paid'
-      : ((watermarkId === 'BELUM LUNAS' || watermarkId === 'VOID') ? ' is-unpaid' : '');
+    const wmClass = (watermarkId === 'LUNAS' ? ' is-paid'
+      : ((watermarkId === 'BELUM LUNAS' || watermarkId === 'VOID') ? ' is-unpaid' : '')) +
+      // Watermark ~setengah halaman proporsional: ukuran mengikuti
+      // panjang kata supaya lebar diagonalnya seragam antar status.
+      (watermark.length <= 4 ? ' wm-xl' : watermark.length <= 5 ? ' wm-lg'
+        : watermark.length <= 6 ? ' wm-md' : ' wm-long');
     const html =
       '<article class="print-doc" data-doc-kind="' + esc(k) +
         '" data-template-version="' + esc(DOC_TEMPLATE_VERSION) + '">' +
@@ -3645,8 +3649,9 @@
       '.print-doc-links{font-size:9.5pt;margin-top:2px}.print-doc a{color:#7C4A12;text-decoration:underline}',
       '.print-doc-about{border-top:1px solid #C8BFB3;margin-top:14px;padding-top:8px;font-size:9.5pt;color:#5A4E42;break-inside:avoid;page-break-inside:avoid}',
       '.print-doc-about-title{font-weight:700;color:#1B1712;margin-bottom:3px}.print-doc-about p{margin:0}',
-      '.print-doc-watermark{position:absolute;top:104mm;left:0;right:0;text-align:center;font-size:44pt;font-weight:800;letter-spacing:4px;line-height:1;white-space:nowrap;color:rgba(150,108,52,0.14);transform:rotate(-24deg);z-index:3;pointer-events:none}',
-      '.print-doc-watermark.is-paid{color:rgba(22,101,52,0.12)}.print-doc-watermark.is-unpaid{color:rgba(154,52,18,0.13)}',
+      '.print-doc-watermark{position:absolute;top:122mm;left:0;right:0;text-align:center;font-size:96pt;font-weight:800;letter-spacing:6px;line-height:1;white-space:nowrap;color:rgba(150,108,52,0.11);transform:rotate(-24deg);z-index:3;pointer-events:none}',
+      '.print-doc-watermark.wm-xl{font-size:108pt}.print-doc-watermark.wm-md{font-size:84pt}.print-doc-watermark.wm-long{font-size:60pt;letter-spacing:4px}',
+      '.print-doc-watermark.is-paid{color:rgba(22,101,52,0.10)}.print-doc-watermark.is-unpaid{color:rgba(154,52,18,0.11)}',
       '.print-doc-safety{border:1.5px solid #9A3412;background:#FFF7ED;padding:10px 12px;margin:14px 0;break-inside:avoid;page-break-inside:avoid}',
       '.print-doc-safety-title{font-weight:800;color:#9A3412;margin-bottom:3px}.print-doc-safety p{margin:0}',
       '.print-doc-verify{display:flex;flex-wrap:nowrap;gap:14px;border:1px solid #C8BFB3;background:#FAF6EC;padding:10px 12px;margin-top:14px;break-inside:avoid;page-break-inside:avoid;font-size:9.5pt}',
@@ -3722,7 +3727,7 @@
       'background-image:repeating-linear-gradient(to bottom,transparent 0,' +
       'transparent calc(265mm - 1px),#C8BFB3 calc(265mm - 1px),#C8BFB3 265mm);' +
       'background-size:100% 265mm;background-position:0 14mm}' +
-      '.print-doc-watermark{top:118mm}}</style>';
+      '.print-doc-watermark{top:136mm}}</style>';
     const html = String(doc.standaloneHtml || '');
     return html.indexOf('</head>') >= 0
       ? html.replace('</head>', sheetCss + '</head>')

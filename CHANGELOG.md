@@ -1,3 +1,7 @@
+## Watermark Dokumen Setengah Halaman (2026-12-20, aset `r186`, templat `v5-2026-12-20`)
+
+- Watermark status diperbesar dari 44pt menjadi proporsional ~setengah halaman: kata pendek 108pt, 5 huruf 96pt, 6 huruf 84pt, BELUM LUNAS 60pt, lebar diagonal seragam antar status ID/EN, posisi tengah halaman pertama, opasitas diturunkan agar teks tetap terbaca. Sama di pratinjau, cetak browser, dan PDF Drive (satu CSS dokumen). Dokumen terbit tidak diubah.
+
 ## Audit Cetak Dokumen Satu Layout A4 (2026-12-20, aset `r185`, templat `v4-2026-12-20`)
 
 - Audit 8 jenis dokumen ID/EN di semua permukaan menemukan tiga layout berbeda: standalone/Drive Arial 11pt `@page A4`, pratinjau+cetak browser font aplikasi ukuran px dengan watermark `clamp(vw)`, adaptasi `@media max-width:520px` (stempel jatuh, label terpotong di 390px), tabel invoice terdorong utuh ke halaman 2, ringkasan satu halaman tercetak 2 halaman, dan nomor halaman dobel.
