@@ -1503,7 +1503,7 @@
       : '';
     return ' <span class="badge badge-err" title="' + U.escapeHtml(isEn()
       ? ('Waiting for developer action for more than ' + staleThresholdDays() + ' business day(s)')
-      : ('Menunggu tindakan pengembang lebih dari ' + staleThresholdDays() + ' hari kerja')) + '">Stale' + U.escapeHtml(ageTxt) + '</span>';
+      : ('Menunggu tindakan pengembang lebih dari ' + staleThresholdDays() + ' hari kerja')) + '">' + (isEn() ? 'Waiting too long' : 'Menunggu terlalu lama') + U.escapeHtml(ageTxt) + '</span>';
   }
 
   function computeStaleQueueLocal(ov) {
@@ -1608,8 +1608,8 @@
     if (!sq.total) {
       staleEl.className = 'hint';
       staleEl.textContent = isEn()
-        ? ('No stale queue: nothing has waited over ' + staleThresholdDays() + ' business day(s).')
-        : ('Tidak ada antrean stale: belum ada yang menunggu lebih dari ' + staleThresholdDays() + ' hari kerja.');
+        ? ('Nothing is overdue: nothing has waited over ' + staleThresholdDays() + ' business day(s).')
+        : ('Tidak ada yang terlambat ditangani: belum ada yang menunggu lebih dari ' + staleThresholdDays() + ' hari kerja.');
       return;
     }
     const parts = [];
@@ -1627,8 +1627,8 @@
       : '';
     staleEl.className = 'alert alert-warn';
     staleEl.textContent = (isEn()
-      ? ('Stale over ' + staleThresholdDays() + ' business day(s): ' + sq.total + ' item(s) — ' + parts.join(', ') + '.')
-      : ('Stale >' + staleThresholdDays() + ' hari kerja: ' + sq.total + ' item — ' + parts.join(', ') + '.'))
+      ? ('Waiting too long, over ' + staleThresholdDays() + ' business day(s): ' + sq.total + ' item(s) — ' + parts.join(', ') + '.')
+      : ('Menunggu terlalu lama, lebih dari ' + staleThresholdDays() + ' hari kerja: ' + sq.total + ' item — ' + parts.join(', ') + '.'))
       + oldestTxt;
   }
 
@@ -4829,7 +4829,7 @@
           '</span></label>' +
           '<label class="hint" style="display:flex;gap:8px;align-items:flex-start;">' +
           '<input type="checkbox" id="doc-revise-revoke" checked> <span>' +
-          U.escapeHtml(t('dev.doc_revoke_old', 'Cabut link versi lama supaya klien tidak membuka versi basi (file tetap tersimpan di Drive).')) +
+          U.escapeHtml(t('dev.doc_revoke_old', 'Cabut link versi lama supaya klien tidak membuka versi lama (file tetap tersimpan di Drive).')) +
           '</span></label>'
         : '') +
       (st.lock

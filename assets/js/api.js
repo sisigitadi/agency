@@ -3525,7 +3525,7 @@
           code, label_id: code, stage_title: 'Serah Terima', gate_type: 'hard_full' }));
         if (!gatesSend.handover.package_fresh) {
           missingSend.push({ code: 'final_package',
-            label_id: 'Folder final lengkap & versi terbaru (tidak basi)',
+            label_id: 'Folder final lengkap & versi terbaru',
             stage_title: 'Serah Terima', gate_type: 'hard_full' });
         }
         if (missingSend.length) return mockStageGateError(missingSend, 'hard_full');

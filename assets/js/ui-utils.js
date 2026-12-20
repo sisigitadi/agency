@@ -581,7 +581,7 @@
     doc_summary: ['Dokumen Ringkasan Progres terbit', 'Progress summary issued', 'doc_issue:summary'],
     doc_onesheet: ['Ringkasan Proyek Satu Halaman terbit', 'One-page project summary issued', 'doc_issue:onesheet'],
     doc_uat: ['Dokumen Persetujuan UAT terbit', 'UAT sign-off document issued', 'doc_issue:uat'],
-    final_package: ['Folder final lengkap & versi terbaru (tidak basi)', 'Final folder complete with latest versions (not stale)', 'final_sync'],
+    final_package: ['Folder final lengkap & versi terbaru', 'Final folder complete with latest versions', 'final_sync'],
     renewal_warranty: ['Tanggal akhir garansi tercatat / tidak berlaku', 'Warranty end date recorded / not applicable', 'renewal_dates'],
     renewal_domain: ['Tanggal akhir domain tercatat / tidak berlaku', 'Domain end date recorded / not applicable', 'renewal_dates'],
     renewal_hosting: ['Tanggal akhir hosting tercatat / tidak berlaku', 'Hosting end date recorded / not applicable', 'renewal_dates'],
@@ -1127,7 +1127,7 @@
           });
         });
 
-      // Paket/folder final basi terhadap metadata terbaru. Bandingkan
+      // Paket/folder final belum terbarui terhadap metadata terbaru. Bandingkan
       // isi paket dengan versi TERBARU tiap kind|invoice_no dari
       // SEMUA generated_documents (audit Edelweiss 20 Des: summary v3
       // + onesheet v2 hasil auto-update tidak masuk paket v2/v1 dan
@@ -1168,9 +1168,9 @@
         });
         if (mismatches.length) {
           addDev('final_package_stale',
-            'Siap Pratinjau: folder final basi (' + mismatches.join('; ') +
+            'Siap Pratinjau: folder final belum terbarui (' + mismatches.join('; ') +
               '). Sinkronisasi paket sudah disiapkan; pratinjau isinya lalu sinkronkan satu klik agar folder final dan portal sama persis versi terbaru.',
-            'Ready to Preview: final folder is stale (' + mismatches.join('; ') +
+            'Ready to Preview: final folder is outdated (' + mismatches.join('; ') +
               '). Package sync is prepared; preview its contents and sync in one click so the final folder and portal hold identical latest versions.',
             { action: 'final_sync', ready_preview: true });
         }
