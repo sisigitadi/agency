@@ -5350,7 +5350,7 @@ test('95. QA-06 Stage 0 attachment cache prevents cross-caller file hijacking on
     assert(idxKerja.includes('id="btn-return-kerja"'), 'tombol kembali dari panik ada');
     assert(idxKerja.includes('data-dev-tab="dev-leads"') && idxKerja.includes('data-dev-tab="dev-settings"'),
       'tab lama tidak dihapus');
-    assert(idxKerja.includes('20261220r167'), 'aset r167');
+    assert(idxKerja.includes('20261220r168'), 'aset r167');
     const devKerjaSrc = fs.readFileSync(path.join(ROOT, 'assets/js/dev-workspace.js'), 'utf8');
     assert(devKerjaSrc.includes('Menunggu Lo') && devKerjaSrc.includes('Menunggu Klien'), 'urutan antrean Kerja');
     assert(devKerjaSrc.includes('data-doc-invoice'), 'tombol PDF per invoice termin');
