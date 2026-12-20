@@ -554,7 +554,7 @@
         banner.classList.remove('hidden');
         banner.textContent = isEn()
           ? 'This Proposal & Statement of Work has been submitted final and is awaiting developer review (or already approved). Form fields and signature are locked and cannot be re-entered unless reopened for revision by the developer.'
-          : 'Proposal & Kesepakatan Kerja ini sudah dikirim final dan menunggu peninjauan pengembang (atau sudah disetujui). Formulir isian, persetujuan, dan tanda tangan terkunci serta tidak dapat diisi kembali kecuali status review dibuka ke Perlu Revisi oleh pengembang.';
+          : 'Proposal & Kesepakatan Kerja ini sudah dikirim final dan menunggu peninjauan pengembang (atau sudah disetujui). Formulir isian, persetujuan, dan tanda tangan tidak dapat diubah atau diisi kembali kecuali status review dibuka ke Perlu Revisi oleh pengembang.';
       } else {
         banner.classList.add('hidden');
         banner.textContent = '';
@@ -2769,32 +2769,32 @@
 
     prevBtn.disabled = !prevPage;
     prevBtn.dataset.targetPage = prevPage ? prevPage.key : '';
-    if (prevLbl) prevLbl.textContent = prevPage ? getPageShortLabel(prevPage.key) : (isEn() ? 'First step' : 'Tahap awal');
+    if (prevLbl) prevLbl.textContent = prevPage ? getPageShortLabel(prevPage.key).replace(/^\d+\.\s*/,'') : '';
 
     nextBtn.disabled = !nextPage;
     nextBtn.dataset.targetPage = nextPage ? nextPage.key : '';
     if (nextLbl) {
       if (nextPage) {
-        nextLbl.textContent = getPageShortLabel(nextPage.key);
+        nextLbl.textContent = getPageShortLabel(nextPage.key).replace(/^\d+\.\s*/,'');
       } else {
         const nextHidden = findNextHiddenDeveloperStage(Api.HubState.portalData, Api.HubState.currentPage);
         const curMs = currentMilestoneInfo(Api.HubState.portalData);
         if (curMs && curMs.status === 'IN_PROGRESS' && !curMs.page_key) {
-          nextLbl.textContent = curMs.title + ' (' + (isEn() ? 'being worked on by Sigit' : 'dikerjakan Sigit') + ')';
+          nextLbl.textContent = isEn() ? 'Being worked on' : 'Sedang dikerjakan';
           nextBtn.title = isEn() ? 'This stage is being worked on by Sigit. The next client page opens automatically once it is done.' : 'Tahap ini sedang dikerjakan Sigit. Halaman klien berikutnya terbuka otomatis setelah tahap ini selesai.';
         } else {
           nextLbl.textContent = nextHidden
-            ? ((U.stripOrderPrefix ? U.stripOrderPrefix(nextHidden.title) : nextHidden.title) + ' (' + (isEn() ? 'opens after the current stage' : 'terbuka setelah tahap berjalan selesai') + ')')
-            : (isEn() ? 'Final step' : 'Tahap akhir');
+            ? (isEn() ? 'Coming up' : 'Menyusul')
+            : (isEn() ? 'Done \u2713' : 'Selesai \u2713');
           nextBtn.title = nextHidden ? (isEn() ? 'Opens automatically once the current stage is approved or completed.' : 'Terbuka otomatis setelah tahap berjalan disetujui atau selesai.') : '';
         }
       }
     }
 
     if (statusEl) {
-      statusEl.textContent = isEn()
-        ? ('Step ' + (curIdx + 1) + ' of ' + list.length)
-        : ('Langkah ' + (curIdx + 1) + ' dari ' + list.length);
+      const doneAll = !nextPage && !findNextHiddenDeveloperStage(Api.HubState.portalData, Api.HubState.currentPage);
+      statusEl.textContent = doneAll ? (isEn() ? 'Done \u2713' : 'Selesai \u2713')
+        : (isEn() ? 'In progress' : 'Sedang dikerjakan');
     }
   }
 
