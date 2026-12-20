@@ -2691,9 +2691,18 @@
       }
     }
 
-    const ownerLabel = owner === 'sigit'
-      ? (en ? 'Our team is on it' : 'Sedang kami kerjakan')
-      : (en ? 'Waiting on you' : 'Menunggu Anda');
+    const allDoneBar = portalAllDone(data);
+    const ownerLabel = allDoneBar
+      ? (en ? 'Done \u2713' : 'Selesai \u2713')
+      : owner === 'sigit'
+        ? (en ? 'Our team is on it' : 'Sedang kami kerjakan')
+        : (en ? 'Waiting on you' : 'Menunggu Anda');
+    if (allDoneBar) {
+      message = en ? 'All stages are complete. Your final documents are in Documents.'
+                   : 'Semua tahap selesai. Dokumen final Anda ada di Dokumen.';
+      deadline = '';
+      targetPage = '';
+    }
     const cleanMessage = String(message || '').replace(/^(Langkah berikut|Next step)\s*:\s*/i, '');
     bar.dataset.owner = owner;
     bar.classList.remove('hidden');
@@ -2840,9 +2849,22 @@
     }
 
     if (statusEl) {
-      const doneAll = !nextPage && !findNextHiddenDeveloperStage(Api.HubState.portalData, Api.HubState.currentPage);
-      statusEl.textContent = doneAll ? (isEn() ? 'Done \u2713' : 'Selesai \u2713')
-        : (isEn() ? 'In progress' : 'Sedang dikerjakan');
+      // Status tengah mengikuti tahap yang SEDANG DILIHAT klien,
+      // bukan posisi pager: membuka tahap lama yang sudah selesai
+      // (atau proyek yang seluruhnya selesai) tampil Selesai,
+      // bukan Sedang dikerjakan.
+      const viewedDone = isClientPageStageDone(
+        Api.HubState.currentPage, Api.HubState.portalData);
+      const allDone = portalAllDone(Api.HubState.portalData);
+      const waitingClient = clientActionPages(Api.HubState.portalData)
+        .some(a => a.page === Api.HubState.currentPage);
+      statusEl.textContent = allDone
+        ? (isEn() ? 'Done \u2713' : 'Selesai \u2713')
+        : viewedDone
+          ? (isEn() ? 'Done \u2713 \u00b7 archive' : 'Selesai \u2713 \u00b7 arsip')
+          : waitingClient
+            ? (isEn() ? 'Waiting on you' : 'Menunggu Anda')
+            : (isEn() ? 'In progress' : 'Sedang dikerjakan');
     }
   }
 

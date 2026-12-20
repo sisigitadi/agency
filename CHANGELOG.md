@@ -1,3 +1,7 @@
+## Status Pager Portal Klien Ikuti Tahap yang Dilihat (2026-12-20, aset `r183`)
+
+- Status tengah navigasi bawah portal klien kini mengikuti tahap yang sedang dilihat: proyek seluruhnya selesai tampil Selesai \u2713, membuka tahap lama yang sudah selesai tampil Selesai \u2713 \u00b7 arsip, menunggu klien tampil Menunggu Anda, Sedang dikerjakan hanya bila tahap itu benar-benar berjalan. Bar langkah berikutnya saat semua selesai tampil Selesai, bukan Sedang kami kerjakan. Tes 129 lulus.
+
 ## Peta Perjalanan Portal Klien Manusiawi (2026-12-20, aset `r177`)
 
 - Peta perjalanan klien kini ringkasan status manusiawi saja: Selesai \u2713 / Sedang dikerjakan / Menyusul (alasan kalimat manusia, mis. menyusul setelah pembayaran diterima), ID/EN. Tanpa daftar langkah internal, tanpa nama tahap teknis, tanpa kosakata terkunci/belum dibuka. Tampilan developer tidak berubah. Tes 126+14 lulus.
