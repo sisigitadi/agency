@@ -2920,6 +2920,7 @@
       margin_notes: p.margin_notes || proj.margin_notes || cfg.margin_notes || [],
       live_url: ((proj.milestones || {}).urls || {}).live || cfg.live_url || '',
       warranty_end_date: cfg.warranty_end_date || '',
+      warranty_na: Boolean(U.normalizeRenewalNa(cfg.renewal_na, cfg).warranty),
       generated_at: (opts && opts.fingerprint) ? '2000-01-01T00:00:00.000Z' : '',
       verify_token: (opts && opts.fingerprint) ? 'FingerprintVerifyToken123456' : '',
       updated_at: p.updated_at || proj.updated_at || ''
@@ -3201,6 +3202,9 @@
     const keep = {};
     ['kerja-dec-date', 'kerja-dec-request', 'kerja-dec-requester', 'kerja-dec-decision', 'kerja-dec-reason', 'kerja-warranty-end', 'kerja-domain-end', 'kerja-hosting-end', 'kerja-override-reason']
       .forEach(id => { const el = document.getElementById(id); if (el) keep[id] = el.value; });
+    const keepNa = {};
+    ['kerja-warranty-na', 'kerja-domain-na', 'kerja-hosting-na']
+      .forEach(id => { const el = document.getElementById(id); if (el) keepNa[id] = el.checked; });
     const en = isEn();
     const projectOptions = projects.length
       ? projects.map(p => '<option value="' + U.escapeHtml(p.project_id) + '"' +
@@ -3472,6 +3476,30 @@
             ' · ' + (e.actor || 'Sigit') + ' · ' + (e.at || '')) + '</span></li>').join('')
       : '<li class="hint">' + U.escapeHtml(en ? 'Panic button has not been used.' : 'Tombol panik belum pernah dipakai.') + '</li>';
 
+    // Form tanggal akhir + tidak berlaku per field (mis. hosting
+    // GitHub Pages tanpa kedaluwarsa). N/A tercentang = tanggal mati
+    // dan checklist serah terima menganggapnya terpenuhi; audit
+    // siapa/kapan tampil di bawah field-nya.
+    const renewalCfg = proj.project_config || {};
+    const renewalNa = U.normalizeRenewalNa(renewalCfg.renewal_na, renewalCfg);
+    const renewalField = (key, labelId, labelEn) => {
+      const na = renewalNa[key] || null;
+      return '<div class="field"><label for="kerja-' + key + '-end">' +
+        U.escapeHtml(en ? labelEn : labelId) + '</label>' +
+        '<input type="date" id="kerja-' + key + '-end" value="' +
+        U.escapeHtml(renewalCfg[key + '_end_date'] || '') + '"' +
+        (na ? ' disabled' : '') + '>' +
+        '<label class="kerja-renewal-na"><input type="checkbox" id="kerja-' +
+        key + '-na" data-kerja-renewal-na="' + key + '"' +
+        (na ? ' checked' : '') + '> ' +
+        U.escapeHtml(en ? 'Not applicable (no end date)'
+          : 'Tidak berlaku (tanpa tanggal akhir)') + '</label>' +
+        (na ? '<p class="hint kerja-muted">' + U.escapeHtml(
+          (en ? 'Marked not applicable by ' : 'Ditandai tidak berlaku oleh ') +
+          (na.by || 'Sigit') + (na.at ? ' · ' + na.at : '')) + '</p>' : '') +
+        '</div>';
+    };
+
     wrap.innerHTML = header + summary +
       '<section class="kerja-section" aria-label="Menunggu Lo"><h2 class="kerja-h2">' +
         U.escapeHtml(en ? 'Waiting on You' : 'Menunggu Lo') +
@@ -3489,18 +3517,9 @@
         U.escapeHtml(en ? 'Documents' : 'Dokumen') + '</h2>' +
         '<ul class="kerja-list">' + docRows + '</ul>' +
         '<div class="kerja-dec-form" id="kerja-renewal-form" style="margin-top:10px;">' +
-          '<div class="field"><label for="kerja-warranty-end">' +
-            U.escapeHtml(en ? 'Warranty end date (handover checklist)' : 'Tanggal akhir garansi (checklist serah terima)') + '</label>' +
-            '<input type="date" id="kerja-warranty-end" value="' +
-            U.escapeHtml((proj.project_config && proj.project_config.warranty_end_date) || '') + '"></div>' +
-          '<div class="field"><label for="kerja-domain-end">' +
-            U.escapeHtml(en ? 'Domain end date' : 'Tanggal akhir domain') + '</label>' +
-            '<input type="date" id="kerja-domain-end" value="' +
-            U.escapeHtml((proj.project_config && proj.project_config.domain_end_date) || '') + '"></div>' +
-          '<div class="field"><label for="kerja-hosting-end">' +
-            U.escapeHtml(en ? 'Hosting end date' : 'Tanggal akhir hosting') + '</label>' +
-            '<input type="date" id="kerja-hosting-end" value="' +
-            U.escapeHtml((proj.project_config && proj.project_config.hosting_end_date) || '') + '"></div>' +
+          renewalField('warranty', 'Tanggal akhir garansi (checklist serah terima)', 'Warranty end date (handover checklist)') +
+          renewalField('domain', 'Tanggal akhir domain', 'Domain end date') +
+          renewalField('hosting', 'Tanggal akhir hosting', 'Hosting end date') +
           '<div class="kerja-dec-actions"><button type="button" class="btn btn-sm" id="btn-kerja-renewal-save">' +
             U.escapeHtml(en ? 'Save End Dates' : 'Simpan Tanggal Akhir') + '</button></div>' +
           '<p class="hint kerja-muted">' + U.escapeHtml(
@@ -3543,6 +3562,13 @@
     Object.keys(keep).forEach(id => {
       const el = document.getElementById(id);
       if (el && keep[id]) el.value = keep[id];
+    });
+    Object.keys(keepNa).forEach(id => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.checked = keepNa[id];
+      const dateEl = document.getElementById(id.replace(/-na$/, '-end'));
+      if (dateEl) dateEl.disabled = keepNa[id];
     });
     const dateEl = document.getElementById('kerja-dec-date');
     if (dateEl && !dateEl.value) dateEl.value = new Date().toISOString().slice(0, 10);
@@ -3604,6 +3630,7 @@
         }
         if (!proj.project_config) proj.project_config = {};
         proj.project_config.warranty_end_date = res.warranty_end_date || date;
+        if (res.renewal_na) proj.project_config.renewal_na = res.renewal_na;
         renderDevDocumentActions(proj);
         U.showToast(isEn() ? 'Warranty end date saved.' : 'Tanggal akhir garansi tersimpan.');
       } catch (err) {
@@ -3680,13 +3707,22 @@
     const proj = selectedDevProject();
     if (!proj) return;
     const val = id => { const el = document.getElementById(id); return el ? el.value.trim() : ''; };
+    const naVal = key => {
+      const el = document.getElementById('kerja-' + key + '-na');
+      return Boolean(el && el.checked);
+    };
     await U.withButtonLock(btn, isEn() ? 'Saving...' : 'Menyimpan...', async () => {
       try {
         const res = await Api.apiCall('adminSetRenewalDates', {
           adminToken: Api.getAdminToken(), projectId: proj.project_id,
-          warrantyEndDate: val('kerja-warranty-end'),
-          domainEndDate: val('kerja-domain-end'),
-          hostingEndDate: val('kerja-hosting-end'),
+          warrantyEndDate: naVal('warranty') ? '' : val('kerja-warranty-end'),
+          domainEndDate: naVal('domain') ? '' : val('kerja-domain-end'),
+          hostingEndDate: naVal('hosting') ? '' : val('kerja-hosting-end'),
+          renewalNa: {
+            warranty: naVal('warranty'),
+            domain: naVal('domain'),
+            hosting: naVal('hosting')
+          },
           actor: 'Sigit'
         }, 'POST');
         if (checkAuthExpiredResponse(res)) return;
@@ -3699,6 +3735,7 @@
         proj.project_config.warranty_end_date = res.warranty_end_date || '';
         proj.project_config.domain_end_date = res.domain_end_date || '';
         proj.project_config.hosting_end_date = res.hosting_end_date || '';
+        proj.project_config.renewal_na = res.renewal_na || {};
         renderDevKerja();
         U.showToast(isEn() ? 'Warranty/domain/hosting end dates saved.'
           : 'Tanggal akhir garansi/domain/hosting tersimpan.');
@@ -6025,6 +6062,16 @@
         }
         return;
       }
+      if (e.target && e.target.getAttribute &&
+          e.target.getAttribute('data-kerja-renewal-na')) {
+        const key = e.target.getAttribute('data-kerja-renewal-na');
+        const dateEl = document.getElementById('kerja-' + key + '-end');
+        if (dateEl) {
+          dateEl.disabled = e.target.checked;
+          if (e.target.checked) dateEl.value = '';
+        }
+        return;
+      }
       if (e.target && e.target.id === 'adm-magic-validity') {
         const pid = (document.getElementById('adm-project-select') || {}).value || '';
         setMagicValidity(pid, e.target.value);
@@ -6073,7 +6120,8 @@
           if (form) {
             form.scrollIntoView({ behavior: 'smooth', block: 'center' });
             const firstEmpty = ['kerja-warranty-end', 'kerja-domain-end', 'kerja-hosting-end']
-              .map(id => document.getElementById(id)).find(el => el && !el.value);
+              .map(id => document.getElementById(id))
+              .find(el => el && !el.value && !el.disabled);
             if (firstEmpty) firstEmpty.focus();
           }
         } else {

@@ -4306,6 +4306,10 @@ input:disabled, select:disabled, textarea:disabled {
 .kerja-dec-form input, .kerja-dec-form select { width: 100%; max-width: 100%; box-sizing: border-box; }
 .kerja-dec-wide { grid-column: span 2; }
 .kerja-dec-actions { display: flex; align-items: flex-end; }
+/* Tidak berlaku per tanggal akhir (fase 3): centang + audit di bawahnya. */
+.kerja-renewal-na { display: flex; align-items: center; gap: 8px; margin-top: 8px; cursor: pointer; overflow-wrap: anywhere; }
+.kerja-dec-form input[type="checkbox"] { width: auto; flex: 0 0 auto; }
+.kerja-dec-form input[type="date"]:disabled { opacity: .55; }
 #dev-panic-return-bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; }
 #dev-panic-return-bar.hidden { display: none; }
 @media (max-width: 520px) {

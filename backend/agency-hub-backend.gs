@@ -5,7 +5,7 @@
  */
 
 const BACKEND_VERSION = '2.0.0';
-const BACKEND_REVISION = '2026-12-20-r128';
+const BACKEND_REVISION = '2026-12-20-r129';
 // Angka yang tampil ke klien (SLA, masa berlaku proposal, sesi portal,
 // ambang stale) TIDAK paten di kode: nilainya diatur pengembang di
 // Workspace Pengembang -> Pengaturan, tersimpan di sheet Settings, dan
@@ -4432,7 +4432,7 @@ function buildProjectConfigFromBlueprint_(bp) {
       stages: cust ? cust.stages : defaultMilestones_().phases
     }),
     gate_overrides: [], stage_history: [],
-    domain_end_date: '', hosting_end_date: '',
+    domain_end_date: '', hosting_end_date: '', renewal_na: {},
     renewal_updated_by: '', renewal_updated_at: '',
     routing_question: cust ? cust.routing_question : '', page_labels: cust ? cust.page_labels : {}, brief_answers: {}, routing_answer: '',
     in_scope: Array.isArray(scope.in_scope) ? scope.in_scope.slice() : [],
@@ -4513,7 +4513,8 @@ function normalizeDocumentSnapshot_(raw) {
     has_stamp: raw.has_stamp === false ? false : true,
     status_label: sanitizeSingleLine_(raw.status_label || '', 40),
     live_url: sanitizeHttpUrl_(raw.live_url || '', false),
-    warranty_end_date: sanitizeSingleLine_(raw.warranty_end_date || '', 20)
+    warranty_end_date: sanitizeSingleLine_(raw.warranty_end_date || '', 20),
+    warranty_na: raw.warranty_na === true
   };
 }
 function normalizeGeneratedDocuments_(raw) {
@@ -4673,7 +4674,7 @@ function normalizeProjectConfig_(rawJson, fallbackBlueprint) {
       dev_view_events: [],
       stage_template: fallback.stage_template || null,
       gate_overrides: [], stage_history: [],
-      domain_end_date: '', hosting_end_date: '',
+      domain_end_date: '', hosting_end_date: '', renewal_na: {},
       renewal_updated_by: '', renewal_updated_at: '',
       warranty_end_date: '',
       warranty_updated_by: '',
@@ -4786,6 +4787,7 @@ function normalizeProjectConfig_(rawJson, fallbackBlueprint) {
       ? asString_(parsed.domain_end_date).trim() : '',
     hosting_end_date: /^\d{4}-\d{2}-\d{2}$/.test(asString_(parsed.hosting_end_date || '').trim())
       ? asString_(parsed.hosting_end_date).trim() : '',
+    renewal_na: normalizeRenewalNa_(parsed.renewal_na, parsed),
     renewal_updated_by: sanitizeSingleLine_(parsed.renewal_updated_by || '', 80),
     renewal_updated_at: sanitizeSingleLine_(parsed.renewal_updated_at || '', 40),
     warranty_end_date: /^\d{4}-\d{2}-\d{2}$/.test(asString_(parsed.warranty_end_date || '').trim())
@@ -7440,6 +7442,8 @@ function buildPortalPayload_(settings, project, requestedPage, isPreview) {
     // Audit terobos kunci + riwayat tahap fase 3 khusus developer.
     delete workProject.project_config.gate_overrides;
     delete workProject.project_config.stage_history;
+    // Audit tidak-berlaku tanggal akhir khusus developer.
+    delete workProject.project_config.renewal_na;
   }
   if (!isPreview && workProject.project_config && workProject.project_config.document_handover) {
     const ho = normalizeDocumentHandover_(workProject.project_config.document_handover);
@@ -9701,6 +9705,9 @@ function handleAdminSaveProject_(body) {
       }
       projectConfig.renewal_updated_by = existing.project_config.renewal_updated_by || '';
       projectConfig.renewal_updated_at = existing.project_config.renewal_updated_at || '';
+      // Tidak-berlaku hanya berubah lewat adminSetRenewalDates.
+      projectConfig.renewal_na = normalizeRenewalNa_(
+        existing.project_config.renewal_na, projectConfig);
       if (p.project_config === undefined || p.project_config.warranty_end_date === undefined) {
         projectConfig.warranty_end_date = existing.project_config.warranty_end_date || '';
         projectConfig.warranty_updated_by = existing.project_config.warranty_updated_by || '';
@@ -11547,9 +11554,14 @@ function handleAdminSetWarrantyEndDate_(body) {
   }
   const res = writeProjectConfigField_(projectId, function (cfg) {
     cfg.warranty_end_date = date;
+    if (date) {
+      cfg.renewal_na = normalizeRenewalNa_(cfg.renewal_na, null);
+      delete cfg.renewal_na.warranty;
+    }
     cfg.warranty_updated_by = sanitizeSingleLine_(body.actor || 'Sigit', 80) || 'Sigit';
     cfg.warranty_updated_at = nowWib_();
     return { warranty_end_date: cfg.warranty_end_date,
+      renewal_na: cfg.renewal_na || {},
       warranty_updated_by: cfg.warranty_updated_by, warranty_updated_at: cfg.warranty_updated_at };
   });
   if (res && res.ok) res.sync_version = bumpSyncVersion_(projectId);
@@ -11719,9 +11731,9 @@ function handleAdminSetWarrantyEndDate_(body) {
     doc_onesheet: ['Ringkasan Proyek Satu Halaman terbit', 'One-page project summary issued', 'doc_issue:onesheet'],
     doc_uat: ['Dokumen Persetujuan UAT terbit', 'UAT sign-off document issued', 'doc_issue:uat'],
     final_package: ['Folder final lengkap & versi terbaru (tidak basi)', 'Final folder complete with latest versions (not stale)', 'final_sync'],
-    renewal_warranty: ['Tanggal akhir garansi tercatat', 'Warranty end date recorded', 'renewal_dates'],
-    renewal_domain: ['Tanggal akhir domain tercatat', 'Domain end date recorded', 'renewal_dates'],
-    renewal_hosting: ['Tanggal akhir hosting tercatat', 'Hosting end date recorded', 'renewal_dates'],
+    renewal_warranty: ['Tanggal akhir garansi tercatat / tidak berlaku', 'Warranty end date recorded / not applicable', 'renewal_dates'],
+    renewal_domain: ['Tanggal akhir domain tercatat / tidak berlaku', 'Domain end date recorded / not applicable', 'renewal_dates'],
+    renewal_hosting: ['Tanggal akhir hosting tercatat / tidak berlaku', 'Hosting end date recorded / not applicable', 'renewal_dates'],
     handover_receipt: ['Konfirmasi terima paket final dari klien', 'Client confirmed receipt of final package', '']
   };
   function evaluateStageGates_(input) {
@@ -11787,6 +11799,10 @@ function handleAdminSetWarrantyEndDate_(body) {
       domain: String(cfg.domain_end_date || '').trim(),
       hosting: String(cfg.hosting_end_date || '').trim()
     };
+    // Tidak berlaku per field (mis. hosting GitHub Pages tanpa
+    // kedaluwarsa): ditandai developer + audit siapa/kapan, dan
+    // checklist menganggapnya terpenuhi sama seperti tanggal tercatat.
+    const renewalNa = normalizeRenewalNa_(cfg.renewal_na, cfg);
     const packageFresh = (() => {
       if (!ho || !ho.folder_url || !Array.isArray(ho.documents) || !ho.documents.length) return false;
       const expected = {};
@@ -11851,7 +11867,9 @@ function handleAdminSetWarrantyEndDate_(body) {
       }
       if (code === 'final_package') return packageFresh;
       if (code.indexOf('renewal_') === 0) {
-        return /^\d{4}-\d{2}-\d{2}$/.test(renewal[code.slice(8)] || '');
+        const rk = code.slice(8);
+        return /^\d{4}-\d{2}-\d{2}$/.test(renewal[rk] || '') ||
+          Boolean(renewalNa[rk]);
       }
       if (code === 'handover_receipt') return Boolean(ho && ho.status === 'received');
       return false;
@@ -11953,9 +11971,15 @@ function handleAdminSetWarrantyEndDate_(body) {
         package_fresh: packageFresh
       },
       renewal: Object.assign({}, renewal, {
+        na: {
+          warranty: Boolean(renewalNa.warranty),
+          domain: Boolean(renewalNa.domain),
+          hosting: Boolean(renewalNa.hosting)
+        },
+        na_audit: renewalNa,
         required: template.renewal_dates || [],
         missing: (template.renewal_dates || []).filter(k =>
-          !/^\d{4}-\d{2}-\d{2}$/.test(renewal[k] || ''))
+          !/^\d{4}-\d{2}-\d{2}$/.test(renewal[k] || '') && !renewalNa[k])
       }),
       overrides
     };
@@ -12207,6 +12231,28 @@ function handleAdminEvaluateStageGates_(body) {
   return { ok: true, backend_version: BACKEND_VERSION, backend_rev: BACKEND_REVISION,
     project_id: projectId, stage_gates: evaluateStageGatesForProject_(project) };
 }
+/* Tidak berlaku (N/A) per tanggal akhir garansi/domain/hosting,
+   mis. hosting GitHub Pages yang tidak punya kedaluwarsa. Bentuk
+   tersimpan: renewal_na = { hosting: { by, at } } — kehadiran kunci
+   berarti tidak berlaku, by/at audit siapa menandai dan kapan.
+   Tanggal tercatat selalu menang: field yang punya tanggal valid
+   tidak boleh sekaligus tidak berlaku. */
+function normalizeRenewalNa_(raw, cfgWithDates) {
+  const out = {};
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
+  ['warranty', 'domain', 'hosting'].forEach(function (k) {
+    const entry = raw[k];
+    if (!entry || typeof entry !== 'object') return;
+    const date = cfgWithDates
+      ? asString_(cfgWithDates[k + '_end_date'] || '').trim() : '';
+    if (/^\d{4}-\d{2}-\d{2}$/.test(date)) return;
+    out[k] = {
+      by: sanitizeSingleLine_(entry.by || 'Sigit', 80) || 'Sigit',
+      at: sanitizeSingleLine_(entry.at || '', 40)
+    };
+  });
+  return out;
+}
 /* Tanggal akhir garansi/domain/hosting: wajib di checklist serah
    terima, jadi bahan pengingat perpanjangan fase 5. */
 function handleAdminSetRenewalDates_(body) {
@@ -12215,25 +12261,53 @@ function handleAdminSetRenewalDates_(body) {
   }
   const projectId = normalizeProjectId_(body.projectId || body.project_id || '');
   if (!projectId) return errOut_('VALIDATION', 'Kode proyek wajib diisi.');
+  const naIn = (body.renewalNa && typeof body.renewalNa === 'object' &&
+    !Array.isArray(body.renewalNa)) ? body.renewalNa
+    : ((body.renewal_na && typeof body.renewal_na === 'object' &&
+        !Array.isArray(body.renewal_na)) ? body.renewal_na : {});
+  const naOf = function (key, camel) {
+    if (body[camel] !== undefined) return body[camel] === true;
+    if (naIn[key] !== undefined) return naIn[key] === true;
+    return undefined;
+  };
   const fields = [
-    ['warranty', body.warrantyEndDate !== undefined ? body.warrantyEndDate : body.warranty_end_date],
-    ['domain', body.domainEndDate !== undefined ? body.domainEndDate : body.domain_end_date],
-    ['hosting', body.hostingEndDate !== undefined ? body.hostingEndDate : body.hosting_end_date]
+    ['warranty', body.warrantyEndDate !== undefined ? body.warrantyEndDate : body.warranty_end_date, naOf('warranty', 'warrantyNa')],
+    ['domain', body.domainEndDate !== undefined ? body.domainEndDate : body.domain_end_date, naOf('domain', 'domainNa')],
+    ['hosting', body.hostingEndDate !== undefined ? body.hostingEndDate : body.hosting_end_date, naOf('hosting', 'hostingNa')]
   ];
   for (let i = 0; i < fields.length; i++) {
     const v = asString_(fields[i][1] || '').trim();
     if (fields[i][1] !== undefined && v && !/^\d{4}-\d{2}-\d{2}$/.test(v)) {
       return errOut_('VALIDATION', 'Tanggal akhir ' + fields[i][0] + ' harus format YYYY-MM-DD.');
     }
+    if (fields[i][2] === true && v) {
+      return errOut_('VALIDATION', 'Tanggal akhir ' + fields[i][0] +
+        ' tidak bisa sekaligus terisi dan tidak berlaku. Kosongkan tanggalnya atau matikan tidak berlakunya.');
+    }
   }
+  const actor = sanitizeSingleLine_(body.actor || 'Sigit', 80) || 'Sigit';
   const res = writeProjectConfigField_(projectId, function (cfg) {
+    const now = nowWib_();
+    cfg.renewal_na = normalizeRenewalNa_(cfg.renewal_na, null);
     fields.forEach(function (f) {
+      const key = f[0];
+      if (f[2] === true) {
+        // Tandai tidak berlaku: tanggal dikosongkan, audit siapa/kapan
+        // hanya diperbarui bila sebelumnya belum tidak berlaku.
+        cfg[key + '_end_date'] = '';
+        if (!cfg.renewal_na[key]) cfg.renewal_na[key] = { by: actor, at: now };
+        return;
+      }
+      if (f[2] === false) delete cfg.renewal_na[key];
       if (f[1] === undefined) return;
-      cfg[f[0] + '_end_date'] = asString_(f[1] || '').trim();
+      cfg[key + '_end_date'] = asString_(f[1] || '').trim();
+      // Tanggal tercatat membatalkan tidak berlaku field itu.
+      if (cfg[key + '_end_date']) delete cfg.renewal_na[key];
     });
-    cfg.renewal_updated_by = sanitizeSingleLine_(body.actor || 'Sigit', 80) || 'Sigit';
-    cfg.renewal_updated_at = nowWib_();
-    if (body.warrantyEndDate !== undefined || body.warranty_end_date !== undefined) {
+    cfg.renewal_updated_by = actor;
+    cfg.renewal_updated_at = now;
+    if (body.warrantyEndDate !== undefined || body.warranty_end_date !== undefined ||
+        fields[0][2] !== undefined) {
       cfg.warranty_updated_by = cfg.renewal_updated_by;
       cfg.warranty_updated_at = cfg.renewal_updated_at;
     }
@@ -12241,6 +12315,7 @@ function handleAdminSetRenewalDates_(body) {
       warranty_end_date: cfg.warranty_end_date || '',
       domain_end_date: cfg.domain_end_date || '',
       hosting_end_date: cfg.hosting_end_date || '',
+      renewal_na: cfg.renewal_na,
       renewal_updated_by: cfg.renewal_updated_by,
       renewal_updated_at: cfg.renewal_updated_at
     };
@@ -12744,8 +12819,10 @@ function handleAdminGenerateDocumentPdf_(body) {
       const liveGate = (snapshot && snapshot.live_url) ||
         sanitizeHttpUrl_(((project.milestones || {}).urls || {}).live || '', false);
       const warrGate = (snapshot && snapshot.warranty_end_date) || cfgGate.warranty_end_date || '';
+      const warrNaGate = Boolean((snapshot && snapshot.warranty_na) ||
+        normalizeRenewalNa_(cfgGate.renewal_na, cfgGate).warranty);
       if (!liveGate) return errOut_('DOC_GATE', 'Tautan live kosong — ringkasan satu halaman tidak boleh terbit.');
-      if (!warrGate) return errOut_('DOC_GATE', 'Tanggal akhir garansi kosong — ringkasan satu halaman tidak boleh terbit.');
+      if (!warrGate && !warrNaGate) return errOut_('DOC_GATE', 'Tanggal akhir garansi kosong — ringkasan satu halaman tidak boleh terbit.');
     }
     if (String(statusLabel).toUpperCase() === 'FINAL' &&
         (html.indexOf('Belum ditandatangani') >= 0 || html.indexOf('Not signed yet') >= 0)) {

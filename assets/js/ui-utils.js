@@ -571,11 +571,30 @@
     doc_onesheet: ['Ringkasan Proyek Satu Halaman terbit', 'One-page project summary issued', 'doc_issue:onesheet'],
     doc_uat: ['Dokumen Persetujuan UAT terbit', 'UAT sign-off document issued', 'doc_issue:uat'],
     final_package: ['Folder final lengkap & versi terbaru (tidak basi)', 'Final folder complete with latest versions (not stale)', 'final_sync'],
-    renewal_warranty: ['Tanggal akhir garansi tercatat', 'Warranty end date recorded', 'renewal_dates'],
-    renewal_domain: ['Tanggal akhir domain tercatat', 'Domain end date recorded', 'renewal_dates'],
-    renewal_hosting: ['Tanggal akhir hosting tercatat', 'Hosting end date recorded', 'renewal_dates'],
+    renewal_warranty: ['Tanggal akhir garansi tercatat / tidak berlaku', 'Warranty end date recorded / not applicable', 'renewal_dates'],
+    renewal_domain: ['Tanggal akhir domain tercatat / tidak berlaku', 'Domain end date recorded / not applicable', 'renewal_dates'],
+    renewal_hosting: ['Tanggal akhir hosting tercatat / tidak berlaku', 'Hosting end date recorded / not applicable', 'renewal_dates'],
     handover_receipt: ['Konfirmasi terima paket final dari klien', 'Client confirmed receipt of final package', '']
   };
+  // Tidak berlaku (N/A) per tanggal akhir: renewal_na =
+  // { hosting: { by, at } }, mis. hosting GitHub Pages tanpa
+  // kedaluwarsa. Tanggal tercatat selalu menang atas N/A.
+  function normalizeRenewalNa(raw, cfgWithDates) {
+    const out = {};
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
+    ['warranty', 'domain', 'hosting'].forEach(k => {
+      const entry = raw[k];
+      if (!entry || typeof entry !== 'object') return;
+      const date = cfgWithDates
+        ? String(cfgWithDates[k + '_end_date'] || '').trim() : '';
+      if (/^\d{4}-\d{2}-\d{2}$/.test(date)) return;
+      out[k] = {
+        by: String(entry.by || 'Sigit').trim().slice(0, 80) || 'Sigit',
+        at: String(entry.at || '').trim().slice(0, 40)
+      };
+    });
+    return out;
+  }
   function evaluateStageGates(input) {
     const inp = input || {};
     const proj = inp.project || {};
@@ -639,6 +658,7 @@
       domain: String(cfg.domain_end_date || '').trim(),
       hosting: String(cfg.hosting_end_date || '').trim()
     };
+    const renewalNa = normalizeRenewalNa(cfg.renewal_na, cfg);
     const packageFresh = (() => {
       if (!ho || !ho.folder_url || !Array.isArray(ho.documents) || !ho.documents.length) return false;
       const expected = {};
@@ -703,7 +723,9 @@
       }
       if (code === 'final_package') return packageFresh;
       if (code.indexOf('renewal_') === 0) {
-        return /^\d{4}-\d{2}-\d{2}$/.test(renewal[code.slice(8)] || '');
+        const rk = code.slice(8);
+        return /^\d{4}-\d{2}-\d{2}$/.test(renewal[rk] || '') ||
+          Boolean(renewalNa[rk]);
       }
       if (code === 'handover_receipt') return Boolean(ho && ho.status === 'received');
       return false;
@@ -805,9 +827,15 @@
         package_fresh: packageFresh
       },
       renewal: Object.assign({}, renewal, {
+        na: {
+          warranty: Boolean(renewalNa.warranty),
+          domain: Boolean(renewalNa.domain),
+          hosting: Boolean(renewalNa.hosting)
+        },
+        na_audit: renewalNa,
         required: template.renewal_dates || [],
         missing: (template.renewal_dates || []).filter(k =>
-          !/^\d{4}-\d{2}-\d{2}$/.test(renewal[k] || ''))
+          !/^\d{4}-\d{2}-\d{2}$/.test(renewal[k] || '') && !renewalNa[k])
       }),
       overrides
     };
@@ -838,6 +866,8 @@
     const ho = cfg.document_handover || null;
     const liveUrl = String(((proj.milestones || {}).urls || {}).live || cfg.live_url || '').trim();
     const warrantyEnd = String(cfg.warranty_end_date || '').trim();
+    const warrantyNa = Boolean(normalizeRenewalNa(cfg.renewal_na, cfg).warranty);
+    const warrantyOk = Boolean(warrantyEnd) || warrantyNa;
     const archived = Boolean(proj.is_archived || cfg.is_archived);
     const latestFor = (kind, invoiceNo) => docs
       .filter(d => d && d.kind === kind &&
@@ -944,7 +974,7 @@
           ((kind === 'sla' || kind === 'summary' || kind === 'onesheet') && (bastApproved || Boolean(ho)));
         if (!doc && demanded) {
           const missingBits = kind === 'onesheet'
-            ? [!liveUrl ? 'tautan live kosong' : '', !warrantyEnd ? 'tanggal akhir garansi kosong' : ''].filter(Boolean)
+            ? [!liveUrl ? 'tautan live kosong' : '', !warrantyOk ? 'tanggal akhir garansi kosong' : ''].filter(Boolean)
             : [];
           addDev('doc_pdf_missing',
             'Siap Pratinjau: ' + label + ' sudah disiapkan sistem dan belum diterbitkan.' +
@@ -966,10 +996,10 @@
               ' still says ' + doc.status_label + '. The FINAL version is prepared; preview and issue in one click.',
             { kind, action: 'doc_issue', ready_preview: true });
         }
-        if (kind === 'onesheet' && doc && (!liveUrl || !warrantyEnd)) {
+        if (kind === 'onesheet' && doc && (!liveUrl || !warrantyOk)) {
           addDev('onesheet_data_missing',
             'Ringkasan Proyek Satu Halaman sudah terbit tapi ' +
-              [!liveUrl ? 'tautan live' : '', !warrantyEnd ? 'tanggal akhir garansi' : ''].filter(Boolean).join(' dan ') +
+              [!liveUrl ? 'tautan live' : '', !warrantyOk ? 'tanggal akhir garansi' : ''].filter(Boolean).join(' dan ') +
               ' sekarang kosong. Isi dulu, lalu terbitkan ulang dari pratinjau.',
             'The one-page project summary is issued but the live link and/or warranty end date is now empty. Fill them in, then re-issue from preview.',
             { kind, action: 'doc_issue', ready_preview: true });
@@ -1219,9 +1249,12 @@
       : (((proj.milestones || {}).urls || {}).live || cfg.live_url || '')).trim();
     const warrantyEnd = String(inp.warrantyEnd !== undefined ? inp.warrantyEnd
       : (cfg.warranty_end_date || '')).trim();
+    const warrantyNa = !warrantyEnd && Boolean(inp.warrantyNa !== undefined
+      ? inp.warrantyNa
+      : normalizeRenewalNa(cfg.renewal_na, cfg).warranty);
     if (kind === 'onesheet') {
       if (!liveUrl) err('live_empty', 'Tautan live kosong — ringkasan satu halaman tidak boleh terbit.', 'Live link is empty — the one-page summary must not be issued.');
-      if (!warrantyEnd) err('warranty_empty', 'Tanggal akhir garansi kosong — ringkasan satu halaman tidak boleh terbit.', 'Warranty end date is empty — the one-page summary must not be issued.');
+      if (!warrantyEnd && !warrantyNa) err('warranty_empty', 'Tanggal akhir garansi kosong — ringkasan satu halaman tidak boleh terbit.', 'Warranty end date is empty — the one-page summary must not be issued.');
     }
 
     (doc && Array.isArray(doc.warnings) ? doc.warnings : []).forEach(w =>
@@ -1237,7 +1270,8 @@
       has_stamp: true,
       status_label: doc ? String(doc.statusLabel || '') : '',
       live_url: kind === 'onesheet' ? liveUrl : '',
-      warranty_end_date: kind === 'onesheet' ? warrantyEnd : ''
+      warranty_end_date: kind === 'onesheet' ? warrantyEnd : '',
+      warranty_na: kind === 'onesheet' ? warrantyNa : false
     };
     const prev = meta && meta.snapshot && typeof meta.snapshot === 'object' ? meta.snapshot : null;
     const changed = (key) => !meta ? 'new' : (!prev ? 'risk' : (String(prev[key]) !== String(snapshot[key]) ? 'changed' : 'same'));
@@ -1255,7 +1289,9 @@
     }
     if (kind === 'onesheet') {
       hl('live_url', 'Tautan live', 'Live link', liveUrl || '(kosong)', liveUrl ? changed('live_url') : 'error');
-      hl('warranty_end_date', 'Garansi sampai', 'Warranty until', warrantyEnd || '(kosong)', warrantyEnd ? changed('warranty_end_date') : 'error');
+      hl('warranty_end_date', 'Garansi sampai', 'Warranty until',
+        warrantyEnd || (warrantyNa ? 'Tidak berlaku' : '(kosong)'),
+        (warrantyEnd || warrantyNa) ? changed('warranty_end_date') : 'error');
     }
     if (pageForKind) {
       hl('signed', 'Tanda tangan klien', 'Client signature',
@@ -2769,8 +2805,10 @@
         ((m.milestones && m.milestones.urls) || {}).live || cfg.live_url ||
         statePayload('bast').storeUrl);
       const warrantyEnd = docText(m.warranty_end_date || m.warrantyEnd || cfg.warranty_end_date);
+      const warrantyNa = !warrantyEnd && Boolean(m.warranty_na ||
+        normalizeRenewalNa(cfg.renewal_na, cfg).warranty);
       warn(!liveUrl, L.warnLive);
-      warn(!warrantyEnd, L.warnWarranty);
+      warn(!warrantyEnd && !warrantyNa, L.warnWarranty);
       const donePhases = phases.filter(ph => ph && ph.enabled !== false &&
         String(ph.status || '').toUpperCase() === 'DONE')
         .map(ph => docText(ph.title)).filter(Boolean);
@@ -2782,7 +2820,9 @@
       body += section(L.liveLink + ' & ' + L.warranty, kv([
         [L.liveLink, liveUrl
           ? '<a href="' + esc(liveUrl) + '">' + esc(liveUrl) + '</a>' : val('')],
-        [L.warrantyUntil, esc(docDate(warrantyEnd, en))],
+        [L.warrantyUntil, esc(warrantyNa
+          ? (en ? 'Not applicable' : 'Tidak berlaku')
+          : docDate(warrantyEnd, en))],
         [L.status, esc(en ? 'Handed over' : 'Sudah diserahterimakan')]
       ]));
       body += section(L.contactUs, kv([
@@ -2904,7 +2944,9 @@
     } else if (k === 'summary') { watermarkId = 'FINAL'; watermarkEn = 'FINAL'; }
     else if (k === 'onesheet') {
       const liveOk = docText(m.live_url || m.liveUrl || ((m.milestones && m.milestones.urls) || {}).live || cfg.live_url || statePayload('bast').storeUrl);
-      const warrOk = docText(m.warranty_end_date || m.warrantyEnd || cfg.warranty_end_date);
+      const warrOk = docText(m.warranty_end_date || m.warrantyEnd || cfg.warranty_end_date) ||
+        (m.warranty_na || normalizeRenewalNa(cfg.renewal_na, cfg).warranty
+          ? 'na' : '');
       if (liveOk && warrOk) { watermarkId = 'FINAL'; watermarkEn = 'FINAL'; }
     }
     const watermark = en ? watermarkEn : watermarkId;
@@ -3714,6 +3756,7 @@
     evaluateDocumentGate,
     buildStageTemplate,
     evaluateStageGates,
+    normalizeRenewalNa,
     STAGE_TEMPLATE_VERSION,
     STAGE_FAMILY_TEMPLATES,
     DOC_STANDARD_VERSION,

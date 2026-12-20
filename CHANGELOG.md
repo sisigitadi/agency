@@ -1,3 +1,10 @@
+## Agency Hub Simple Fase 3 Kelengkapan — Tanggal Akhir Tidak Berlaku/N/A (2026-12-20, aset `r172`, backend `2026-12-20-r129`)
+
+- **Tidak berlaku per field** untuk tanggal akhir garansi/domain/hosting (mis. hosting GitHub Pages tanpa kedaluwarsa): centang "Tidak berlaku (tanpa tanggal akhir)" per field di form tanggal akhir tab Kerja; tanggal mati saat tercentang, audit siapa menandai + kapan tampil di bawah field dan tersimpan di `project_config.renewal_na` (`{ hosting: { by, at } }`), khusus developer (disaring dari portal klien).
+- **Gerbang menganggap N/A terpenuhi**: checklist serah terima (`renewal_warranty/domain/hosting`), `renewal.missing` gerbang tahap + persiapan paket final, antrean Menunggu Lo, dan gerbang ringkasan satu halaman (garansi N/A tampil "Tidak berlaku" di dokumen) — ditegakkan sama di backend, UI, dan mock demo.
+- Tanggal dan tidak berlaku tidak bisa sekaligus: backend/mock menolak kombinasi itu, menandai N/A mengosongkan tanggal, mengisi tanggal membatalkan N/A field itu. Simpan proyek biasa tidak menimpa N/A/auditnya.
+- Tes: `node tests/backend.test.js` lulus (121 tes + 14 demo) termasuk N/A hosting, konflik tanggal+N/A, pembatalan oleh tanggal, dan audit tidak terlihat klien.
+
 ## Agency Hub Simple Fase 3 — Kunci Tahap + Templat per Layanan (2026-12-20, aset `r171`, backend `2026-12-20-r128`)
 
 - **Templat proyek per keluarga layanan**: snapshot templat (urutan tahap, checklist wajib per tahap, dokumen wajib, tanggal akhir wajib) dipasang saat proyek dibuat dari blueprint; proyek lama memakai turunan dari tahap tersimpan dan snapshot dipasang saat pindah tahap pertama. Perubahan templat sesudahnya tidak mengubah proyek berjalan diam-diam. Website toko, aplikasi web, acara, audit keamanan, retainer, dan konten punya checklist/dokumen wajib berbeda sesuai tahap yang benar-benar ada.

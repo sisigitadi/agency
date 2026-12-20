@@ -4038,7 +4038,7 @@ test('95. QA-06 Stage 0 attachment cache prevents cross-caller file hijacking on
   // invite session + PINV2 storage. Brief forwarding asserted above stays.
   const sha = (x) => crypto.createHash('sha256').update(String(x), 'utf8').digest('hex');
   assert(backendGs.includes('const DEFAULT_CLIENT_SESSION_MAX_HOURS = 12'), 'session hours default 12, editable in settings');
-  assert(backendGs.includes("const BACKEND_REVISION = '2026-12-20-r128'"));
+  assert(backendGs.includes("const BACKEND_REVISION = '2026-12-20-r129'"));
   const devWsSrc = fs.readFileSync(path.join(ROOT, 'assets/js/dev-workspace.js'), 'utf8');
   const clientPortalSrc = fs.readFileSync(path.join(ROOT, 'assets/js/client-portal.js'), 'utf8');
   assert(devWsSrc.includes('Serahkan Semua Dokumen') || devWsSrc.includes('dev.handover_btn'), 'handover dev button wired');
@@ -5393,7 +5393,7 @@ test('95. QA-06 Stage 0 attachment cache prevents cross-caller file hijacking on
     assert(idxKerja.includes('id="btn-return-kerja"'), 'tombol kembali dari panik ada');
     assert(idxKerja.includes('data-dev-tab="dev-leads"') && idxKerja.includes('data-dev-tab="dev-settings"'),
       'tab lama tidak dihapus');
-    assert(idxKerja.includes('20261220r171'), 'aset r171');
+    assert(idxKerja.includes('20261220r172'), 'aset r172');
     const devKerjaSrc = fs.readFileSync(path.join(ROOT, 'assets/js/dev-workspace.js'), 'utf8');
     assert(devKerjaSrc.includes('Menunggu Lo') && devKerjaSrc.includes('Menunggu Klien'), 'urutan antrean Kerja');
     assert(devKerjaSrc.includes('data-doc-invoice'), 'tombol PDF per invoice termin');
@@ -6370,7 +6370,7 @@ test('95. QA-06 Stage 0 attachment cache prevents cross-caller file hijacking on
 
     // Statis UI fase 3.
     const idx3 = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
-    assert(idx3.includes('20261220r171'), 'aset r171');
+    assert(idx3.includes('20261220r172'), 'aset r172');
     const dev3 = fs.readFileSync(path.join(ROOT, 'assets/js/dev-workspace.js'), 'utf8');
     ['btn-kerja-stage-advance', 'btn-kerja-stage-override', 'btn-kerja-stage-back',
      'kerja-override-reason', 'kerja-domain-end', 'kerja-hosting-end',
@@ -6380,6 +6380,108 @@ test('95. QA-06 Stage 0 attachment cache prevents cross-caller file hijacking on
     const css3 = fs.readFileSync(path.join(ROOT, 'assets/styles.css'), 'utf8');
     assert(css3.includes('.kerja-stage-locked') && css3.includes('.kerja-check-missing') &&
       css3.includes('.kerja-yellow-flag'), 'CSS kunci tahap + penanda kuning');
+    passed += 1;
+  }
+
+
+  {
+    // Fase 3 kelengkapan (r172/r129): tidak berlaku (N/A) per tanggal
+    // akhir garansi/domain/hosting, mis. hosting GitHub Pages tanpa
+    // kedaluwarsa. Gerbang menganggap N/A terpenuhi, audit siapa/kapan
+    // tercatat, tanggal + N/A sekaligus ditolak, tanggal tercatat
+    // membatalkan N/A, audit tidak terlihat klien.
+    const U4 = mSb.window.AgencyHubUtils;
+    const naProj = { project_id: 'PRJ-NA', client_name: 'Klien NA', blueprint_id: 'X',
+      milestones: { urls: { live: 'https://contoh.id' }, phases: [
+        { title: 'Serah Terima', page_key: 'bast', status: 'IN_PROGRESS', enabled: true } ] },
+      review_status: {},
+      project_config: { family: 'web', generated_documents: [],
+        warranty_end_date: '2027-01-20', domain_end_date: '2027-12-09',
+        hosting_end_date: '',
+        renewal_na: { hosting: { by: 'Sigit', at: '2026-12-20 17:20:00' } } } };
+    const naGates = U4.evaluateStageGates({ project: naProj, invoices: [], submissions: [] });
+    assert.strictEqual(naGates.renewal.missing.length, 0,
+      'hosting N/A: renewal tidak kurang');
+    assert.strictEqual(naGates.renewal.na.hosting, true, 'hosting ditandai N/A');
+    assert.strictEqual(naGates.renewal.na_audit.hosting.by, 'Sigit', 'audit N/A siapa');
+    assert(!naGates.stages[0].missing.some(m => m.code === 'renewal_hosting'),
+      'checklist serah terima tidak menandai renewal_hosting');
+    // Tanggal tercatat menang atas N/A basi.
+    const naStale = U4.normalizeRenewalNa(
+      { hosting: { by: 'Sigit', at: 'x' } }, { hosting_end_date: '2027-12-09' });
+    assert.strictEqual(naStale.hosting, undefined, 'tanggal menang atas N/A');
+    // Gerbang dokumen onesheet: garansi N/A terpenuhi.
+    const naDocGate = U4.evaluateDocumentGate({ kind: 'onesheet',
+      project: { client_name: 'Klien NA', milestones: { urls: { live: 'https://contoh.id' } },
+        project_config: { renewal_na: { warranty: { by: 'Sigit', at: 'x' } } } },
+      doc: { warnings: [] } });
+    assert(!naDocGate.errors.some(e => e.code === 'warranty_empty'),
+      'onesheet garansi N/A tidak terblokir');
+    assert.strictEqual(naDocGate.snapshot.warranty_na, true, 'snapshot warranty_na');
+
+    // Backend: tandai hosting N/A pada proyek contoh selesai.
+    const naSet = callPost({ action: 'adminSetRenewalDates', adminToken,
+      projectId: convRes.project_id, hostingEndDate: '',
+      renewalNa: { hosting: true }, actor: 'Sigit' });
+    assert.strictEqual(naSet.ok, true, JSON.stringify(naSet));
+    assert.strictEqual(naSet.hosting_end_date, '', 'N/A mengosongkan tanggal hosting');
+    assert(naSet.renewal_na.hosting && naSet.renewal_na.hosting.by === 'Sigit' &&
+      naSet.renewal_na.hosting.at, 'audit N/A backend siapa/kapan');
+    const naGatesBe = callPost({ action: 'adminEvaluateStageGates', adminToken,
+      projectId: convRes.project_id }).stage_gates;
+    assert(!naGatesBe.renewal.missing.includes('hosting'),
+      'gerbang backend: hosting N/A tidak kurang');
+    assert.strictEqual(naGatesBe.renewal.na.hosting, true, 'backend renewal.na.hosting');
+    // Tanggal + N/A sekaligus ditolak.
+    const naConflict = callPost({ action: 'adminSetRenewalDates', adminToken,
+      projectId: convRes.project_id, hostingEndDate: '2027-12-20',
+      renewalNa: { hosting: true } });
+    assert.strictEqual(naConflict.ok, false, 'tanggal + N/A sekaligus ditolak');
+    // Tanggal tercatat membatalkan N/A.
+    const naClear = callPost({ action: 'adminSetRenewalDates', adminToken,
+      projectId: convRes.project_id, hostingEndDate: '2027-12-20' });
+    assert.strictEqual(naClear.ok, true, JSON.stringify(naClear));
+    assert.strictEqual(naClear.renewal_na.hosting, undefined,
+      'tanggal hosting membatalkan N/A');
+    // Audit N/A tidak terlihat klien (backend + mock).
+    const naAgain = callPost({ action: 'adminSetRenewalDates', adminToken,
+      projectId: convRes.project_id, hostingEndDate: '',
+      renewalNa: { hosting: true }, actor: 'Sigit' });
+    assert.strictEqual(naAgain.ok, true, JSON.stringify(naAgain));
+    const portalNa = callPost({ action: 'getPortalState',
+      clientToken: clientToken });
+    if (portalNa && portalNa.project_config) {
+      assert.strictEqual(portalNa.project_config.renewal_na, undefined,
+        'audit N/A tidak terlihat klien');
+    }
+
+    // Paritas mock: N/A hosting, konflik ditolak, gerbang bersih.
+    const mNa = await MockApi.apiCall('adminSetRenewalDates',
+      { adminToken: aTok, projectId: 'PRJ-M-EDEL', hostingEndDate: '',
+        renewalNa: { hosting: true }, actor: 'Sigit' }, 'POST');
+    assert.strictEqual(mNa.ok, true, JSON.stringify(mNa));
+    assert(mNa.renewal_na.hosting && mNa.renewal_na.hosting.by === 'Sigit',
+      'mock audit N/A');
+    const mNaConflict = await MockApi.apiCall('adminSetRenewalDates',
+      { adminToken: aTok, projectId: 'PRJ-M-EDEL', hostingEndDate: '2027-12-20',
+        renewalNa: { hosting: true } }, 'POST');
+    assert.strictEqual(mNaConflict.ok, false, 'mock tanggal + N/A ditolak');
+    const mNaGates = await MockApi.apiCall('adminEvaluateStageGates',
+      { adminToken: aTok, projectId: 'PRJ-M-EDEL' }, 'POST');
+    assert(!mNaGates.stage_gates.renewal.missing.includes('hosting'),
+      'mock gerbang hosting N/A tidak kurang');
+    const mPortalNa = await MockApi.apiCall('getPortalState',
+      { clientToken: vRes.clientToken }, 'POST');
+    assert.strictEqual(mPortalNa.project_config.renewal_na, undefined,
+      'mock audit N/A tidak terlihat klien');
+
+    // Statis UI N/A.
+    const dev4 = fs.readFileSync(path.join(ROOT, 'assets/js/dev-workspace.js'), 'utf8');
+    ['data-kerja-renewal-na', 'Tidak berlaku (tanpa tanggal akhir)',
+     'Ditandai tidak berlaku oleh', 'renewalNa'].forEach(needle =>
+      assert(dev4.includes(needle), 'UI N/A: ' + needle));
+    const css4 = fs.readFileSync(path.join(ROOT, 'assets/styles.css'), 'utf8');
+    assert(css4.includes('.kerja-renewal-na'), 'CSS toggle N/A');
     passed += 1;
   }
 

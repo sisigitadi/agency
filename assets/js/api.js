@@ -1085,6 +1085,7 @@
       delete clientProjectConfig.dev_view_events;
       delete clientProjectConfig.gate_overrides;
       delete clientProjectConfig.stage_history;
+      delete clientProjectConfig.renewal_na;
     }
 
     return {
@@ -3068,8 +3069,11 @@
         const liveGate = String(snap.live_url || ((proj.milestones || {}).urls || {}).live || '').trim();
         const warrGate = String(snap.warranty_end_date ||
           (proj.project_config && proj.project_config.warranty_end_date) || '').trim();
+        const warrNaGate = Boolean(snap.warranty_na ||
+          U.normalizeRenewalNa(proj.project_config && proj.project_config.renewal_na,
+            proj.project_config || {}).warranty);
         if (!liveGate) return mockErr('DOC_GATE', 'Tautan live kosong — ringkasan satu halaman tidak boleh terbit.');
-        if (!warrGate) return mockErr('DOC_GATE', 'Tanggal akhir garansi kosong — ringkasan satu halaman tidak boleh terbit.');
+        if (!warrGate && !warrNaGate) return mockErr('DOC_GATE', 'Tanggal akhir garansi kosong — ringkasan satu halaman tidak boleh terbit.');
       }
       if (String(payload.statusLabel || '').toUpperCase() === 'FINAL' &&
           (html.indexOf('Belum ditandatangani') >= 0 || html.indexOf('Not signed yet') >= 0)) {
@@ -3667,6 +3671,12 @@
           nextCfg.warranty_updated_by = prev.project_config.warranty_updated_by || '';
           nextCfg.warranty_updated_at = prev.project_config.warranty_updated_at || '';
         }
+        // Tidak-berlaku + audit renewal hanya berubah lewat
+        // adminSetRenewalDates (paritas backend).
+        nextCfg.renewal_na = U.normalizeRenewalNa(
+          prev.project_config.renewal_na, nextCfg);
+        nextCfg.renewal_updated_by = prev.project_config.renewal_updated_by || '';
+        nextCfg.renewal_updated_at = prev.project_config.renewal_updated_at || '';
         if (nextCfg.is_archived === undefined) {
           nextCfg.is_archived = Boolean(prev.project_config.is_archived);
           nextCfg.archived_at = prev.project_config.archived_at || '';
@@ -4332,23 +4342,48 @@
       const pid = String(payload.projectId || payload.project_id || '').trim().toUpperCase();
       const proj = db.projects[pid];
       if (!proj) return mockErr('NOT_FOUND', 'Proyek ' + pid + ' tidak ditemukan.');
+      const naIn = (payload.renewalNa && typeof payload.renewalNa === 'object' &&
+        !Array.isArray(payload.renewalNa)) ? payload.renewalNa
+        : ((payload.renewal_na && typeof payload.renewal_na === 'object' &&
+            !Array.isArray(payload.renewal_na)) ? payload.renewal_na : {});
+      const naOf = (key, camel) => payload[camel] !== undefined
+        ? payload[camel] === true
+        : (naIn[key] !== undefined ? naIn[key] === true : undefined);
       const fields = [
-        ['warranty', payload.warrantyEndDate !== undefined ? payload.warrantyEndDate : payload.warranty_end_date],
-        ['domain', payload.domainEndDate !== undefined ? payload.domainEndDate : payload.domain_end_date],
-        ['hosting', payload.hostingEndDate !== undefined ? payload.hostingEndDate : payload.hosting_end_date]
+        ['warranty', payload.warrantyEndDate !== undefined ? payload.warrantyEndDate : payload.warranty_end_date, naOf('warranty', 'warrantyNa')],
+        ['domain', payload.domainEndDate !== undefined ? payload.domainEndDate : payload.domain_end_date, naOf('domain', 'domainNa')],
+        ['hosting', payload.hostingEndDate !== undefined ? payload.hostingEndDate : payload.hosting_end_date, naOf('hosting', 'hostingNa')]
       ];
-      for (const [key, val] of fields) {
+      for (const [key, val, na] of fields) {
         const v = String(val || '').trim();
         if (val !== undefined && v && !/^\d{4}-\d{2}-\d{2}$/.test(v)) {
           return mockErr('VALIDATION', 'Tanggal akhir ' + key + ' harus format YYYY-MM-DD.');
         }
+        if (na === true && v) {
+          return mockErr('VALIDATION', 'Tanggal akhir ' + key +
+            ' tidak bisa sekaligus terisi dan tidak berlaku. Kosongkan tanggalnya atau matikan tidak berlakunya.');
+        }
       }
       if (!proj.project_config) proj.project_config = {};
-      fields.forEach(([key, val]) => {
-        if (val !== undefined) proj.project_config[key + '_end_date'] = String(val || '').trim();
+      const actor = String(payload.actor || 'Sigit').trim().slice(0, 80) || 'Sigit';
+      proj.project_config.renewal_na =
+        U.normalizeRenewalNa(proj.project_config.renewal_na, null);
+      fields.forEach(([key, val, na]) => {
+        if (na === true) {
+          proj.project_config[key + '_end_date'] = '';
+          if (!proj.project_config.renewal_na[key]) {
+            proj.project_config.renewal_na[key] = { by: actor, at: now };
+          }
+          return;
+        }
+        if (na === false) delete proj.project_config.renewal_na[key];
+        if (val === undefined) return;
+        proj.project_config[key + '_end_date'] = String(val || '').trim();
+        if (proj.project_config[key + '_end_date']) {
+          delete proj.project_config.renewal_na[key];
+        }
       });
-      proj.project_config.renewal_updated_by =
-        String(payload.actor || 'Sigit').trim().slice(0, 80) || 'Sigit';
+      proj.project_config.renewal_updated_by = actor;
       proj.project_config.renewal_updated_at = now;
       proj.updated_at = now;
       bumpMockSyncVersion(db, pid);
@@ -4357,6 +4392,7 @@
         warranty_end_date: proj.project_config.warranty_end_date || '',
         domain_end_date: proj.project_config.domain_end_date || '',
         hosting_end_date: proj.project_config.hosting_end_date || '',
+        renewal_na: proj.project_config.renewal_na,
         renewal_updated_by: proj.project_config.renewal_updated_by,
         renewal_updated_at: now, sync_version: getMockSyncVersion(db, pid) };
     }
@@ -4471,6 +4507,11 @@
       }
       if (!proj.project_config) proj.project_config = {};
       proj.project_config.warranty_end_date = date;
+      if (date) {
+        proj.project_config.renewal_na =
+          U.normalizeRenewalNa(proj.project_config.renewal_na, null);
+        delete proj.project_config.renewal_na.warranty;
+      }
       proj.project_config.warranty_updated_by = String(payload.actor || 'Sigit').trim().slice(0, 80) || 'Sigit';
       proj.project_config.warranty_updated_at = now;
       proj.updated_at = now;
@@ -4478,6 +4519,7 @@
       saveMockDb(db);
       return { ok: true, backend_version: C.APP_VERSION, project_id: pid,
         warranty_end_date: date,
+        renewal_na: proj.project_config.renewal_na || {},
         warranty_updated_by: proj.project_config.warranty_updated_by,
         warranty_updated_at: now, sync_version: getMockSyncVersion(db, pid) };
     }
