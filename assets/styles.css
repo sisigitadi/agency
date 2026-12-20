@@ -4442,3 +4442,8 @@ input:disabled, select:disabled, textarea:disabled {
     flex: 1 1 130px; justify-content: center; text-align: center;
   }
 }
+
+/* r180: tahap selesai/pratinjau/arsip — kanvas & checklist redup
+   bersama, sama seperti isian yang dinonaktifkan. */
+.portal-page[data-readonly="1"] .sig-canvas { opacity: .55; }
+.portal-page[data-readonly="1"] .check-label { opacity: .75; }

@@ -4059,7 +4059,7 @@ test('95. QA-06 Stage 0 attachment cache prevents cross-caller file hijacking on
   // invite session + PINV2 storage. Brief forwarding asserted above stays.
   const sha = (x) => crypto.createHash('sha256').update(String(x), 'utf8').digest('hex');
   assert(backendGs.includes('const DEFAULT_CLIENT_SESSION_MAX_HOURS = 12'), 'session hours default 12, editable in settings');
-  assert(backendGs.includes("const BACKEND_REVISION = '2026-12-20-r135'"));
+  assert(backendGs.includes("const BACKEND_REVISION = '2026-12-20-r136'"));
   const devWsSrc = fs.readFileSync(path.join(ROOT, 'assets/js/dev-workspace.js'), 'utf8');
   const clientPortalSrc = fs.readFileSync(path.join(ROOT, 'assets/js/client-portal.js'), 'utf8');
   assert(devWsSrc.includes('Serahkan Semua Dokumen') || devWsSrc.includes('dev.handover_btn'), 'handover dev button wired');
@@ -5421,7 +5421,7 @@ test('95. QA-06 Stage 0 attachment cache prevents cross-caller file hijacking on
     assert(idxKerja.includes('id="btn-return-kerja"'), 'tombol kembali dari panik ada');
     assert(idxKerja.includes('data-dev-tab="dev-leads"') && idxKerja.includes('data-dev-tab="dev-settings"'),
       'tab lama tidak dihapus');
-    assert(idxKerja.includes('20261220r179'), 'aset r176');
+    assert(idxKerja.includes('20261220r180'), 'aset r176');
     const clientLangSrc = fs.readFileSync(path.join(ROOT, 'assets/js/client-portal.js'), 'utf8');
     assert(clientLangSrc.includes('Sedang kami kerjakan') && clientLangSrc.includes('Our team is on it'), 'status klien POV tim');
     assert(!clientLangSrc.includes('Menunggu Sigit') && !clientLangSrc.includes('Waiting on Sigit'), 'tanpa nama pribadi di status klien');
@@ -6404,7 +6404,7 @@ test('95. QA-06 Stage 0 attachment cache prevents cross-caller file hijacking on
 
     // Statis UI fase 3.
     const idx3 = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
-    assert(idx3.includes('20261220r179'), 'aset r176');
+    assert(idx3.includes('20261220r180'), 'aset r176');
     const dev3 = fs.readFileSync(path.join(ROOT, 'assets/js/dev-workspace.js'), 'utf8');
     ['btn-kerja-stage-advance', 'btn-kerja-stage-override', 'btn-kerja-stage-back',
      'kerja-override-reason', 'kerja-domain-end', 'kerja-hosting-end',
@@ -7121,7 +7121,7 @@ test('95. QA-06 Stage 0 attachment cache prevents cross-caller file hijacking on
     const html5 = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
     ['page-dokumen', 'page-bantuan', 'portal-home-wrap',
      'portal-holiday-banner', 'adm-new-project-language', 'conv-lead-language',
-     '20261220r179'].forEach(needle =>
+     '20261220r180'].forEach(needle =>
       assert(html5.includes(needle), 'html phase5: ' + needle));
     const dev5b = fs.readFileSync(path.join(ROOT, 'assets/js/dev-workspace.js'), 'utf8');
     ['kerjaPhase5SectionHtml', 'adminSetHolidayMode', 'adminSetProjectLanguage',
@@ -7210,9 +7210,9 @@ test('95. QA-06 Stage 0 attachment cache prevents cross-caller file hijacking on
         'kerja id defined once: ' + id);
     });
     // Versi aset r176 + CSS pratinjau/blok kirim.
-    assert(html6.includes('20261220r179') && !html6.includes('20261220r175'),
+    assert(html6.includes('20261220r180') && !html6.includes('20261220r175'),
       'index r176');
-    assert(sw6.includes('20261220r179') && !sw6.includes('20261220r175'), 'sw r176');
+    assert(sw6.includes('20261220r180') && !sw6.includes('20261220r175'), 'sw r176');
     assert(css6.includes('.kerja-send-block') &&
       css6.includes('#confirm-modal-desc { white-space: pre-wrap'),
       'send css + preview pre-wrap');
@@ -7224,7 +7224,7 @@ test('95. QA-06 Stage 0 attachment cache prevents cross-caller file hijacking on
     // Notifikasi developer email + popup/badge (r176/r133, keputusan
     // Sigit 18:50 WIB): tanpa WA otomatis, email hanya ke developer.
     const backend6 = fs.readFileSync(path.join(ROOT, 'backend/agency-hub-backend.gs'), 'utf8');
-    assert(backend6.includes("BACKEND_REVISION = '2026-12-20-r135'"), 'backend r135');
+    assert(backend6.includes("BACKEND_REVISION = '2026-12-20-r136'"), 'backend r135');
     ['sendDeveloperNotificationEmail_', 'sendDeveloperSummaryEmail_',
      'sendDeveloperMorningSummaryEmail', 'sendDeveloperEveningSummaryEmail',
      'installDeveloperNotificationTriggers', 'developer_email_and_in_app',
@@ -7281,6 +7281,49 @@ test('95. QA-06 Stage 0 attachment cache prevents cross-caller file hijacking on
       api6.includes('MOCK_NO_EMAIL') &&
       !api6.includes('existing_whatsapp_reporting'),
       'mock parity email delivery, no real mail');
+    passed += 1;
+  }
+
+
+  {
+    // r180: kontrol portal klien koheren. Tombol Hapus Draf Lokal
+    // hilang (autosave browser urusan dapur), tahap selesai mengunci
+    // checklist + kanvas tanda tangan + semua tombol ubah bersama,
+    // backend membuka lagi tahap REVISION_NEEDED walau milestone DONE.
+    const html180 = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+    const portal180 = fs.readFileSync(path.join(ROOT, 'assets/js/client-portal.js'), 'utf8');
+    const i18n180 = fs.readFileSync(path.join(ROOT, 'assets/js/i18n.js'), 'utf8');
+    assert(!html180.includes('data-clear-local-draft'), 'tanpa tombol hapus draf lokal');
+    assert(!html180.includes('Hapus Draf Lokal') && !portal180.includes('clearPageLocalDraft') &&
+      !i18n180.includes('common.clear_draft'), 'tanpa label/handler draf lokal');
+    assert(portal180.includes('Isian terakhir Anda dipulihkan otomatis') &&
+      portal180.includes('Your last entries were restored automatically'),
+      'autosave dijelaskan manusiawi ID/EN');
+    ['CLIENT_MUTATING_SELECTORS', 'isClientPageReadOnly',
+     'applyClientPageReadOnly', 'applyAllClientReadOnlyStates',
+     "'[data-clear-sig]'", "'[data-sig-mode]'", "'[data-sig-resign]'",
+     "'#btn-bast-check-all'", "'#btn-golive-check-all'",
+     "'#btn-uat-pass-all'", "'[data-delete-server-draft]'",
+     "canvas.style.pointerEvents = readOnly ? 'none' : 'auto'",
+     "sec.setAttribute('data-readonly'"].forEach(needle =>
+      assert(portal180.includes(needle), 'read-only terpadu: ' + needle));
+    assert(html180.includes('20261220r180'), 'aset r180');
+    const css180 = fs.readFileSync(path.join(ROOT, 'assets/styles.css'), 'utf8');
+    assert(css180.includes('.portal-page[data-readonly="1"] .sig-canvas'), 'kanvas redup saat hanya-baca');
+    // Backend: selesai vs dibuka-revisi.
+    const projDone = { review_status: { bast: { status: 'APPROVED' } },
+      milestones: { phases: [{ page_key: 'bast', status: 'DONE', enabled: true }] } };
+    assert.strictEqual(ctx.isCompletedStageOnServer_(projDone, 'bast'), true, 'BAST selesai terkunci backend');
+    const projReopen = { review_status: { bast: { status: 'REVISION_NEEDED' } },
+      milestones: { phases: [{ page_key: 'bast', status: 'DONE', enabled: true }] } };
+    assert.strictEqual(ctx.isCompletedStageOnServer_(projReopen, 'bast'), false,
+      'REVISION_NEEDED membuka lagi walau milestone DONE');
+    const projMs = { review_status: {},
+      milestones: { phases: [{ page_key: 'data', status: 'DONE', enabled: true }] } };
+    assert.strictEqual(ctx.isCompletedStageOnServer_(projMs, 'data'), true, 'milestone DONE = selesai');
+    assert(gsCode.includes("isCompletedStageOnServer_(project, 'data')") &&
+      gsCode.includes("isCompletedStageOnServer_(project, 'revisi')"),
+      'backend jaga unggah aset + daftar bersama tahap selesai');
     passed += 1;
   }
 

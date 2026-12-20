@@ -5,7 +5,7 @@
  */
 
 const BACKEND_VERSION = '2.0.0';
-const BACKEND_REVISION = '2026-12-20-r135';
+const BACKEND_REVISION = '2026-12-20-r136';
 // Angka yang tampil ke klien (SLA, masa berlaku proposal, sesi portal,
 // ambang stale) TIDAK paten di kode: nilainya diatur pengembang di
 // Workspace Pengembang -> Pengaturan, tersimpan di sheet Settings, dan
@@ -8043,6 +8043,9 @@ function handleDeleteClientDraft_(body) {
     if (SIGN_OFF_PAGES.indexOf(pageKey) !== -1 && String(existingRev.status || '').toUpperCase() === 'APPROVED') {
       return errOut_('VALIDATION', 'Dokumen ini sudah disetujui dan terkunci.');
     }
+    if (isCompletedStageOnServer_(project, pageKey)) {
+      return errOut_('VALIDATION', 'Tahap ini sudah selesai dan menjadi arsip hanya-baca. Gunakan tombol Minta Perubahan agar perubahan tercatat sebagai revisi.');
+    }
 
     const ss = getPortalSpreadsheet_();
     const latestSheet = ensureSheet_(ss, PORTAL_SHEETS.LATEST_STATE, HEADERS_LATEST);
@@ -8140,6 +8143,8 @@ function handleUploadClientAsset_(body) {
       }
     } else if (!project.active_pages || project.active_pages.data !== true) {
       return errOut_('VALIDATION', 'Halaman pengumpulan data & aset sedang dinonaktifkan.');
+    } else if (isCompletedStageOnServer_(project, 'data')) {
+      return errOut_('VALIDATION', 'Tahap pengumpulan data sudah selesai dan menjadi arsip hanya-baca. Gunakan tombol Minta Perubahan agar perubahan tercatat sebagai revisi.');
     }
   }
 
@@ -12067,6 +12072,9 @@ function writeProjectConfigField_(projectId, mutate) {
 function isCompletedStageOnServer_(project, pageKey) {
   if (!project || !pageKey) return false;
   const rev = (project.review_status && project.review_status[pageKey]) || {};
+  // Dibuka lagi untuk revisi = bisa diisi lagi, walau milestone masih
+  // DONE (cermin isClientPageStageDone di frontend, r180).
+  if (String(rev.status || '').toUpperCase() === 'REVISION_NEEDED') return false;
   if (String(rev.status || '').toUpperCase() === 'APPROVED') return true;
   const phases = (project.milestones && Array.isArray(project.milestones.phases)) ? project.milestones.phases : [];
   const fallbackKeys = phases.length <= 8 ? LEGACY_8_PHASE_LINK_KEYS_ : DEFAULT_PHASE_LINK_KEYS_;
@@ -13162,6 +13170,9 @@ function loadSharedDeliverableProject_(actor) {
   }
   if (actor.role === 'client' && (!project.active_pages || project.active_pages.revisi !== true)) {
     return { error: errOut_('VALIDATION', 'Halaman permintaan perubahan sedang dinonaktifkan oleh pengembang.') };
+  }
+  if (actor.role === 'client' && isCompletedStageOnServer_(project, 'revisi')) {
+    return { error: errOut_('VALIDATION', 'Tahap permintaan perubahan sudah selesai dan menjadi arsip hanya-baca. Gunakan tombol Minta Perubahan agar perubahan tercatat sebagai revisi.') };
   }
   return { project: project };
 }

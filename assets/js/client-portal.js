@@ -541,6 +541,68 @@
     return Boolean(st && String(st.mode || '').toUpperCase() === 'SUBMIT');
   }
 
+  // r180: satu logika hanya-baca untuk semua halaman klien.
+  // Tahap selesai / pratinjau / arsip proyek / proposal final =
+  // SEMUA kontrol ubah mati bersama: isian, checklist, kanvas tanda
+  // tangan + tombol bersihkan/mode/tanda-tangan-ulang, centang-semua,
+  // tambah/hapus baris, unggah, simpan/kirim/hapus draf. Yang tetap
+  // hidup hanya baca: navigasi, cetak/PDF, unduh, salin, Minta
+  // Perubahan. Invoice dikecualikan dari kunci tahap-selesai karena
+  // panel bayar diatur per invoice (lunas = panel sembunyi); pratinjau
+  // dan arsip proyek tetap mengunci invoice.
+  const CLIENT_MUTATING_SELECTORS = [
+    'input', 'textarea', 'select',
+    '[data-save-draft]', '[data-submit-final]', '[data-delete-server-draft]',
+    '[data-clear-sig]', '[data-sig-mode]', '[data-sig-resign]',
+    '#btn-uat-pass-all', '#btn-golive-check-all', '#btn-bast-check-all',
+    '[data-rm-dyn]', '#btn-add-cr-add', '#btn-add-cr-remove',
+    '#btn-add-cr-revise', '#btn-add-sitemap-row', '#btn-add-service-row',
+    '#btn-add-shared-deliv', '[data-shared-del]',
+    '#btn-upload-client-asset', '[data-edit-client-asset]',
+    '[data-del-client-asset]', '[data-save-client-asset]',
+    '[data-cancel-client-asset]', '#btn-submit-invoice-payment',
+    '#btn-edit-invoice-proof', '#btn-delete-invoice-proof'
+  ].join(', ');
+
+  function isClientPageReadOnly(pageKey, data) {
+    const d = data || Api.HubState.portalData;
+    if (isPreviewMode() || isArchivedMode() ||
+        Boolean(d && (d.is_archived || d.preview))) return true;
+    if (!d) return false;
+    if (pageKey === 'proposal' && isProposalFinalLocked(d)) return true;
+    if (pageKey === 'invoice' || pageKey === 'kickoff') return false;
+    return isClientPageStageDone(pageKey, d);
+  }
+
+  function applyClientPageReadOnly(pageKey, data) {
+    const sec = document.getElementById('page-' + pageKey);
+    if (!sec) return;
+    const readOnly = isClientPageReadOnly(pageKey, data);
+    sec.setAttribute('data-readonly', readOnly ? '1' : '0');
+    sec.querySelectorAll(CLIENT_MUTATING_SELECTORS).forEach(el => {
+      if (readOnly) { el.disabled = true; el.setAttribute('data-archive-readonly', '1'); }
+      else if (el.getAttribute('data-archive-readonly') === '1') {
+        el.disabled = false; el.removeAttribute('data-archive-readonly');
+      }
+    });
+    const canvas = document.getElementById('sig-' + pageKey);
+    if (canvas) {
+      canvas.style.pointerEvents = readOnly ? 'none' : 'auto';
+      canvas.setAttribute('aria-disabled', readOnly ? 'true' : 'false');
+    }
+    if (readOnly) {
+      // Draf otomatis di browser ini urusan dapur: buang diam-diam
+      // agar isian lama tidak bangkit lagi di tahap yang sudah selesai.
+      try { sessionStorage.removeItem(getClientDraftKey(Api.HubState.projectId, pageKey)); } catch (e) { }
+    }
+    syncDeleteServerDraftButton(pageKey, data);
+  }
+
+  function applyAllClientReadOnlyStates(data) {
+    ['proposal', 'revisi', 'data', 'invoice', 'uat', 'golive', 'bast']
+      .forEach(k => applyClientPageReadOnly(k, data));
+  }
+
   function applyProposalLockState(data) {
     const d = data || Api.HubState.portalData;
     const pageEl = document.getElementById('page-proposal');
@@ -561,64 +623,13 @@
       }
     }
 
-    [
-      'prop-company',
-      'prop-pic-name',
-      'prop-pic-role',
-      'prop-email',
-      'prop-wa',
-      'prop-address',
-      'prop-notes',
-      'prop-agree-check',
-      'sig-type-name-proposal',
-      'sig-type-agree-proposal'
-    ].forEach(id => {
-      const el = document.getElementById(id);
-      if (el) el.disabled = hardReadOnly;
-    });
-
-    const sigCanvas = document.getElementById('sig-proposal');
-    if (sigCanvas) {
-      sigCanvas.style.pointerEvents = hardReadOnly ? 'none' : 'auto';
-      sigCanvas.setAttribute('aria-disabled', hardReadOnly ? 'true' : 'false');
-    }
-
-    pageEl.querySelectorAll('[data-clear-sig="proposal"], [data-sig-mode][data-sig-key="proposal"], [data-sig-resign="proposal"], [data-clear-local-draft="proposal"], [data-delete-server-draft="proposal"], [data-save-draft="proposal"], [data-submit-final="proposal"]').forEach(el => {
-      el.disabled = hardReadOnly;
-    });
-    syncDeleteServerDraftButton('proposal', d);
+    applyClientPageReadOnly('proposal', d);
   }
 
   function applyPreviewReadOnlyState(readonly) {
-    const wrap = document.getElementById('portal-pages-wrap');
-    if (!wrap) return;
-    const selectors = [
-      '[data-save-draft]',
-      '[data-submit-final]',
-      '[data-delete-server-draft]',
-      '#btn-upload-client-asset',
-      '[data-edit-client-asset]',
-      '[data-del-client-asset]',
-      '#btn-submit-invoice-payment',
-      '#btn-edit-invoice-proof',
-      '#btn-delete-invoice-proof',
-      '#btn-uat-pass-all',
-      '#btn-golive-check-all',
-      '#btn-bast-check-all',
-      '[data-clear-sig]',
-      '[data-sig-resign]',
-      '[data-clear-local-draft]',
-      '[data-sig-mode]',
-      '[data-rm-dyn]',
-      '#btn-add-cr-add',
-      '#btn-add-cr-remove',
-      '#btn-add-cr-revise',
-      '#btn-add-sitemap-row',
-      '#btn-add-service-row'
-    ];
-    wrap.querySelectorAll(selectors.join(', ')).forEach(el => {
-      el.disabled = Boolean(readonly || isArchivedMode());
-    });
+    // Pratinjau pengembang & arsip proyek memakai logika yang sama
+    // dengan tahap selesai (r180), termasuk isian dan kanvas.
+    applyAllClientReadOnlyStates(Api.HubState.portalData);
   }
 
   function renderReviewBanners(data) {
@@ -820,6 +831,7 @@
       if (sEl && prevInputs[code].status) sEl.value = prevInputs[code].status;
       if (nEl) nEl.value = prevInputs[code].note || '';
     });
+    applyClientPageReadOnly('revisi', data || Api.HubState.portalData);
   }
 
   function diffSharedDeliverables(prevData, nextData, ownRole) {
@@ -843,6 +855,7 @@
   }
 
   async function addSharedDeliverableClient(restoreItem) {
+    if (isClientPageReadOnly('revisi')) { U.showToast(isEn() ? 'This stage is finished and read-only.' : 'Tahap ini sudah selesai dan hanya-baca.'); return; }
     if (isPreviewMode()) { U.showToast(isEn() ? 'Developer preview mode is read-only.' : 'Mode pratinjau pengembang bersifat hanya-baca.'); return; }
     const input = document.getElementById('rev-shared-input');
     const name = restoreItem ? restoreItem.name : String((input && input.value) || '').trim();
@@ -877,7 +890,7 @@
   }
 
   async function deleteSharedDeliverableClient(itemId, triggerBtn) {
-    if (isPreviewMode()) return;
+    if (isClientPageReadOnly('revisi')) return;
     const items = sharedDeliverablesOf(Api.HubState.portalData);
     const item = items.find(x => x.id === itemId);
     if (!item) return;
@@ -1116,6 +1129,7 @@
         desc: isEn() ? 'Complete the recipient name and digital signature to finish the handover.' : 'Lengkapi nama penerima dan tanda tangan digital untuk menyelesaikan serah terima.'
       });
     }
+    applyAllClientReadOnlyStates(data || Api.HubState.portalData);
   }
 
   function renderCrAndDataDynamicLists() {
@@ -1173,6 +1187,8 @@
       '<div class="field"><label for="cs-sum-' + i + '">Deskripsi Singkat &amp; Keunggulan</label><input id="cs-sum-' + i + '" type="text" value="' + U.escapeHtml(r.summary) + '" data-dyn-arr="copyServices" data-dyn-idx="' + i + '" data-dyn-key="summary"></div>' +
       '</div></div>'
     ).join('');
+    applyClientPageReadOnly('revisi');
+    applyClientPageReadOnly('data');
   }
 
   // Kelengkapan data: persen keseluruhan + checklist per bagian formulir,
@@ -1248,7 +1264,7 @@
       });
       return;
     }
-    const readOnly = isPreviewMode() || isArchivedMode();
+    const readOnly = isClientPageReadOnly('data');
     wrap.innerHTML = assets.map(a => {
       const canManage = !readOnly && a.category !== 'deliverable' && a.category !== 'payment_proof';
       const isEditing = editingClientAssetId && editingClientAssetId === a.asset_id;
@@ -1293,6 +1309,7 @@
         '</div>' +
       '</div>';
     }).join('');
+    applyClientPageReadOnly('data');
   }
 
   // Penjelasan proposal dengan bahasa sederhana: masa berlaku, DP, perubahan
@@ -1709,6 +1726,7 @@
     if (proofUrlEl) proofUrlEl.value = '';
     const noteEl = document.getElementById('inv-client-note');
     if (noteEl) noteEl.value = inv.client_note || '';
+    applyClientPageReadOnly('invoice', data || Api.HubState.portalData);
   }
 
   function resetClientFormsForProject() {
@@ -1887,9 +1905,7 @@
     const d = data || Api.HubState.portalData;
     const st = d && d.latest_states && d.latest_states[pageKey];
     const rev = d && d.review_status && d.review_status[pageKey];
-    const isLocked = (pageKey === 'proposal' && isProposalFinalLocked(d)) ||
-      (['proposal', 'uat', 'golive', 'bast'].includes(pageKey) && rev && String(rev.status || '').toUpperCase() === 'APPROVED') ||
-      isPreviewMode() || isArchivedMode();
+    const isLocked = isClientPageReadOnly(pageKey, d);
     const canDelete = Boolean(st && String(st.mode || '').toUpperCase() === 'DRAFT' && !isLocked);
     btn.classList.toggle('hidden', !canDelete);
     btn.disabled = !canDelete;
@@ -1915,7 +1931,7 @@
         if (badge) { badge.textContent = 'Belum Dikirim'; badge.className = 'badge badge-neutral'; }
         if (localDraft && localDraft.payload) {
           applyPagePayloadByKey(p.key, localDraft.payload);
-          if (meta && !meta.textContent) meta.textContent = 'Draf lokal sesi dipulihkan di peramban ini.';
+          if (meta && !meta.textContent) meta.textContent = isEn() ? 'Your last entries were restored automatically.' : 'Isian terakhir Anda dipulihkan otomatis.';
         }
         return;
       }
@@ -1929,10 +1945,10 @@
       if (isLockedProposal) {
         try { sessionStorage.removeItem(getClientDraftKey(Api.HubState.projectId, 'proposal')); } catch (e) { }
       }
-      const useLocal = Boolean(!isLockedProposal && localDraft && localDraft.payload && localDraft.savedTs > serverTs);
+      const useLocal = Boolean(!isLockedProposal && !isClientPageReadOnly(p.key, Api.HubState.portalData) && localDraft && localDraft.payload && localDraft.savedTs > serverTs);
       if (useLocal) {
         applyPagePayloadByKey(p.key, localDraft.payload);
-        if (meta) meta.textContent = 'Draf di browser ini dipulihkan (pembaruan server: ' + (st.updated_at || '-') + ').';
+        if (meta) meta.textContent = isEn() ? 'Your last entries were restored automatically.' : 'Isian terakhir Anda dipulihkan otomatis.';
       } else {
         if (meta) meta.textContent = (st.mode === 'SUBMIT' ? 'Terkirim' : 'Draf tersimpan') + ' pada ' + (st.updated_at || '-');
         applyPagePayloadByKey(p.key, st.payload || {});
@@ -3261,7 +3277,7 @@
       if (isLockedProposal) {
         try { sessionStorage.removeItem(getClientDraftKey(Api.HubState.projectId, 'proposal')); } catch (e) { }
       }
-      const useLocal = Boolean(!isLockedProposal && localDraft && localDraft.payload && localDraft.savedTs > serverTs);
+      const useLocal = Boolean(!isLockedProposal && !isClientPageReadOnly(p.key, Api.HubState.portalData) && localDraft && localDraft.payload && localDraft.savedTs > serverTs);
       const pad = Api.HubState.sigPads && Api.HubState.sigPads[p.key];
       const hasUnsavedCanvas = Boolean(pad && pad.hasNewStroke && !(savedDriveSig[p.key] && savedDriveSig[p.key].stored));
       const serverChanged = !prevSt || prevSt.updated_at !== st.updated_at || prevSt.mode !== st.mode;
@@ -3569,14 +3585,7 @@
     }
     const stageDone = isClientPageStageDone(pageKey, data);
     doneBanner.classList.toggle('hidden', !stageDone);
-    // Arsip hanya-baca: tahap selesai tidak bisa diubah klien.
-    const archiveSec = document.getElementById('page-' + pageKey);
-    if (archiveSec) {
-      archiveSec.querySelectorAll('input, textarea, select, [data-save-draft], [data-submit-final]').forEach(el => {
-        if (stageDone) { el.disabled = true; el.setAttribute('data-archive-readonly', '1'); }
-        else if (el.getAttribute('data-archive-readonly') === '1') { el.disabled = false; el.removeAttribute('data-archive-readonly'); }
-      });
-    }
+    applyAllClientReadOnlyStates(data);
     if (stageDone) {
       const revDone = (data.review_status && data.review_status[pageKey]) || {};
       const stDone = (data.latest_states && data.latest_states[pageKey]) || {};
@@ -3618,6 +3627,10 @@
   }
 
   function setPageActionButtonsDisabled(pageKey, disabled) {
+    if (!disabled && isClientPageReadOnly(pageKey)) {
+      applyClientPageReadOnly(pageKey);
+      return;
+    }
     if (isPreviewMode()) {
       applyPreviewReadOnlyState(true);
       return;
@@ -3637,6 +3650,11 @@
   }
 
   async function submitPageAction(pageKey, mode, triggerBtn) {
+    if (isClientPageReadOnly(pageKey)) {
+      U.showToast(isEn() ? 'This stage is finished and read-only. Use Request a Change if something must change.' : 'Tahap ini sudah selesai dan hanya-baca. Gunakan Minta Perubahan bila ada yang perlu diubah.');
+      applyClientPageReadOnly(pageKey);
+      return;
+    }
     if (isPreviewMode()) {
       U.showToast('Mode pratinjau pengembang bersifat hanya-baca.');
       return;
@@ -4165,7 +4183,7 @@
 
   let pageDraftTimer = null;
   function schedulePageDraftAutosave(pageKey) {
-    if (isPreviewMode()) return;
+    if (isClientPageReadOnly(pageKey)) return;
     if (pageKey === 'proposal' && isProposalFinalLocked(Api.HubState.portalData)) return;
     clearTimeout(pageDraftTimer);
     pageDraftTimer = setTimeout(() => {
@@ -4346,41 +4364,8 @@
     U.runIsolatedPrint('printing-' + pageKey);
   }
 
-  function clearPageLocalDraft(pageKey) {
-    if (!Api.HubState.projectId) return;
-    const doClear = () => {
-      clearTimeout(pageDraftTimer);
-      try { sessionStorage.removeItem(getClientDraftKey(Api.HubState.projectId, pageKey)); } catch (e) { }
-      const serverState = Api.HubState.portalData && Api.HubState.portalData.latest_states && Api.HubState.portalData.latest_states[pageKey];
-      if (serverState) {
-        applyPagePayloadByKey(pageKey, serverState.payload || {});
-        const meta = document.getElementById('meta-' + pageKey);
-        if (meta) meta.textContent = (serverState.mode === 'SUBMIT' ? 'Terkirim final' : 'Draf tersimpan') + ' pada ' + (serverState.updated_at || '-');
-      } else {
-        const pageEl = document.getElementById('page-' + pageKey);
-        if (pageEl) {
-          pageEl.querySelectorAll('input[type="text"], input[type="email"], input[type="tel"], input[type="url"], textarea').forEach(el => { el.value = ''; });
-          pageEl.querySelectorAll('input[type="checkbox"]').forEach(el => { el.checked = false; });
-        }
-        if (Api.HubState.sigPads[pageKey]) Api.HubState.sigPads[pageKey].clear();
-        const meta = document.getElementById('meta-' + pageKey);
-        if (meta) meta.textContent = 'Belum disimpan ke server.';
-      }
-      if (pageKey === 'data') updateDataProgress();
-      U.showToast('Draf lokal pada halaman ini telah dibersihkan.');
-    };
-
-    U.openConfirmModal({
-      title: 'Hapus Draf Lokal',
-      desc: 'Draf lokal yang belum dikirim ke server pada halaman ini akan dihapus. Lanjutkan?',
-      okLabel: 'Hapus Draf',
-      danger: true,
-      onConfirm: doClear
-    });
-  }
-
   function deleteServerDraft(pageKey, triggerBtn) {
-    if (isPreviewMode() || isArchivedMode() || !Api.HubState.projectId) return;
+    if (isClientPageReadOnly(pageKey) || !Api.HubState.projectId) return;
     U.openConfirmModal({
       title: isEn() ? 'Delete Saved Draft' : 'Hapus Draf Tersimpan',
       desc: isEn()
@@ -4625,7 +4610,8 @@
       pagesWrap.addEventListener('click', (e) => {
         const rmBtn = e.target.closest('[data-rm-dyn]');
         if (rmBtn) {
-          if (isPreviewMode() || isArchivedMode()) return;
+          const rmSec = rmBtn.closest('.portal-page');
+          if (isClientPageReadOnly(rmSec ? rmSec.id.replace('page-', '') : '')) return;
           const parts = rmBtn.getAttribute('data-rm-dyn').split(':');
           const arr = parts[0];
           const idx = parseInt(parts[1], 10);
@@ -4677,7 +4663,7 @@
         if (modeBtn) {
           if (isPreviewMode()) return;
           const k = modeBtn.getAttribute('data-sig-key');
-          if (k === 'proposal' && isProposalFinalLocked(Api.HubState.portalData)) return;
+          if (k && isClientPageReadOnly(k)) return;
           const m = modeBtn.getAttribute('data-sig-mode');
           if (k && (m === 'draw' || m === 'type')) {
             savedDriveSig[k] = null;
@@ -4691,7 +4677,7 @@
         if (resignBtn) {
           if (isPreviewMode()) return;
           const k = resignBtn.getAttribute('data-sig-resign');
-          if (k === 'proposal' && isProposalFinalLocked(Api.HubState.portalData)) return;
+          if (k && isClientPageReadOnly(k)) return;
           if (k) {
             savedDriveSig[k] = null;
             if (Api.HubState.sigPads[k]) Api.HubState.sigPads[k].clear();
@@ -4704,7 +4690,7 @@
         if (clearBtn) {
           if (isPreviewMode()) return;
           const clearKey = clearBtn.getAttribute('data-clear-sig');
-          if (clearKey === 'proposal' && isProposalFinalLocked(Api.HubState.portalData)) return;
+          if (clearKey && isClientPageReadOnly(clearKey)) return;
           if (clearKey && Api.HubState.sigPads[clearKey]) {
             savedDriveSig[clearKey] = null;
             Api.HubState.sigPads[clearKey].clear();
@@ -4715,14 +4701,6 @@
             syncSignatureBlockUI(clearKey);
             schedulePageDraftAutosave(clearKey);
           }
-          return;
-        }
-        const clearDraftBtn = e.target.closest('[data-clear-local-draft]');
-        if (clearDraftBtn) {
-          if (isPreviewMode()) return;
-          const dk = clearDraftBtn.getAttribute('data-clear-local-draft');
-          if (dk === 'proposal' && isProposalFinalLocked(Api.HubState.portalData)) return;
-          clearPageLocalDraft(dk);
           return;
         }
         const draftBtn = e.target.closest('[data-save-draft]');
@@ -4751,32 +4729,33 @@
     });
 
     document.getElementById('btn-add-cr-add').addEventListener('click', () => {
-      if (isPreviewMode()) return;
+      if (isClientPageReadOnly('revisi')) return;
       Api.HubState.crAdd.push({ name: '', need: '', priority: 'Prioritas Tinggi', notes: '' });
       renderCrAndDataDynamicLists();
     });
     document.getElementById('btn-add-cr-remove').addEventListener('click', () => {
-      if (isPreviewMode()) return;
+      if (isClientPageReadOnly('revisi')) return;
       Api.HubState.crRemove.push({ code: '', reason: '' });
       renderCrAndDataDynamicLists();
     });
     document.getElementById('btn-add-cr-revise').addEventListener('click', () => {
-      if (isPreviewMode()) return;
+      if (isClientPageReadOnly('revisi')) return;
       Api.HubState.crRevise.push({ module: '', asIs: '', toBe: '' });
       renderCrAndDataDynamicLists();
     });
     document.getElementById('btn-add-sitemap-row').addEventListener('click', () => {
-      if (isPreviewMode()) return;
+      if (isClientPageReadOnly('data')) return;
       Api.HubState.sitemapRows.push({ page: '', goal: '', cta: '' });
       renderCrAndDataDynamicLists();
     });
     document.getElementById('btn-add-service-row').addEventListener('click', () => {
-      if (isPreviewMode()) return;
+      if (isClientPageReadOnly('data')) return;
       Api.HubState.copyServices.push({ title: '', summary: '' });
       renderCrAndDataDynamicLists();
     });
 
     document.getElementById('btn-upload-client-asset').addEventListener('click', async function () {
+      if (isClientPageReadOnly('data')) { U.showToast(isEn() ? 'This stage is finished and read-only.' : 'Tahap ini sudah selesai dan hanya-baca.'); return; }
       if (isPreviewMode()) { U.showToast(isEn() ? 'Developer preview mode is read-only.' : 'Mode pratinjau pengembang bersifat hanya-baca.'); return; }
       const fileInput = document.getElementById('asset-upload-file');
       const category = document.getElementById('asset-upload-category').value;
@@ -5250,7 +5229,7 @@
     const uatPassAllBtn = document.getElementById('btn-uat-pass-all');
     if (uatPassAllBtn) {
       uatPassAllBtn.addEventListener('click', () => {
-        if (isPreviewMode() || isArchivedMode()) return;
+        if (isClientPageReadOnly('uat')) return;
         document.querySelectorAll('[data-uat-des-status]').forEach(sel => { sel.value = 'Setuju'; });
         document.querySelectorAll('[data-uat-case-status]').forEach(sel => { sel.value = 'PASS'; });
         schedulePageDraftAutosave('uat');
@@ -5261,7 +5240,7 @@
     const glCheckAllBtn = document.getElementById('btn-golive-check-all');
     if (glCheckAllBtn) {
       glCheckAllBtn.addEventListener('click', () => {
-        if (isPreviewMode() || isArchivedMode()) return;
+        if (isClientPageReadOnly('golive')) return;
         document.querySelectorAll('[data-golive-check]').forEach(chk => { chk.checked = true; });
         schedulePageDraftAutosave('golive');
         U.showToast(isEn() ? 'All launch items checked.' : 'Semua daftar periksa peluncuran dicentang.');
@@ -5271,7 +5250,7 @@
     const bastCheckAllBtn = document.getElementById('btn-bast-check-all');
     if (bastCheckAllBtn) {
       bastCheckAllBtn.addEventListener('click', () => {
-        if (isPreviewMode() || isArchivedMode()) return;
+        if (isClientPageReadOnly('bast')) return;
         document.querySelectorAll('[data-bast-check]').forEach(chk => { chk.checked = true; });
         schedulePageDraftAutosave('bast');
         U.showToast(isEn() ? 'All handover items checked.' : 'Semua daftar serah terima dicentang.');
