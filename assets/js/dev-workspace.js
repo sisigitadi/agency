@@ -3158,6 +3158,39 @@
     return '';
   }
 
+  // Tombol aksi langsung di baris kekurangan checklist tahap (fase 3).
+  function kerjaGateActionHtml(item) {
+    const en = isEn();
+    if (!item || item.ok) return '';
+    if (item.action === 'doc_issue' && item.kind) {
+      return '<button type="button" class="btn btn-sm btn-primary" data-doc-revise="' +
+        U.escapeHtml(item.kind) + '"' +
+        (item.invoice_no ? ' data-doc-invoice="' + U.escapeHtml(item.invoice_no) + '"' : '') + '>' +
+        U.escapeHtml(en ? 'Preview & Issue' : 'Pratinjau & Terbitkan') + '</button>';
+    }
+    if (item.action === 'final_sync') {
+      return '<button type="button" class="btn btn-sm btn-primary" data-kerja-final-sync="1">' +
+        U.escapeHtml(en ? 'Preview & Sync Final Folder' : 'Pratinjau & Sinkronkan Folder Final') + '</button>';
+    }
+    if (item.action === 'invoices') {
+      return '<button type="button" class="btn btn-sm" data-kerja-jump="invoices">' +
+        U.escapeHtml(en ? 'Open Invoices' : 'Buka Invoice') + '</button>';
+    }
+    if (item.action === 'submissions') {
+      return '<button type="button" class="btn btn-sm" data-kerja-jump="submissions">' +
+        U.escapeHtml(en ? 'Open Reviews' : 'Buka Tinjauan') + '</button>';
+    }
+    if (item.action === 'milestones') {
+      return '<button type="button" class="btn btn-sm" data-kerja-jump="milestones">' +
+        U.escapeHtml(en ? 'Open Stages & Links' : 'Buka Tahapan & Tautan') + '</button>';
+    }
+    if (item.action === 'renewal_dates') {
+      return '<button type="button" class="btn btn-sm" data-kerja-jump="renewal">' +
+        U.escapeHtml(en ? 'Fill End Dates' : 'Isi Tanggal Akhir') + '</button>';
+    }
+    return '';
+  }
+
   function renderDevKerja() {
     const wrap = document.getElementById('adm-kerja-wrap');
     if (!wrap) return;
@@ -3166,7 +3199,7 @@
     const proj = selectedDevProject() || projects.find(p => !p.is_archived) || projects[0] || null;
     // Pertahankan isian form catatan keputusan saat auto-sync me-render ulang.
     const keep = {};
-    ['kerja-dec-date', 'kerja-dec-request', 'kerja-dec-requester', 'kerja-dec-decision', 'kerja-dec-reason', 'kerja-warranty-end']
+    ['kerja-dec-date', 'kerja-dec-request', 'kerja-dec-requester', 'kerja-dec-decision', 'kerja-dec-reason', 'kerja-warranty-end', 'kerja-domain-end', 'kerja-hosting-end', 'kerja-override-reason']
       .forEach(id => { const el = document.getElementById(id); if (el) keep[id] = el.value; });
     const en = isEn();
     const projectOptions = projects.length
@@ -3198,12 +3231,27 @@
       done: en ? 'All stages done' : 'Semua tahap selesai',
       archived: en ? 'Archived project' : 'Proyek arsip'
     }[q.gate] || q.gate;
+    const sg = q.stage_gates || {};
     const summary =
       '<div class="kerja-summary" role="status">' +
         '<strong class="kerja-summary-name">' + U.escapeHtml(brand) + '</strong>' +
         '<span>' + U.escapeHtml((en ? 'Stage: ' : 'Tahap: ') + stageTitle) + '</span>' +
         '<span class="badge ' + (q.gate === 'blocked_dev' ? 'badge-warn' : 'badge-ok') + '">' +
           U.escapeHtml(gateText) + '</span>' +
+        (sg.dp && sg.dp.yellow_flag
+          ? '<span class="badge badge-warn kerja-yellow-flag">' + U.escapeHtml(en
+              ? 'Yellow flag: work started, DP checklist not green yet'
+              : 'Penanda kuning: kerja sudah jalan, checklist DP belum hijau') + '</span>'
+          : '') +
+        (sg.template
+          ? '<span class="hint">' + U.escapeHtml((en ? 'Template: ' : 'Templat: ') +
+              (sg.template.family_label || sg.template.family) + ' v' + sg.template.version +
+              (sg.template_source === 'snapshot'
+                ? (en ? ' (project snapshot)' : ' (snapshot proyek)')
+                : (en ? ' (derived, snapshot on first stage move)' : ' (turunan, snapshot saat pindah tahap pertama)')) +
+              (en ? ' · Required documents: ' : ' · Dokumen wajib: ') +
+              (sg.template.required_documents || []).join(', ')) + '</span>'
+          : '') +
       '</div>';
     const devList = q.dev.length
       ? '<ul class="kerja-list">' + q.dev.map(item =>
@@ -3220,15 +3268,71 @@
       : '<p class="hint kerja-muted">' +
           U.escapeHtml(en ? 'Nothing is waiting on the client.' : 'Tidak ada yang menunggu klien.') + '</p>';
 
-    const stageRows = q.phases.length
-      ? q.phases.map(ph => {
-          const isCur = q.current_stage && ph === q.current_stage;
-          return '<li class="kerja-stage' + (isCur ? ' kerja-stage-current' : '') + '">' +
-            '<span class="kerja-item-text">' + U.escapeHtml(tl(ph.title || ph.phase || '-')) + '</span>' +
-            '<span class="badge ' + (ph.status === 'DONE' ? 'badge-ok' : (isCur ? 'badge-warn' : 'badge-neutral')) + '">' +
-              U.escapeHtml(U.translateStatusLabel(ph.status || 'PENDING')) + '</span></li>';
+    const lockLabel = lt => en
+      ? ({ hard_full: 'Hard lock (no override)', hard_partial: 'Hard lock (official go-live)',
+          soft_dp: 'Soft DP lock (override with reason)', standard: 'Locked' }[lt] || 'Locked')
+      : ({ hard_full: 'Kunci keras penuh (haram diterobos)',
+          hard_partial: 'Kunci keras sebagian (go-live resmi)',
+          soft_dp: 'Kunci lunak DP (terobos dengan alasan)', standard: 'Terkunci' }[lt] || 'Terkunci');
+    const stageRows = (sg.stages && sg.stages.length)
+      ? sg.stages.map(st => {
+          const isCur = st.index === sg.current_index && !sg.all_done;
+          const locked = st.entry_locked;
+          const checklistHtml = '<ul class="kerja-checklist">' + st.checklist.map(item =>
+            '<li class="kerja-check' + (item.ok ? ' kerja-check-ok' : ' kerja-check-missing') + '">' +
+              '<span class="kerja-item-text">' + U.escapeHtml(item.ok ? '✓ ' : '✗ ') +
+                U.escapeHtml(en ? item.label_en : item.label_id) + '</span>' +
+              kerjaGateActionHtml(item) + '</li>').join('') + '</ul>';
+          const missingText = locked && st.entry_missing.length
+            ? '<div class="kerja-locked-note">' + U.escapeHtml((en ? 'Locked. Missing: ' : 'Terkunci. Kurang: ') +
+                st.entry_missing.map(m => (en ? m.label_en : m.label_id)).join(', ') + '.') + '</div>'
+            : (isCur && st.missing.length
+              ? '<div class="kerja-locked-note">' + U.escapeHtml((en ? 'Missing to advance: ' : 'Kurang untuk lanjut: ') +
+                  st.missing.map(m => (en ? m.label_en : m.label_id)).join(', ') + '.') + '</div>'
+              : '');
+          return '<li class="kerja-stage' + (isCur ? ' kerja-stage-current' : '') +
+              (locked ? ' kerja-stage-locked' : '') + '">' +
+            '<span class="kerja-item-text"><strong>' + U.escapeHtml(tl(st.title || '-')) + '</strong>' +
+              (st.termin_badge ? ' <span class="badge badge-neutral">' + U.escapeHtml(st.termin_badge) + '</span>' : '') +
+              (locked ? ' <span class="badge badge-warn">🔒 ' + U.escapeHtml(lockLabel(st.lock_type)) + '</span>' : '') +
+              (st.green ? ' <span class="badge badge-ok">' + U.escapeHtml(en ? 'Checklist green' : 'Checklist hijau') + '</span>' : '') +
+              missingText +
+              '<details class="kerja-check-details"' + ((isCur || st.index === sg.next_index) ? ' open' : '') + '>' +
+                '<summary>' + U.escapeHtml(en ? 'Required checklist' : 'Checklist wajib') + '</summary>' +
+                checklistHtml + '</details></span>' +
+            '<span class="badge ' + (st.status === 'DONE' ? 'badge-ok' : (isCur ? 'badge-warn' : 'badge-neutral')) + '">' +
+              U.escapeHtml(U.translateStatusLabel(st.status || 'PENDING')) + '</span></li>';
         }).join('')
       : '<li class="hint">' + U.escapeHtml(en ? 'No stages yet.' : 'Belum ada tahapan.') + '</li>';
+    const advanceHtml = sg.all_done
+      ? '<div class="kerja-done" role="status">' + U.escapeHtml(en
+          ? 'All stages are complete.' : 'Semua tahap selesai.') + '</div>'
+      : '<div class="kerja-advance">' +
+          '<button type="button" class="btn btn-sm" id="btn-kerja-stage-back"' +
+            (sg.can_go_back ? '' : ' disabled') + '>' +
+            U.escapeHtml(en ? 'Back a Stage' : 'Mundur Tahap') + '</button>' +
+          (sg.can_advance
+            ? '<button type="button" class="btn btn-sm btn-primary" id="btn-kerja-stage-advance">' +
+                U.escapeHtml(en ? 'Advance to Next Stage' : 'Lanjut ke Tahap Berikutnya') + '</button>'
+            : sg.can_override_advance
+              ? '<span class="field kerja-override-field"><label for="kerja-override-reason">' +
+                  U.escapeHtml(en ? 'Override reason (required, recorded)' : 'Alasan terobos (wajib, tercatat)') + '</label>' +
+                  '<input type="text" id="kerja-override-reason" maxlength="500" placeholder="' +
+                  U.escapeHtml(en ? 'e.g. client asked to start, DP transfer in progress'
+                    : 'mis. klien minta mulai duluan, transfer DP sedang diproses') + '"></span>' +
+                  '<button type="button" class="btn btn-sm btn-primary" id="btn-kerja-stage-override">🔒 ' +
+                  U.escapeHtml(en ? 'Override Soft DP Lock & Advance' : 'Terobos Kunci Lunak DP & Lanjut') + '</button>'
+              : '<button type="button" class="btn btn-sm" disabled>🔒 ' +
+                  U.escapeHtml((en ? 'Advance Locked: ' : 'Lanjut Terkunci: ') + lockLabel(sg.advance_lock)) +
+                  '</button>') +
+          (sg.golive && sg.golive.applicable
+            ? '<p class="hint kerja-muted">' + U.escapeHtml(sg.golive.locked
+                ? (en ? 'Official domain go-live is locked until full payment; staging may stay open.'
+                      : 'Go-live domain resmi terkunci sampai pelunasan penuh; staging tetap boleh dibuka.')
+                : (en ? 'Full payment received: official domain go-live is unlocked.'
+                      : 'Pelunasan penuh masuk: go-live domain resmi terbuka.')) + '</p>'
+            : '') +
+        '</div>';
 
     const docLabels = { proposal: 'Proposal & SOW', sla: 'SLA', bast: 'BAST',
       summary: en ? 'Progress Summary' : 'Ringkasan Progres',
@@ -3339,6 +3443,27 @@
 
     const viewEvents = Array.isArray(proj.project_config && proj.project_config.dev_view_events)
       ? proj.project_config.dev_view_events.slice().reverse() : [];
+    const gateOverrides = Array.isArray(proj.project_config && proj.project_config.gate_overrides)
+      ? proj.project_config.gate_overrides.slice().reverse() : [];
+    const stageHistory = Array.isArray(proj.project_config && proj.project_config.stage_history)
+      ? proj.project_config.stage_history.slice().reverse() : [];
+    const gateRows = gateOverrides.map(o =>
+        '<li class="kerja-item"><span class="kerja-item-text">' +
+          '<span class="badge badge-warn">' + U.escapeHtml(en ? 'Soft lock override' : 'Terobos kunci lunak') + '</span> ' +
+          '<strong>' + U.escapeHtml(o.stage_title || '') + '</strong> — ' + U.escapeHtml(o.reason || '') +
+          '<br><span class="hint">' + U.escapeHtml((o.actor || 'Sigit') + ' · ' + (o.at || '') +
+            ((o.missing && o.missing.length)
+              ? ' · ' + (en ? 'missing then: ' : 'kurang saat itu: ') + o.missing.join(', ') : '')) +
+          '</span></span></li>').join('') +
+      stageHistory.map(h =>
+        '<li class="kerja-item"><span class="kerja-item-text hint">' +
+          U.escapeHtml((h.direction === 'back'
+            ? (en ? 'Stage moved back: ' : 'Mundur tahap: ')
+            : (en ? 'Stage advanced: ' : 'Maju tahap: ')) +
+            (h.from_title || '') + ' → ' + (h.to_title || '') +
+            ' · ' + (h.actor || 'Sigit') + ' · ' + (h.at || '') +
+            (h.override_reason ? ' · ' + (en ? 'reason: ' : 'alasan: ') + h.override_reason : '')) +
+          '</span></li>').join('');
     const eventRows = viewEvents.length
       ? viewEvents.map(e => '<li class="kerja-item"><span class="kerja-item-text hint">' +
           U.escapeHtml((e.event === 'panic_to_old'
@@ -3358,18 +3483,26 @@
         clientList + '</section>' +
       '<section class="kerja-section"><h2 class="kerja-h2">' +
         U.escapeHtml(en ? 'Stages & Work Links' : 'Tahapan & Tautan Kerja') + '</h2>' +
-        '<ul class="kerja-list">' + stageRows + '</ul>' +
+        '<ul class="kerja-list">' + stageRows + '</ul>' + advanceHtml +
         '<div class="kerja-links">' + workLinks + '</div></section>' +
       '<section class="kerja-section"><h2 class="kerja-h2">' +
         U.escapeHtml(en ? 'Documents' : 'Dokumen') + '</h2>' +
         '<ul class="kerja-list">' + docRows + '</ul>' +
-        '<div class="kerja-dec-form" style="margin-top:10px;">' +
+        '<div class="kerja-dec-form" id="kerja-renewal-form" style="margin-top:10px;">' +
           '<div class="field"><label for="kerja-warranty-end">' +
-            U.escapeHtml(en ? 'Warranty end date (one-page summary)' : 'Tanggal akhir garansi (ringkasan satu halaman)') + '</label>' +
+            U.escapeHtml(en ? 'Warranty end date (handover checklist)' : 'Tanggal akhir garansi (checklist serah terima)') + '</label>' +
             '<input type="date" id="kerja-warranty-end" value="' +
             U.escapeHtml((proj.project_config && proj.project_config.warranty_end_date) || '') + '"></div>' +
-          '<div class="kerja-dec-actions"><button type="button" class="btn btn-sm" id="btn-kerja-warranty-save">' +
-            U.escapeHtml(en ? 'Save Warranty Date' : 'Simpan Tanggal Garansi') + '</button></div>' +
+          '<div class="field"><label for="kerja-domain-end">' +
+            U.escapeHtml(en ? 'Domain end date' : 'Tanggal akhir domain') + '</label>' +
+            '<input type="date" id="kerja-domain-end" value="' +
+            U.escapeHtml((proj.project_config && proj.project_config.domain_end_date) || '') + '"></div>' +
+          '<div class="field"><label for="kerja-hosting-end">' +
+            U.escapeHtml(en ? 'Hosting end date' : 'Tanggal akhir hosting') + '</label>' +
+            '<input type="date" id="kerja-hosting-end" value="' +
+            U.escapeHtml((proj.project_config && proj.project_config.hosting_end_date) || '') + '"></div>' +
+          '<div class="kerja-dec-actions"><button type="button" class="btn btn-sm" id="btn-kerja-renewal-save">' +
+            U.escapeHtml(en ? 'Save End Dates' : 'Simpan Tanggal Akhir') + '</button></div>' +
           '<p class="hint kerja-muted">' + U.escapeHtml(
             (urls.live ? (en ? 'Live link: ' : 'Tautan live: ') + urls.live
                        : (en ? 'Live link is empty — fill it in the project milestones (Live URL) before issuing the one-page summary.'
@@ -3404,8 +3537,8 @@
         '</div>' +
         '<ul class="kerja-list">' + decisionRows + '</ul></section>' +
       '<section class="kerja-section kerja-muted"><h2 class="kerja-h2">' +
-        U.escapeHtml(en ? 'Project History — View Events' : 'Riwayat Proyek — Peristiwa Tampilan') + '</h2>' +
-        '<ul class="kerja-list kerja-list-muted">' + eventRows + '</ul></section>';
+        U.escapeHtml(en ? 'Project History — Stage Gates & View Events' : 'Riwayat Proyek — Gerbang Tahap & Peristiwa Tampilan') + '</h2>' +
+        '<ul class="kerja-list kerja-list-muted">' + gateRows + eventRows + '</ul></section>';
 
     Object.keys(keep).forEach(id => {
       const el = document.getElementById(id);
@@ -3473,6 +3606,102 @@
         proj.project_config.warranty_end_date = res.warranty_end_date || date;
         renderDevDocumentActions(proj);
         U.showToast(isEn() ? 'Warranty end date saved.' : 'Tanggal akhir garansi tersimpan.');
+      } catch (err) {
+        U.showToast((isEn() ? 'Connection issue: ' : 'Kendala koneksi: ') + err.message);
+      }
+    });
+  }
+
+  async function handleKerjaAdvance(btn, override) {
+    const proj = selectedDevProject();
+    if (!proj) return;
+    const reasonEl = document.getElementById('kerja-override-reason');
+    const reason = reasonEl ? reasonEl.value.trim() : '';
+    if (override && !reason) {
+      U.showToast(isEn()
+        ? 'Write the override reason first; it is recorded in the project history.'
+        : 'Tulis dulu alasan terobosnya; alasan itu tercatat di riwayat proyek.');
+      if (reasonEl) reasonEl.focus();
+      return;
+    }
+    await U.withButtonLock(btn, isEn() ? 'Moving stage...' : 'Memindah tahap...', async () => {
+      try {
+        const res = await Api.apiCall('adminAdvanceStage', {
+          adminToken: Api.getAdminToken(), projectId: proj.project_id,
+          direction: 'forward', overrideReason: override ? reason : '', actor: 'Sigit'
+        }, 'POST');
+        if (checkAuthExpiredResponse(res)) return;
+        if (!res || !res.ok) {
+          U.showToast((res && res.error) ? res.error
+            : (isEn() ? 'Stage is locked.' : 'Tahap terkunci.'));
+          return;
+        }
+        if (res.milestones) proj.milestones = res.milestones;
+        if (res.project_config) proj.project_config = res.project_config;
+        if (res.active_pages) proj.active_pages = res.active_pages;
+        renderDevKerja();
+        U.showToast(override
+          ? (isEn() ? 'Soft DP lock overridden with recorded reason. Yellow flag stays until the DP checklist is green.'
+                    : 'Kunci lunak DP diterobos dengan alasan tercatat. Penanda kuning tetap tampil sampai checklist DP hijau.')
+          : (isEn() ? 'Advanced to the next stage.' : 'Lanjut ke tahap berikutnya.'));
+      } catch (err) {
+        U.showToast((isEn() ? 'Connection issue: ' : 'Kendala koneksi: ') + err.message);
+      }
+    });
+  }
+
+  async function handleKerjaStageBack(btn) {
+    const proj = selectedDevProject();
+    if (!proj) return;
+    await U.withButtonLock(btn, isEn() ? 'Moving stage...' : 'Memindah tahap...', async () => {
+      try {
+        const res = await Api.apiCall('adminAdvanceStage', {
+          adminToken: Api.getAdminToken(), projectId: proj.project_id,
+          direction: 'back', actor: 'Sigit'
+        }, 'POST');
+        if (checkAuthExpiredResponse(res)) return;
+        if (!res || !res.ok) {
+          U.showToast((res && res.error) ? res.error
+            : (isEn() ? 'Could not move back.' : 'Gagal mundur tahap.'));
+          return;
+        }
+        if (res.milestones) proj.milestones = res.milestones;
+        if (res.project_config) proj.project_config = res.project_config;
+        if (res.active_pages) proj.active_pages = res.active_pages;
+        renderDevKerja();
+        U.showToast(isEn() ? 'Moved back a stage.' : 'Mundur satu tahap.');
+      } catch (err) {
+        U.showToast((isEn() ? 'Connection issue: ' : 'Kendala koneksi: ') + err.message);
+      }
+    });
+  }
+
+  async function handleKerjaRenewalSave(btn) {
+    const proj = selectedDevProject();
+    if (!proj) return;
+    const val = id => { const el = document.getElementById(id); return el ? el.value.trim() : ''; };
+    await U.withButtonLock(btn, isEn() ? 'Saving...' : 'Menyimpan...', async () => {
+      try {
+        const res = await Api.apiCall('adminSetRenewalDates', {
+          adminToken: Api.getAdminToken(), projectId: proj.project_id,
+          warrantyEndDate: val('kerja-warranty-end'),
+          domainEndDate: val('kerja-domain-end'),
+          hostingEndDate: val('kerja-hosting-end'),
+          actor: 'Sigit'
+        }, 'POST');
+        if (checkAuthExpiredResponse(res)) return;
+        if (!res || !res.ok) {
+          U.showToast((res && res.error) ? res.error
+            : (isEn() ? 'Failed to save end dates.' : 'Gagal menyimpan tanggal akhir.'));
+          return;
+        }
+        if (!proj.project_config) proj.project_config = {};
+        proj.project_config.warranty_end_date = res.warranty_end_date || '';
+        proj.project_config.domain_end_date = res.domain_end_date || '';
+        proj.project_config.hosting_end_date = res.hosting_end_date || '';
+        renderDevKerja();
+        U.showToast(isEn() ? 'Warranty/domain/hosting end dates saved.'
+          : 'Tanggal akhir garansi/domain/hosting tersimpan.');
       } catch (err) {
         U.showToast((isEn() ? 'Connection issue: ' : 'Kendala koneksi: ') + err.message);
       }
@@ -4205,6 +4434,9 @@
           portal: link.url, berlaku: U.magicExpiryLine(link.expires_at_ms, isEn())
         }, isEn());
         const href = U.buildWaHref(rawWa, msg);
+        // Fase 3 kunci keras penuh: status kirim final dicatat/diperiksa
+        // server DULU. Bila belum semua ditandatangani atau paket basi,
+        // WhatsApp tidak dibuka sama sekali (tidak ada jalan terobos).
         try {
           const markRes = await Api.apiCall('adminMarkHandoverSendPrepared', {
             adminToken: Api.getAdminToken(), projectId: proj.project_id
@@ -4213,10 +4445,15 @@
             proj.project_config.document_handover = markRes.handover;
             renderDevDocumentActions(proj);
           } else {
-            U.showToast(t('dev.handover_mark_failed', 'Pesan WA siap, tetapi status kirim serah terima gagal dicatat.'));
+            if (win) win.close();
+            U.showToast((markRes && markRes.error) ? markRes.error
+              : t('dev.handover_mark_failed', 'Pesan WA siap, tetapi status kirim serah terima gagal dicatat.'));
+            return;
           }
         } catch (markErr) {
+          if (win) win.close();
           U.showToast(t('dev.handover_mark_failed', 'Pesan WA siap, tetapi status kirim serah terima gagal dicatat.'));
+          return;
         }
         U.showToast(t('dev.handover_wa_ready', 'Pesan WA folder final + portal siap. Periksa lalu kirim manual.'));
         if (win && href) { win.opener = null; win.location.href = href; }
@@ -5811,6 +6048,14 @@
       if (e.target.closest('#btn-kerja-preview-client')) { previewAsClient(); return; }
       const kerjaWarrantyBtn = e.target.closest('#btn-kerja-warranty-save');
       if (kerjaWarrantyBtn) { handleKerjaWarrantySave(kerjaWarrantyBtn); return; }
+      const kerjaRenewalBtn = e.target.closest('#btn-kerja-renewal-save');
+      if (kerjaRenewalBtn) { handleKerjaRenewalSave(kerjaRenewalBtn); return; }
+      const kerjaAdvanceBtn = e.target.closest('#btn-kerja-stage-advance');
+      if (kerjaAdvanceBtn) { handleKerjaAdvance(kerjaAdvanceBtn, false); return; }
+      const kerjaOverrideBtn = e.target.closest('#btn-kerja-stage-override');
+      if (kerjaOverrideBtn) { handleKerjaAdvance(kerjaOverrideBtn, true); return; }
+      const kerjaBackBtn = e.target.closest('#btn-kerja-stage-back');
+      if (kerjaBackBtn) { handleKerjaStageBack(kerjaBackBtn); return; }
       const kerjaFinalSyncBtn = e.target.closest('[data-kerja-final-sync]');
       if (kerjaFinalSyncBtn) { handleKerjaFinalSync(kerjaFinalSyncBtn); return; }
       const kerjaJump = e.target.closest('[data-kerja-jump]');
@@ -5818,7 +6063,20 @@
         const target = kerjaJump.getAttribute('data-kerja-jump');
         if (target === 'invoices') switchDevTab('dev-invoices');
         else if (target === 'submissions') switchDevTab('dev-submissions');
-        else {
+        else if (target === 'milestones') {
+          switchDevTab('dev-projects');
+          const msCard = document.getElementById('adm-milestones-card') ||
+            document.getElementById('ms-url-staging');
+          if (msCard) msCard.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        } else if (target === 'renewal') {
+          const form = document.getElementById('kerja-renewal-form');
+          if (form) {
+            form.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            const firstEmpty = ['kerja-warranty-end', 'kerja-domain-end', 'kerja-hosting-end']
+              .map(id => document.getElementById(id)).find(el => el && !el.value);
+            if (firstEmpty) firstEmpty.focus();
+          }
+        } else {
           switchDevTab('dev-projects');
           const docCard = document.getElementById('adm-doc-card');
           if (docCard) docCard.scrollIntoView({ behavior: 'smooth', block: 'start' });

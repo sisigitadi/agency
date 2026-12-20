@@ -5,7 +5,7 @@
  */
 
 const BACKEND_VERSION = '2.0.0';
-const BACKEND_REVISION = '2026-12-20-r127';
+const BACKEND_REVISION = '2026-12-20-r128';
 // Angka yang tampil ke klien (SLA, masa berlaku proposal, sesi portal,
 // ambang stale) TIDAK paten di kode: nilainya diatur pengembang di
 // Workspace Pengembang -> Pengaturan, tersimpan di sheet Settings, dan
@@ -4422,6 +4422,18 @@ function buildProjectConfigFromBlueprint_(bp) {
     family: cust ? cust.family : '', family_label: cust ? cust.family_label : '',
     invoice_model: cust ? cust.invoice_model : '', invoice_label: cust ? cust.invoice_label : '',
     workflow_stages: cust ? cust.stages : [], intake_fields: cust ? cust.intake_fields : [],
+    // Fase 3: snapshot templat tahap per keluarga layanan dipasang saat
+    // proyek dibuat; perubahan templat sesudahnya tidak mengubah
+    // proyek berjalan diam-diam.
+    stage_template: buildStageTemplate_({
+      family: cust ? cust.family : 'generic',
+      family_label: cust ? cust.family_label : '',
+      blueprint_id: bp ? bp.blueprint_id : '',
+      stages: cust ? cust.stages : defaultMilestones_().phases
+    }),
+    gate_overrides: [], stage_history: [],
+    domain_end_date: '', hosting_end_date: '',
+    renewal_updated_by: '', renewal_updated_at: '',
     routing_question: cust ? cust.routing_question : '', page_labels: cust ? cust.page_labels : {}, brief_answers: {}, routing_answer: '',
     in_scope: Array.isArray(scope.in_scope) ? scope.in_scope.slice() : [],
     out_scope: Array.isArray(scope.out_scope) ? scope.out_scope.slice() : [],
@@ -4659,6 +4671,10 @@ function normalizeProjectConfig_(rawJson, fallbackBlueprint) {
       document_handover: null,
       decision_log: [],
       dev_view_events: [],
+      stage_template: fallback.stage_template || null,
+      gate_overrides: [], stage_history: [],
+      domain_end_date: '', hosting_end_date: '',
+      renewal_updated_by: '', renewal_updated_at: '',
       warranty_end_date: '',
       warranty_updated_by: '',
       warranty_updated_at: '',
@@ -4763,6 +4779,15 @@ function normalizeProjectConfig_(rawJson, fallbackBlueprint) {
     document_handover: normalizeDocumentHandover_(parsed.document_handover),
     decision_log: normalizeDecisionLog_(parsed.decision_log),
     dev_view_events: normalizeDevViewEvents_(parsed.dev_view_events),
+    stage_template: normalizeStageTemplate_(parsed.stage_template),
+    gate_overrides: normalizeGateOverrides_(parsed.gate_overrides),
+    stage_history: normalizeStageHistory_(parsed.stage_history),
+    domain_end_date: /^\d{4}-\d{2}-\d{2}$/.test(asString_(parsed.domain_end_date || '').trim())
+      ? asString_(parsed.domain_end_date).trim() : '',
+    hosting_end_date: /^\d{4}-\d{2}-\d{2}$/.test(asString_(parsed.hosting_end_date || '').trim())
+      ? asString_(parsed.hosting_end_date).trim() : '',
+    renewal_updated_by: sanitizeSingleLine_(parsed.renewal_updated_by || '', 80),
+    renewal_updated_at: sanitizeSingleLine_(parsed.renewal_updated_at || '', 40),
     warranty_end_date: /^\d{4}-\d{2}-\d{2}$/.test(asString_(parsed.warranty_end_date || '').trim())
       ? asString_(parsed.warranty_end_date).trim() : '',
     warranty_updated_by: sanitizeSingleLine_(parsed.warranty_updated_by || '', 80),
@@ -7412,6 +7437,9 @@ function buildPortalPayload_(settings, project, requestedPage, isPreview) {
     // Catatan developer fase 1 tidak pernah terlihat klien.
     delete workProject.project_config.decision_log;
     delete workProject.project_config.dev_view_events;
+    // Audit terobos kunci + riwayat tahap fase 3 khusus developer.
+    delete workProject.project_config.gate_overrides;
+    delete workProject.project_config.stage_history;
   }
   if (!isPreview && workProject.project_config && workProject.project_config.document_handover) {
     const ho = normalizeDocumentHandover_(workProject.project_config.document_handover);
@@ -9659,6 +9687,20 @@ function handleAdminSaveProject_(body) {
       projectConfig.document_handover = normalizeDocumentHandover_(existing.project_config.document_handover);
       projectConfig.decision_log = normalizeDecisionLog_(existing.project_config.decision_log);
       projectConfig.dev_view_events = normalizeDevViewEvents_(existing.project_config.dev_view_events);
+      // Fase 3: snapshot templat + audit gerbang hanya berubah lewat
+      // aksi khusus; simpan proyek biasa tidak menimpa/menghapusnya.
+      projectConfig.stage_template = normalizeStageTemplate_(existing.project_config.stage_template) ||
+        projectConfig.stage_template || null;
+      projectConfig.gate_overrides = normalizeGateOverrides_(existing.project_config.gate_overrides);
+      projectConfig.stage_history = normalizeStageHistory_(existing.project_config.stage_history);
+      if (p.project_config === undefined || p.project_config.domain_end_date === undefined) {
+        projectConfig.domain_end_date = existing.project_config.domain_end_date || '';
+      }
+      if (p.project_config === undefined || p.project_config.hosting_end_date === undefined) {
+        projectConfig.hosting_end_date = existing.project_config.hosting_end_date || '';
+      }
+      projectConfig.renewal_updated_by = existing.project_config.renewal_updated_by || '';
+      projectConfig.renewal_updated_at = existing.project_config.renewal_updated_at || '';
       if (p.project_config === undefined || p.project_config.warranty_end_date === undefined) {
         projectConfig.warranty_end_date = existing.project_config.warranty_end_date || '';
         projectConfig.warranty_updated_by = existing.project_config.warranty_updated_by || '';
@@ -10404,6 +10446,89 @@ function handleAdminSaveMilestones_(body) {
     const now = nowWib_();
     let savedConfig = project.project_config || normalizeProjectConfig_('', null);
     let configDirty = false;
+    // Fase 3: kunci tahap ditegakkan juga di jalur simpan tahapan tab
+    // lama, bukan hanya tombol Lanjut tab Kerja. Mundur selalu boleh;
+    // maju hanya bila checklist hijau, kecuali kunci lunak DP dengan
+    // alasan tercatat. Go-live domain resmi (tautan live baru/berubah)
+    // terkunci sebelum pelunasan; staging selalu boleh.
+    {
+      // Checklist dibaca dari data yang sedang disimpan (catatan
+      // progres/tautan staging yang baru diisi ikut dihitung).
+      const gatesMs = evaluateStageGatesForProject_(Object.assign({}, project, {
+        milestones: milestonesObj
+      }));
+      const oldPhasesMs = ((project.milestones && project.milestones.phases) || [])
+        .filter(function (ph) { return ph && ph.enabled !== false; });
+      const newPhasesMs = (milestonesObj.phases || [])
+        .filter(function (ph) { return ph && ph.enabled !== false; });
+      const oldLiveMs = asString_(((project.milestones || {}).urls || {}).live || '').trim();
+      if (sanitizedUrls.live && sanitizedUrls.live !== oldLiveMs &&
+          gatesMs.golive.applicable && !gatesMs.golive.full_payment) {
+        return stageGateLockError_([{
+          code: 'golive_full_payment',
+          label_id: 'Pelunasan penuh masuk sebelum go-live domain resmi',
+          stage_title: 'Go-Live', gate_type: 'hard_partial'
+        }], 'hard_partial');
+      }
+      if (oldPhasesMs.length && oldPhasesMs.length === newPhasesMs.length &&
+          gatesMs.stages.length === oldPhasesMs.length && !gatesMs.archived) {
+        const rankMs = function (st) {
+          const v = asString_(st || 'PENDING').trim().toUpperCase();
+          return v === 'DONE' ? 2 : (v === 'IN_PROGRESS' ? 1 : 0);
+        };
+        const missingMs = [];
+        const seenMs = {};
+        const addMissingMs = function (stage) {
+          (stage.missing || []).forEach(function (m) {
+            const k = stage.index + ':' + m.code;
+            if (seenMs[k]) return;
+            seenMs[k] = true;
+            missingMs.push(Object.assign({ stage_index: stage.index,
+              stage_title: stage.title, gate_type: stage.gate_type }, m));
+          });
+        };
+        newPhasesMs.forEach(function (ph, i) {
+          if (rankMs(ph.status) <= rankMs(oldPhasesMs[i].status)) return;
+          for (let j = 0; j < i; j++) addMissingMs(gatesMs.stages[j]);
+          if (rankMs(ph.status) === 2) addMissingMs(gatesMs.stages[i]);
+          if (gatesMs.stages[i].page_key === 'bast' &&
+              gatesMs.handover.uat_applicable && !gatesMs.handover.uat_pass &&
+              !seenMs[i + ':uat_pass']) {
+            missingMs.push({ code: 'uat_pass',
+              label_id: 'UAT lolos (semua kasus PASS, disetujui klien)',
+              stage_index: i, stage_title: gatesMs.stages[i].title,
+              gate_type: 'hard_full' });
+          }
+        });
+        if (missingMs.length) {
+          const softOnlyMs = missingMs.every(function (m) { return m.gate_type === 'soft_dp'; });
+          const reasonMs = sanitizeSingleLine_(body.overrideReason || body.override_reason || '', 500);
+          if (!softOnlyMs) {
+            return stageGateLockError_(missingMs,
+              missingMs.some(function (m) { return m.gate_type === 'hard_full'; }) ? 'hard_full'
+              : missingMs.some(function (m) { return m.gate_type === 'hard_partial'; }) ? 'hard_partial'
+              : 'standard');
+          }
+          if (!reasonMs) return stageGateLockError_(missingMs, 'soft_dp');
+          const curMs = gatesMs.current_index;
+          savedConfig = Object.assign({}, savedConfig, {
+            stage_template: savedConfig.stage_template ||
+              normalizeStageTemplate_(gatesMs.template),
+            gate_overrides: normalizeGateOverrides_((savedConfig.gate_overrides || []).concat([{
+              gate_type: 'soft_dp',
+              stage_key: gatesMs.stages[curMs] ? gatesMs.stages[curMs].key : '',
+              stage_title: gatesMs.stages[curMs] ? gatesMs.stages[curMs].title : '',
+              from_index: curMs, to_index: curMs + 1,
+              missing: missingMs.map(function (m) { return m.code; }),
+              reason: reasonMs,
+              actor: sanitizeSingleLine_(body.actor || 'Sigit', 80) || 'Sigit',
+              at: nowWib_()
+            }]))
+          });
+          configDirty = true;
+        }
+      }
+    }
     if (reqPageOrder && reqPageOrder.length) {
       savedConfig = Object.assign({}, savedConfig, { page_order: reqPageOrder });
       configDirty = true;
@@ -11431,6 +11556,699 @@ function handleAdminSetWarrantyEndDate_(body) {
   return res;
 }
 
+/* --- Kunci tahap + templat per keluarga layanan fase 3 (backend r128,
+     rencana 3 + 8). Status gerbang DIHITUNG dari data asli setiap
+     kali dievaluasi, tidak pernah disimpan; yang disimpan hanya
+     snapshot templat proyek (stage_template, supaya perubahan
+     templat tidak mengubah proyek berjalan diam-diam), alasan
+     terobos kunci lunak (gate_overrides) dan riwayat pindah tahap
+     (stage_history). Kunci keras penuh: serah terima sebelum UAT
+     lolos + kirim dokumen final sebelum semua ditandatangani,
+     haram diterobos. Kunci keras sebagian: go-live domain resmi
+     sebelum pelunasan terkunci, staging tetap boleh. Kunci lunak:
+     mulai kerja sebelum DP boleh diterobos dengan alasan tercatat,
+     penanda kuning + pengingat harian sampai checklist DP hijau.
+     Mundur tahap selalu boleh. --- */
+  const STAGE_TEMPLATE_VERSION_ = 1;
+  const STAGE_FAMILY_TEMPLATES_ = {
+    web: { label: 'Website & Aplikasi',
+      required_documents: ['proposal', 'invoice', 'kwitansi', 'sla', 'bast', 'summary', 'onesheet', 'uat'],
+      renewal_dates: ['warranty', 'domain', 'hosting'], staging_required: true },
+    ai_data: { label: 'AI & Data',
+      required_documents: ['proposal', 'invoice', 'kwitansi', 'sla', 'bast', 'summary', 'onesheet', 'uat'],
+      renewal_dates: ['warranty'], staging_required: true },
+    keamanan: { label: 'Keamanan Siber',
+      required_documents: ['proposal', 'invoice', 'kwitansi', 'summary'],
+      renewal_dates: ['warranty'], staging_required: false },
+    acara: { label: 'Acara & Pelatihan',
+      required_documents: ['proposal', 'invoice', 'kwitansi', 'summary'],
+      renewal_dates: ['warranty'], staging_required: false },
+    visibilitas: { label: 'Visibilitas & Pertumbuhan',
+      required_documents: ['proposal', 'invoice', 'kwitansi', 'summary'],
+      renewal_dates: ['warranty'], staging_required: false },
+    retainer: { label: 'Retainer & Pendampingan',
+      required_documents: ['proposal', 'invoice', 'kwitansi', 'sla', 'summary'],
+      renewal_dates: ['warranty'], staging_required: false },
+    konten: { label: 'Konten & Multimedia',
+      required_documents: ['proposal', 'invoice', 'kwitansi', 'summary'],
+      renewal_dates: ['warranty'], staging_required: false },
+    generic: { label: 'Kustom',
+      required_documents: ['proposal', 'invoice', 'kwitansi', 'summary'],
+      renewal_dates: ['warranty'], staging_required: false }
+  };
+  function stageChecklistCodesFor_(pageKey, isFirstInvoice, isLastInvoice, familyTpl, hasUat) {
+    const page = String(pageKey || '').trim().toLowerCase();
+    if (page === 'kickoff') return ['intake_recorded'];
+    if (page === 'proposal') return ['proposal_pdf', 'proposal_approved'];
+    if (page === 'invoice') {
+      const p = isFirstInvoice ? 'dp' : (isLastInvoice ? 'final' : 'invoice');
+      return [p + '_invoice_issued', p + '_invoice_pdf', p + '_paid', p + '_kwitansi'];
+    }
+    if (page === 'data') return ['data_submitted'];
+    if (page === 'revisi') return ['revisi_closed'];
+    if (page === 'uat') return ['uat_pass'];
+    if (page === 'golive') return ['golive_full_payment', 'live_url'];
+    if (page === 'bast') {
+      const codes = [];
+      if (hasUat) codes.push('uat_pass');
+      codes.push('proposal_approved', 'bast_signed');
+      if (hasUat) codes.push('uat_signed');
+      (familyTpl.required_documents || []).forEach(kind => {
+        if (kind === 'invoice') codes.push('final_invoice_pdf');
+        else if (kind === 'kwitansi') codes.push('final_kwitansi');
+        else codes.push('doc_' + kind);
+      });
+      codes.push('final_package');
+      (familyTpl.renewal_dates || []).forEach(k => codes.push('renewal_' + k));
+      codes.push('handover_receipt');
+      return codes.filter((c, i) => codes.indexOf(c) === i);
+    }
+    // Tahap kerja utama (page_key kosong) keluarga web/AI wajib staging;
+    // tahap kustom cukup progres tercatat.
+    if (!page) return [familyTpl.staging_required ? 'staging_url' : 'progress_recorded'];
+    return ['progress_recorded'];
+  }
+  function buildStageTemplate_(input) {
+    const inp = input || {};
+    const family = STAGE_FAMILY_TEMPLATES_[inp.family] ? inp.family : 'generic';
+    const tpl = STAGE_FAMILY_TEMPLATES_[family];
+    const stagesIn = (Array.isArray(inp.stages) ? inp.stages : [])
+      .filter(st => st && st.enabled !== false);
+    const hasUat = stagesIn.some(st => String(st.page_key || '').toLowerCase() === 'uat');
+    const hasBast = stagesIn.some(st => String(st.page_key || '').toLowerCase() === 'bast');
+    const hasGolive = stagesIn.some(st => String(st.page_key || '').toLowerCase() === 'golive');
+    const required = tpl.required_documents.slice();
+    // Dokumen wajib mengikuti tahap yang benar-benar ada di layanan ini:
+    // audit keamanan tanpa UAT/BAST tidak dipaksa dokumen UAT/BAST,
+    // Wazuh dengan UAT/BAST wajib SLA+BAST+UAT+ringkasan satu halaman.
+    if (hasUat && required.indexOf('uat') < 0) required.push('uat');
+    if (hasBast) ['sla', 'bast', 'onesheet'].forEach(k => {
+      if (required.indexOf(k) < 0) required.push(k);
+    });
+    if (!hasUat) {
+      const i = required.indexOf('uat'); if (i >= 0) required.splice(i, 1);
+    }
+    if (!hasBast) {
+      ['bast', 'onesheet'].forEach(k => {
+        const i = required.indexOf(k); if (i >= 0) required.splice(i, 1);
+      });
+    }
+    const renewal = tpl.renewal_dates.slice();
+    if (hasGolive && family !== 'web') {
+      ['domain', 'hosting'].forEach(k => { if (renewal.indexOf(k) < 0) renewal.push(k); });
+    }
+    const familyTpl = { required_documents: required, renewal_dates: renewal,
+      staging_required: tpl.staging_required };
+    const invoiceIdx = stagesIn.map((st, i) =>
+      String(st.page_key || '').toLowerCase() === 'invoice' ? i : -1).filter(i => i >= 0);
+    const stages = stagesIn.map((st, i) => {
+      const page = String(st.page_key || '').trim().toLowerCase();
+      const isFirstInvoice = invoiceIdx.length > 0 && i === invoiceIdx[0];
+      const isLastInvoice = invoiceIdx.length > 0 && i === invoiceIdx[invoiceIdx.length - 1];
+      const gateType = page === 'bast' ? 'hard_full'
+        : page === 'golive' ? 'hard_partial'
+        : (page === 'invoice' && isFirstInvoice) ? 'soft_dp' : 'standard';
+      return {
+        key: (page || 'work') + '-' + i,
+        title: String(st.title || st.phase || ('Tahap ' + i)),
+        page_key: page,
+        termin_badge: String(st.termin_badge || ''),
+        gate_type: gateType,
+        checklist: stageChecklistCodesFor_(page, isFirstInvoice, isLastInvoice, familyTpl, hasUat)
+      };
+    });
+    return {
+      version: STAGE_TEMPLATE_VERSION_,
+      family, family_label: String(inp.family_label || tpl.label),
+      blueprint_id: String(inp.blueprint_id || ''),
+      required_documents: required,
+      renewal_dates: renewal,
+      staging_required: tpl.staging_required,
+      stages
+    };
+  }
+  const STAGE_CHECK_LABELS_ = {
+    intake_recorded: ['Pengajuan & kebutuhan awal tercatat', 'Initial request & needs recorded', ''],
+    proposal_pdf: ['PDF Proposal & SOW terbit', 'Proposal & SOW PDF issued', 'doc_issue:proposal'],
+    proposal_approved: ['Proposal disetujui/ditandatangani klien', 'Proposal approved/signed by client', 'submissions'],
+    dp_invoice_issued: ['Invoice DP terbit', 'DP invoice issued', 'invoices'],
+    dp_invoice_pdf: ['PDF invoice DP dibuat', 'DP invoice PDF generated', 'doc_issue:invoice:dp'],
+    dp_paid: ['DP sudah masuk (invoice DP PAID)', 'DP received (DP invoice PAID)', 'invoices'],
+    dp_kwitansi: ['Kwitansi DP terbit', 'DP receipt issued', 'doc_issue:kwitansi:dp'],
+    final_invoice_issued: ['Invoice pelunasan terbit', 'Final invoice issued', 'invoices'],
+    final_invoice_pdf: ['PDF invoice pelunasan dibuat', 'Final invoice PDF generated', 'doc_issue:invoice:final'],
+    final_paid: ['Pelunasan sudah masuk (PAID)', 'Final payment received (PAID)', 'invoices'],
+    final_kwitansi: ['Kwitansi pelunasan terbit', 'Final receipt issued', 'doc_issue:kwitansi:final'],
+    invoice_invoice_issued: ['Invoice termin terbit', 'Term invoice issued', 'invoices'],
+    invoice_invoice_pdf: ['PDF invoice termin dibuat', 'Term invoice PDF generated', 'doc_issue:invoice:invoice'],
+    invoice_paid: ['Invoice termin lunas (PAID)', 'Term invoice paid (PAID)', 'invoices'],
+    invoice_kwitansi: ['Kwitansi termin terbit', 'Term receipt issued', 'doc_issue:kwitansi:invoice'],
+    data_submitted: ['Data & materi klien terkirim', 'Client data & materials submitted', 'submissions'],
+    staging_url: ['Tautan staging terisi', 'Staging link filled in', 'milestones'],
+    progress_recorded: ['Progres tahap tercatat (catatan/target tahap)', 'Stage progress recorded (stage note/target)', 'milestones'],
+    revisi_closed: ['Revisi klien ditutup/disetujui', 'Client revisions closed/approved', 'submissions'],
+    uat_pass: ['UAT lolos (semua kasus PASS, disetujui klien)', 'UAT passed (all cases PASS, client approved)', 'submissions'],
+    uat_signed: ['Persetujuan UAT ditandatangani klien', 'UAT sign-off signed by client', 'submissions'],
+    bast_signed: ['BAST ditandatangani klien', 'Handover certificate (BAST) signed by client', 'submissions'],
+    golive_full_payment: ['Pelunasan penuh masuk sebelum go-live domain resmi', 'Full payment received before official domain go-live', 'invoices'],
+    live_url: ['Tautan live/domain resmi terisi', 'Live/official domain link filled in', 'milestones'],
+    doc_proposal: ['Dokumen Proposal & SOW terbit', 'Proposal & SOW document issued', 'doc_issue:proposal'],
+    doc_sla: ['Dokumen SLA terbit', 'SLA document issued', 'doc_issue:sla'],
+    doc_bast: ['Dokumen BAST terbit', 'BAST document issued', 'doc_issue:bast'],
+    doc_summary: ['Dokumen Ringkasan Progres terbit', 'Progress summary issued', 'doc_issue:summary'],
+    doc_onesheet: ['Ringkasan Proyek Satu Halaman terbit', 'One-page project summary issued', 'doc_issue:onesheet'],
+    doc_uat: ['Dokumen Persetujuan UAT terbit', 'UAT sign-off document issued', 'doc_issue:uat'],
+    final_package: ['Folder final lengkap & versi terbaru (tidak basi)', 'Final folder complete with latest versions (not stale)', 'final_sync'],
+    renewal_warranty: ['Tanggal akhir garansi tercatat', 'Warranty end date recorded', 'renewal_dates'],
+    renewal_domain: ['Tanggal akhir domain tercatat', 'Domain end date recorded', 'renewal_dates'],
+    renewal_hosting: ['Tanggal akhir hosting tercatat', 'Hosting end date recorded', 'renewal_dates'],
+    handover_receipt: ['Konfirmasi terima paket final dari klien', 'Client confirmed receipt of final package', '']
+  };
+  function evaluateStageGates_(input) {
+    const inp = input || {};
+    const proj = inp.project || {};
+    const cfg = proj.project_config || {};
+    const docs = Array.isArray(cfg.generated_documents) ? cfg.generated_documents : [];
+    const invoicesAll = (Array.isArray(inp.invoices) ? inp.invoices : [])
+      .filter(x => x && String(x.status || '').toUpperCase() !== 'VOID')
+      .slice().sort((a, b) =>
+        String(a.issue_date || a.created_at || '').localeCompare(String(b.issue_date || b.created_at || '')) ||
+        String(a.invoice_no || '').localeCompare(String(b.invoice_no || '')));
+    const subs = (Array.isArray(inp.submissions) ? inp.submissions : [])
+      .filter(x => x && (!proj.project_id || x.project_id === proj.project_id));
+    const states = inp.latestStates || proj.latest_states || {};
+    const review = proj.review_status || {};
+    const phases = ((proj.milestones && Array.isArray(proj.milestones.phases))
+      ? proj.milestones.phases : []).filter(ph => ph && ph.enabled !== false);
+    const urls = (proj.milestones && proj.milestones.urls) || {};
+    const ho = cfg.document_handover || null;
+    const archived = Boolean(proj.is_archived || cfg.is_archived);
+    const snapshot = cfg.stage_template && Array.isArray(cfg.stage_template.stages) &&
+      cfg.stage_template.stages.length ? cfg.stage_template : null;
+    const template = snapshot || buildStageTemplate_({
+      family: cfg.family || '', family_label: cfg.family_label || '',
+      blueprint_id: proj.blueprint_id || '',
+      stages: phases.length ? phases : (cfg.workflow_stages || [])
+    });
+    const latestFor = (kind, invoiceNo) => docs
+      .filter(d => d && d.kind === kind &&
+        (!invoiceNo || d.invoice_no === invoiceNo || d.doc_no === invoiceNo))
+      .slice().sort((a, b) => (Number(b.version) || 0) - (Number(a.version) || 0))[0] || null;
+    const pageApproved = (page) => {
+      const rev = String(((review[page] || {}).status) || '').toUpperCase();
+      if (rev === 'APPROVED') return true;
+      if (rev === 'REVISION_NEEDED') return false;
+      const st = states[page] || {};
+      if (String(st.mode || '').toUpperCase() === 'SUBMIT' &&
+          String(st.review_status || '').toUpperCase() === 'APPROVED') return true;
+      return subs.some(x => x.page_key === page &&
+        String(x.mode || '').toUpperCase() === 'SUBMIT' &&
+        String(x.review_status || '').toUpperCase() === 'APPROVED');
+    };
+    const pageSubmitted = (page) => pageApproved(page) ||
+      String(((states[page] || {}).mode) || '').toUpperCase() === 'SUBMIT' ||
+      subs.some(x => x.page_key === page &&
+        String(x.mode || '').toUpperCase() === 'SUBMIT');
+    const uatCases = (() => {
+      const payload = (states.uat && states.uat.payload) || {};
+      const cases = payload.cases || payload.uat_cases || payload.results || null;
+      return Array.isArray(cases) ? cases : null;
+    })();
+    const uatPass = pageApproved('uat') &&
+      (!uatCases || !uatCases.length ||
+        uatCases.every(c => String((c && c.status) || '').toUpperCase() === 'PASS'));
+    const issued = invoicesAll.filter(x => String(x.status || '').toUpperCase() !== 'DRAFT');
+    const dpInvoice = issued[0] || invoicesAll[0] || null;
+    const finalInvoice = issued[issued.length - 1] || invoicesAll[invoicesAll.length - 1] || null;
+    const fullPayment = invoicesAll.length > 0 &&
+      invoicesAll.every(x => String(x.status || '').toUpperCase() === 'PAID');
+    const renewal = {
+      warranty: String(cfg.warranty_end_date || '').trim(),
+      domain: String(cfg.domain_end_date || '').trim(),
+      hosting: String(cfg.hosting_end_date || '').trim()
+    };
+    const packageFresh = (() => {
+      if (!ho || !ho.folder_url || !Array.isArray(ho.documents) || !ho.documents.length) return false;
+      const expected = {};
+      ['proposal', 'sla', 'bast', 'summary', 'onesheet', 'uat'].forEach(kind => {
+        const d = latestFor(kind); if (d) expected[kind + '|'] = Number(d.version) || 1;
+      });
+      invoicesAll.forEach(inv => {
+        ['invoice', 'kwitansi'].forEach(kind => {
+          const d = latestFor(kind, inv.invoice_no);
+          if (d) expected[kind + '|' + inv.invoice_no] = Number(d.version) || 1;
+        });
+      });
+      const inPackage = {};
+      ho.documents.forEach(d => {
+        inPackage[d.kind + '|' + (d.invoice_no || '')] = Number(d.version) || 1;
+      });
+      return Object.keys(expected).every(k => inPackage[k] === expected[k]) &&
+        Object.keys(inPackage).every(k => expected[k] !== undefined);
+    })();
+    const invoiceFor = (which) => which === 'dp' ? dpInvoice
+      : which === 'final' ? finalInvoice : (issued[1] || finalInvoice);
+    const checkOk = (code, stageIdx) => {
+      if (code === 'intake_recorded') {
+        return Boolean(String(proj.client_name || '').trim() &&
+          (proj.blueprint_id || cfg.family || template.family));
+      }
+      if (code === 'proposal_pdf' || code === 'doc_proposal') {
+        const d = latestFor('proposal'); return Boolean(d && d.drive_url);
+      }
+      if (code === 'proposal_approved') {
+        return inp.proposalFinalized === true || pageApproved('proposal');
+      }
+      const invMatch = /^(dp|final|invoice)_(invoice_issued|invoice_pdf|paid|kwitansi)$/.exec(code);
+      if (invMatch) {
+        const inv = invoiceFor(invMatch[1]);
+        if (invMatch[2] === 'invoice_issued') {
+          return Boolean(inv && String(inv.status || '').toUpperCase() !== 'DRAFT');
+        }
+        if (!inv) return false;
+        if (invMatch[2] === 'invoice_pdf') {
+          const d = latestFor('invoice', inv.invoice_no);
+          return Boolean(d && d.drive_url);
+        }
+        if (invMatch[2] === 'paid') return String(inv.status || '').toUpperCase() === 'PAID';
+        const kw = latestFor('kwitansi', inv.invoice_no);
+        return Boolean(kw && kw.drive_url);
+      }
+      if (code === 'data_submitted') return pageSubmitted('data');
+      if (code === 'staging_url') return Boolean(String(urls.staging || '').trim());
+      if (code === 'progress_recorded') {
+        const ph = phases[stageIdx] || {};
+        return Boolean(String(ph.notes || '').trim() || String(ph.target_date || '').trim());
+      }
+      if (code === 'revisi_closed') return pageApproved('revisi');
+      if (code === 'uat_pass') return uatPass;
+      if (code === 'uat_signed') return pageApproved('uat');
+      if (code === 'bast_signed') return pageApproved('bast');
+      if (code === 'golive_full_payment') return fullPayment;
+      if (code === 'live_url') return Boolean(String(urls.live || cfg.live_url || '').trim());
+      if (code.indexOf('doc_') === 0) {
+        const d = latestFor(code.slice(4)); return Boolean(d && d.drive_url);
+      }
+      if (code === 'final_package') return packageFresh;
+      if (code.indexOf('renewal_') === 0) {
+        return /^\d{4}-\d{2}-\d{2}$/.test(renewal[code.slice(8)] || '');
+      }
+      if (code === 'handover_receipt') return Boolean(ho && ho.status === 'received');
+      return false;
+    };
+    const stages = template.stages.map((tst, i) => {
+      const ph = phases[i] || {};
+      const checklist = (tst.checklist || []).map(code => {
+        const label = STAGE_CHECK_LABELS_[code] || [code, code, ''];
+        const actionParts = String(label[2] || '').split(':');
+        const which = actionParts[2] || '';
+        const inv = which ? invoiceFor(which) : null;
+        return {
+          code, label_id: label[0], label_en: label[1],
+          ok: checkOk(code, i),
+          action: actionParts[0] || '',
+          kind: actionParts[1] || '',
+          invoice_no: inv ? (inv.invoice_no || '') : ''
+        };
+      });
+      const missing = checklist.filter(c => !c.ok);
+      return {
+        index: i, key: tst.key, title: tst.title, page_key: tst.page_key,
+        termin_badge: tst.termin_badge || '', gate_type: tst.gate_type || 'standard',
+        status: String(ph.status || 'PENDING').toUpperCase(),
+        checklist, missing, green: missing.length === 0
+      };
+    });
+    let currentIdx = stages.findIndex(s => s.status === 'IN_PROGRESS');
+    if (currentIdx < 0) currentIdx = stages.findIndex(s => s.status === 'PENDING');
+    if (currentIdx < 0) currentIdx = stages.length - 1;
+    const allDone = stages.length > 0 && stages.every(s => s.status === 'DONE');
+    stages.forEach((s, i) => {
+      const blockers = stages.slice(0, i).filter(p => !p.green);
+      s.entry_locked = !archived && i > currentIdx && blockers.length > 0;
+      s.entry_missing = blockers.flatMap(p => p.missing.map(m =>
+        Object.assign({ stage_index: p.index, stage_title: p.title, gate_type: p.gate_type }, m)));
+      s.lock_type = !s.entry_locked ? 'none'
+        : blockers.some(p => p.gate_type === 'hard_full') ? 'hard_full'
+        : blockers.some(p => p.gate_type === 'hard_partial') ? 'hard_partial'
+        : blockers.every(p => p.gate_type === 'soft_dp') ? 'soft_dp' : 'standard';
+    });
+    const cur = currentIdx >= 0 ? stages[currentIdx] : null;
+    const advanceMissing = cur && !allDone
+      ? cur.missing.map(m => Object.assign(
+          { stage_index: cur.index, stage_title: cur.title, gate_type: cur.gate_type }, m))
+      : [];
+    const advanceLock = archived ? 'archived'
+      : allDone ? 'done'
+      : !advanceMissing.length ? 'none'
+      : cur.gate_type === 'hard_full' ? 'hard_full'
+      : cur.gate_type === 'hard_partial' ? 'hard_partial'
+      : cur.gate_type === 'soft_dp' ? 'soft_dp' : 'standard';
+    const dpStage = stages.find(s => s.gate_type === 'soft_dp') || null;
+    const overrides = Array.isArray(cfg.gate_overrides) ? cfg.gate_overrides : [];
+    const dpOverride = overrides.some(o => o && o.gate_type === 'soft_dp');
+    const workStarted = Boolean(dpStage && (currentIdx > dpStage.index ||
+      stages.some(s => s.index > dpStage.index &&
+        (s.status === 'IN_PROGRESS' || s.status === 'DONE')) || dpOverride));
+    const dpPaid = Boolean(dpInvoice &&
+      String(dpInvoice.status || '').toUpperCase() === 'PAID');
+    const dpGreen = dpStage ? dpStage.green : true;
+    const yellowFlag = Boolean(!archived && dpStage && workStarted && !dpGreen);
+    const hasUat = stages.some(s => s.page_key === 'uat');
+    const hasBast = stages.some(s => s.page_key === 'bast');
+    const hasGolive = stages.some(s => s.page_key === 'golive');
+    const signedMissing = [];
+    if (!(inp.proposalFinalized === true || pageApproved('proposal'))) {
+      signedMissing.push('proposal_approved');
+    }
+    if (hasBast && !pageApproved('bast')) signedMissing.push('bast_signed');
+    if (hasUat && !pageApproved('uat')) signedMissing.push('uat_signed');
+    return {
+      template, template_source: snapshot ? 'snapshot' : 'derived',
+      stages, current_index: currentIdx,
+      next_index: allDone ? -1 : currentIdx + 1,
+      all_done: allDone, archived,
+      can_advance: !archived && !allDone && advanceMissing.length === 0,
+      can_override_advance: !archived && advanceLock === 'soft_dp',
+      advance_lock: advanceLock, advance_missing: advanceMissing,
+      can_go_back: !archived && currentIdx > 0,
+      dp: {
+        stage_index: dpStage ? dpStage.index : -1,
+        invoice_no: dpInvoice ? (dpInvoice.invoice_no || '') : '',
+        paid: dpPaid, green: dpGreen, work_started: workStarted,
+        override_recorded: dpOverride, yellow_flag: yellowFlag,
+        daily_reminder: Boolean(yellowFlag && !dpPaid)
+      },
+      golive: {
+        applicable: hasGolive, full_payment: fullPayment,
+        locked: Boolean(hasGolive && !fullPayment),
+        staging_allowed: true,
+        live_url: String(urls.live || cfg.live_url || '').trim(),
+        staging_url: String(urls.staging || '').trim()
+      },
+      handover: {
+        applicable: hasBast, uat_applicable: hasUat, uat_pass: uatPass,
+        all_signed: signedMissing.length === 0, signed_missing: signedMissing,
+        can_send_final: signedMissing.length === 0 && (!hasUat || uatPass) && packageFresh,
+        package_fresh: packageFresh
+      },
+      renewal: Object.assign({}, renewal, {
+        required: template.renewal_dates || [],
+        missing: (template.renewal_dates || []).filter(k =>
+          !/^\d{4}-\d{2}-\d{2}$/.test(renewal[k] || ''))
+      }),
+      overrides
+    };
+  }
+
+
+function normalizeStageTemplate_(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const stages = (Array.isArray(raw.stages) ? raw.stages : []).slice(0, 24).map(function (st, i) {
+    if (!st || typeof st !== 'object') return null;
+    const page = asString_(st.page_key || '').trim().toLowerCase();
+    if (!/^[a-z0-9_-]{0,40}$/.test(page)) return null;
+    const gate = asString_(st.gate_type || 'standard').trim().toLowerCase();
+    return {
+      key: sanitizeSingleLine_(st.key || ((page || 'work') + '-' + i), 60),
+      title: sanitizeSingleLine_(st.title || ('Tahap ' + i), 160),
+      page_key: page,
+      termin_badge: sanitizeSingleLine_(st.termin_badge || '', 40),
+      gate_type: ['hard_full', 'hard_partial', 'soft_dp', 'standard'].indexOf(gate) >= 0 ? gate : 'standard',
+      checklist: (Array.isArray(st.checklist) ? st.checklist : []).slice(0, 24)
+        .map(function (c) { return asString_(c).trim().toLowerCase(); })
+        .filter(function (c) { return /^[a-z0-9_]{1,60}$/.test(c); })
+    };
+  }).filter(Boolean);
+  if (!stages.length) return null;
+  const docKinds = GENERATED_DOC_KINDS;
+  return {
+    version: Math.max(1, Math.round(asNumber_(raw.version, 1))),
+    family: sanitizeSingleLine_(raw.family || 'generic', 40),
+    family_label: sanitizeSingleLine_(raw.family_label || '', 80),
+    blueprint_id: sanitizeSingleLine_(raw.blueprint_id || '', 60),
+    required_documents: (Array.isArray(raw.required_documents) ? raw.required_documents : [])
+      .map(function (k) { return asString_(k).trim().toLowerCase(); })
+      .filter(function (k) { return docKinds.indexOf(k) >= 0; }),
+    renewal_dates: (Array.isArray(raw.renewal_dates) ? raw.renewal_dates : [])
+      .map(function (k) { return asString_(k).trim().toLowerCase(); })
+      .filter(function (k) { return ['warranty', 'domain', 'hosting'].indexOf(k) >= 0; }),
+    staging_required: raw.staging_required === true,
+    stages: stages
+  };
+}
+function normalizeGateOverrides_(raw) {
+  if (!Array.isArray(raw)) return [];
+  return raw.slice(-50).map(function (o) {
+    if (!o || typeof o !== 'object') return null;
+    const reason = sanitizeSingleLine_(o.reason || '', 500);
+    if (!reason) return null;
+    return {
+      gate_type: sanitizeSingleLine_(o.gate_type || 'soft_dp', 40),
+      stage_key: sanitizeSingleLine_(o.stage_key || '', 60),
+      stage_title: sanitizeSingleLine_(o.stage_title || '', 160),
+      from_index: Math.round(asNumber_(o.from_index, -1)),
+      to_index: Math.round(asNumber_(o.to_index, -1)),
+      missing: (Array.isArray(o.missing) ? o.missing : []).slice(0, 24)
+        .map(function (c) { return sanitizeSingleLine_(c, 60); }).filter(Boolean),
+      reason: reason,
+      actor: sanitizeSingleLine_(o.actor || 'Sigit', 80),
+      at: sanitizeSingleLine_(o.at || '', 40)
+    };
+  }).filter(Boolean);
+}
+function normalizeStageHistory_(raw) {
+  if (!Array.isArray(raw)) return [];
+  return raw.slice(-100).map(function (h) {
+    if (!h || typeof h !== 'object') return null;
+    return {
+      event: sanitizeSingleLine_(h.event || 'stage_move', 40),
+      from_index: Math.round(asNumber_(h.from_index, -1)),
+      to_index: Math.round(asNumber_(h.to_index, -1)),
+      from_title: sanitizeSingleLine_(h.from_title || '', 160),
+      to_title: sanitizeSingleLine_(h.to_title || '', 160),
+      direction: sanitizeSingleLine_(h.direction || '', 20),
+      override_reason: sanitizeSingleLine_(h.override_reason || '', 500),
+      actor: sanitizeSingleLine_(h.actor || 'Sigit', 80),
+      at: sanitizeSingleLine_(h.at || '', 40)
+    };
+  }).filter(Boolean);
+}
+function evaluateStageGatesForProject_(project) {
+  const states = getLatestStatesForProject_(project.project_id, null, false);
+  return evaluateStageGates_({
+    project: project,
+    invoices: getInvoicesForProject_(project.project_id, true, false),
+    submissions: [],
+    latestStates: states,
+    proposalFinalized: isProposalFinalizedOnServer_(project,
+      states.proposal && states.proposal.mode)
+  });
+}
+function stageGateMissingText_(missing) {
+  return (missing || []).map(function (m) {
+    return (m.stage_title ? m.stage_title + ': ' : '') + (m.label_id || m.code);
+  }).join('; ');
+}
+function stageGateLockError_(missing, lockType) {
+  const lockLabel = lockType === 'hard_full'
+    ? 'Kunci keras penuh (haram diterobos)'
+    : lockType === 'hard_partial'
+      ? 'Kunci keras sebagian (go-live domain resmi sebelum pelunasan; staging tetap boleh)'
+      : lockType === 'soft_dp'
+        ? 'Kunci lunak DP (boleh diterobos hanya dengan alasan tercatat)'
+        : 'Tahap terkunci';
+  return errOut_('STAGE_GATE_LOCKED',
+    lockLabel + '. Kurang: ' + stageGateMissingText_(missing) + '.',
+    { lock_type: lockType, missing: missing });
+}
+/* Pindah tahap eksplisit dari tab Kerja. Maju hanya bila checklist
+   hijau, kecuali kunci lunak DP dengan alasan tercatat. Mundur
+   selalu boleh. Snapshot templat dipasang sekali di sini untuk
+   proyek lama yang belum punya, lalu tidak berubah diam-diam. */
+function handleAdminAdvanceStage_(body) {
+  if (!verifyAdminToken_(body.adminToken)) {
+    return errOut_('AUTH_EXPIRED', 'Sesi pengembang telah berakhir. Silakan masuk ulang.', { authExpired: true });
+  }
+  const projectId = normalizeProjectId_(body.projectId || body.project_id || '');
+  if (!projectId) return errOut_('VALIDATION', 'Kode proyek wajib diisi.');
+  const overrideReason = sanitizeSingleLine_(body.overrideReason || body.override_reason || '', 500);
+  const actor = sanitizeSingleLine_(body.actor || 'Sigit', 80) || 'Sigit';
+  const res = withScriptLock_(function () {
+    const project = findProjectRow_(projectId);
+    if (!project) return errOut_('NOT_FOUND', 'Proyek tidak ditemukan.');
+    const cfg = project.project_config || normalizeProjectConfig_('', null);
+    if (cfg.is_archived || project.is_archived) {
+      return errOut_('VALIDATION', 'Proyek arsip tidak diubah tahapnya.');
+    }
+    const milestones = project.milestones || { urls: {}, phases: [] };
+    const phases = Array.isArray(milestones.phases) ? milestones.phases : [];
+    const enabledIdx = phases.map(function (ph, i) {
+      return ph && ph.enabled !== false ? i : -1;
+    }).filter(function (i) { return i >= 0; });
+    if (!enabledIdx.length) return errOut_('VALIDATION', 'Proyek belum punya tahapan.');
+    const gates = evaluateStageGatesForProject_(project);
+    const current = gates.current_index;
+    let target = body.toIndex !== undefined ? Math.round(asNumber_(body.toIndex, -1))
+      : (body.direction === 'back' ? current - 1 : current + 1);
+    if (target < 0) return errOut_('VALIDATION', 'Sudah di tahap pertama.');
+    if (target > enabledIdx.length) target = enabledIdx.length;
+    if (target === current) return errOut_('VALIDATION', 'Sudah di tahap itu.');
+    const direction = target > current ? 'forward' : 'back';
+    let overrideEntry = null;
+    if (direction === 'forward') {
+      const missing = [];
+      gates.stages.slice(current, Math.min(target, gates.stages.length)).forEach(function (s) {
+        s.missing.forEach(function (m) {
+          missing.push(Object.assign({ stage_index: s.index, stage_title: s.title,
+            gate_type: s.gate_type }, m));
+        });
+      });
+      // Kunci keras penuh: masuk serah terima sebelum UAT lolos haram,
+      // walau tahap UAT dilewati/digeser urutannya.
+      const targetStage = gates.stages[target] || null;
+      if (targetStage && targetStage.page_key === 'bast' &&
+          gates.handover.uat_applicable && !gates.handover.uat_pass &&
+          !missing.some(function (m) { return m.code === 'uat_pass'; })) {
+        missing.push({ code: 'uat_pass', label_id: 'UAT lolos (semua kasus PASS, disetujui klien)',
+          stage_index: target, stage_title: targetStage.title, gate_type: 'hard_full' });
+      }
+      if (missing.length) {
+        const softOnly = missing.every(function (m) { return m.gate_type === 'soft_dp'; });
+        if (!softOnly) {
+          const lockType = missing.some(function (m) { return m.gate_type === 'hard_full'; })
+            ? 'hard_full'
+            : missing.some(function (m) { return m.gate_type === 'hard_partial'; })
+              ? 'hard_partial' : 'standard';
+          return stageGateLockError_(missing, lockType);
+        }
+        if (!overrideReason) return stageGateLockError_(missing, 'soft_dp');
+        overrideEntry = {
+          gate_type: 'soft_dp',
+          stage_key: gates.stages[current] ? gates.stages[current].key : '',
+          stage_title: gates.stages[current] ? gates.stages[current].title : '',
+          from_index: current, to_index: target,
+          missing: missing.map(function (m) { return m.code; }),
+          reason: overrideReason, actor: actor, at: nowWib_()
+        };
+      }
+    }
+    const nextPhases = phases.map(function (ph) { return Object.assign({}, ph); });
+    enabledIdx.forEach(function (origIdx, ei) {
+      const ph = nextPhases[origIdx];
+      if (direction === 'back') {
+        ph.status = ei < target ? 'DONE' : (ei === target ? 'IN_PROGRESS' : 'PENDING');
+      } else if (target >= enabledIdx.length) {
+        ph.status = 'DONE';
+      } else if (ei < target) {
+        ph.status = 'DONE';
+      } else if (ei === target && String(ph.status || '').toUpperCase() !== 'DONE') {
+        ph.status = 'IN_PROGRESS';
+      }
+    });
+    const nextMilestones = { urls: milestones.urls || {}, phases: nextPhases };
+    if (!cfg.stage_template) cfg.stage_template = normalizeStageTemplate_(gates.template);
+    if (overrideEntry) {
+      cfg.gate_overrides = normalizeGateOverrides_(
+        (cfg.gate_overrides || []).concat([overrideEntry]));
+    }
+    const history = normalizeStageHistory_(cfg.stage_history);
+    history.push({
+      event: 'stage_move', from_index: current, to_index: target,
+      from_title: gates.stages[current] ? gates.stages[current].title : '',
+      to_title: target >= gates.stages.length ? 'Selesai'
+        : (gates.stages[target] ? gates.stages[target].title : ''),
+      direction: direction,
+      override_reason: overrideEntry ? overrideReason : '',
+      actor: actor, at: nowWib_()
+    });
+    cfg.stage_history = history.slice(-100);
+    const ss = getPortalSpreadsheet_();
+    const sheet = ensureSheet_(ss, PORTAL_SHEETS.PROJECTS, HEADERS_PROJECTS);
+    const col = getHeaderColMap_(sheet, HEADERS_PROJECTS);
+    const cfgJson = JSON.stringify(cfg);
+    const msJson = JSON.stringify(nextMilestones);
+    const sizeErr = assertCellSizeLimit_(cfgJson, 'konfigurasi proyek') ||
+      assertCellSizeLimit_(msJson, 'milestone');
+    if (sizeErr) return errOut_('VALIDATION', sizeErr);
+    let savedActivePages = project.active_pages;
+    const autoAp = activateInProgressMilestonePages_(savedActivePages, nextMilestones);
+    if (autoAp) {
+      savedActivePages = autoAp;
+      sheet.getRange(project.rowIndex, colIdx_(col, 'active_pages_json', COL_AH_PROJECTS.ACTIVE_PAGES_JSON) + 1)
+        .setValue(JSON.stringify(savedActivePages));
+    }
+    sheet.getRange(project.rowIndex, colIdx_(col, 'project_config_json', COL_AH_PROJECTS.PROJECT_CONFIG_JSON) + 1).setValue(cfgJson);
+    sheet.getRange(project.rowIndex, colIdx_(col, 'milestones_json', COL_AH_PROJECTS.MILESTONES_JSON) + 1).setValue(msJson);
+    sheet.getRange(project.rowIndex, colIdx_(col, 'updated_at', COL_AH_PROJECTS.UPDATED_AT) + 1).setValue(nowWib_());
+    SpreadsheetApp.flush();
+    project.project_config = cfg;
+    project.milestones = nextMilestones;
+    project.active_pages = savedActivePages;
+    return {
+      ok: true, backend_version: BACKEND_VERSION, backend_rev: BACKEND_REVISION,
+      project_id: projectId, milestones: nextMilestones,
+      active_pages: savedActivePages, project_config: cfg,
+      stage_gates: evaluateStageGatesForProject_(project),
+      override: overrideEntry
+    };
+  });
+  if (res && res.ok) res.sync_version = bumpSyncVersion_(projectId);
+  return res;
+}
+function handleAdminEvaluateStageGates_(body) {
+  if (!verifyAdminToken_(body.adminToken)) {
+    return errOut_('AUTH_EXPIRED', 'Sesi pengembang telah berakhir. Silakan masuk ulang.', { authExpired: true });
+  }
+  const projectId = normalizeProjectId_(body.projectId || body.project_id || '');
+  if (!projectId) return errOut_('VALIDATION', 'Kode proyek wajib diisi.');
+  const project = findProjectRow_(projectId);
+  if (!project) return errOut_('NOT_FOUND', 'Proyek tidak ditemukan.');
+  return { ok: true, backend_version: BACKEND_VERSION, backend_rev: BACKEND_REVISION,
+    project_id: projectId, stage_gates: evaluateStageGatesForProject_(project) };
+}
+/* Tanggal akhir garansi/domain/hosting: wajib di checklist serah
+   terima, jadi bahan pengingat perpanjangan fase 5. */
+function handleAdminSetRenewalDates_(body) {
+  if (!verifyAdminToken_(body.adminToken)) {
+    return errOut_('AUTH_EXPIRED', 'Sesi pengembang telah berakhir. Silakan masuk ulang.', { authExpired: true });
+  }
+  const projectId = normalizeProjectId_(body.projectId || body.project_id || '');
+  if (!projectId) return errOut_('VALIDATION', 'Kode proyek wajib diisi.');
+  const fields = [
+    ['warranty', body.warrantyEndDate !== undefined ? body.warrantyEndDate : body.warranty_end_date],
+    ['domain', body.domainEndDate !== undefined ? body.domainEndDate : body.domain_end_date],
+    ['hosting', body.hostingEndDate !== undefined ? body.hostingEndDate : body.hosting_end_date]
+  ];
+  for (let i = 0; i < fields.length; i++) {
+    const v = asString_(fields[i][1] || '').trim();
+    if (fields[i][1] !== undefined && v && !/^\d{4}-\d{2}-\d{2}$/.test(v)) {
+      return errOut_('VALIDATION', 'Tanggal akhir ' + fields[i][0] + ' harus format YYYY-MM-DD.');
+    }
+  }
+  const res = writeProjectConfigField_(projectId, function (cfg) {
+    fields.forEach(function (f) {
+      if (f[1] === undefined) return;
+      cfg[f[0] + '_end_date'] = asString_(f[1] || '').trim();
+    });
+    cfg.renewal_updated_by = sanitizeSingleLine_(body.actor || 'Sigit', 80) || 'Sigit';
+    cfg.renewal_updated_at = nowWib_();
+    if (body.warrantyEndDate !== undefined || body.warranty_end_date !== undefined) {
+      cfg.warranty_updated_by = cfg.renewal_updated_by;
+      cfg.warranty_updated_at = cfg.renewal_updated_at;
+    }
+    return {
+      warranty_end_date: cfg.warranty_end_date || '',
+      domain_end_date: cfg.domain_end_date || '',
+      hosting_end_date: cfg.hosting_end_date || '',
+      renewal_updated_by: cfg.renewal_updated_by,
+      renewal_updated_at: cfg.renewal_updated_at
+    };
+  });
+  if (res && res.ok) res.sync_version = bumpSyncVersion_(projectId);
+  return res;
+}
+
 function handleAdminAddProjectNote_(body) {
   if (!verifyAdminToken_(body.adminToken)) {
     return errOut_('AUTH_EXPIRED', 'Sesi pengembang telah berakhir. Silakan masuk ulang.', { authExpired: true });
@@ -12368,6 +13186,31 @@ function handleAdminPrepareDocumentHandover_(body) {
         'Serah terima belum aman: ' + handoverBlockerText_(check.blockers) + '.',
         { blockers: check.blockers });
     }
+    // Fase 3 kunci keras penuh: serah terima sebelum UAT lolos dan
+    // sebelum semua ditandatangani haram diterobos; tanggal akhir
+    // garansi/domain/hosting wajib tercatat di checklist serah terima.
+    {
+      const gatesHo = evaluateStageGatesForProject_(project);
+      const missingHo = [];
+      if (gatesHo.handover.uat_applicable && !gatesHo.handover.uat_pass) {
+        missingHo.push({ code: 'uat_pass',
+          label_id: 'UAT lolos (semua kasus PASS, disetujui klien)',
+          stage_title: 'Serah Terima', gate_type: 'hard_full' });
+      }
+      gatesHo.handover.signed_missing.forEach(function (code) {
+        missingHo.push({ code: code,
+          label_id: (STAGE_CHECK_LABELS_[code] || [code])[0],
+          stage_title: 'Serah Terima', gate_type: 'hard_full' });
+      });
+      if (gatesHo.handover.applicable) {
+        gatesHo.renewal.missing.forEach(function (k) {
+          missingHo.push({ code: 'renewal_' + k,
+            label_id: (STAGE_CHECK_LABELS_['renewal_' + k] || [k])[0],
+            stage_title: 'Serah Terima', gate_type: 'hard_full' });
+        });
+      }
+      if (missingHo.length) return stageGateLockError_(missingHo, 'hard_full');
+    }
     const existing = normalizeDocumentHandover_((project.project_config || {}).document_handover);
     const sameDocs = existing && existing.sharing === sharing &&
       existing.documents.length === check.documents.length &&
@@ -12441,6 +13284,28 @@ function handleAdminMarkHandoverSendPrepared_(body) {
     if (!project) return errOut_('NOT_FOUND', 'Proyek tidak ditemukan.');
     const handover = normalizeDocumentHandover_((project.project_config || {}).document_handover);
     if (!handover) return errOut_('NOT_FOUND', 'Paket serah terima final belum disiapkan.');
+    // Fase 3 kunci keras penuh: kirim dokumen final sebelum semua
+    // ditandatangani (atau paket basi) haram diterobos, tanpa alasan.
+    {
+      const gatesSend = evaluateStageGatesForProject_(project);
+      const missingSend = [];
+      if (gatesSend.handover.uat_applicable && !gatesSend.handover.uat_pass) {
+        missingSend.push({ code: 'uat_pass',
+          label_id: 'UAT lolos (semua kasus PASS, disetujui klien)',
+          stage_title: 'Serah Terima', gate_type: 'hard_full' });
+      }
+      gatesSend.handover.signed_missing.forEach(function (code) {
+        missingSend.push({ code: code,
+          label_id: (STAGE_CHECK_LABELS_[code] || [code])[0],
+          stage_title: 'Serah Terima', gate_type: 'hard_full' });
+      });
+      if (!gatesSend.handover.package_fresh) {
+        missingSend.push({ code: 'final_package',
+          label_id: 'Folder final lengkap & versi terbaru (tidak basi)',
+          stage_title: 'Serah Terima', gate_type: 'hard_full' });
+      }
+      if (missingSend.length) return stageGateLockError_(missingSend, 'hard_full');
+    }
     if (handover.status !== 'received') {
       handover.status = 'send_prepared';
       handover.send_prepared_at = nowWib_();
@@ -12799,6 +13664,9 @@ function doPost(e) {
     if (action === 'adminUpdateDecisionLog') return jsonOut_(handleAdminUpdateDecisionLog_(body));
     if (action === 'adminRecordDevViewEvent') return jsonOut_(handleAdminRecordDevViewEvent_(body));
     if (action === 'adminSetWarrantyEndDate') return jsonOut_(handleAdminSetWarrantyEndDate_(body));
+    if (action === 'adminAdvanceStage') return jsonOut_(handleAdminAdvanceStage_(body));
+    if (action === 'adminEvaluateStageGates') return jsonOut_(handleAdminEvaluateStageGates_(body));
+    if (action === 'adminSetRenewalDates') return jsonOut_(handleAdminSetRenewalDates_(body));
     if (action === 'adminUpdateProjectNote') return jsonOut_(handleAdminUpdateProjectNote_(body));
     if (action === 'adminDeleteProjectNote') return jsonOut_(handleAdminDeleteProjectNote_(body));
     if (action === 'adminSetProjectArchived') return jsonOut_(handleAdminSetProjectArchived_(body));

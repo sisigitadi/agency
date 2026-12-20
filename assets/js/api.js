@@ -972,6 +972,37 @@
       : Object.assign({}, C.DEFAULT_CLIENT_NUMBERS || {});
   }
 
+  // Fase 3 paritas mock: gerbang tahap dihitung dari data mock yang
+  // sama dengan evaluator UI/backend, tidak disimpan.
+  function mockStageGates(db, proj) {
+    const latestStates = {};
+    Object.keys(db.latestStates || {}).forEach(k => {
+      if (k.startsWith(proj.project_id + '__')) {
+        latestStates[k.slice(proj.project_id.length + 2)] = db.latestStates[k];
+      }
+    });
+    return U.evaluateStageGates({
+      project: proj,
+      invoices: (db.invoices || []).filter(x => x.project_id === proj.project_id),
+      submissions: db.submissions || [],
+      latestStates,
+      proposalFinalized: isMockProposalFinalized(db, proj)
+    });
+  }
+  function mockStageGateError(missing, lockType) {
+    const lockLabel = lockType === 'hard_full'
+      ? 'Kunci keras penuh (haram diterobos)'
+      : lockType === 'hard_partial'
+        ? 'Kunci keras sebagian (go-live domain resmi sebelum pelunasan; staging tetap boleh)'
+        : lockType === 'soft_dp'
+          ? 'Kunci lunak DP (boleh diterobos hanya dengan alasan tercatat)'
+          : 'Tahap terkunci';
+    return mockErr('STAGE_GATE_LOCKED',
+      lockLabel + '. Kurang: ' + missing.map(m =>
+        (m.stage_title ? m.stage_title + ': ' : '') + (m.label_id || m.code)).join('; ') + '.',
+      { lock_type: lockType, missing });
+  }
+
   function buildMockPortalPayload(db, origProj, requestedPage, isPreview) {
     const proj = Object.assign({}, origProj, {
       active_pages: Object.assign({}, origProj.active_pages || {}),
@@ -1052,6 +1083,8 @@
       }
       delete clientProjectConfig.decision_log;
       delete clientProjectConfig.dev_view_events;
+      delete clientProjectConfig.gate_overrides;
+      delete clientProjectConfig.stage_history;
     }
 
     return {
@@ -3219,6 +3252,23 @@
           'Serah terima belum aman: ' + check.blockers.map(b => b.kind + ' ' + b.status).join('; ') + '.',
           { blockers: check.blockers });
       }
+      {
+        const gatesHo = mockStageGates(db, proj);
+        const missingHo = [];
+        if (gatesHo.handover.uat_applicable && !gatesHo.handover.uat_pass) {
+          missingHo.push({ code: 'uat_pass',
+            label_id: 'UAT lolos (semua kasus PASS, disetujui klien)',
+            stage_title: 'Serah Terima', gate_type: 'hard_full' });
+        }
+        gatesHo.handover.signed_missing.forEach(code => missingHo.push({
+          code, label_id: code, stage_title: 'Serah Terima', gate_type: 'hard_full' }));
+        if (gatesHo.handover.applicable) {
+          gatesHo.renewal.missing.forEach(k => missingHo.push({
+            code: 'renewal_' + k, label_id: 'Tanggal akhir ' + k + ' tercatat',
+            stage_title: 'Serah Terima', gate_type: 'hard_full' }));
+        }
+        if (missingHo.length) return mockStageGateError(missingHo, 'hard_full');
+      }
       if (!proj.project_config) proj.project_config = {};
       const existing = proj.project_config.document_handover || null;
       const sameDocs = existing && existing.sharing === sharing &&
@@ -3264,6 +3314,23 @@
       if (!proj) return mockErr('NOT_FOUND', 'Proyek tidak ditemukan.');
       const handover = proj.project_config && proj.project_config.document_handover;
       if (!handover) return mockErr('NOT_FOUND', 'Paket serah terima final belum disiapkan.');
+      {
+        const gatesSend = mockStageGates(db, proj);
+        const missingSend = [];
+        if (gatesSend.handover.uat_applicable && !gatesSend.handover.uat_pass) {
+          missingSend.push({ code: 'uat_pass',
+            label_id: 'UAT lolos (semua kasus PASS, disetujui klien)',
+            stage_title: 'Serah Terima', gate_type: 'hard_full' });
+        }
+        gatesSend.handover.signed_missing.forEach(code => missingSend.push({
+          code, label_id: code, stage_title: 'Serah Terima', gate_type: 'hard_full' }));
+        if (!gatesSend.handover.package_fresh) {
+          missingSend.push({ code: 'final_package',
+            label_id: 'Folder final lengkap & versi terbaru (tidak basi)',
+            stage_title: 'Serah Terima', gate_type: 'hard_full' });
+        }
+        if (missingSend.length) return mockStageGateError(missingSend, 'hard_full');
+      }
       if (handover.status !== 'received') {
         handover.status = 'send_prepared';
         handover.send_prepared_at = now;
@@ -3582,6 +3649,19 @@
           ? prev.project_config.decision_log.map(x => Object.assign({}, x)) : [];
         nextCfg.dev_view_events = Array.isArray(prev.project_config.dev_view_events)
           ? prev.project_config.dev_view_events.map(x => Object.assign({}, x)) : [];
+        nextCfg.stage_template = prev.project_config.stage_template
+          ? JSON.parse(JSON.stringify(prev.project_config.stage_template))
+          : (nextCfg.stage_template || null);
+        nextCfg.gate_overrides = Array.isArray(prev.project_config.gate_overrides)
+          ? prev.project_config.gate_overrides.map(x => Object.assign({}, x)) : [];
+        nextCfg.stage_history = Array.isArray(prev.project_config.stage_history)
+          ? prev.project_config.stage_history.map(x => Object.assign({}, x)) : [];
+        if (nextCfg.domain_end_date === undefined) {
+          nextCfg.domain_end_date = prev.project_config.domain_end_date || '';
+        }
+        if (nextCfg.hosting_end_date === undefined) {
+          nextCfg.hosting_end_date = prev.project_config.hosting_end_date || '';
+        }
         if (nextCfg.warranty_end_date === undefined) {
           nextCfg.warranty_end_date = prev.project_config.warranty_end_date || '';
           nextCfg.warranty_updated_by = prev.project_config.warranty_updated_by || '';
@@ -3720,6 +3800,74 @@
     if (action === 'adminSaveMilestones') {
       const pid = String(payload.projectId || '').trim().toUpperCase();
       if (!db.projects[pid]) return mockErr('NOT_FOUND', 'Proyek tidak ditemukan.');
+      {
+        const projMs = db.projects[pid];
+        const gatesMs = mockStageGates(db, Object.assign({}, projMs, {
+          milestones: payload.milestones || projMs.milestones
+        }));
+        const oldLiveMs = String(((projMs.milestones || {}).urls || {}).live || '').trim();
+        const newLiveMs = String(((payload.milestones || {}).urls || {}).live || '').trim();
+        if (newLiveMs && newLiveMs !== oldLiveMs &&
+            gatesMs.golive.applicable && !gatesMs.golive.full_payment) {
+          return mockStageGateError([{
+            code: 'golive_full_payment',
+            label_id: 'Pelunasan penuh masuk sebelum go-live domain resmi',
+            stage_title: 'Go-Live', gate_type: 'hard_partial' }], 'hard_partial');
+        }
+        const oldPhMs = ((projMs.milestones && projMs.milestones.phases) || [])
+          .filter(ph => ph && ph.enabled !== false);
+        const newPhMs = (((payload.milestones || {}).phases) || [])
+          .filter(ph => ph && ph.enabled !== false);
+        if (oldPhMs.length && oldPhMs.length === newPhMs.length &&
+            gatesMs.stages.length === oldPhMs.length && !gatesMs.archived) {
+          const rankMs = st => {
+            const v = String(st || 'PENDING').trim().toUpperCase();
+            return v === 'DONE' ? 2 : (v === 'IN_PROGRESS' ? 1 : 0);
+          };
+          const missingMs = [];
+          const seenMs = {};
+          const addMs = stage => (stage.missing || []).forEach(m => {
+            const k = stage.index + ':' + m.code;
+            if (seenMs[k]) return;
+            seenMs[k] = true;
+            missingMs.push(Object.assign({ stage_index: stage.index,
+              stage_title: stage.title, gate_type: stage.gate_type }, m));
+          });
+          newPhMs.forEach((ph, i) => {
+            if (rankMs(ph.status) <= rankMs(oldPhMs[i].status)) return;
+            for (let j = 0; j < i; j++) addMs(gatesMs.stages[j]);
+            if (rankMs(ph.status) === 2) addMs(gatesMs.stages[i]);
+          });
+          if (missingMs.length) {
+            const softOnlyMs = missingMs.every(m => m.gate_type === 'soft_dp');
+            const reasonMs = String(payload.overrideReason || payload.override_reason || '')
+              .trim().slice(0, 500);
+            if (!softOnlyMs) {
+              return mockStageGateError(missingMs,
+                missingMs.some(m => m.gate_type === 'hard_full') ? 'hard_full'
+                : missingMs.some(m => m.gate_type === 'hard_partial') ? 'hard_partial'
+                : 'standard');
+            }
+            if (!reasonMs) return mockStageGateError(missingMs, 'soft_dp');
+            if (!projMs.project_config) projMs.project_config = {};
+            if (!projMs.project_config.stage_template) {
+              projMs.project_config.stage_template = gatesMs.template;
+            }
+            projMs.project_config.gate_overrides =
+              (projMs.project_config.gate_overrides || []).concat([{
+                gate_type: 'soft_dp',
+                stage_key: gatesMs.stages[gatesMs.current_index]
+                  ? gatesMs.stages[gatesMs.current_index].key : '',
+                stage_title: gatesMs.stages[gatesMs.current_index]
+                  ? gatesMs.stages[gatesMs.current_index].title : '',
+                from_index: gatesMs.current_index,
+                to_index: gatesMs.current_index + 1,
+                missing: missingMs.map(m => m.code), reason: reasonMs,
+                actor: String(payload.actor || 'Sigit').slice(0, 80), at: now
+              }]).slice(-50);
+          }
+        }
+      }
       db.projects[pid].milestones = payload.milestones;
       const cfgPatch = {};
       if (Array.isArray(payload.page_order) && payload.page_order.length) {
@@ -4169,6 +4317,147 @@
       bumpMockSyncVersion(db, pid);
       saveMockDb(db);
       return { ok: true, backend_version: C.APP_VERSION, project_id: pid, margin_notes: notes, note: newNote, sync_version: getMockSyncVersion(db, pid) };
+    }
+
+    // Fase 3 paritas mock: pindah tahap, evaluasi gerbang, tanggal
+    // akhir garansi/domain/hosting.
+    if (action === 'adminEvaluateStageGates') {
+      const pid = String(payload.projectId || payload.project_id || '').trim().toUpperCase();
+      const proj = db.projects[pid];
+      if (!proj) return mockErr('NOT_FOUND', 'Proyek tidak ditemukan.');
+      return { ok: true, backend_version: C.APP_VERSION, project_id: pid,
+        stage_gates: mockStageGates(db, proj) };
+    }
+    if (action === 'adminSetRenewalDates') {
+      const pid = String(payload.projectId || payload.project_id || '').trim().toUpperCase();
+      const proj = db.projects[pid];
+      if (!proj) return mockErr('NOT_FOUND', 'Proyek ' + pid + ' tidak ditemukan.');
+      const fields = [
+        ['warranty', payload.warrantyEndDate !== undefined ? payload.warrantyEndDate : payload.warranty_end_date],
+        ['domain', payload.domainEndDate !== undefined ? payload.domainEndDate : payload.domain_end_date],
+        ['hosting', payload.hostingEndDate !== undefined ? payload.hostingEndDate : payload.hosting_end_date]
+      ];
+      for (const [key, val] of fields) {
+        const v = String(val || '').trim();
+        if (val !== undefined && v && !/^\d{4}-\d{2}-\d{2}$/.test(v)) {
+          return mockErr('VALIDATION', 'Tanggal akhir ' + key + ' harus format YYYY-MM-DD.');
+        }
+      }
+      if (!proj.project_config) proj.project_config = {};
+      fields.forEach(([key, val]) => {
+        if (val !== undefined) proj.project_config[key + '_end_date'] = String(val || '').trim();
+      });
+      proj.project_config.renewal_updated_by =
+        String(payload.actor || 'Sigit').trim().slice(0, 80) || 'Sigit';
+      proj.project_config.renewal_updated_at = now;
+      proj.updated_at = now;
+      bumpMockSyncVersion(db, pid);
+      saveMockDb(db);
+      return { ok: true, backend_version: C.APP_VERSION, project_id: pid,
+        warranty_end_date: proj.project_config.warranty_end_date || '',
+        domain_end_date: proj.project_config.domain_end_date || '',
+        hosting_end_date: proj.project_config.hosting_end_date || '',
+        renewal_updated_by: proj.project_config.renewal_updated_by,
+        renewal_updated_at: now, sync_version: getMockSyncVersion(db, pid) };
+    }
+    if (action === 'adminAdvanceStage') {
+      const pid = String(payload.projectId || payload.project_id || '').trim().toUpperCase();
+      const proj = db.projects[pid];
+      if (!proj) return mockErr('NOT_FOUND', 'Proyek tidak ditemukan.');
+      if (!proj.project_config) proj.project_config = {};
+      if (proj.is_archived || proj.project_config.is_archived) {
+        return mockErr('VALIDATION', 'Proyek arsip tidak diubah tahapnya.');
+      }
+      const phases = (proj.milestones && Array.isArray(proj.milestones.phases))
+        ? proj.milestones.phases : [];
+      const enabledIdx = phases.map((ph, i) => ph && ph.enabled !== false ? i : -1)
+        .filter(i => i >= 0);
+      if (!enabledIdx.length) return mockErr('VALIDATION', 'Proyek belum punya tahapan.');
+      const gates = mockStageGates(db, proj);
+      const current = gates.current_index;
+      let target = payload.toIndex !== undefined ? Math.round(Number(payload.toIndex))
+        : (payload.direction === 'back' ? current - 1 : current + 1);
+      if (target < 0) return mockErr('VALIDATION', 'Sudah di tahap pertama.');
+      if (target > enabledIdx.length) target = enabledIdx.length;
+      if (target === current) return mockErr('VALIDATION', 'Sudah di tahap itu.');
+      const direction = target > current ? 'forward' : 'back';
+      const overrideReason = String(payload.overrideReason || payload.override_reason || '')
+        .trim().slice(0, 500);
+      const actor = String(payload.actor || 'Sigit').trim().slice(0, 80) || 'Sigit';
+      let overrideEntry = null;
+      if (direction === 'forward') {
+        const missing = [];
+        gates.stages.slice(current, Math.min(target, gates.stages.length)).forEach(s => {
+          s.missing.forEach(m => missing.push(Object.assign(
+            { stage_index: s.index, stage_title: s.title, gate_type: s.gate_type }, m)));
+        });
+        const targetStage = gates.stages[target] || null;
+        if (targetStage && targetStage.page_key === 'bast' &&
+            gates.handover.uat_applicable && !gates.handover.uat_pass &&
+            !missing.some(m => m.code === 'uat_pass')) {
+          missing.push({ code: 'uat_pass',
+            label_id: 'UAT lolos (semua kasus PASS, disetujui klien)',
+            stage_index: target, stage_title: targetStage.title, gate_type: 'hard_full' });
+        }
+        if (missing.length) {
+          const softOnly = missing.every(m => m.gate_type === 'soft_dp');
+          if (!softOnly) {
+            return mockStageGateError(missing,
+              missing.some(m => m.gate_type === 'hard_full') ? 'hard_full'
+              : missing.some(m => m.gate_type === 'hard_partial') ? 'hard_partial'
+              : 'standard');
+          }
+          if (!overrideReason) return mockStageGateError(missing, 'soft_dp');
+          overrideEntry = {
+            gate_type: 'soft_dp',
+            stage_key: gates.stages[current] ? gates.stages[current].key : '',
+            stage_title: gates.stages[current] ? gates.stages[current].title : '',
+            from_index: current, to_index: target,
+            missing: missing.map(m => m.code),
+            reason: overrideReason, actor, at: now
+          };
+        }
+      }
+      enabledIdx.forEach((origIdx, ei) => {
+        const ph = phases[origIdx];
+        if (direction === 'back') {
+          ph.status = ei < target ? 'DONE' : (ei === target ? 'IN_PROGRESS' : 'PENDING');
+        } else if (target >= enabledIdx.length) {
+          ph.status = 'DONE';
+        } else if (ei < target) {
+          ph.status = 'DONE';
+        } else if (ei === target && String(ph.status || '').toUpperCase() !== 'DONE') {
+          ph.status = 'IN_PROGRESS';
+          const pk = String(ph.page_key || '').trim().toLowerCase();
+          if (pk && VALID_PAGES.indexOf(pk) !== -1) {
+            proj.active_pages = Object.assign({}, proj.active_pages || {}, { [pk]: true });
+          }
+        }
+      });
+      if (!proj.project_config.stage_template) {
+        proj.project_config.stage_template = gates.template;
+      }
+      if (overrideEntry) {
+        proj.project_config.gate_overrides =
+          (proj.project_config.gate_overrides || []).concat([overrideEntry]).slice(-50);
+      }
+      proj.project_config.stage_history =
+        (proj.project_config.stage_history || []).concat([{
+          event: 'stage_move', from_index: current, to_index: target,
+          from_title: gates.stages[current] ? gates.stages[current].title : '',
+          to_title: target >= gates.stages.length ? 'Selesai'
+            : (gates.stages[target] ? gates.stages[target].title : ''),
+          direction, override_reason: overrideEntry ? overrideReason : '',
+          actor, at: now
+        }]).slice(-100);
+      proj.updated_at = now;
+      bumpMockSyncVersion(db, pid);
+      saveMockDb(db);
+      return { ok: true, backend_version: C.APP_VERSION, project_id: pid,
+        milestones: proj.milestones, active_pages: proj.active_pages,
+        project_config: proj.project_config,
+        stage_gates: mockStageGates(db, proj), override: overrideEntry,
+        sync_version: getMockSyncVersion(db, pid) };
     }
 
     // Fase 2: tanggal akhir garansi ringkasan satu halaman (paritas mock).

@@ -2922,6 +2922,20 @@ test('75. Backend adminSaveMilestones & adminSetPageReview keep custom_stages.do
   assert.strictEqual(saveMs.ok, true);
   assert.strictEqual(saveMs.project_config.custom_stages[0].done, false, 'custom_stages.done flips false when phase set IN_PROGRESS');
 
+  // Fase 3: menyelesaikan tahap desain mensyaratkan checklist tahap
+  // sebelumnya hijau (proposal terbit + disetujui), jadi penuhi dulu
+  // secara sah sebelum menyimpan status DONE.
+  const genPropSync = callPost({ action: 'adminGenerateDocumentPdf', adminToken,
+    projectId: 'PRJ-SYNC-STAT', kind: 'proposal', title: 'Proposal & SOW',
+    docNo: 'SA/PRP/SYNC', filename: 'Proposal-Sync-Stat', sharing: 'link_view',
+    html: '<!doctype html><html><body><article class="print-doc">Proposal</article></body></html>',
+    snapshot: { client_name: 'Sync Status Studio', has_stamp: true }, standardVersion: 2 });
+  assert.strictEqual(genPropSync.ok, true, JSON.stringify(genPropSync));
+  const revPropSync = callPost({ action: 'adminSetPageReview', adminToken,
+    projectId: 'PRJ-SYNC-STAT', pageKey: 'proposal', reviewStatus: 'APPROVED',
+    reviewNote: 'Disetujui', notifyClient: false });
+  assert.strictEqual(revPropSync.ok, true, JSON.stringify(revPropSync));
+
   const saveMsDone = callPost({
     action: 'adminSaveMilestones',
     adminToken,
@@ -2931,7 +2945,7 @@ test('75. Backend adminSaveMilestones & adminSetPageReview keep custom_stages.do
       phases: [
         { phase: 'Tahap 0', title: 'Kickoff', status: 'DONE', page_key: 'kickoff', enabled: true },
         { phase: 'Tahap 1', title: 'Proposal', status: 'IN_PROGRESS', page_key: 'proposal', enabled: true },
-        { phase: 'Tahap 2', title: 'Mockup UI/UX', status: 'DONE', page_key: 'custom_design', enabled: true },
+        { phase: 'Tahap 2', title: 'Mockup UI/UX', status: 'DONE', page_key: 'custom_design', enabled: true, notes: 'Mockup selesai' },
         { phase: 'Tahap 3', title: 'BAST', status: 'PENDING', page_key: 'bast', enabled: true }
       ]
     }
@@ -4024,7 +4038,7 @@ test('95. QA-06 Stage 0 attachment cache prevents cross-caller file hijacking on
   // invite session + PINV2 storage. Brief forwarding asserted above stays.
   const sha = (x) => crypto.createHash('sha256').update(String(x), 'utf8').digest('hex');
   assert(backendGs.includes('const DEFAULT_CLIENT_SESSION_MAX_HOURS = 12'), 'session hours default 12, editable in settings');
-  assert(backendGs.includes("const BACKEND_REVISION = '2026-12-20-r127'"));
+  assert(backendGs.includes("const BACKEND_REVISION = '2026-12-20-r128'"));
   const devWsSrc = fs.readFileSync(path.join(ROOT, 'assets/js/dev-workspace.js'), 'utf8');
   const clientPortalSrc = fs.readFileSync(path.join(ROOT, 'assets/js/client-portal.js'), 'utf8');
   assert(devWsSrc.includes('Serahkan Semua Dokumen') || devWsSrc.includes('dev.handover_btn'), 'handover dev button wired');
@@ -5177,6 +5191,12 @@ test('95. QA-06 Stage 0 attachment cache prevents cross-caller file hijacking on
         revisionReason: 'Versi final serah terima', revokePrevious: false });
       assert.strictEqual(gen.ok, true, kind + ' ' + JSON.stringify(gen));
     });
+    // Fase 3: tanggal akhir garansi/domain/hosting wajib tercatat di
+    // checklist serah terima sebelum paket final disiapkan.
+    const renewalHo = callPost({ action: 'adminSetRenewalDates', adminToken,
+      projectId: convRes.project_id, warrantyEndDate: '2027-01-20',
+      domainEndDate: '2027-12-20', hostingEndDate: '2027-12-20' });
+    assert.strictEqual(renewalHo.ok, true, JSON.stringify(renewalHo));
     const prepHo = callPost({ action: 'adminPrepareDocumentHandover', adminToken,
       projectId: convRes.project_id, sharing: 'link_view' });
     assert.strictEqual(prepHo.ok, true, JSON.stringify(prepHo));
@@ -5373,7 +5393,7 @@ test('95. QA-06 Stage 0 attachment cache prevents cross-caller file hijacking on
     assert(idxKerja.includes('id="btn-return-kerja"'), 'tombol kembali dari panik ada');
     assert(idxKerja.includes('data-dev-tab="dev-leads"') && idxKerja.includes('data-dev-tab="dev-settings"'),
       'tab lama tidak dihapus');
-    assert(idxKerja.includes('20261220r170'), 'aset r170');
+    assert(idxKerja.includes('20261220r171'), 'aset r171');
     const devKerjaSrc = fs.readFileSync(path.join(ROOT, 'assets/js/dev-workspace.js'), 'utf8');
     assert(devKerjaSrc.includes('Menunggu Lo') && devKerjaSrc.includes('Menunggu Klien'), 'urutan antrean Kerja');
     assert(devKerjaSrc.includes('data-doc-invoice'), 'tombol PDF per invoice termin');
@@ -6072,6 +6092,294 @@ test('95. QA-06 Stage 0 attachment cache prevents cross-caller file hijacking on
     assert(serveJsSec.includes('X-Content-Type-Options') && serveJsSec.includes('catch (e)'), 'serve.js sets nosniff and catches malformed URI');
     const cfgJsSec = fs.readFileSync(path.join(ROOT, 'assets/js/config.js'), 'utf8');
     assert(cfgJsSec.includes("LOCAL_API_URL_KEY = 'agency_hub_demo_gas_url_v1'"), 'demo isolates LOCAL_API_URL_KEY');
+    passed += 1;
+  }
+
+  {
+    // Fase 3 (r171/r128): kunci tahap + templat per keluarga layanan.
+    // Uji penerimaan 1, 3, 4, 18, 28 + ulangan kejadian 20 Des.
+    const U3 = mSb.window.AgencyHubUtils;
+
+    // 28: templat website toko (web) vs aplikasi web (ai_data) vs acara
+    // berbeda checklist + dokumen wajibnya.
+    const webStages = [
+      { title: 'Discovery', page_key: 'kickoff' }, { title: 'Proposal', page_key: 'proposal' },
+      { title: 'DP', page_key: 'invoice', termin_badge: 'DP 50%' }, { title: 'Data', page_key: 'data' },
+      { title: 'Bangun Toko', page_key: '' }, { title: 'Revisi', page_key: 'revisi' },
+      { title: 'UAT', page_key: 'uat' }, { title: 'Pelunasan & Go-Live', page_key: 'golive' },
+      { title: 'Serah Terima', page_key: 'bast' }
+    ];
+    const tplWeb = U3.buildStageTemplate({ family: 'web', blueprint_id: 'ECOMMERCE_STORE', stages: webStages });
+    const tplApp = U3.buildStageTemplate({ family: 'ai_data', blueprint_id: 'WEB_APP_MVP',
+      stages: webStages.filter(s => s.page_key !== 'golive') });
+    const tplAcara = U3.buildStageTemplate({ family: 'acara', blueprint_id: 'NARASUMBER_AI_CYBER',
+      stages: [
+        { title: 'Discovery', page_key: 'kickoff' }, { title: 'Proposal', page_key: 'proposal' },
+        { title: 'DP Booking', page_key: 'invoice', termin_badge: 'DP 50%' },
+        { title: 'Materi', page_key: 'data' }, { title: 'Hari-H', page_key: '' },
+        { title: 'Dokumentasi', page_key: 'revisi' },
+        { title: 'Pelunasan', page_key: 'invoice', termin_badge: 'Pelunasan' }
+      ] });
+    assert(tplWeb.required_documents.includes('uat') && tplWeb.required_documents.includes('onesheet'),
+      'web wajib UAT + onesheet');
+    assert.strictEqual(tplWeb.renewal_dates.join(','), 'warranty,domain,hosting',
+      'web wajib tanggal garansi/domain/hosting');
+    assert(tplApp.required_documents.includes('uat') && !tplApp.renewal_dates.includes('domain'),
+      'aplikasi web tanpa golive tidak wajib tanggal domain');
+    assert(!tplAcara.required_documents.includes('uat') && !tplAcara.required_documents.includes('bast'),
+      'acara tidak dipaksa dokumen UAT/BAST');
+    assert.strictEqual(tplWeb.stages[2].gate_type, 'soft_dp', 'DP kunci lunak');
+    assert.strictEqual(tplWeb.stages[7].gate_type, 'hard_partial', 'golive kunci keras sebagian');
+    assert.strictEqual(tplWeb.stages[8].gate_type, 'hard_full', 'serah terima kunci keras penuh');
+    assert(tplWeb.stages[8].checklist.includes('renewal_domain') &&
+      tplWeb.stages[8].checklist.includes('uat_pass') &&
+      tplWeb.stages[8].checklist.includes('final_package'),
+      'checklist serah terima web lengkap');
+    assert(!tplAcara.stages.some(s => s.gate_type === 'hard_full'),
+      'acara tanpa tahap serah terima keras');
+
+    // 28 lanjutan: snapshot templat proyek berjalan tidak berubah
+    // walau definisi keluarga di config berubah sesudahnya.
+    const snapProj = { project_id: 'PRJ-SNAP', client_name: 'Klien Snap', blueprint_id: 'X',
+      milestones: { urls: {}, phases: webStages.map((s, i) =>
+        Object.assign({}, s, { status: i === 0 ? 'DONE' : 'PENDING', enabled: true })) },
+      review_status: {},
+      project_config: { family: 'acara', family_label: 'Acara & Pelatihan',
+        stage_template: tplWeb, generated_documents: [], gate_overrides: [] } };
+    const snapGates = U3.evaluateStageGates({ project: snapProj, invoices: [], submissions: [] });
+    assert.strictEqual(snapGates.template_source, 'snapshot', 'snapshot dipakai');
+    assert.strictEqual(snapGates.template.family, 'web',
+      'perubahan templat tidak mengubah proyek berjalan');
+
+    // Ulangan 20 Des di gerbang serah terima: DP lunas tanpa PDF/
+    // kwitansi, paket final basi, tanggal akhir belum tercatat ->
+    // tahap serah terima terkunci keras dengan daftar kurang persis.
+    const mk3 = (kind, version, extra) => Object.assign({
+      id: 'f3-' + kind + '-v' + version, kind, version, title: kind,
+      file_name: kind + '-v' + version + '.pdf',
+      drive_file_id: 'f3file-' + kind, drive_url: 'https://drive.google.com/file/d/f3-' + kind + '/view',
+      sharing: 'link_view', pending_resend: false
+    }, extra || {});
+    const replay3 = U3.evaluateStageGates({
+      project: { project_id: 'PRJ-FASE3-REPLAY', client_name: 'Klien Uji', blueprint_id: 'COMPANY_PROFILE',
+        milestones: { urls: { staging: 'https://staging.contoh.id', live: 'https://contoh.id' },
+          phases: webStages.map((s, i) => Object.assign({}, s, {
+            status: i < 8 ? 'DONE' : 'IN_PROGRESS', enabled: true })) },
+        review_status: { proposal: { status: 'APPROVED' }, uat: { status: 'APPROVED' },
+          bast: { status: 'APPROVED' }, revisi: { status: 'APPROVED' } },
+        project_config: { family: 'web', generated_documents: [
+            mk3('proposal', 1), mk3('invoice', 2, { invoice_no: 'INV-F3-2' }),
+            mk3('kwitansi', 1, { invoice_no: 'INV-F3-2' }), mk3('sla', 1),
+            mk3('bast', 1), mk3('summary', 1), mk3('uat', 1)
+          ],
+          document_handover: { status: 'prepared', sharing: 'link_view',
+            folder_url: 'https://drive.google.com/drive/folders/final3',
+            documents: [{ kind: 'invoice', invoice_no: 'INV-F3-2', version: 1 }] } } },
+      invoices: [
+        { invoice_no: 'INV-F3-1', status: 'PAID', issue_date: '2026-12-01' },
+        { invoice_no: 'INV-F3-2', status: 'PAID', issue_date: '2026-12-15' }
+      ],
+      submissions: [{ project_id: 'PRJ-FASE3-REPLAY', page_key: 'data', mode: 'SUBMIT',
+        review_status: 'APPROVED' }],
+      proposalFinalized: true
+    });
+    const bastStage3 = replay3.stages[8];
+    assert.strictEqual(bastStage3.green, false, 'serah terima belum hijau');
+    ['final_package', 'renewal_warranty', 'renewal_domain', 'renewal_hosting',
+     'doc_onesheet', 'handover_receipt'].forEach(code =>
+      assert(bastStage3.missing.some(m => m.code === code),
+        'kurang persis tercatat: ' + code));
+    assert.strictEqual(replay3.advance_lock, 'hard_full', 'maju dari serah terima kunci keras');
+    assert.strictEqual(replay3.can_override_advance, false, 'keras penuh tanpa terobos');
+    assert.strictEqual(replay3.handover.can_send_final, false,
+      'kirim final terblokir paket basi');
+    assert.strictEqual(replay3.dp.yellow_flag, true,
+      'DP lunas tapi PDF/kwitansi hilang: penanda kuning sampai checklist DP hijau');
+    assert.strictEqual(replay3.dp.daily_reminder, false,
+      'pengingat harian berhenti begitu DP masuk');
+
+    // Proyek tes backend: snapshot templat sejak dibuat.
+    const mkGate = callPost({ action: 'adminSaveProject', adminToken, project: {
+      project_id: 'PRJ-GATE-3', client_name: 'Klien Gerbang', access_pin: '445566',
+      blueprint_id: 'COMPANY_PROFILE' } });
+    assert.strictEqual(mkGate.ok, true, JSON.stringify(mkGate));
+    const gates0 = callPost({ action: 'adminEvaluateStageGates', adminToken, projectId: 'PRJ-GATE-3' });
+    assert.strictEqual(gates0.ok, true, JSON.stringify(gates0));
+    assert.strictEqual(gates0.stage_gates.template_source, 'snapshot',
+      'proyek baru langsung kena snapshot templat');
+    assert.strictEqual(gates0.stage_gates.template.family, 'web', 'keluarga web');
+    assert(gates0.stage_gates.template.required_documents.includes('onesheet'),
+      'dokumen wajib web tercatat');
+    assert.strictEqual(callPost({ action: 'adminEvaluateStageGates', adminToken: 'bogus',
+      projectId: 'PRJ-GATE-3' }).ok, false, 'evaluasi gerbang butuh admin');
+
+    // Maju sebelum checklist hijau ditolak dengan daftar kurang persis;
+    // mundur selalu boleh, maju lagi setelah checklist hijau.
+    const advBlocked = callPost({ action: 'adminAdvanceStage', adminToken,
+      projectId: 'PRJ-GATE-3', direction: 'forward' });
+    assert.strictEqual(advBlocked.ok, false, 'maju terkunci sebelum proposal beres');
+    assert.strictEqual(advBlocked.error_code, 'STAGE_GATE_LOCKED');
+    assert(advBlocked.missing.some(m => m.code === 'proposal_pdf'), 'kurang PDF proposal persis');
+    assert(advBlocked.missing.some(m => m.code === 'proposal_approved'), 'kurang persetujuan persis');
+    const backOk = callPost({ action: 'adminAdvanceStage', adminToken,
+      projectId: 'PRJ-GATE-3', direction: 'back' });
+    assert.strictEqual(backOk.ok, true, 'mundur selalu boleh: ' + JSON.stringify(backOk));
+    const fwdOk = callPost({ action: 'adminAdvanceStage', adminToken,
+      projectId: 'PRJ-GATE-3', direction: 'forward' });
+    assert.strictEqual(fwdOk.ok, true, 'maju setelah kickoff hijau: ' + JSON.stringify(fwdOk));
+
+    // Penuhi proposal secara sah, lalu ke tahap DP.
+    const genProp3 = callPost({ action: 'adminGenerateDocumentPdf', adminToken,
+      projectId: 'PRJ-GATE-3', kind: 'proposal', title: 'Proposal & SOW',
+      docNo: 'SA/PRP/GATE3', filename: 'Proposal-Gate-3', sharing: 'link_view',
+      html: '<!doctype html><html><body><article class="print-doc">Proposal</article></body></html>',
+      snapshot: { client_name: 'Klien Gerbang', has_stamp: true }, standardVersion: 2 });
+    assert.strictEqual(genProp3.ok, true, JSON.stringify(genProp3));
+    assert.strictEqual(callPost({ action: 'adminSetPageReview', adminToken,
+      projectId: 'PRJ-GATE-3', pageKey: 'proposal', reviewStatus: 'APPROVED',
+      reviewNote: 'Disetujui', notifyClient: false }).ok, true);
+    let gatesNow = callPost({ action: 'adminEvaluateStageGates', adminToken,
+      projectId: 'PRJ-GATE-3' }).stage_gates;
+    if (gatesNow.stages[gatesNow.current_index].page_key === 'proposal') {
+      assert.strictEqual(gatesNow.can_advance, true, 'proposal hijau bisa lanjut');
+      assert.strictEqual(callPost({ action: 'adminAdvanceStage', adminToken,
+        projectId: 'PRJ-GATE-3', direction: 'forward' }).ok, true, 'lanjut ke DP');
+      gatesNow = callPost({ action: 'adminEvaluateStageGates', adminToken,
+        projectId: 'PRJ-GATE-3' }).stage_gates;
+    }
+    assert.strictEqual(gatesNow.stages[gatesNow.current_index].gate_type, 'soft_dp',
+      'sekarang di tahap DP kunci lunak');
+
+    // 1 + 4 + 18: mulai kerja sebelum DP = kunci lunak; tanpa alasan
+    // ditolak, dengan alasan tercatat tahap terbuka + penanda kuning +
+    // pengingat harian selama DP belum masuk.
+    const dpNoReason = callPost({ action: 'adminAdvanceStage', adminToken,
+      projectId: 'PRJ-GATE-3', direction: 'forward' });
+    assert.strictEqual(dpNoReason.ok, false, 'terobos DP tanpa alasan ditolak');
+    assert.strictEqual(dpNoReason.lock_type, 'soft_dp');
+    assert(dpNoReason.missing.some(m => m.code === 'dp_paid'), 'kurang DP masuk persis');
+    const dpOverride = callPost({ action: 'adminAdvanceStage', adminToken,
+      projectId: 'PRJ-GATE-3', direction: 'forward',
+      overrideReason: 'Klien minta mulai duluan, transfer DP sedang diproses' });
+    assert.strictEqual(dpOverride.ok, true, 'terobos DP dengan alasan: ' + JSON.stringify(dpOverride));
+    assert(dpOverride.override && dpOverride.override.reason.includes('mulai duluan'),
+      'alasan terobos tercatat');
+    assert.strictEqual(dpOverride.stage_gates.dp.yellow_flag, true,
+      'penanda kuning tampil sampai checklist DP hijau');
+    assert.strictEqual(dpOverride.stage_gates.dp.daily_reminder, true,
+      'pengingat harian aktif selama DP belum masuk');
+    const ovGate = callPost({ action: 'adminGetOverview', adminToken });
+    const projGate = ovGate.projects.find(p => p.project_id === 'PRJ-GATE-3');
+    assert.strictEqual(projGate.project_config.gate_overrides.length, 1,
+      'audit terobos tersimpan');
+    assert(projGate.project_config.stage_history.length >= 3, 'riwayat tahap tercatat');
+    const queueGate = U3.evaluateWorkQueue({
+      project: projGate,
+      invoices: (ovGate.invoices || []).filter(x => x.project_id === 'PRJ-GATE-3'),
+      submissions: ovGate.submissions || [], today: '2026-12-21'
+    });
+    assert(queueGate.dev.some(d => d.code === 'dp_daily_reminder' && d.yellow_flag &&
+      d.reminder_date === '2026-12-21'), 'pengingat harian DP di Menunggu Lo');
+
+    // 18: go-live domain resmi sebelum pelunasan terkunci keras
+    // sebagian; staging tetap boleh dibuka.
+    const phasesGate = projGate.milestones.phases;
+    const goliveBlocked = callPost({ action: 'adminSaveMilestones', adminToken,
+      projectId: 'PRJ-GATE-3',
+      milestones: { urls: { staging: 'https://staging.gerbang.id', live: 'https://gerbang.id',
+          design: '', admin: '' }, phases: phasesGate } });
+    assert.strictEqual(goliveBlocked.ok, false, 'go-live sebelum pelunasan terkunci');
+    assert.strictEqual(goliveBlocked.lock_type, 'hard_partial');
+    const stagingOk = callPost({ action: 'adminSaveMilestones', adminToken,
+      projectId: 'PRJ-GATE-3',
+      milestones: { urls: { staging: 'https://staging.gerbang.id', live: '',
+          design: '', admin: '' }, phases: phasesGate } });
+    assert.strictEqual(stagingOk.ok, true, 'staging tetap boleh: ' + JSON.stringify(stagingOk));
+
+    // 3: serah terima sebelum UAT lolos + kirim final sebelum semua
+    // ditandatangani = kunci keras penuh, alasan apa pun ditolak.
+    const bastIdx = gatesNow.stages.findIndex(s => s.page_key === 'bast');
+    const jumpBast = callPost({ action: 'adminAdvanceStage', adminToken,
+      projectId: 'PRJ-GATE-3', toIndex: bastIdx,
+      overrideReason: 'Alasan darurat apa pun' });
+    assert.strictEqual(jumpBast.ok, false, 'lompat ke serah terima sebelum UAT ditolak');
+    assert(jumpBast.missing.some(m => m.code === 'uat_pass'), 'kurang UAT lolos persis');
+    const prepBlocked3 = callPost({ action: 'adminPrepareDocumentHandover', adminToken,
+      projectId: 'PRJ-GATE-3', sharing: 'link_view' });
+    assert.strictEqual(prepBlocked3.ok, false, 'paket final sebelum UAT/tanda tangan ditolak');
+    const sendBlocked3 = callPost({ action: 'adminMarkHandoverSendPrepared', adminToken,
+      projectId: 'PRJ-GATE-3' });
+    assert.strictEqual(sendBlocked3.ok, false, 'kirim final sebelum semua tanda tangan ditolak');
+
+    // Tanggal akhir garansi/domain/hosting: validasi + tersimpan +
+    // tidak tertimpa simpan proyek biasa + audit tidak terlihat klien.
+    assert.strictEqual(callPost({ action: 'adminSetRenewalDates', adminToken,
+      projectId: 'PRJ-GATE-3', domainEndDate: '20-12-2027' }).ok, false,
+      'format tanggal akhir divalidasi');
+    const renewal3 = callPost({ action: 'adminSetRenewalDates', adminToken,
+      projectId: 'PRJ-GATE-3', warrantyEndDate: '2027-01-20',
+      domainEndDate: '2027-12-20', hostingEndDate: '2027-12-20' });
+    assert.strictEqual(renewal3.ok, true, JSON.stringify(renewal3));
+    const saveKeep3 = callPost({ action: 'adminSaveProject', adminToken, project: {
+      project_id: 'PRJ-GATE-3', client_name: 'Klien Gerbang',
+      project_config: { gate_overrides: [], stage_history: [], stage_template: null } } });
+    assert.strictEqual(saveKeep3.ok, true, JSON.stringify(saveKeep3));
+    const ovGate2 = callPost({ action: 'adminGetOverview', adminToken });
+    const projGate2 = ovGate2.projects.find(p => p.project_id === 'PRJ-GATE-3');
+    assert.strictEqual(projGate2.project_config.gate_overrides.length, 1,
+      'simpan proyek tidak menghapus audit terobos');
+    assert(projGate2.project_config.stage_template &&
+      projGate2.project_config.stage_template.family === 'web',
+      'snapshot templat tidak tertimpa simpan proyek');
+    assert.strictEqual(projGate2.project_config.domain_end_date, '2027-12-20',
+      'tanggal domain tidak tertimpa');
+    const portalGate = callPost({ action: 'getPortalState', clientToken });
+    assert.strictEqual(portalGate.project_config.gate_overrides, undefined,
+      'audit terobos tidak terlihat klien');
+    assert.strictEqual(portalGate.project_config.stage_history, undefined,
+      'riwayat tahap tidak terlihat klien');
+
+    // Proyek selesai contoh (pengganti Edelweiss di tes): gerbang
+    // serah terima terpenuhi — UAT lolos, semua ditandatangani,
+    // tanggal akhir tercatat, paket final segar.
+    const gatesDone = callPost({ action: 'adminEvaluateStageGates', adminToken,
+      projectId: convRes.project_id }).stage_gates;
+    assert.strictEqual(gatesDone.handover.uat_pass, true, 'proyek selesai UAT lolos');
+    assert.strictEqual(gatesDone.handover.all_signed, true, 'proyek selesai semua ditandatangani');
+    assert.strictEqual(gatesDone.renewal.missing.length, 0, 'tanggal akhir lengkap');
+    assert.strictEqual(gatesDone.handover.package_fresh, true, 'paket final segar');
+    assert.strictEqual(gatesDone.handover.can_send_final, true, 'kirim final terbuka sah');
+
+    // Paritas mock: evaluasi, tanggal akhir, maju terkunci, mundur.
+    const mGates = await MockApi.apiCall('adminEvaluateStageGates',
+      { adminToken: aTok, projectId: 'PRJ-M-EDEL' }, 'POST');
+    assert.strictEqual(mGates.ok, true, JSON.stringify(mGates));
+    assert(mGates.stage_gates.template && mGates.stage_gates.stages.length,
+      'mock templat + tahap');
+    const mRenewal = await MockApi.apiCall('adminSetRenewalDates',
+      { adminToken: aTok, projectId: 'PRJ-M-EDEL', warrantyEndDate: '2027-01-20',
+        domainEndDate: '2027-12-20', hostingEndDate: '2027-12-20' }, 'POST');
+    assert.strictEqual(mRenewal.ok, true, JSON.stringify(mRenewal));
+    const mBack = await MockApi.apiCall('adminAdvanceStage',
+      { adminToken: aTok, projectId: 'PRJ-M-EDEL', direction: 'back' }, 'POST');
+    assert.strictEqual(mBack.ok, true, 'mock mundur selalu boleh: ' + JSON.stringify(mBack));
+    const mPortalGate = await MockApi.apiCall('getPortalState',
+      { clientToken: vRes.clientToken }, 'POST');
+    assert.strictEqual(mPortalGate.project_config.gate_overrides, undefined,
+      'mock audit terobos tidak terlihat klien');
+
+    // Statis UI fase 3.
+    const idx3 = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+    assert(idx3.includes('20261220r171'), 'aset r171');
+    const dev3 = fs.readFileSync(path.join(ROOT, 'assets/js/dev-workspace.js'), 'utf8');
+    ['btn-kerja-stage-advance', 'btn-kerja-stage-override', 'btn-kerja-stage-back',
+     'kerja-override-reason', 'kerja-domain-end', 'kerja-hosting-end',
+     'adminAdvanceStage', 'adminSetRenewalDates', 'kerja-stage-locked',
+     'Penanda kuning'].forEach(needle =>
+      assert(dev3.includes(needle), 'UI fase 3: ' + needle));
+    const css3 = fs.readFileSync(path.join(ROOT, 'assets/styles.css'), 'utf8');
+    assert(css3.includes('.kerja-stage-locked') && css3.includes('.kerja-check-missing') &&
+      css3.includes('.kerja-yellow-flag'), 'CSS kunci tahap + penanda kuning');
     passed += 1;
   }
 

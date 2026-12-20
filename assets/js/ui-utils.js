@@ -408,6 +408,411 @@
     };
   }
 
+/* --- Kunci tahap + templat per keluarga layanan fase 3 (r171,
+     rencana 3 + 8). Status gerbang DIHITUNG dari data asli setiap
+     kali dievaluasi, tidak pernah disimpan; yang disimpan hanya
+     snapshot templat proyek (stage_template, supaya perubahan
+     templat tidak mengubah proyek berjalan diam-diam), alasan
+     terobos kunci lunak (gate_overrides) dan riwayat pindah tahap
+     (stage_history). Kunci keras penuh: serah terima sebelum UAT
+     lolos + kirim dokumen final sebelum semua ditandatangani,
+     haram diterobos. Kunci keras sebagian: go-live domain resmi
+     sebelum pelunasan terkunci, staging tetap boleh. Kunci lunak:
+     mulai kerja sebelum DP boleh diterobos dengan alasan tercatat,
+     penanda kuning + pengingat harian sampai checklist DP hijau.
+     Mundur tahap selalu boleh. --- */
+  const STAGE_TEMPLATE_VERSION = 1;
+  const STAGE_FAMILY_TEMPLATES = {
+    web: { label: 'Website & Aplikasi',
+      required_documents: ['proposal', 'invoice', 'kwitansi', 'sla', 'bast', 'summary', 'onesheet', 'uat'],
+      renewal_dates: ['warranty', 'domain', 'hosting'], staging_required: true },
+    ai_data: { label: 'AI & Data',
+      required_documents: ['proposal', 'invoice', 'kwitansi', 'sla', 'bast', 'summary', 'onesheet', 'uat'],
+      renewal_dates: ['warranty'], staging_required: true },
+    keamanan: { label: 'Keamanan Siber',
+      required_documents: ['proposal', 'invoice', 'kwitansi', 'summary'],
+      renewal_dates: ['warranty'], staging_required: false },
+    acara: { label: 'Acara & Pelatihan',
+      required_documents: ['proposal', 'invoice', 'kwitansi', 'summary'],
+      renewal_dates: ['warranty'], staging_required: false },
+    visibilitas: { label: 'Visibilitas & Pertumbuhan',
+      required_documents: ['proposal', 'invoice', 'kwitansi', 'summary'],
+      renewal_dates: ['warranty'], staging_required: false },
+    retainer: { label: 'Retainer & Pendampingan',
+      required_documents: ['proposal', 'invoice', 'kwitansi', 'sla', 'summary'],
+      renewal_dates: ['warranty'], staging_required: false },
+    konten: { label: 'Konten & Multimedia',
+      required_documents: ['proposal', 'invoice', 'kwitansi', 'summary'],
+      renewal_dates: ['warranty'], staging_required: false },
+    generic: { label: 'Kustom',
+      required_documents: ['proposal', 'invoice', 'kwitansi', 'summary'],
+      renewal_dates: ['warranty'], staging_required: false }
+  };
+  function stageChecklistCodesFor(pageKey, isFirstInvoice, isLastInvoice, familyTpl, hasUat) {
+    const page = String(pageKey || '').trim().toLowerCase();
+    if (page === 'kickoff') return ['intake_recorded'];
+    if (page === 'proposal') return ['proposal_pdf', 'proposal_approved'];
+    if (page === 'invoice') {
+      const p = isFirstInvoice ? 'dp' : (isLastInvoice ? 'final' : 'invoice');
+      return [p + '_invoice_issued', p + '_invoice_pdf', p + '_paid', p + '_kwitansi'];
+    }
+    if (page === 'data') return ['data_submitted'];
+    if (page === 'revisi') return ['revisi_closed'];
+    if (page === 'uat') return ['uat_pass'];
+    if (page === 'golive') return ['golive_full_payment', 'live_url'];
+    if (page === 'bast') {
+      const codes = [];
+      if (hasUat) codes.push('uat_pass');
+      codes.push('proposal_approved', 'bast_signed');
+      if (hasUat) codes.push('uat_signed');
+      (familyTpl.required_documents || []).forEach(kind => {
+        if (kind === 'invoice') codes.push('final_invoice_pdf');
+        else if (kind === 'kwitansi') codes.push('final_kwitansi');
+        else codes.push('doc_' + kind);
+      });
+      codes.push('final_package');
+      (familyTpl.renewal_dates || []).forEach(k => codes.push('renewal_' + k));
+      codes.push('handover_receipt');
+      return codes.filter((c, i) => codes.indexOf(c) === i);
+    }
+    // Tahap kerja utama (page_key kosong) keluarga web/AI wajib staging;
+    // tahap kustom cukup progres tercatat.
+    if (!page) return [familyTpl.staging_required ? 'staging_url' : 'progress_recorded'];
+    return ['progress_recorded'];
+  }
+  function buildStageTemplate(input) {
+    const inp = input || {};
+    const family = STAGE_FAMILY_TEMPLATES[inp.family] ? inp.family : 'generic';
+    const tpl = STAGE_FAMILY_TEMPLATES[family];
+    const stagesIn = (Array.isArray(inp.stages) ? inp.stages : [])
+      .filter(st => st && st.enabled !== false);
+    const hasUat = stagesIn.some(st => String(st.page_key || '').toLowerCase() === 'uat');
+    const hasBast = stagesIn.some(st => String(st.page_key || '').toLowerCase() === 'bast');
+    const hasGolive = stagesIn.some(st => String(st.page_key || '').toLowerCase() === 'golive');
+    const required = tpl.required_documents.slice();
+    // Dokumen wajib mengikuti tahap yang benar-benar ada di layanan ini:
+    // audit keamanan tanpa UAT/BAST tidak dipaksa dokumen UAT/BAST,
+    // Wazuh dengan UAT/BAST wajib SLA+BAST+UAT+ringkasan satu halaman.
+    if (hasUat && required.indexOf('uat') < 0) required.push('uat');
+    if (hasBast) ['sla', 'bast', 'onesheet'].forEach(k => {
+      if (required.indexOf(k) < 0) required.push(k);
+    });
+    if (!hasUat) {
+      const i = required.indexOf('uat'); if (i >= 0) required.splice(i, 1);
+    }
+    if (!hasBast) {
+      ['bast', 'onesheet'].forEach(k => {
+        const i = required.indexOf(k); if (i >= 0) required.splice(i, 1);
+      });
+    }
+    const renewal = tpl.renewal_dates.slice();
+    if (hasGolive && family !== 'web') {
+      ['domain', 'hosting'].forEach(k => { if (renewal.indexOf(k) < 0) renewal.push(k); });
+    }
+    const familyTpl = { required_documents: required, renewal_dates: renewal,
+      staging_required: tpl.staging_required };
+    const invoiceIdx = stagesIn.map((st, i) =>
+      String(st.page_key || '').toLowerCase() === 'invoice' ? i : -1).filter(i => i >= 0);
+    const stages = stagesIn.map((st, i) => {
+      const page = String(st.page_key || '').trim().toLowerCase();
+      const isFirstInvoice = invoiceIdx.length > 0 && i === invoiceIdx[0];
+      const isLastInvoice = invoiceIdx.length > 0 && i === invoiceIdx[invoiceIdx.length - 1];
+      const gateType = page === 'bast' ? 'hard_full'
+        : page === 'golive' ? 'hard_partial'
+        : (page === 'invoice' && isFirstInvoice) ? 'soft_dp' : 'standard';
+      return {
+        key: (page || 'work') + '-' + i,
+        title: String(st.title || st.phase || ('Tahap ' + i)),
+        page_key: page,
+        termin_badge: String(st.termin_badge || ''),
+        gate_type: gateType,
+        checklist: stageChecklistCodesFor(page, isFirstInvoice, isLastInvoice, familyTpl, hasUat)
+      };
+    });
+    return {
+      version: STAGE_TEMPLATE_VERSION,
+      family, family_label: String(inp.family_label || tpl.label),
+      blueprint_id: String(inp.blueprint_id || ''),
+      required_documents: required,
+      renewal_dates: renewal,
+      staging_required: tpl.staging_required,
+      stages
+    };
+  }
+  const STAGE_CHECK_LABELS = {
+    intake_recorded: ['Pengajuan & kebutuhan awal tercatat', 'Initial request & needs recorded', ''],
+    proposal_pdf: ['PDF Proposal & SOW terbit', 'Proposal & SOW PDF issued', 'doc_issue:proposal'],
+    proposal_approved: ['Proposal disetujui/ditandatangani klien', 'Proposal approved/signed by client', 'submissions'],
+    dp_invoice_issued: ['Invoice DP terbit', 'DP invoice issued', 'invoices'],
+    dp_invoice_pdf: ['PDF invoice DP dibuat', 'DP invoice PDF generated', 'doc_issue:invoice:dp'],
+    dp_paid: ['DP sudah masuk (invoice DP PAID)', 'DP received (DP invoice PAID)', 'invoices'],
+    dp_kwitansi: ['Kwitansi DP terbit', 'DP receipt issued', 'doc_issue:kwitansi:dp'],
+    final_invoice_issued: ['Invoice pelunasan terbit', 'Final invoice issued', 'invoices'],
+    final_invoice_pdf: ['PDF invoice pelunasan dibuat', 'Final invoice PDF generated', 'doc_issue:invoice:final'],
+    final_paid: ['Pelunasan sudah masuk (PAID)', 'Final payment received (PAID)', 'invoices'],
+    final_kwitansi: ['Kwitansi pelunasan terbit', 'Final receipt issued', 'doc_issue:kwitansi:final'],
+    invoice_invoice_issued: ['Invoice termin terbit', 'Term invoice issued', 'invoices'],
+    invoice_invoice_pdf: ['PDF invoice termin dibuat', 'Term invoice PDF generated', 'doc_issue:invoice:invoice'],
+    invoice_paid: ['Invoice termin lunas (PAID)', 'Term invoice paid (PAID)', 'invoices'],
+    invoice_kwitansi: ['Kwitansi termin terbit', 'Term receipt issued', 'doc_issue:kwitansi:invoice'],
+    data_submitted: ['Data & materi klien terkirim', 'Client data & materials submitted', 'submissions'],
+    staging_url: ['Tautan staging terisi', 'Staging link filled in', 'milestones'],
+    progress_recorded: ['Progres tahap tercatat (catatan/target tahap)', 'Stage progress recorded (stage note/target)', 'milestones'],
+    revisi_closed: ['Revisi klien ditutup/disetujui', 'Client revisions closed/approved', 'submissions'],
+    uat_pass: ['UAT lolos (semua kasus PASS, disetujui klien)', 'UAT passed (all cases PASS, client approved)', 'submissions'],
+    uat_signed: ['Persetujuan UAT ditandatangani klien', 'UAT sign-off signed by client', 'submissions'],
+    bast_signed: ['BAST ditandatangani klien', 'Handover certificate (BAST) signed by client', 'submissions'],
+    golive_full_payment: ['Pelunasan penuh masuk sebelum go-live domain resmi', 'Full payment received before official domain go-live', 'invoices'],
+    live_url: ['Tautan live/domain resmi terisi', 'Live/official domain link filled in', 'milestones'],
+    doc_proposal: ['Dokumen Proposal & SOW terbit', 'Proposal & SOW document issued', 'doc_issue:proposal'],
+    doc_sla: ['Dokumen SLA terbit', 'SLA document issued', 'doc_issue:sla'],
+    doc_bast: ['Dokumen BAST terbit', 'BAST document issued', 'doc_issue:bast'],
+    doc_summary: ['Dokumen Ringkasan Progres terbit', 'Progress summary issued', 'doc_issue:summary'],
+    doc_onesheet: ['Ringkasan Proyek Satu Halaman terbit', 'One-page project summary issued', 'doc_issue:onesheet'],
+    doc_uat: ['Dokumen Persetujuan UAT terbit', 'UAT sign-off document issued', 'doc_issue:uat'],
+    final_package: ['Folder final lengkap & versi terbaru (tidak basi)', 'Final folder complete with latest versions (not stale)', 'final_sync'],
+    renewal_warranty: ['Tanggal akhir garansi tercatat', 'Warranty end date recorded', 'renewal_dates'],
+    renewal_domain: ['Tanggal akhir domain tercatat', 'Domain end date recorded', 'renewal_dates'],
+    renewal_hosting: ['Tanggal akhir hosting tercatat', 'Hosting end date recorded', 'renewal_dates'],
+    handover_receipt: ['Konfirmasi terima paket final dari klien', 'Client confirmed receipt of final package', '']
+  };
+  function evaluateStageGates(input) {
+    const inp = input || {};
+    const proj = inp.project || {};
+    const cfg = proj.project_config || {};
+    const docs = Array.isArray(cfg.generated_documents) ? cfg.generated_documents : [];
+    const invoicesAll = (Array.isArray(inp.invoices) ? inp.invoices : [])
+      .filter(x => x && String(x.status || '').toUpperCase() !== 'VOID')
+      .slice().sort((a, b) =>
+        String(a.issue_date || a.created_at || '').localeCompare(String(b.issue_date || b.created_at || '')) ||
+        String(a.invoice_no || '').localeCompare(String(b.invoice_no || '')));
+    const subs = (Array.isArray(inp.submissions) ? inp.submissions : [])
+      .filter(x => x && (!proj.project_id || x.project_id === proj.project_id));
+    const states = inp.latestStates || proj.latest_states || {};
+    const review = proj.review_status || {};
+    const phases = ((proj.milestones && Array.isArray(proj.milestones.phases))
+      ? proj.milestones.phases : []).filter(ph => ph && ph.enabled !== false);
+    const urls = (proj.milestones && proj.milestones.urls) || {};
+    const ho = cfg.document_handover || null;
+    const archived = Boolean(proj.is_archived || cfg.is_archived);
+    const snapshot = cfg.stage_template && Array.isArray(cfg.stage_template.stages) &&
+      cfg.stage_template.stages.length ? cfg.stage_template : null;
+    const template = snapshot || buildStageTemplate({
+      family: cfg.family || '', family_label: cfg.family_label || '',
+      blueprint_id: proj.blueprint_id || '',
+      stages: phases.length ? phases : (cfg.workflow_stages || [])
+    });
+    const latestFor = (kind, invoiceNo) => docs
+      .filter(d => d && d.kind === kind &&
+        (!invoiceNo || d.invoice_no === invoiceNo || d.doc_no === invoiceNo))
+      .slice().sort((a, b) => (Number(b.version) || 0) - (Number(a.version) || 0))[0] || null;
+    const pageApproved = (page) => {
+      const rev = String(((review[page] || {}).status) || '').toUpperCase();
+      if (rev === 'APPROVED') return true;
+      if (rev === 'REVISION_NEEDED') return false;
+      const st = states[page] || {};
+      if (String(st.mode || '').toUpperCase() === 'SUBMIT' &&
+          String(st.review_status || '').toUpperCase() === 'APPROVED') return true;
+      return subs.some(x => x.page_key === page &&
+        String(x.mode || '').toUpperCase() === 'SUBMIT' &&
+        String(x.review_status || '').toUpperCase() === 'APPROVED');
+    };
+    const pageSubmitted = (page) => pageApproved(page) ||
+      String(((states[page] || {}).mode) || '').toUpperCase() === 'SUBMIT' ||
+      subs.some(x => x.page_key === page &&
+        String(x.mode || '').toUpperCase() === 'SUBMIT');
+    const uatCases = (() => {
+      const payload = (states.uat && states.uat.payload) || {};
+      const cases = payload.cases || payload.uat_cases || payload.results || null;
+      return Array.isArray(cases) ? cases : null;
+    })();
+    const uatPass = pageApproved('uat') &&
+      (!uatCases || !uatCases.length ||
+        uatCases.every(c => String((c && c.status) || '').toUpperCase() === 'PASS'));
+    const issued = invoicesAll.filter(x => String(x.status || '').toUpperCase() !== 'DRAFT');
+    const dpInvoice = issued[0] || invoicesAll[0] || null;
+    const finalInvoice = issued[issued.length - 1] || invoicesAll[invoicesAll.length - 1] || null;
+    const fullPayment = invoicesAll.length > 0 &&
+      invoicesAll.every(x => String(x.status || '').toUpperCase() === 'PAID');
+    const renewal = {
+      warranty: String(cfg.warranty_end_date || '').trim(),
+      domain: String(cfg.domain_end_date || '').trim(),
+      hosting: String(cfg.hosting_end_date || '').trim()
+    };
+    const packageFresh = (() => {
+      if (!ho || !ho.folder_url || !Array.isArray(ho.documents) || !ho.documents.length) return false;
+      const expected = {};
+      ['proposal', 'sla', 'bast', 'summary', 'onesheet', 'uat'].forEach(kind => {
+        const d = latestFor(kind); if (d) expected[kind + '|'] = Number(d.version) || 1;
+      });
+      invoicesAll.forEach(inv => {
+        ['invoice', 'kwitansi'].forEach(kind => {
+          const d = latestFor(kind, inv.invoice_no);
+          if (d) expected[kind + '|' + inv.invoice_no] = Number(d.version) || 1;
+        });
+      });
+      const inPackage = {};
+      ho.documents.forEach(d => {
+        inPackage[d.kind + '|' + (d.invoice_no || '')] = Number(d.version) || 1;
+      });
+      return Object.keys(expected).every(k => inPackage[k] === expected[k]) &&
+        Object.keys(inPackage).every(k => expected[k] !== undefined);
+    })();
+    const invoiceFor = (which) => which === 'dp' ? dpInvoice
+      : which === 'final' ? finalInvoice : (issued[1] || finalInvoice);
+    const checkOk = (code, stageIdx) => {
+      if (code === 'intake_recorded') {
+        return Boolean(String(proj.client_name || '').trim() &&
+          (proj.blueprint_id || cfg.family || template.family));
+      }
+      if (code === 'proposal_pdf' || code === 'doc_proposal') {
+        const d = latestFor('proposal'); return Boolean(d && d.drive_url);
+      }
+      if (code === 'proposal_approved') {
+        return inp.proposalFinalized === true || pageApproved('proposal');
+      }
+      const invMatch = /^(dp|final|invoice)_(invoice_issued|invoice_pdf|paid|kwitansi)$/.exec(code);
+      if (invMatch) {
+        const inv = invoiceFor(invMatch[1]);
+        if (invMatch[2] === 'invoice_issued') {
+          return Boolean(inv && String(inv.status || '').toUpperCase() !== 'DRAFT');
+        }
+        if (!inv) return false;
+        if (invMatch[2] === 'invoice_pdf') {
+          const d = latestFor('invoice', inv.invoice_no);
+          return Boolean(d && d.drive_url);
+        }
+        if (invMatch[2] === 'paid') return String(inv.status || '').toUpperCase() === 'PAID';
+        const kw = latestFor('kwitansi', inv.invoice_no);
+        return Boolean(kw && kw.drive_url);
+      }
+      if (code === 'data_submitted') return pageSubmitted('data');
+      if (code === 'staging_url') return Boolean(String(urls.staging || '').trim());
+      if (code === 'progress_recorded') {
+        const ph = phases[stageIdx] || {};
+        return Boolean(String(ph.notes || '').trim() || String(ph.target_date || '').trim());
+      }
+      if (code === 'revisi_closed') return pageApproved('revisi');
+      if (code === 'uat_pass') return uatPass;
+      if (code === 'uat_signed') return pageApproved('uat');
+      if (code === 'bast_signed') return pageApproved('bast');
+      if (code === 'golive_full_payment') return fullPayment;
+      if (code === 'live_url') return Boolean(String(urls.live || cfg.live_url || '').trim());
+      if (code.indexOf('doc_') === 0) {
+        const d = latestFor(code.slice(4)); return Boolean(d && d.drive_url);
+      }
+      if (code === 'final_package') return packageFresh;
+      if (code.indexOf('renewal_') === 0) {
+        return /^\d{4}-\d{2}-\d{2}$/.test(renewal[code.slice(8)] || '');
+      }
+      if (code === 'handover_receipt') return Boolean(ho && ho.status === 'received');
+      return false;
+    };
+    const stages = template.stages.map((tst, i) => {
+      const ph = phases[i] || {};
+      const checklist = (tst.checklist || []).map(code => {
+        const label = STAGE_CHECK_LABELS[code] || [code, code, ''];
+        const actionParts = String(label[2] || '').split(':');
+        const which = actionParts[2] || '';
+        const inv = which ? invoiceFor(which) : null;
+        return {
+          code, label_id: label[0], label_en: label[1],
+          ok: checkOk(code, i),
+          action: actionParts[0] || '',
+          kind: actionParts[1] || '',
+          invoice_no: inv ? (inv.invoice_no || '') : ''
+        };
+      });
+      const missing = checklist.filter(c => !c.ok);
+      return {
+        index: i, key: tst.key, title: tst.title, page_key: tst.page_key,
+        termin_badge: tst.termin_badge || '', gate_type: tst.gate_type || 'standard',
+        status: String(ph.status || 'PENDING').toUpperCase(),
+        checklist, missing, green: missing.length === 0
+      };
+    });
+    let currentIdx = stages.findIndex(s => s.status === 'IN_PROGRESS');
+    if (currentIdx < 0) currentIdx = stages.findIndex(s => s.status === 'PENDING');
+    if (currentIdx < 0) currentIdx = stages.length - 1;
+    const allDone = stages.length > 0 && stages.every(s => s.status === 'DONE');
+    stages.forEach((s, i) => {
+      const blockers = stages.slice(0, i).filter(p => !p.green);
+      s.entry_locked = !archived && i > currentIdx && blockers.length > 0;
+      s.entry_missing = blockers.flatMap(p => p.missing.map(m =>
+        Object.assign({ stage_index: p.index, stage_title: p.title, gate_type: p.gate_type }, m)));
+      s.lock_type = !s.entry_locked ? 'none'
+        : blockers.some(p => p.gate_type === 'hard_full') ? 'hard_full'
+        : blockers.some(p => p.gate_type === 'hard_partial') ? 'hard_partial'
+        : blockers.every(p => p.gate_type === 'soft_dp') ? 'soft_dp' : 'standard';
+    });
+    const cur = currentIdx >= 0 ? stages[currentIdx] : null;
+    const advanceMissing = cur && !allDone
+      ? cur.missing.map(m => Object.assign(
+          { stage_index: cur.index, stage_title: cur.title, gate_type: cur.gate_type }, m))
+      : [];
+    const advanceLock = archived ? 'archived'
+      : allDone ? 'done'
+      : !advanceMissing.length ? 'none'
+      : cur.gate_type === 'hard_full' ? 'hard_full'
+      : cur.gate_type === 'hard_partial' ? 'hard_partial'
+      : cur.gate_type === 'soft_dp' ? 'soft_dp' : 'standard';
+    const dpStage = stages.find(s => s.gate_type === 'soft_dp') || null;
+    const overrides = Array.isArray(cfg.gate_overrides) ? cfg.gate_overrides : [];
+    const dpOverride = overrides.some(o => o && o.gate_type === 'soft_dp');
+    const workStarted = Boolean(dpStage && (currentIdx > dpStage.index ||
+      stages.some(s => s.index > dpStage.index &&
+        (s.status === 'IN_PROGRESS' || s.status === 'DONE')) || dpOverride));
+    const dpPaid = Boolean(dpInvoice &&
+      String(dpInvoice.status || '').toUpperCase() === 'PAID');
+    const dpGreen = dpStage ? dpStage.green : true;
+    const yellowFlag = Boolean(!archived && dpStage && workStarted && !dpGreen);
+    const hasUat = stages.some(s => s.page_key === 'uat');
+    const hasBast = stages.some(s => s.page_key === 'bast');
+    const hasGolive = stages.some(s => s.page_key === 'golive');
+    const signedMissing = [];
+    if (!(inp.proposalFinalized === true || pageApproved('proposal'))) {
+      signedMissing.push('proposal_approved');
+    }
+    if (hasBast && !pageApproved('bast')) signedMissing.push('bast_signed');
+    if (hasUat && !pageApproved('uat')) signedMissing.push('uat_signed');
+    return {
+      template, template_source: snapshot ? 'snapshot' : 'derived',
+      stages, current_index: currentIdx,
+      next_index: allDone ? -1 : currentIdx + 1,
+      all_done: allDone, archived,
+      can_advance: !archived && !allDone && advanceMissing.length === 0,
+      can_override_advance: !archived && advanceLock === 'soft_dp',
+      advance_lock: advanceLock, advance_missing: advanceMissing,
+      can_go_back: !archived && currentIdx > 0,
+      dp: {
+        stage_index: dpStage ? dpStage.index : -1,
+        invoice_no: dpInvoice ? (dpInvoice.invoice_no || '') : '',
+        paid: dpPaid, green: dpGreen, work_started: workStarted,
+        override_recorded: dpOverride, yellow_flag: yellowFlag,
+        daily_reminder: Boolean(yellowFlag && !dpPaid)
+      },
+      golive: {
+        applicable: hasGolive, full_payment: fullPayment,
+        locked: Boolean(hasGolive && !fullPayment),
+        staging_allowed: true,
+        live_url: String(urls.live || cfg.live_url || '').trim(),
+        staging_url: String(urls.staging || '').trim()
+      },
+      handover: {
+        applicable: hasBast, uat_applicable: hasUat, uat_pass: uatPass,
+        all_signed: signedMissing.length === 0, signed_missing: signedMissing,
+        can_send_final: signedMissing.length === 0 && (!hasUat || uatPass) && packageFresh,
+        package_fresh: packageFresh
+      },
+      renewal: Object.assign({}, renewal, {
+        required: template.renewal_dates || [],
+        missing: (template.renewal_dates || []).filter(k =>
+          !/^\d{4}-\d{2}-\d{2}$/.test(renewal[k] || ''))
+      }),
+      overrides
+    };
+  }
+
 /* --- Tab Kerja fase 1 (r167): daftar Menunggu Lo / Menunggu Klien
      diturunkan dari data asli, bukan centang manual. Fungsi murni ini
      satu sumber logika untuk UI pengembang + tes; ia hanya membaca
@@ -704,6 +1109,28 @@
       }
     }
 
+    // Fase 3: gerbang tahap dihitung dari data yang sama; kerja yang
+    // sudah jalan sebelum DP hijau = penanda kuning + pengingat harian
+    // di Menunggu Lo sampai checklist DP beres (rencana 3.2).
+    const stageGates = evaluateStageGates({
+      project: proj, invoices: invoicesAll, submissions: subs,
+      latestStates: inp.latestStates, proposalFinalized: inp.proposalFinalized
+    });
+    if (!archived && stageGates.dp.daily_reminder) {
+      const today = String(inp.today || new Date().toISOString().slice(0, 10));
+      dev.unshift({
+        code: 'dp_daily_reminder',
+        text_id: 'Pengingat harian ' + today + ': kerja sudah jalan tapi DP' +
+          (stageGates.dp.invoice_no ? ' (invoice ' + stageGates.dp.invoice_no + ')' : '') +
+          ' belum masuk. Penanda kuning tetap tampil sampai checklist DP hijau.',
+        text_en: 'Daily reminder ' + today + ': work has started but the DP' +
+          (stageGates.dp.invoice_no ? ' (invoice ' + stageGates.dp.invoice_no + ')' : '') +
+          ' has not been received. The yellow flag stays until the DP checklist is green.',
+        kind: 'invoice', invoice_no: stageGates.dp.invoice_no,
+        action: 'invoices', yellow_flag: true, reminder_date: today
+      });
+    }
+
     const gate = archived ? 'archived'
       : dev.length ? 'blocked_dev'
       : client.length ? 'waiting_client'
@@ -711,7 +1138,7 @@
     return {
       dev, client, gate,
       current_stage: currentStage, next_stage: nextStage, phases,
-      invoices: invoiceRows, documents,
+      invoices: invoiceRows, documents, stage_gates: stageGates,
       dev_count: dev.length, client_count: client.length
     };
   }
@@ -3285,6 +3712,10 @@
     evaluateDocumentHandover,
     evaluateWorkQueue,
     evaluateDocumentGate,
+    buildStageTemplate,
+    evaluateStageGates,
+    STAGE_TEMPLATE_VERSION,
+    STAGE_FAMILY_TEMPLATES,
     DOC_STANDARD_VERSION,
     buildHandoverWaMessage,
     terbilangId,
