@@ -4340,6 +4340,16 @@ input:disabled, select:disabled, textarea:disabled {
 .kerja-dec-form input[type="checkbox"] { width: auto; flex: 0 0 auto; }
 .kerja-dec-form input[type="date"]:disabled { opacity: .55; }
 #dev-panic-return-bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; }
+/* Kirim ke Klien tab Kerja (r176): blok kirim bertumpuk rapi,
+   input link/PIN selebar wadah, tanpa geser menyamping di mobile. */
+.kerja-send-block { border: 1px solid var(--line, #E3D9C6); border-radius: 10px; padding: 10px 12px; margin: 0 0 10px; background: #FFFDF6; min-width: 0; }
+.kerja-send-h3 { font-size: 13px; margin: 0 0 8px; }
+.kerja-send-block .field { min-width: 0; margin: 0 0 8px; }
+.kerja-send-block .field input, .kerja-send-block .field select { width: 100%; max-width: 100%; box-sizing: border-box; }
+.kerja-send-block .kerja-dec-form { margin-bottom: 0; }
+/* Pratinjau pesan persis di modal konfirmasi (r176): baris pesan
+   WA tampil apa adanya, link panjang membungkus. */
+#confirm-modal-desc { white-space: pre-wrap; overflow-wrap: anywhere; }
 #dev-panic-return-bar.hidden { display: none; }
 @media (max-width: 520px) {
   .kerja-dec-wide { grid-column: span 1; }

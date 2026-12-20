@@ -5,7 +5,7 @@
  */
 
 const BACKEND_VERSION = '2.0.0';
-const BACKEND_REVISION = '2026-12-20-r132';
+const BACKEND_REVISION = '2026-12-20-r133';
 // Angka yang tampil ke klien (SLA, masa berlaku proposal, sesi portal,
 // ambang stale) TIDAK paten di kode: nilainya diatur pengembang di
 // Workspace Pengembang -> Pengaturan, tersimpan di sheet Settings, dan
@@ -666,6 +666,7 @@ function onOpen() {
       .createMenu('Agency Hub Portal')
       .addItem('Inisialisasi Database & Drive', 'setupAgencyHubDatabase')
       .addItem('Aktifkan Trigger Auto-Sync Edit Sheet', 'installSheetAutoSyncTrigger')
+      .addItem('Aktifkan Email Rangkuman Developer (Pagi/Sore)', 'installDeveloperNotificationTriggers')
       .addItem('Reset Lockout Login Admin', 'resetAdminLoginLockout')
       .addItem('Reset Password Admin', 'resetAdminPassword')
       .addItem('Reset Target Spreadsheet ke Sheet Aktif', 'resetTargetSpreadsheet')
@@ -5737,7 +5738,14 @@ function sendSubmissionEmails_(settings, info) {
       MailApp.sendEmail({
         to: recipient,
         subject: subject,
-        body: 'Kiriman Portal ' + info.submissionId + '\nProyek: ' + info.projectId + '\nHalaman: ' + pageTitle + '\nKlien: ' + sanitizeSingleLine_(info.clientName || '-', 80) + '\n\n' + info.summaryText + '\n\nSpreadsheet: ' + ssUrl
+        body: 'Kiriman Portal ' + info.submissionId + '\nProyek: ' + info.projectId + '\nHalaman: ' + pageTitle + '\nKlien: ' + sanitizeSingleLine_(info.clientName || '-', 80) + '\n\n' + info.summaryText +
+          (info.hasSignature
+            ? '\n\nTanda tangan masuk. Langkah berikutnya: periksa tanda tangan halaman ' + pageTitle +
+              ', lalu terbitkan versi FINAL dokumennya dari antrean Siap Pratinjau tab Kerja.' +
+              '\nBuka tab Kerja: https://agency.sigitadi.id/?developer=1&tab=kerja&project=' +
+              encodeURIComponent(info.projectId) + '#siap-pratinjau'
+            : '') +
+          '\n\nSpreadsheet: ' + ssUrl
       });
       adminSent = true;
     }
@@ -7864,7 +7872,8 @@ function handleSaveSubmission_(body) {
     clientName: clientName,
     clientEmail: registeredClientEmail,
     summaryText: summaryText,
-    timestamp: timestamp
+    timestamp: timestamp,
+    hasSignature: mode === 'SUBMIT' && Boolean(sigStoredInDrive || signatureName)
   };
 
   const emailStatus = sendSubmissionEmails_(settings, info);
@@ -7895,7 +7904,7 @@ function handleSaveSubmission_(body) {
   if (mode === 'SUBMIT' && (sigStoredInDrive || signatureName)) {
     recordDeveloperNotification_('signature_received',
       { project_id: writeRes.projectId, client_name: clientName },
-      { page_key: pageKey });
+      { page_key: pageKey, email_status: 'VIA_SUBMISSION_EMAIL' });
   }
   bumpSyncVersion_(writeRes.projectId);
   const refreshedProject = findProjectRow_(writeRes.projectId);
@@ -8966,6 +8975,7 @@ function buildAdminOverview_() {
     invoices: allInvoices,
     stale_queue: staleQueue,
     developer_notifications: getDeveloperNotifications_(settings).slice().reverse(),
+    developer_notification_triggers: developerNotificationTriggerStatus_(),
     holiday_mode: holidayModeState_(settings),
     renewal_reminders: evaluateRenewalReminders_(projects),
     notification_summary: buildNotificationSummary_('morning', '', { settings: settings, projects: projects, invoices: allInvoices }),
@@ -11238,14 +11248,14 @@ function setSettingValuesBatch_(sheet, updatesMap) {
   });
 }
 
-/* --- Fase 5 portal simple + notifikasi (r132, rencana 7 + 8) ---
+/* --- Fase 5 portal simple + notifikasi (r132/r133, rencana 7 + 8) ---
    Bahasa per proyek (bawaan ID proyek lama), mode libur/sakit,
    log notifikasi developer (tanda tangan + pembayaran cair langsung
    dengan langkah berikutnya + tautan pratinjau tab Kerja), rangkuman
    pagi/sore Menunggu Lo, pengingat perpanjangan garansi/domain/
    hosting. Semua khusus developer: tidak ada pesan otomatis ke
-   klien; pengiriman ke Sigit mengikuti laporan WhatsApp Muse yang
-   sudah disetujui, sistem mencatat + menampilkan. */
+   klien; pengiriman ke Sigit lewat email developer + popup/badge
+   tab Kerja (r133), WhatsApp otomatis tidak dipakai. */
 function normalizeProjectLanguage_(raw) {
   return asString_(raw || '').trim().toLowerCase() === 'en' ? 'en' : 'id';
 }
@@ -11336,12 +11346,236 @@ function notificationEventModel_(type, project, extra) {
       (pid ? '&project=' + encodeURIComponent(pid) : '') + '#siap-pratinjau'
   };
 }
+
+/* --- Pengiriman notifikasi developer (r133, keputusan Sigit
+   20 Des 2026 18:50 WIB): email ke developer + popup/badge di tab
+   Kerja. WhatsApp otomatis TIDAK dipakai (ribet/berbayar); WA ke
+   klien tetap manual oleh developer. Email hanya ke alamat
+   developer (ADMIN_EMAIL / pemilik spreadsheet), tidak pernah ke
+   klien, dan menghormati EMAIL_ENABLED + mode libur. --- */
+const DEVELOPER_PORTAL_URL_ = 'https://agency.sigitadi.id/';
+function developerKerjaLink_(projectId) {
+  return DEVELOPER_PORTAL_URL_ + '?developer=1&tab=kerja' +
+    (projectId ? '&project=' + encodeURIComponent(projectId) : '') +
+    '#siap-pratinjau';
+}
+function sendDeveloperNotificationEmail_(settings, ev) {
+  try {
+    if (!asBool_(settings.EMAIL_ENABLED, true)) return 'DISABLED';
+    if (ev && ev.held) return 'HELD_HOLIDAY';
+    const recipient = resolveAdminEmail_(settings);
+    if (!recipient) return 'NO_ADMIN_EMAIL';
+    const agency = sanitizeAgencyName_(settings.AGENCY_NAME);
+    const isSig = ev.type === 'signature_received';
+    const title = isSig ? 'Tanda tangan masuk' : 'Pembayaran cair';
+    const subject = '[' + agency + '] ' + title + ' — ' +
+      sanitizeSingleLine_(ev.project_name || ev.project_id, 80) +
+      (ev.invoice_no ? ' (' + sanitizeSingleLine_(ev.invoice_no, 40) + ')' : '');
+    const body =
+      title + '\n' +
+      'Proyek: ' + sanitizeSingleLine_(ev.project_name || '-', 120) +
+        ' (' + sanitizeSingleLine_(ev.project_id || '-', 40) + ')\n' +
+      (ev.invoice_no ? 'Invoice: ' + sanitizeSingleLine_(ev.invoice_no, 40) + '\n' : '') +
+      (ev.page_key ? 'Halaman: ' + sanitizeSingleLine_(ev.page_key, 40) + '\n' : '') +
+      'Waktu: ' + sanitizeSingleLine_(ev.at || '', 40) + '\n\n' +
+      'Langkah berikutnya:\n' + sanitizeSingleLine_(ev.next_step_id || '', 400) + '\n\n' +
+      'Buka antrean Siap Pratinjau tab Kerja:\n' +
+      developerKerjaLink_(ev.project_id) + '\n\n' +
+      'Email ini khusus developer; tidak ada pesan otomatis ke klien.';
+    MailApp.sendEmail({ to: recipient, subject: subject, body: body });
+    return 'SENT';
+  } catch (err) {
+    try { Logger.log('sendDeveloperNotificationEmail error: ' + (err && err.message ? err.message : err)); } catch (e) {}
+    return 'ERROR_SEND';
+  }
+}
+function getNotificationSummaryState_(settings) {
+  const st = parseJsonSafe_(
+    (settings && settings.NOTIFICATION_SUMMARY_STATE_JSON) || '{}', {});
+  return (st && typeof st === 'object' && !Array.isArray(st)) ? st : {};
+}
+function saveNotificationSummaryState_(state) {
+  const ss = getPortalSpreadsheet_();
+  const sheet = ensureSheet_(ss, PORTAL_SHEETS.SETTINGS, HEADERS_SETTINGS);
+  setSettingValuesBatch_(sheet, {
+    NOTIFICATION_SUMMARY_STATE_JSON: JSON.stringify(state || {})
+  });
+  SpreadsheetApp.flush();
+}
+// Rangkuman pagi/sore + pengingat perpanjangan lewat email developer.
+// Pagi: antrean menunggu + renewal yang levelnya baru (sebulan ->
+// seminggu -> lewat; tidak diulang tiap hari untuk level yang sama).
+// Sore: hanya bila berubah sejak pagi atau menunggu >1 hari
+// (buildNotificationSummary_). Mode libur menahan; force hanya untuk
+// tombol manual developer (tetap hanya ke email developer).
+function sendDeveloperSummaryEmail_(period, opts) {
+  const o = opts || {};
+  try {
+    const settings = getSettingsMap_();
+    if (!asBool_(settings.EMAIL_ENABLED, true)) return { status: 'DISABLED' };
+    const recipient = resolveAdminEmail_(settings);
+    if (!recipient) return { status: 'NO_ADMIN_EMAIL' };
+    const per = period === 'evening' ? 'evening' : 'morning';
+    const state = getNotificationSummaryState_(settings);
+    const today = todayWibIso_();
+    const summary = buildNotificationSummary_(per,
+      per === 'evening' ? asString_(state.morning_fingerprint || '') : '');
+    if (summary.held) return { status: 'HELD_HOLIDAY', summary: summary };
+    const emailed = (state.renewal_emailed && typeof state.renewal_emailed === 'object')
+      ? state.renewal_emailed : {};
+    const freshRenewal = (summary.renewal || []).filter(function (r) {
+      const key = r.project_id + ':' + r.kind + ':' + r.end_date + ':' + r.level;
+      return !emailed[key];
+    });
+    const unreadUrgent = (summary.urgent_events || []).length;
+    const hasContent = (summary.queue || []).length > 0 ||
+      freshRenewal.length > 0 || unreadUrgent > 0;
+    if (!o.force) {
+      if (state[per + '_sent_date'] === today) {
+        return { status: 'ALREADY_SENT_TODAY', summary: summary };
+      }
+      if (per === 'evening' && !summary.send) {
+        return { status: 'SKIPPED_' + String(summary.reason || 'unchanged').toUpperCase(),
+          summary: summary };
+      }
+      if (!hasContent) return { status: 'NOTHING_WAITING', summary: summary };
+    }
+    const agency = sanitizeAgencyName_(settings.AGENCY_NAME);
+    const lines = [];
+    lines.push(per === 'evening' ? 'Rangkuman sore developer' : 'Rangkuman pagi developer');
+    lines.push('Tanggal: ' + today + ' (Asia/Jakarta)');
+    lines.push('');
+    if ((summary.queue || []).length) {
+      lines.push('Menunggu lo (' + summary.queue.length + '):');
+      summary.queue.forEach(function (q) {
+        lines.push('- ' + q.code + ' · proyek ' + q.project_id +
+          (q.invoice_no ? ' · invoice ' + q.invoice_no : '') +
+          (q.kind ? ' · ' + q.kind : '') +
+          (q.since ? ' · sejak ' + q.since : ''));
+      });
+      lines.push('');
+    }
+    if (freshRenewal.length) {
+      lines.push('Pengingat perpanjangan (' + freshRenewal.length + '):');
+      freshRenewal.forEach(function (r) {
+        lines.push('- ' + r.label_id + ' ' +
+          sanitizeSingleLine_(r.project_name || r.project_id, 80) +
+          ' berakhir ' + r.end_date + ' (' + r.days_left + ' hari lagi; ' +
+          r.source + ')');
+      });
+      lines.push('');
+    }
+    if (unreadUrgent) {
+      lines.push('Notifikasi tanda tangan/pembayaran belum dibaca: ' + unreadUrgent);
+      lines.push('');
+    }
+    if (!hasContent) {
+      lines.push('Tidak ada yang menunggu saat ini.');
+      lines.push('');
+    }
+    lines.push('Buka tab Kerja:');
+    lines.push(developerKerjaLink_(''));
+    lines.push('');
+    lines.push('Email ini khusus developer; penawaran perpanjangan ke klien tetap keputusan dan kiriman manual developer.');
+    MailApp.sendEmail({
+      to: recipient,
+      subject: '[' + agency + '] ' +
+        (per === 'evening' ? 'Rangkuman sore' : 'Rangkuman pagi') +
+        ' — ' + (summary.queue || []).length + ' menunggu, ' +
+        freshRenewal.length + ' perpanjangan',
+      body: lines.join('\n')
+    });
+    freshRenewal.forEach(function (r) {
+      emailed[r.project_id + ':' + r.kind + ':' + r.end_date + ':' + r.level] = today;
+    });
+    state.renewal_emailed = emailed;
+    state[per + '_sent_date'] = today;
+    if (per === 'morning') state.morning_fingerprint = summary.fingerprint;
+    saveNotificationSummaryState_(state);
+    return { status: 'SENT', summary: summary, fresh_renewal: freshRenewal.length };
+  } catch (err) {
+    try { Logger.log('sendDeveloperSummaryEmail error: ' + (err && err.message ? err.message : err)); } catch (e) {}
+    return { status: 'ERROR_SEND' };
+  }
+}
+function sendDeveloperMorningSummaryEmail() {
+  return sendDeveloperSummaryEmail_('morning', {});
+}
+function sendDeveloperEveningSummaryEmail() {
+  return sendDeveloperSummaryEmail_('evening', {});
+}
+function developerNotificationTriggerStatus_() {
+  const handlers = [];
+  try {
+    if (typeof ScriptApp !== 'undefined' && ScriptApp.getProjectTriggers) {
+      ScriptApp.getProjectTriggers().forEach(function (tr) {
+        const h = tr && tr.getHandlerFunction ? tr.getHandlerFunction() : '';
+        if (h === 'sendDeveloperMorningSummaryEmail' ||
+            h === 'sendDeveloperEveningSummaryEmail') handlers.push(h);
+      });
+    }
+  } catch (e) {}
+  return {
+    installed: handlers.indexOf('sendDeveloperMorningSummaryEmail') >= 0 &&
+      handlers.indexOf('sendDeveloperEveningSummaryEmail') >= 0,
+    handlers: handlers,
+    morning_hour_wib: 8, evening_hour_wib: 17,
+    delivery: 'developer_email_and_in_app'
+  };
+}
+function installDeveloperNotificationTriggers() {
+  if (typeof ScriptApp === 'undefined' || !ScriptApp.newTrigger) {
+    return { ok: false, status: 'SCRIPTAPP_UNAVAILABLE' };
+  }
+  const existing = ScriptApp.getProjectTriggers ? ScriptApp.getProjectTriggers() : [];
+  existing.forEach(function (tr) {
+    const h = tr && tr.getHandlerFunction ? tr.getHandlerFunction() : '';
+    if (h === 'sendDeveloperMorningSummaryEmail' ||
+        h === 'sendDeveloperEveningSummaryEmail') {
+      ScriptApp.deleteTrigger(tr);
+    }
+  });
+  ScriptApp.newTrigger('sendDeveloperMorningSummaryEmail')
+    .timeBased().everyDays(1).atHour(8).nearMinute(0).create();
+  ScriptApp.newTrigger('sendDeveloperEveningSummaryEmail')
+    .timeBased().everyDays(1).atHour(17).nearMinute(0).create();
+  const status = developerNotificationTriggerStatus_();
+  try {
+    SpreadsheetApp.getUi().alert(
+      'Email rangkuman developer aktif: pagi ±08.00 dan sore ±17.00 WIB (hanya ke email developer).');
+  } catch (e) {}
+  return { ok: true, status: 'INSTALLED', triggers: status };
+}
+function handleAdminInstallNotificationTriggers_(body) {
+  if (!verifyAdminToken_(body.adminToken)) {
+    return errOut_('AUTH_EXPIRED', 'Sesi pengembang telah berakhir. Silakan masuk ulang.', { authExpired: true });
+  }
+  const res = installDeveloperNotificationTriggers();
+  return { ok: Boolean(res.ok), backend_version: BACKEND_VERSION,
+    backend_rev: BACKEND_REVISION, status: res.status,
+    triggers: res.triggers || developerNotificationTriggerStatus_() };
+}
+function handleAdminSendDeveloperSummaryEmail_(body) {
+  if (!verifyAdminToken_(body.adminToken)) {
+    return errOut_('AUTH_EXPIRED', 'Sesi pengembang telah berakhir. Silakan masuk ulang.', { authExpired: true });
+  }
+  const res = sendDeveloperSummaryEmail_(
+    body.period === 'evening' ? 'evening' : 'morning', { force: true });
+  return { ok: res.status === 'SENT', backend_version: BACKEND_VERSION,
+    backend_rev: BACKEND_REVISION, status: res.status,
+    fresh_renewal: res.fresh_renewal || 0 };
+}
 function recordDeveloperNotification_(type, project, extra) {
   try {
     const settings = getSettingsMap_();
     const holiday = holidayModeState_(settings);
     const ev = notificationEventModel_(type, project, extra);
     ev.held = Boolean(holiday.active && !holiday.urgent_immediate);
+    ev.delivery = 'developer_email_and_in_app';
+    ev.email_status = (extra && extra.email_status)
+      ? asString_(extra.email_status)
+      : sendDeveloperNotificationEmail_(settings, ev);
+    if (ev.email_status === 'SENT') ev.email_sent_at = nowWib_();
     const list = getDeveloperNotifications_(settings);
     list.push(ev);
     const ss = getPortalSpreadsheet_();
@@ -11472,7 +11706,7 @@ function buildNotificationSummary_(period, morningFingerprint, preloaded) {
         !holiday.urgent_immediate;
     }),
     developer_only: true, client_message: false,
-    delivery: 'existing_whatsapp_reporting'
+    delivery: 'developer_email_and_in_app'
   };
 }
 function handleAdminGetNotifications_(body) {
@@ -14296,6 +14530,8 @@ function doPost(e) {
     if (action === 'adminSetRenewalDates') return jsonOut_(handleAdminSetRenewalDates_(body));
     if (action === 'adminGetNotifications') return jsonOut_(handleAdminGetNotifications_(body));
     if (action === 'adminAckNotification') return jsonOut_(handleAdminAckNotification_(body));
+    if (action === 'adminInstallNotificationTriggers') return jsonOut_(handleAdminInstallNotificationTriggers_(body));
+    if (action === 'adminSendDeveloperSummaryEmail') return jsonOut_(handleAdminSendDeveloperSummaryEmail_(body));
     if (action === 'adminSetHolidayMode') return jsonOut_(handleAdminSetHolidayMode_(body));
     if (action === 'adminSetProjectLanguage') return jsonOut_(handleAdminSetProjectLanguage_(body));
     if (action === 'adminAckRenewal') return jsonOut_(handleAdminAckRenewal_(body));

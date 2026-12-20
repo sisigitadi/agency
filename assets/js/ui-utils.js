@@ -1522,7 +1522,8 @@
         (!holiday.active || holiday.urgent_immediate)),
       held_events: events.filter(e => e && e.immediate &&
         holiday.active && !holiday.urgent_immediate),
-      developer_only: true, client_message: false
+      developer_only: true, client_message: false,
+      delivery: 'developer_email_and_in_app'
     };
   }
 

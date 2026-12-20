@@ -1783,6 +1783,7 @@
     if (res.magic_link) {
       proj.magic_link = res.magic_link;
       renderClientAccessCard(proj);
+      if (typeof renderDevKerja === 'function') renderDevKerja();
     }
     return { url: url, expires_at_ms: res.magic_link_expires_at_ms, manual: false };
   }
@@ -1924,17 +1925,17 @@
     const lbl = WA_BTN_LABELS[tplKey] || ['wa.btn_progress', 'WhatsApp'];
     return devWaBtnHtml(tplKey, lbl[0], lbl[1], rawWa, vars, magicCtx);
   }
-  function renderProjectWaActions(proj) {
+  // Tombol template WA proyek sebagai HTML murni supaya tab lama dan
+  // seksi Kirim ke Klien tab Kerja memakai logika/magic-context yang
+  // sama persis (r176). includeEvent=false untuk tab Kerja.
+  function projectWaButtonsHtml(proj, includeEvent) {
     const ov = Api.HubState.adminOverview || {};
-    const row = document.getElementById('adm-wa-project-actions');
-    const propRow = document.getElementById('adm-wa-proposal-actions');
-    if (!proj) {
-      [row, propRow].forEach(el => { if (el) { el.innerHTML = ''; el.classList.add('hidden'); } });
-      return;
-    }
+    if (!proj) return { proposal: '', project: '' };
     const rawWa = getResolvedProjectClientWa(proj, ov);
     const nums = U.clientNumbers(ov.settings || {});
-    if (propRow) {
+    let proposalHtml = '';
+    let projectHtml = '';
+    {
       const vars = projectWaVars(proj, ov, 'proposal');
       const com = U.resolveStudioCommercial(proj.commercial,
         (ov.settings && ov.settings.AGENCY_NAME) || C.DEFAULT_AGENCY_NAME,
@@ -1948,11 +1949,10 @@
                          : 'silakan tinjau dan tanda tangani proposal di portal';
       vars.batas = '';
       vars.tahap = pageLabelForProject(proj, 'proposal');
-      propRow.innerHTML = waBtnFor('proposal_ready', rawWa, vars,
+      proposalHtml = waBtnFor('proposal_ready', rawWa, vars,
         magicCtxIfPageActive(proj, 'proposal'));
-      propRow.classList.remove('hidden');
     }
-    if (row) {
+    {
       const dataVars = projectWaVars(proj, ov, 'data');
       const dataRev = (proj.review_status && proj.review_status.data) || {};
       dataVars.sla = nums.sla_review_business_days;
@@ -1986,17 +1986,30 @@
       const eventVars = projectWaVars(proj, ov, progPage);
       eventVars.aksi = isEn() ? 'your readiness/attendance for this schedule'
                               : 'kesiapan/kehadiran Anda pada jadwal ini';
-      row.innerHTML =
+      projectHtml =
         waBtnFor('data_needed', rawWa, dataVars,
           dataRev.status === 'PENDING_REVIEW' ? null : magicCtxIfPageActive(proj, 'data')) +
         waBtnFor('progress_milestone', rawWa, progVars,
           progIsClientTurn ? { project_id: proj.project_id, page: progPage } : null) +
         waBtnFor('completion', rawWa, compVars,
           magicCtxIfPageActive(proj, finalInv ? 'invoice' : 'bast', { invoice_no: finalInv ? finalInv.invoice_no : '' })) +
-        waBtnFor('event_reminder', rawWa, eventVars,
-          magicCtxIfPageActive(proj, progPage));
-      row.classList.remove('hidden');
+        (includeEvent
+          ? waBtnFor('event_reminder', rawWa, eventVars,
+              magicCtxIfPageActive(proj, progPage))
+          : '');
     }
+    return { proposal: proposalHtml, project: projectHtml };
+  }
+  function renderProjectWaActions(proj) {
+    const row = document.getElementById('adm-wa-project-actions');
+    const propRow = document.getElementById('adm-wa-proposal-actions');
+    if (!proj) {
+      [row, propRow].forEach(el => { if (el) { el.innerHTML = ''; el.classList.add('hidden'); } });
+      return;
+    }
+    const html = projectWaButtonsHtml(proj, true);
+    if (propRow) { propRow.innerHTML = html.proposal; propRow.classList.remove('hidden'); }
+    if (row) { row.innerHTML = html.project; row.classList.remove('hidden'); }
   }
   function renderWaTemplateSettings(settings) {
     const host = document.getElementById('adm-wa-templates');
@@ -2158,13 +2171,20 @@
 
   async function handleCreateMagicLink(btn) {
     const ov = Api.HubState.adminOverview || {};
-    const pid = (document.getElementById('adm-project-select') || {}).value || '';
-    const proj = (ov.projects || []).find(x => x.project_id === pid);
+    // r176: tombol tab Kerja membaca proyek terpilih + kontrol
+    // kerja-magic-*; tombol tab lama tetap membaca adm-*.
+    const fromKerja = Boolean(btn && btn.id === 'btn-kerja-create-magic');
+    const proj = fromKerja ? selectedDevProject()
+      : (ov.projects || []).find(x => x.project_id ===
+          ((document.getElementById('adm-project-select') || {}).value || ''));
     if (!proj) return;
-    const validityHours = magicValidityHours(pid);
+    const pid = proj.project_id;
+    const validityEl = document.getElementById(fromKerja ? 'kerja-magic-validity' : 'adm-magic-validity');
+    const validityHours = validityEl && Number(validityEl.value) >= 1
+      ? Number(validityEl.value) : magicValidityHours(pid);
     setMagicValidity(pid, validityHours);
-    const page = (document.getElementById('adm-magic-page') || {}).value || 'kickoff';
-    const replaceExisting = ((document.getElementById('adm-magic-mode') || {}).value || 'add') === 'replace';
+    const page = (document.getElementById(fromKerja ? 'kerja-magic-page' : 'adm-magic-page') || {}).value || 'kickoff';
+    const replaceExisting = ((document.getElementById(fromKerja ? 'kerja-magic-mode' : 'adm-magic-mode') || {}).value || 'add') === 'replace';
     const activeCount = Number((proj.magic_link || {}).magic_link_active_count || 0);
     const doCreate = async () => {
       await U.withButtonLock(btn, t('dev.magic_creating_manual', 'Membuat link manual...'), async () => {
@@ -2184,6 +2204,7 @@
           setSessionMagicLink(pid, { url: url, page: page, expires_at_ms: res.magic_link_expires_at_ms });
           if (res.magic_link) proj.magic_link = res.magic_link;
           renderClientAccessCard(proj);
+          renderDevKerja();
           const when = U.formatDateTimeWib(res.magic_link_expires_at_ms, isEn());
           if (res.replaced_magic_link_ver) {
             U.showToast(t('dev.magic_replaced_toast', 'Link manual baru aktif; {count} link lama dicabut.',
@@ -2200,6 +2221,7 @@
                   if (undo && undo.ok) {
                     if (undo.magic_link) proj.magic_link = undo.magic_link;
                     renderClientAccessCard(proj);
+                    renderDevKerja();
                     U.showToast(t('dev.magic_restored_toast', 'Magic link dipulihkan.'));
                   } else {
                     U.showToast((undo && undo.error) ? undo.error : t('dev.magic_restore_failed', 'Link lama sudah tidak bisa dipulihkan.'));
@@ -2234,9 +2256,12 @@
   }
   async function handleRevokeMagicLink(btn) {
     const ov = Api.HubState.adminOverview || {};
-    const pid = (document.getElementById('adm-project-select') || {}).value || '';
-    const proj = (ov.projects || []).find(x => x.project_id === pid);
+    const fromKerja = Boolean(btn && btn.id === 'btn-kerja-revoke-magic');
+    const proj = fromKerja ? selectedDevProject()
+      : (ov.projects || []).find(x => x.project_id ===
+          ((document.getElementById('adm-project-select') || {}).value || ''));
     if (!proj) return;
+    const pid = proj.project_id;
     const sessBackup = sessionMagicLinks[pid] || null;
     U.openConfirmModal({
       title: t('dev.magic_revoke_title', 'Cabut Magic Link?'),
@@ -2257,6 +2282,7 @@
             if (res.magic_link) proj.magic_link = res.magic_link;
             clearSessionMagicLink(pid);
             renderClientAccessCard(proj);
+            renderDevKerja();
             U.showToast(t('dev.magic_revoked_toast', 'Magic link dicabut.'), res.magic_link_ver ? {
               actionLabel: t('common.undo', 'Urungkan'),
               durationMs: 8000,
@@ -2270,6 +2296,7 @@
                     if (undo.magic_link) proj.magic_link = undo.magic_link;
                     if (sessBackup) setSessionMagicLink(pid, sessBackup);
                     renderClientAccessCard(proj);
+                    renderDevKerja();
                     U.showToast(t('dev.magic_restored_toast', 'Magic link dipulihkan.'));
                   } else {
                     U.showToast((undo && undo.error) ? undo.error : t('dev.magic_restore_failed', 'Link lama sudah tidak bisa dipulihkan.'));
@@ -2394,6 +2421,7 @@
     renderDevInvoicesTable();
     renderDevSubmissionsTable();
     renderDevKerja();
+    maybeShowDeveloperNotificationPopup(ov);
     const activeInvPid = (invProj && invProj.value) || activePid;
     renderDevPriceAgreementPanel(activeInvPid, { preserveInputs: preserveForms });
     renderInvoiceProjectBalance(activeInvPid);
@@ -3145,7 +3173,8 @@
             : (en ? 'Generate PDF' : 'Buat PDF')) + '</button>';
     }
     if (item.action === 'doc_wa' && item.kind) {
-      return '<button type="button" class="btn btn-sm" data-doc-wa="' + U.escapeHtml(item.kind) + '">' +
+      return '<button type="button" class="btn btn-sm" data-doc-wa="' + U.escapeHtml(item.kind) + '"' +
+        (item.invoice_no ? ' data-doc-invoice="' + U.escapeHtml(item.invoice_no) + '"' : '') + '>' +
         U.escapeHtml(t('dev.doc_send_wa', 'Kirim WA')) + '</button>';
     }
     if (item.action === 'handover') {
@@ -3210,8 +3239,10 @@
 
   /* Fase 5 developer: notifikasi langsung + rangkuman pagi/sore,
      pengingat perpanjangan, mode libur/sakit, bahasa per proyek.
-     Khusus developer; pengiriman ke Sigit lewat laporan WhatsApp
-     Muse yang sudah disetujui, tidak ada pesan otomatis ke klien. */
+     Khusus developer; pengiriman ke Sigit lewat email developer +
+     popup/badge tab Kerja (keputusan 20 Des 2026 18:50 WIB, r176/
+     backend r133). WhatsApp otomatis tidak dipakai; tidak ada pesan
+     otomatis ke klien. */
   function kerjaPhase5SectionHtml(proj) {
     const en = isEn();
     const ov = Api.HubState.adminOverview || {};
@@ -3223,6 +3254,21 @@
     const renewal = (ov.renewal_reminders || [])
       .filter(r => r.project_id === proj.project_id);
     const lang = U.projectLanguageOf(proj);
+    const allNotifs = ov.developer_notifications || [];
+    const unreadCount = allNotifs.filter(n => !n.read_at).length;
+    const triggers = ov.developer_notification_triggers || {};
+    const emailBadge = n => {
+      const st = String(n.email_status || '');
+      if (!st) return '';
+      const label = st === 'SENT' ? (en ? 'developer email sent' : 'email developer terkirim')
+        : st === 'VIA_SUBMISSION_EMAIL' ? (en ? 'in submission email' : 'di email kiriman')
+        : st === 'HELD_HOLIDAY' ? (en ? 'email held (holiday)' : 'email ditahan (libur)')
+        : st === 'DISABLED' ? (en ? 'email off' : 'email nonaktif')
+        : st === 'NO_ADMIN_EMAIL' ? (en ? 'developer email not set' : 'email developer belum diatur')
+        : (en ? 'email: ' : 'email: ') + st;
+      return ' <span class="badge ' + (st === 'SENT' || st === 'VIA_SUBMISSION_EMAIL'
+        ? 'badge-ok' : 'badge-warn') + '">' + U.escapeHtml(label) + '</span>';
+    };
     const notifRows = notifs.length ? notifs.map(n =>
       '<li class="kerja-item"><span class="kerja-item-text">' +
       '<strong>' + U.escapeHtml(n.type === 'signature_received'
@@ -3231,6 +3277,7 @@
       U.escapeHtml(n.at || '') + (n.held
         ? ' <span class="badge badge-neutral">' +
           U.escapeHtml(en ? 'held (holiday)' : 'ditahan (libur)') + '</span>' : '') +
+      emailBadge(n) +
       '<br><span class="hint">' + U.escapeHtml(n.next_step_id || '') + '</span></span>' +
       '<span class="kerja-item-actions">' +
       '<a class="btn btn-sm btn-primary" href="' + U.escapeHtml(n.preview_link || '?developer=1&tab=kerja') + '">' +
@@ -3257,15 +3304,34 @@
     return '<section class="kerja-section" id="siap-pratinjau" aria-label="Notifikasi">' +
       '<h2 class="kerja-h2">' + U.escapeHtml(en
         ? 'Notifications, Holiday Mode & Project Language (developer only)'
-        : 'Notifikasi, Mode Libur & Bahasa Proyek (khusus developer)') + '</h2>' +
+        : 'Notifikasi, Mode Libur & Bahasa Proyek (khusus developer)') +
+        (unreadCount ? ' <span class="badge badge-warn">' + U.escapeHtml(en
+          ? unreadCount + ' unread' : unreadCount + ' belum dibaca') + '</span>' : '') +
+      '</h2>' +
       '<p class="hint kerja-muted">' + U.escapeHtml(en
-        ? 'Signature + payment events are recorded immediately with the next step and preview link; delivery to you follows the approved WhatsApp reporting. Morning summary: ' +
+        ? 'Signature + payment events are recorded immediately with the next step and preview link, emailed to the developer address, and shown as a popup/badge here. No automatic WhatsApp. Morning summary email (±08:00 WIB): ' +
           (summary.waiting_count || 0) + ' waiting, ' + (summary.renewal_count || 0) +
-          ' renewal reminder(s). Evening summary only when changed or waiting over a day.'
-        : 'Peristiwa tanda tangan + pembayaran tercatat langsung dengan langkah berikutnya dan tautan pratinjau; pengiriman ke lo mengikuti laporan WhatsApp yang sudah disetujui. Rangkuman pagi: ' +
+          ' renewal reminder(s). Evening summary (±17:00 WIB) only when changed or waiting over a day; renewal levels are emailed once each (month → week → overdue).'
+        : 'Peristiwa tanda tangan + pembayaran tercatat langsung dengan langkah berikutnya dan tautan pratinjau, dikirim ke email developer, dan tampil sebagai popup/badge di sini. Tanpa WhatsApp otomatis. Email rangkuman pagi (±08.00 WIB): ' +
           (summary.waiting_count || 0) + ' menunggu, ' + (summary.renewal_count || 0) +
-          ' pengingat perpanjangan. Rangkuman sore hanya bila berubah atau menunggu lebih dari sehari.') +
-      '</p><ul class="kerja-list">' + notifRows + renewalRows + '</ul>' +
+          ' pengingat perpanjangan. Rangkuman sore (±17.00 WIB) hanya bila berubah atau menunggu lebih dari sehari; level perpanjangan diemail sekali tiap level (sebulan → seminggu → lewat).') +
+      '</p>' +
+      '<div class="kerja-links" style="margin:0 0 10px;">' +
+        '<span class="badge ' + (triggers.installed ? 'badge-ok' : 'badge-warn') + '">' +
+          U.escapeHtml(triggers.installed
+            ? (en ? 'Summary email schedule active (08:00 & 17:00 WIB)'
+                  : 'Jadwal email rangkuman aktif (08.00 & 17.00 WIB)')
+            : (en ? 'Summary email schedule not active yet'
+                  : 'Jadwal email rangkuman belum aktif')) + '</span>' +
+        '<button type="button" class="btn btn-sm" id="btn-kerja-notif-triggers">' +
+          U.escapeHtml(triggers.installed
+            ? (en ? 'Reinstall Email Schedule' : 'Pasang Ulang Jadwal Email')
+            : (en ? 'Activate Summary Email Schedule' : 'Aktifkan Jadwal Email Rangkuman')) +
+        '</button>' +
+        '<button type="button" class="btn btn-sm" id="btn-kerja-notif-summary-now">' +
+          U.escapeHtml(en ? 'Email Summary to Me Now' : 'Kirim Rangkuman ke Email Saya Sekarang') +
+        '</button></div>' +
+      '<ul class="kerja-list">' + notifRows + renewalRows + '</ul>' +
       '<div class="kerja-dec-form" style="margin-top:10px;">' +
         '<div class="field"><label for="kerja-project-language">' +
           U.escapeHtml(en ? 'Project language (portal + documents)' : 'Bahasa proyek (portal + dokumen)') +
@@ -3296,6 +3362,71 @@
         '</div></div></section>';
   }
 
+
+  // Badge tab Kerja + popup notifikasi belum dibaca (r176).
+  // Popup tampil sekali per sesi per notifikasi; badge tetap sampai
+  // ditandai dibaca. Mode libur menahan popup urgensi bila dipilih.
+  const KERJA_NOTIF_SHOWN_KEY = 'agency_hub_kerja_notif_shown_v1';
+  function unreadDeveloperNotifications(ov) {
+    const holiday = (ov && ov.holiday_mode) || {};
+    return ((ov && ov.developer_notifications) || []).filter(n =>
+      n && !n.read_at && !(holiday.active && holiday.hold_urgent));
+  }
+  function updateKerjaNotifBadge(ov) {
+    const badge = document.getElementById('dev-kerja-notif-badge');
+    if (!badge) return;
+    const count = ((ov && ov.developer_notifications) || [])
+      .filter(n => n && !n.read_at).length;
+    badge.textContent = count ? String(count) : '';
+    badge.classList.toggle('hidden', !count);
+    badge.setAttribute('aria-label', count
+      ? (isEn() ? count + ' unread developer notifications'
+                : count + ' notifikasi developer belum dibaca') : '');
+  }
+  function maybeShowDeveloperNotificationPopup(ov) {
+    updateKerjaNotifBadge(ov);
+    const unread = unreadDeveloperNotifications(ov);
+    if (!unread.length) return;
+    let shown = [];
+    try {
+      shown = JSON.parse(sessionStorage.getItem(KERJA_NOTIF_SHOWN_KEY) || '[]');
+      if (!Array.isArray(shown)) shown = [];
+    } catch (e) { shown = []; }
+    const fresh = unread.filter(n => shown.indexOf(n.id) === -1);
+    if (!fresh.length) return;
+    try {
+      sessionStorage.setItem(KERJA_NOTIF_SHOWN_KEY,
+        JSON.stringify(shown.concat(fresh.map(n => n.id)).slice(-100)));
+    } catch (e) {}
+    const en = isEn();
+    const lines = fresh.slice(0, 5).map(n =>
+      '• ' + (n.type === 'signature_received'
+        ? (en ? 'Signature received' : 'Tanda tangan masuk')
+        : (en ? 'Payment received' : 'Pembayaran cair')) +
+      ' — ' + (n.project_name || n.project_id || '') +
+      (n.invoice_no ? ' (' + n.invoice_no + ')' : '') +
+      (n.at ? ' · ' + n.at : '') +
+      '\n  ' + (n.next_step_id || ''));
+    if (fresh.length > 5) {
+      lines.push(en ? '…and ' + (fresh.length - 5) + ' more in the Work tab.'
+                    : '…dan ' + (fresh.length - 5) + ' lagi di tab Kerja.');
+    }
+    U.openConfirmModal({
+      title: en ? 'Developer notifications (' + fresh.length + ' unread)'
+                : 'Notifikasi developer (' + fresh.length + ' belum dibaca)',
+      desc: lines.join('\n') + '\n\n' + (en
+        ? 'Also emailed to the developer address. Nothing was sent to the client automatically.'
+        : 'Juga dikirim ke email developer. Tidak ada kiriman otomatis ke klien.'),
+      okLabel: en ? 'Open Preview Queue' : 'Buka Antrean Pratinjau',
+      onConfirm: () => {
+        switchDevTab('dev-kerja');
+        renderDevKerja();
+        const el = document.getElementById('siap-pratinjau');
+        if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+    });
+  }
+
   async function handleKerjaPhase5Action(btn, action, payload, okMsg) {
     await U.withButtonLock(btn, isEn() ? 'Saving...' : 'Menyimpan...', async () => {
       try {
@@ -3304,7 +3435,9 @@
         if (checkAuthExpiredResponse(res)) return;
         if (!res || !res.ok) {
           U.showToast((res && res.error) ? res.error
-            : (isEn() ? 'Failed to save.' : 'Gagal menyimpan.'));
+            : (res && res.status
+              ? (isEn() ? 'Not sent: ' : 'Tidak terkirim: ') + res.status
+              : (isEn() ? 'Failed to save.' : 'Gagal menyimpan.')));
           return;
         }
         await loadAdminOverview({ preserveForms: true });
@@ -3312,6 +3445,319 @@
         U.showToast(okMsg);
       } catch (err) {
         U.showToast((isEn() ? 'Connection issue: ' : 'Kendala koneksi: ') + err.message);
+      }
+    });
+  }
+
+  /* --- Kirim ke Klien di tab Kerja (r176) ---
+     Semua opsi kirim yang dulu terkubur di tab lama (kartu akses
+     portal, tombol template WA, folder final) kini satu seksi di
+     tab Kerja. Tidak ada kiriman otomatis: portal/PIN lewat modal
+     pratinjau pesan persis lalu wa.me dibuka untuk kirim manual;
+     dokumen/folder/template WA membuka wa.me untuk diperiksa lalu
+     dikirim manual. ID kontrol memakai awalan kerja- supaya tidak
+     bentrok dengan kartu tab lama (adm-*). */
+  let kerjaSendLastPid = '';
+  function kerjaSendSectionHtml(proj) {
+    const en = isEn();
+    const ov = Api.HubState.adminOverview || {};
+    const rawWa = getResolvedProjectClientWa(proj, ov);
+    const hasWa = Boolean(U.buildWaHref(rawWa, 'x'));
+    const portalUrl = (proj.access_token || proj.client_name)
+      ? buildClientPortalUrl(proj) : '';
+    const pinVal = sessionPlainPins[proj.project_id] || '';
+    const st = proj.magic_link || {};
+    const sess = sessionMagicLinks[proj.project_id] || null;
+    const sessValid = Boolean(sess && sess.url && st.magic_link_active &&
+      Number(sess.expires_at_ms) === Number(st.magic_link_expires_at_ms));
+    const magicStatus = st.magic_link_active
+      ? t('dev.magic_active', 'Aktif sampai {when} · halaman {page}',
+          { when: U.formatDateTimeWib(st.magic_link_expires_at_ms, en),
+            page: pageLabelForProject(proj, st.magic_link_page || 'kickoff') }) +
+        (Number(st.magic_link_active_count) > 1
+          ? ' · ' + t('dev.magic_active_count', '{count} link aktif',
+              { count: st.magic_link_active_count }) : '')
+      : (st.magic_link_revoked
+        ? t('dev.magic_revoked', 'Sudah dicabut')
+        : (st.has_magic_link
+          ? t('dev.magic_expired', 'Kedaluwarsa {when}',
+              { when: U.formatDateTimeWib(st.magic_link_expires_at_ms, en) })
+          : t('dev.magic_none', 'Belum ada link aktif')));
+    const magicBadgeCls = st.magic_link_active ? 'badge-ok'
+      : ((st.magic_link_revoked || st.has_magic_link) ? 'badge-warn' : 'badge-neutral');
+    const validityHours = magicValidityHours(proj.project_id);
+    const validityOpts = [[1, '1 jam', '1 hour'], [6, '6 jam', '6 hours'],
+      [12, '12 jam', '12 hours'], [24, '1 hari', '1 day'],
+      [48, '2 hari (bawaan)', '2 days (default)'], [72, '3 hari', '3 days'],
+      [168, '7 hari', '7 days'], [720, '30 hari (maksimum)', '30 days (maximum)']]
+      .map(o => '<option value="' + o[0] + '"' +
+        (Number(validityHours) === o[0] ? ' selected' : '') + '>' +
+        U.escapeHtml(en ? o[2] : o[1]) + '</option>').join('');
+    const pageOpts = [['kickoff', '1. Progres', '1. Progress'],
+      ['proposal', '2. Proposal', '2. Proposal'],
+      ['invoice', '3. Tagihan', '3. Invoice'],
+      ['data', '4. Materi', '4. Materials'],
+      ['revisi', '5. Revisi', '5. Revisions'],
+      ['uat', '6. Uji Coba', '6. UAT'],
+      ['golive', '7. Peluncuran', '7. Go-Live'],
+      ['bast', '8. Serah Terima', '8. Handover']]
+      .map(o => '<option value="' + o[0] + '"' +
+        ((st.magic_link_page || 'kickoff') === o[0] ? ' selected' : '') + '>' +
+        U.escapeHtml(pageLabelForProject(proj, o[0]) === o[0]
+          ? (en ? o[2] : o[1]) : pageLabelForProject(proj, o[0])) +
+        '</option>').join('');
+    const waMode = magicWaMode(proj.project_id);
+    const ho = (proj.project_config && proj.project_config.document_handover) || null;
+    const folderUrl = ho ? U.sanitizeHttpUrl(ho.folder_url || '') : '';
+    const waBtns = projectWaButtonsHtml(proj, false);
+    const noWaHint = hasWa ? '' :
+      '<p class="hint kerja-muted">' + U.escapeHtml(t('wa.no_number',
+        'Nomor WhatsApp klien belum ada/tidak valid.')) + '</p>';
+    const manualNote = en
+      ? 'Nothing is sent automatically: check the message in WhatsApp, then send it manually.'
+      : 'Tidak ada kiriman otomatis: periksa pesan di WhatsApp, lalu kirim manual.';
+    const sub = (titleId, titleEn, body) =>
+      '<div class="kerja-send-block"><h3 class="kerja-send-h3">' +
+      U.escapeHtml(en ? titleEn : titleId) + '</h3>' + body + '</div>';
+    return '<section class="kerja-section" id="kerja-kirim-klien" aria-label="Kirim ke Klien">' +
+      '<h2 class="kerja-h2">' + U.escapeHtml(en ? 'Send to Client' : 'Kirim ke Klien') + '</h2>' +
+      '<p class="hint kerja-muted">' + U.escapeHtml(manualNote) + '</p>' + noWaHint +
+      sub('Link Portal', 'Portal Link',
+        '<div class="field"><label for="kerja-portal-link">' +
+          U.escapeHtml(en ? 'Private portal link' : 'Tautan portal privat') + '</label>' +
+          '<input type="text" id="kerja-portal-link" readonly value="' +
+          U.escapeHtml(portalUrl) + '"></div>' +
+        '<div class="kerja-links">' +
+          (portalUrl
+            ? '<button type="button" class="btn btn-sm" data-copy-url="' +
+                U.escapeHtml(portalUrl) + '" data-copy-lbl="' +
+                U.escapeHtml(en ? 'Portal link' : 'Link portal') + '">' +
+                U.escapeHtml(en ? 'Copy Link' : 'Salin Link') + '</button>' +
+              '<a class="btn btn-sm" href="' + U.escapeHtml(portalUrl) +
+                '" target="_blank" rel="noopener noreferrer">' +
+                U.escapeHtml(en ? 'Open Portal' : 'Buka Portal') + '</a>'
+            : '') +
+          '<button type="button" class="btn btn-sm btn-primary" id="btn-kerja-send-portal-wa"' +
+            ((portalUrl && hasWa) ? '' : ' disabled title="' + U.escapeHtml(
+              !portalUrl ? (en ? 'Portal link is not available yet.' : 'Link portal belum tersedia.')
+                         : t('wa.no_number', 'Nomor WhatsApp klien belum ada/tidak valid.')) + '"') + '>' +
+            U.escapeHtml(en ? 'Send Portal Link via WhatsApp' : 'Kirim Link Portal via WA') +
+          '</button></div>' +
+        '<p class="hint kerja-muted">' + U.escapeHtml(en
+          ? 'Preview the exact message first; the PIN is not included in this message.'
+          : 'Pratinjau pesan persisnya dulu; PIN tidak ikut di pesan ini.') + '</p>') +
+      sub('Link Persetujuan (Magic Link, Tanpa PIN)', 'Approval Link (Magic Link, No PIN)',
+        '<p class="hint"><span class="badge ' + magicBadgeCls + '">' +
+          U.escapeHtml(magicStatus) + '</span></p>' +
+        '<div class="field"><label for="kerja-magic-link">' +
+          U.escapeHtml(en ? 'Active approval link (this session)' : 'Link persetujuan aktif (sesi ini)') +
+          '</label><input type="text" id="kerja-magic-link" readonly value="' +
+          U.escapeHtml(sessValid ? sess.url : '') + '" placeholder="' +
+          U.escapeHtml(st.magic_link_active && !sessValid
+            ? t('dev.magic_copy_unavailable', 'Link aktif, tapi alamat lengkap hanya tampil di sesi saat dibuat. Buat link manual baru bila perlu menyalinnya.')
+            : t('dev.magic_none_ph', 'Buat link manual di bawah, atau lewat tombol WhatsApp')) +
+          '"></div>' +
+        '<div class="kerja-dec-form" style="margin-top:10px;">' +
+          '<div class="field"><label for="kerja-magic-page">' +
+            U.escapeHtml(en ? 'Destination page' : 'Halaman tujuan') + '</label>' +
+            '<select id="kerja-magic-page">' + pageOpts + '</select></div>' +
+          '<div class="field"><label for="kerja-magic-validity">' +
+            U.escapeHtml(en ? 'Link duration (manual & auto WA)' : 'Durasi link (manual & WA otomatis)') +
+            '</label><select id="kerja-magic-validity">' + validityOpts + '</select></div>' +
+          '<div class="field"><label for="kerja-magic-mode">' +
+            U.escapeHtml(en ? 'Existing active links' : 'Link aktif yang sudah ada') + '</label>' +
+            '<select id="kerja-magic-mode">' +
+              '<option value="add" selected>' +
+                U.escapeHtml(en ? 'Keep active (add link)' : 'Tetap aktif (tambah link)') + '</option>' +
+              '<option value="replace">' +
+                U.escapeHtml(en ? 'Revoke all, replace with this link' : 'Cabut semua, ganti link ini') +
+              '</option></select></div>' +
+          '<div class="field"><label for="kerja-magic-wa-mode">' +
+            U.escapeHtml(en ? 'When a WhatsApp button is clicked' : 'Saat tombol WhatsApp diklik') +
+            '</label><select id="kerja-magic-wa-mode">' +
+              '<option value="auto"' + (waMode === 'auto' ? ' selected' : '') + '>' +
+                U.escapeHtml(en ? 'Create link automatically (default)' : 'Buat link otomatis (bawaan)') + '</option>' +
+              '<option value="manual"' + (waMode === 'manual' ? ' selected' : '') + '>' +
+                U.escapeHtml(en ? 'Use the active manual link only' : 'Pakai link manual aktif saja') +
+              '</option></select></div>' +
+        '</div>' +
+        '<div class="kerja-links">' +
+          '<button type="button" class="btn btn-sm btn-primary" id="btn-kerja-create-magic"' +
+            (proj.is_portal_active === false ? ' disabled title="' + U.escapeHtml(
+              en ? 'Client portal is inactive.' : 'Portal klien nonaktif.') + '"' : '') + '>' +
+            U.escapeHtml(en ? 'Create Approval Link' : 'Buat Link Persetujuan') + '</button>' +
+          (sessValid
+            ? '<button type="button" class="btn btn-sm" data-copy-url="' +
+                U.escapeHtml(sess.url) + '" data-copy-lbl="' +
+                U.escapeHtml(t('dev.magic_link_lbl', 'Magic Link Portal')) + '">' +
+                U.escapeHtml(en ? 'Copy Link' : 'Salin Link') + '</button>'
+            : '<button type="button" class="btn btn-sm" disabled>' +
+                U.escapeHtml(en ? 'Copy Link' : 'Salin Link') + '</button>') +
+          '<button type="button" class="btn btn-sm btn-danger" id="btn-kerja-revoke-magic"' +
+            (st.magic_link_active ? '' : ' disabled') + '>' +
+            U.escapeHtml(en ? 'Revoke Link' : 'Cabut Link') + '</button>' +
+        '</div>' +
+        '<p class="hint kerja-muted">' + U.escapeHtml(en
+          ? 'Revoking stops every sent approval link immediately (undo is offered); the client PIN still works.'
+          : 'Mencabut langsung menghentikan semua link persetujuan yang sudah terkirim (ada tombol Urungkan); PIN klien tetap berlaku.') + '</p>') +
+      sub('PIN Portal Klien', 'Client Portal PIN',
+        '<p class="hint"><span class="badge ' +
+          (proj.has_access_pin ? 'badge-ok' : 'badge-warn') + '">' +
+          U.escapeHtml(proj.has_access_pin
+            ? (en ? 'PIN active' : 'PIN Aktif')
+            : (en ? 'PIN not set' : 'PIN Belum Diatur')) + '</span></p>' +
+        '<div class="field"><label for="kerja-generated-pin">' +
+          U.escapeHtml(en ? 'New PIN (shown this session only)' : 'PIN baru (tampil di sesi ini saja)') +
+          '</label><input type="text" id="kerja-generated-pin" class="tabular-nums" readonly value="' +
+          U.escapeHtml(pinVal) + '" placeholder="' +
+          U.escapeHtml(en ? 'Reset the PIN to see the new one here' : 'Reset PIN untuk melihat PIN baru di sini') +
+          '"></div>' +
+        '<div class="kerja-dec-form" style="margin-top:10px;">' +
+          '<div class="field"><label for="kerja-client-pin">' +
+            U.escapeHtml(en ? 'Set manual PIN (min. 6 characters)' : 'Atur PIN manual (min. 6 karakter)') +
+            '</label><input type="password" id="kerja-client-pin" autocomplete="new-password" ' +
+            'placeholder="' + U.escapeHtml(en ? 'Type the new PIN' : 'Ketik PIN baru') + '"></div>' +
+        '</div>' +
+        '<div class="kerja-links">' +
+          '<button type="button" class="btn btn-sm" id="btn-kerja-reset-pin-random">' +
+            U.escapeHtml(en ? 'Reset Random PIN' : 'Reset PIN Acak') + '</button>' +
+          '<button type="button" class="btn btn-sm" id="btn-kerja-set-pin-manual">' +
+            U.escapeHtml(en ? 'Set Manual PIN' : 'Atur PIN Manual') + '</button>' +
+          (pinVal
+            ? '<button type="button" class="btn btn-sm" data-copy-url="' +
+                U.escapeHtml(pinVal) + '" data-copy-lbl="' +
+                U.escapeHtml(en ? 'Client PIN' : 'PIN Klien') + '">' +
+                U.escapeHtml(en ? 'Copy PIN' : 'Salin PIN') + '</button>'
+            : '') +
+          '<button type="button" class="btn btn-sm btn-primary" id="btn-kerja-send-pin-wa"' +
+            ((pinVal && portalUrl && hasWa) ? '' : ' disabled title="' + U.escapeHtml(
+              !pinVal ? (en ? 'Reset the PIN first so the new PIN can be previewed.'
+                            : 'Reset PIN dulu supaya PIN baru bisa dipratinjau.')
+                      : t('wa.no_number', 'Nomor WhatsApp klien belum ada/tidak valid.')) + '"') + '>' +
+            U.escapeHtml(en ? 'Send PIN via WhatsApp' : 'Kirim PIN via WA') + '</button>' +
+        '</div>' +
+        '<p class="hint kerja-muted">' + U.escapeHtml(en
+          ? 'Resetting asks for confirmation first and the old PIN stops working. The WhatsApp message (portal link + new PIN) is previewed exactly before WhatsApp opens.'
+          : 'Reset meminta konfirmasi dulu dan PIN lama langsung tidak berlaku. Pesan WA (link portal + PIN baru) dipratinjau persis sebelum WhatsApp dibuka.') + '</p>') +
+      sub('Pesan Persetujuan via WhatsApp', 'Approval Messages via WhatsApp',
+        '<div class="kerja-links">' + waBtns.proposal + waBtns.project + '</div>' +
+        '<p class="hint kerja-muted">' + U.escapeHtml(en
+          ? 'Proposal, data/materials, progress, and completion/final payment. Each button opens WhatsApp with the approval link ready — check it, then send manually.'
+          : 'Proposal, data/materi, progres, dan selesai/pelunasan. Tiap tombol membuka WhatsApp dengan link persetujuan siap — periksa, lalu kirim manual.') + '</p>') +
+      sub('Folder Final (Drive)', 'Final Folder (Drive)',
+        (folderUrl
+          ? '<div class="kerja-links">' +
+              '<a class="btn btn-sm" href="' + U.escapeHtml(folderUrl) +
+                '" target="_blank" rel="noopener noreferrer">' +
+                U.escapeHtml(t('dev.handover_open_folder', 'Buka Folder Final')) + '</a>' +
+              '<button type="button" class="btn btn-sm" data-copy-url="' +
+                U.escapeHtml(folderUrl) + '" data-copy-lbl="' +
+                U.escapeHtml(t('dev.handover_folder_lbl', 'Folder dokumen final')) + '">' +
+                U.escapeHtml(t('dev.handover_copy_folder', 'Salin Link Folder')) + '</button>' +
+              '<button type="button" class="btn btn-sm btn-primary" data-handover-wa="1">' +
+                U.escapeHtml(t('dev.handover_wa', 'Kirim WA Folder + Portal')) + '</button>' +
+            '</div>' +
+            '<p class="hint kerja-muted">' + U.escapeHtml(manualNote) + '</p>'
+          : '<div class="kerja-links">' +
+              '<button type="button" class="btn btn-sm" disabled>' +
+                U.escapeHtml(t('dev.handover_open_folder', 'Buka Folder Final')) + '</button>' +
+              '<button type="button" class="btn btn-sm" disabled>' +
+                U.escapeHtml(t('dev.handover_copy_folder', 'Salin Link Folder')) + '</button>' +
+              '<button type="button" class="btn btn-sm" disabled>' +
+                U.escapeHtml(t('dev.handover_wa', 'Kirim WA Folder + Portal')) + '</button>' +
+            '</div>' +
+            '<p class="hint kerja-muted">' + U.escapeHtml(en
+              ? 'The final package is not ready yet, so there is no folder link to send. Prepare it from the Documents section / Waiting on You once the checklist is safe.'
+              : 'Paket final belum siap, jadi belum ada link folder untuk dikirim. Siapkan dari bagian Dokumen / Menunggu Lo setelah checklist aman.') + '</p>')) +
+      '</section>';
+  }
+
+  // Pratinjau persis pesan portal/PIN sebelum wa.me dibuka (r176).
+  // Portal: tanpa PIN. PIN: hanya bila PIN baru ada di sesi ini.
+  function handleKerjaPortalWa(includePin) {
+    const proj = selectedDevProject();
+    if (!proj) return;
+    const en = isEn();
+    const ov = Api.HubState.adminOverview || {};
+    const rawWa = getResolvedProjectClientWa(proj, ov);
+    const portalUrl = (proj.access_token || proj.client_name)
+      ? buildClientPortalUrl(proj) : '';
+    const pinVal = includePin ? (sessionPlainPins[proj.project_id] || '') : '';
+    if (!portalUrl) {
+      U.showToast(en ? 'Portal link is not available yet.' : 'Link portal belum tersedia.');
+      return;
+    }
+    if (includePin && !pinVal) {
+      U.showToast(en ? 'Reset the PIN first so the new PIN can be previewed.'
+                     : 'Reset PIN dulu supaya PIN baru bisa dipratinjau.');
+      return;
+    }
+    if (!U.buildWaHref(rawWa, 'x')) {
+      U.showToast(t('wa.no_number', 'Nomor WhatsApp klien belum ada/tidak valid.'));
+      return;
+    }
+    const msg = buildClientAccessOneLiner(proj, portalUrl, pinVal);
+    const href = U.buildWaHref(rawWa, msg);
+    U.openConfirmModal({
+      title: includePin
+        ? (en ? 'Preview: Send PIN via WhatsApp' : 'Pratinjau: Kirim PIN via WA')
+        : (en ? 'Preview: Send Portal Link via WhatsApp' : 'Pratinjau: Kirim Link Portal via WA'),
+      desc: (en
+        ? 'This exact message will be prepared in WhatsApp. Nothing is sent automatically — check it there, then send manually.\n\n'
+        : 'Pesan persis ini yang disiapkan di WhatsApp. Tidak ada kiriman otomatis — periksa di sana, lalu kirim manual.\n\n') + msg,
+      okLabel: en ? 'Open WhatsApp (send manually)' : 'Buka WhatsApp (kirim manual)',
+      onConfirm: () => {
+        const win = window.open(href, '_blank', 'noopener');
+        if (!win) {
+          U.copyText(href, t('wa.magic_wa_link_lbl', 'Tautan WhatsApp'));
+          U.showToast(t('wa.magic_popup_blocked',
+            'Tab WhatsApp terblokir browser; tautan WhatsApp sudah disalin.'));
+        }
+      }
+    });
+  }
+
+  // Reset PIN bersama tab lama + tab Kerja (r176): konfirmasi dulu,
+  // PIN baru tampil di sesi ini, kedua tampilan disegarkan.
+  function handleResetClientPin(btn, pid, customPin, clearInputEl) {
+    const en = isEn();
+    if (!pid) { U.showToast(en ? 'Select a project first.' : 'Pilih proyek terlebih dahulu.'); return; }
+    U.openConfirmModal({
+      title: (en ? 'Reset Portal PIN for ' : 'Reset PIN Portal Proyek ') + pid,
+      desc: customPin
+        ? (en ? 'The portal PIN will be replaced with the PIN you entered. The client must use the new PIN; the old PIN stops working.'
+              : 'PIN portal proyek ini akan diganti dengan PIN baru yang Anda masukkan. Klien harus memasukkan PIN baru tersebut; PIN lama tidak lagi berlaku.')
+        : (en ? 'The system will create a new random PIN shown only in this session. The old PIN stops working.'
+              : 'Sistem akan membuat PIN acak baru yang hanya ditampilkan di sesi ini. PIN lama tidak lagi berlaku.'),
+      okLabel: en ? 'Reset Client PIN' : 'Reset PIN Klien',
+      danger: true,
+      onConfirm: async () => {
+        await U.withButtonLock(btn, en ? 'Resetting...' : 'Mereset...', async () => {
+          try {
+            const payload = { adminToken: Api.getAdminToken(), projectId: pid };
+            if (customPin) payload.newPin = customPin;
+            const res = await Api.apiCall('adminResetClientPin', payload, 'POST');
+            if (checkAuthExpiredResponse(res)) return;
+            if (res && res.ok) {
+              if (clearInputEl) clearInputEl.value = '';
+              const kerjaPinEl = document.getElementById('kerja-client-pin');
+              if (kerjaPinEl) kerjaPinEl.value = '';
+              if (res.generated_client_pin) setSessionPin(pid, res.generated_client_pin);
+              await loadAdminOverview({ preserveForms: true });
+              populateAdminProjectForm(pid);
+              showGeneratedClientPin(res.generated_client_pin || '', pid);
+              renderDevKerja();
+              U.showToast(en
+                ? 'New client PIN created. Copy it and send it to the client (preview available in Send to Client).'
+                : 'PIN klien baru berhasil dibuat. Segera salin dan kirim ke klien (pratinjau ada di Kirim ke Klien).');
+            } else {
+              U.showToast((res && res.error) ? res.error
+                : (en ? 'Failed to reset the client PIN.' : 'Gagal mereset PIN klien.'));
+            }
+          } catch (err) {
+            U.showToast((en ? 'Connection issue: ' : 'Kendala koneksi: ') + err.message);
+          }
+        });
       }
     });
   }
@@ -3326,6 +3772,14 @@
     const keep = {};
     ['kerja-dec-date', 'kerja-dec-request', 'kerja-dec-requester', 'kerja-dec-decision', 'kerja-dec-reason', 'kerja-warranty-end', 'kerja-domain-end', 'kerja-hosting-end', 'kerja-override-reason']
       .forEach(id => { const el = document.getElementById(id); if (el) keep[id] = el.value; });
+    // Kontrol Kirim ke Klien dipertahankan hanya untuk proyek yang
+    // sama, supaya pilihan durasi/halaman/PIN manual tidak hilang
+    // saat auto-sync me-render ulang dan tidak bocor antarproyek.
+    if (proj && kerjaSendLastPid === proj.project_id) {
+      ['kerja-magic-page', 'kerja-magic-validity', 'kerja-magic-mode', 'kerja-magic-wa-mode', 'kerja-client-pin']
+        .forEach(id => { const el = document.getElementById(id); if (el) keep[id] = el.value; });
+    }
+    if (proj) kerjaSendLastPid = proj.project_id;
     const keepNa = {};
     ['kerja-warranty-na', 'kerja-domain-na', 'kerja-hosting-na']
       .forEach(id => { const el = document.getElementById(id); if (el) keepNa[id] = el.checked; });
@@ -3466,9 +3920,17 @@
       summary: en ? 'Progress Summary' : 'Ringkasan Progres',
       onesheet: en ? 'One-Page Project Summary' : 'Ringkasan Proyek Satu Halaman',
       uat: en ? 'UAT Sign-off' : 'Persetujuan UAT' };
+    const kerjaDocDefs = devDocDefs(proj);
     const docRows = q.documents.map(row => {
       const doc = row.document;
       const safeUrl = doc ? U.sanitizeHttpUrl(doc.drive_url || '') : '';
+      const docDef = kerjaDocDefs.find(d => d.kind === row.kind) || null;
+      const docWaDis = (!safeUrl || (docDef && docDef.disabled))
+        ? ' disabled title="' + U.escapeHtml((docDef && docDef.disabled) ||
+            t('dev.doc_need_pdf', 'Buat PDF ke Drive dulu sebelum kirim WA.')) + '"'
+        : ' title="' + U.escapeHtml(en
+            ? 'Opens WhatsApp with the document + approval link — check, then send manually.'
+            : 'Membuka WhatsApp berisi dokumen + link persetujuan — periksa, lalu kirim manual.') + '"';
       return '<li class="kerja-item"><span class="kerja-item-text">' +
         U.escapeHtml(docLabels[row.kind] || row.kind) +
         (doc ? ' <span class="badge badge-ok">v' + U.escapeHtml(doc.version) + '</span>' +
@@ -3480,7 +3942,14 @@
         '<button type="button" class="btn btn-sm' + (doc ? '' : ' btn-primary') + '" data-doc-revise="' + row.kind + '">' +
           U.escapeHtml(doc ? t('dev.doc_revise', 'Revisi Dokumen') : t('dev.doc_create', 'Buat Dokumen')) + '</button>' +
         (safeUrl ? '<a class="btn btn-sm" href="' + U.escapeHtml(safeUrl) + '" target="_blank" rel="noopener noreferrer">' +
-          U.escapeHtml(t('dev.doc_open_drive', 'Buka di Drive')) + '</a>' : '') +
+          U.escapeHtml(t('dev.doc_open_drive', 'Buka di Drive')) + '</a>' +
+          '<button type="button" class="btn btn-sm" data-copy-url="' + U.escapeHtml(safeUrl) +
+            '" data-copy-lbl="' + U.escapeHtml(t('dev.doc_copy_link', 'Salin Link Drive')) + '">' +
+            U.escapeHtml(en ? 'Copy Link' : 'Salin Link') + '</button>' : '') +
+        '<button type="button" class="btn btn-sm" data-doc-wa="' + row.kind + '"' + docWaDis + '>' +
+          U.escapeHtml(doc && doc.pending_resend
+            ? t('dev.doc_resend_wa', 'Konfirmasi Kirim Ulang')
+            : t('dev.doc_send_wa', 'Kirim WA')) + '</button>' +
         '</span></li>';
     }).join('');
 
@@ -3508,14 +3977,38 @@
               U.escapeHtml(row.invoice_doc ? (en ? 'Revise Invoice PDF' : 'Revisi PDF Invoice')
                 : (en ? 'Generate Invoice PDF' : 'Buat PDF Invoice')) + '</button>' +
             (invUrl ? '<a class="btn btn-sm" href="' + U.escapeHtml(invUrl) + '" target="_blank" rel="noopener noreferrer">' +
-              U.escapeHtml(en ? 'Open Invoice PDF' : 'Buka PDF Invoice') + '</a>' : '') +
+              U.escapeHtml(en ? 'Open Invoice PDF' : 'Buka PDF Invoice') + '</a>' +
+              '<button type="button" class="btn btn-sm" data-copy-url="' + U.escapeHtml(invUrl) +
+                '" data-copy-lbl="' + U.escapeHtml(en ? 'Invoice PDF link' : 'Link PDF Invoice') + '">' +
+                U.escapeHtml(en ? 'Copy Invoice Link' : 'Salin Link Invoice') + '</button>' : '') +
+            '<button type="button" class="btn btn-sm" data-doc-wa="invoice" data-doc-invoice="' +
+              U.escapeHtml(inv.invoice_no) + '"' +
+              (invUrl ? ' title="' + U.escapeHtml(en
+                  ? 'Opens WhatsApp with the invoice + approval link — check, then send manually.'
+                  : 'Membuka WhatsApp berisi invoice + link persetujuan — periksa, lalu kirim manual.') + '"'
+                : ' disabled title="' + U.escapeHtml(t('dev.doc_need_pdf', 'Buat PDF ke Drive dulu sebelum kirim WA.')) + '"') + '>' +
+              U.escapeHtml(row.invoice_doc && row.invoice_doc.pending_resend
+                ? t('dev.doc_resend_wa', 'Konfirmasi Kirim Ulang')
+                : (en ? 'Send Invoice via WhatsApp' : 'Kirim WA Invoice')) + '</button>' +
             (st === 'PAID'
               ? '<button type="button" class="btn btn-sm' + (row.kwitansi_doc ? '' : ' btn-primary') +
                   '" data-doc-revise="kwitansi" data-doc-invoice="' + U.escapeHtml(inv.invoice_no) + '">' +
                   U.escapeHtml(row.kwitansi_doc ? (en ? 'Revise Receipt' : 'Revisi Kwitansi')
                     : (en ? 'Generate Receipt' : 'Buat Kwitansi')) + '</button>' +
                 (kwUrl ? '<a class="btn btn-sm" href="' + U.escapeHtml(kwUrl) + '" target="_blank" rel="noopener noreferrer">' +
-                  U.escapeHtml(en ? 'Open Receipt' : 'Buka Kwitansi') + '</a>' : '')
+                  U.escapeHtml(en ? 'Open Receipt' : 'Buka Kwitansi') + '</a>' +
+                  '<button type="button" class="btn btn-sm" data-copy-url="' + U.escapeHtml(kwUrl) +
+                    '" data-copy-lbl="' + U.escapeHtml(en ? 'Receipt link' : 'Link Kwitansi') + '">' +
+                    U.escapeHtml(en ? 'Copy Receipt Link' : 'Salin Link Kwitansi') + '</button>' : '') +
+                '<button type="button" class="btn btn-sm" data-doc-wa="kwitansi" data-doc-invoice="' +
+                  U.escapeHtml(inv.invoice_no) + '"' +
+                  (kwUrl ? ' title="' + U.escapeHtml(en
+                      ? 'Opens WhatsApp with the receipt + approval link — check, then send manually.'
+                      : 'Membuka WhatsApp berisi kwitansi + link persetujuan — periksa, lalu kirim manual.') + '"'
+                    : ' disabled title="' + U.escapeHtml(t('dev.doc_need_pdf', 'Buat PDF ke Drive dulu sebelum kirim WA.')) + '"') + '>' +
+                  U.escapeHtml(row.kwitansi_doc && row.kwitansi_doc.pending_resend
+                    ? t('dev.doc_resend_wa', 'Konfirmasi Kirim Ulang')
+                    : (en ? 'Send Receipt via WhatsApp' : 'Kirim WA Kwitansi')) + '</button>'
               : '') +
             '</span></li>';
         }).join('')
@@ -3633,6 +4126,7 @@
         U.escapeHtml(en ? 'Waiting on Client' : 'Menunggu Klien') +
         ' <span class="badge badge-neutral">' + q.client_count + '</span></h2>' +
         clientList + '</section>' +
+      kerjaSendSectionHtml(proj) +
       kerjaPhase5SectionHtml(proj) +
       '<section class="kerja-section"><h2 class="kerja-h2">' +
         U.escapeHtml(en ? 'Stages & Work Links' : 'Tahapan & Tautan Kerja') + '</h2>' +
@@ -6264,16 +6758,27 @@
         }
         return;
       }
-      if (e.target && e.target.id === 'adm-magic-validity') {
-        const pid = (document.getElementById('adm-project-select') || {}).value || '';
+      if (e.target && (e.target.id === 'adm-magic-validity' ||
+          e.target.id === 'kerja-magic-validity')) {
+        const projV = selectedDevProject();
+        const pid = projV ? projV.project_id
+          : ((document.getElementById('adm-project-select') || {}).value || '');
         setMagicValidity(pid, e.target.value);
+        ['adm-magic-validity', 'kerja-magic-validity'].forEach(id => {
+          const el = document.getElementById(id);
+          if (el && el !== e.target) el.value = e.target.value;
+        });
       }
-      if (e.target && e.target.id === 'adm-magic-wa-mode') {
-        const pid = (document.getElementById('adm-project-select') || {}).value || '';
+      if (e.target && (e.target.id === 'adm-magic-wa-mode' ||
+          e.target.id === 'kerja-magic-wa-mode')) {
+        const projM = selectedDevProject();
+        const pid = projM ? projM.project_id
+          : ((document.getElementById('adm-project-select') || {}).value || '');
         setMagicWaMode(pid, e.target.value);
         const ov = Api.HubState.adminOverview || {};
         const proj = (ov.projects || []).find(x => x.project_id === pid);
         if (proj) renderProjectWaActions(proj);
+        renderDevKerja();
       }
     });
 
@@ -6327,6 +6832,30 @@
           isEn() ? 'Holiday mode saved.' : 'Mode libur tersimpan.');
         return;
       }
+      const kerjaNotifTriggersBtn = e.target.closest('#btn-kerja-notif-triggers');
+      if (kerjaNotifTriggersBtn) {
+        handleKerjaPhase5Action(kerjaNotifTriggersBtn,
+          'adminInstallNotificationTriggers', {},
+          isEn() ? 'Summary email schedule active (08:00 & 17:00 WIB, developer email only).'
+                 : 'Jadwal email rangkuman aktif (08.00 & 17.00 WIB, hanya email developer).');
+        return;
+      }
+      const kerjaNotifSummaryBtn = e.target.closest('#btn-kerja-notif-summary-now');
+      if (kerjaNotifSummaryBtn) {
+        U.openConfirmModal({
+          title: isEn() ? 'Email the summary to the developer now?'
+                        : 'Kirim rangkuman ke email developer sekarang?',
+          desc: isEn()
+            ? 'One structured summary email (waiting queue, renewal reminders, unread notifications) to the developer address only. Nothing is sent to any client.'
+            : 'Satu email rangkuman terstruktur (antrean menunggu, pengingat perpanjangan, notifikasi belum dibaca) hanya ke alamat developer. Tidak ada kiriman ke klien mana pun.',
+          okLabel: isEn() ? 'Send to My Email' : 'Kirim ke Email Saya',
+          onConfirm: () => handleKerjaPhase5Action(kerjaNotifSummaryBtn,
+            'adminSendDeveloperSummaryEmail', { period: 'morning' },
+            isEn() ? 'Summary emailed to the developer address.'
+                   : 'Rangkuman terkirim ke email developer.')
+        });
+        return;
+      }
       const kerjaRenewalBtn = e.target.closest('#btn-kerja-renewal-save');
       if (kerjaRenewalBtn) { handleKerjaRenewalSave(kerjaRenewalBtn); return; }
       const kerjaAdvanceBtn = e.target.closest('#btn-kerja-stage-advance');
@@ -6377,10 +6906,34 @@
         if (sess && sess.url) U.copyText(sess.url, t('dev.magic_link_lbl', 'Magic Link Portal'));
         return;
       }
-      const createMagicBtn = e.target.closest('#btn-create-magic-link');
+      const createMagicBtn = e.target.closest('#btn-create-magic-link, #btn-kerja-create-magic');
       if (createMagicBtn) { handleCreateMagicLink(createMagicBtn); return; }
-      const revokeMagicBtn = e.target.closest('#btn-revoke-magic-link');
+      const revokeMagicBtn = e.target.closest('#btn-revoke-magic-link, #btn-kerja-revoke-magic');
       if (revokeMagicBtn) { handleRevokeMagicLink(revokeMagicBtn); return; }
+      if (e.target.closest('#btn-kerja-send-portal-wa')) { handleKerjaPortalWa(false); return; }
+      if (e.target.closest('#btn-kerja-send-pin-wa')) { handleKerjaPortalWa(true); return; }
+      const kerjaResetPinBtn = e.target.closest('#btn-kerja-reset-pin-random');
+      if (kerjaResetPinBtn) {
+        const projPin = selectedDevProject();
+        handleResetClientPin(kerjaResetPinBtn, projPin && projPin.project_id, '', null);
+        return;
+      }
+      const kerjaSetPinBtn = e.target.closest('#btn-kerja-set-pin-manual');
+      if (kerjaSetPinBtn) {
+        const projPin2 = selectedDevProject();
+        const pinInput = document.getElementById('kerja-client-pin');
+        const manualPin = pinInput ? pinInput.value.trim() : '';
+        if (!manualPin || manualPin.length < 6) {
+          const msgPin = isEn() ? 'Client portal PIN must be at least 6 characters.'
+            : 'PIN portal klien minimal 6 karakter.';
+          if (pinInput) { U.setFieldError(pinInput, msgPin); pinInput.focus(); }
+          U.showToast(msgPin);
+          return;
+        }
+        handleResetClientPin(kerjaSetPinBtn, projPin2 && projPin2.project_id,
+          manualPin, pinInput);
+        return;
+      }
       const docPreviewBtn = e.target.closest('[data-doc-preview]');
       if (docPreviewBtn) { handleDevDocPreview(docPreviewBtn); return; }
       const docReviseBtn = e.target.closest('[data-doc-revise]');
@@ -7778,36 +8331,7 @@
           customPinInput.focus();
           return;
         }
-        U.openConfirmModal({
-          title: 'Reset PIN Portal Proyek ' + pid,
-          desc: customPin
-            ? 'PIN portal proyek ini akan diganti dengan PIN baru yang Anda masukkan. Klien harus memasukkan PIN baru tersebut.'
-            : 'Sistem akan membuat PIN acak baru yang hanya ditampilkan satu kali. PIN lama tidak lagi berlaku.',
-          okLabel: 'Reset PIN Klien',
-          danger: true,
-          onConfirm: async () => {
-            await U.withButtonLock(resetClientPinBtn, 'Mereset...', async () => {
-              try {
-                const payload = { adminToken: Api.getAdminToken(), projectId: pid };
-                if (customPin) payload.newPin = customPin;
-                const res = await Api.apiCall('adminResetClientPin', payload, 'POST');
-                if (checkAuthExpiredResponse(res)) return;
-                if (res && res.ok) {
-                  if (customPinInput) customPinInput.value = '';
-                  if (res.generated_client_pin) setSessionPin(pid, res.generated_client_pin);
-                  await loadAdminOverview({ preserveForms: true });
-                  populateAdminProjectForm(pid);
-                  showGeneratedClientPin(res.generated_client_pin || '', pid);
-                  U.showToast('PIN klien baru berhasil dibuat. Segera salin dan kirim ke klien.');
-                } else {
-                  U.showToast((res && res.error) ? res.error : 'Gagal mereset PIN klien.');
-                }
-              } catch (err) {
-                U.showToast('Kendala koneksi: ' + err.message);
-              }
-            });
-          }
-        });
+        handleResetClientPin(resetClientPinBtn, pid, customPin, customPinInput);
       });
     }
 

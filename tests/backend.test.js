@@ -203,6 +203,7 @@ const scriptProps = {};
 const scriptCache = {};
 const lockState = { held: false, acquisitions: 0, releases: 0 };
 const sentEmails = [];
+const scriptTriggers = [];
 const sentTelegram = [];
 const logs = [];
 
@@ -280,7 +281,27 @@ const ctx = {
     Access: { ANYONE_WITH_LINK: 'ANYONE', PRIVATE: 'PRIVATE' },
     Permission: { VIEW: 'VIEW', NONE: 'NONE' }
   },
-  ScriptApp: { getOAuthToken: () => 'mock-oauth-token' },
+  ScriptApp: {
+    getOAuthToken: () => 'mock-oauth-token',
+    getProjectTriggers: () => scriptTriggers.slice(),
+    deleteTrigger: (tr) => {
+      const i = scriptTriggers.indexOf(tr);
+      if (i >= 0) scriptTriggers.splice(i, 1);
+    },
+    newTrigger: (handler) => {
+      const builder = {
+        forSpreadsheet: () => builder, onEdit: () => builder,
+        timeBased: () => builder, everyDays: () => builder,
+        atHour: () => builder, nearMinute: () => builder,
+        create: () => {
+          const tr = { getHandlerFunction: () => handler };
+          scriptTriggers.push(tr);
+          return tr;
+        }
+      };
+      return builder;
+    }
+  },
   UrlFetchApp: {
     fetch: (url, opts) => {
       const driveUp = String(url).match(/upload\/drive\/v3\/files\/([^?]+)/);
@@ -4038,7 +4059,7 @@ test('95. QA-06 Stage 0 attachment cache prevents cross-caller file hijacking on
   // invite session + PINV2 storage. Brief forwarding asserted above stays.
   const sha = (x) => crypto.createHash('sha256').update(String(x), 'utf8').digest('hex');
   assert(backendGs.includes('const DEFAULT_CLIENT_SESSION_MAX_HOURS = 12'), 'session hours default 12, editable in settings');
-  assert(backendGs.includes("const BACKEND_REVISION = '2026-12-20-r132'"));
+  assert(backendGs.includes("const BACKEND_REVISION = '2026-12-20-r133'"));
   const devWsSrc = fs.readFileSync(path.join(ROOT, 'assets/js/dev-workspace.js'), 'utf8');
   const clientPortalSrc = fs.readFileSync(path.join(ROOT, 'assets/js/client-portal.js'), 'utf8');
   assert(devWsSrc.includes('Serahkan Semua Dokumen') || devWsSrc.includes('dev.handover_btn'), 'handover dev button wired');
@@ -5400,7 +5421,7 @@ test('95. QA-06 Stage 0 attachment cache prevents cross-caller file hijacking on
     assert(idxKerja.includes('id="btn-return-kerja"'), 'tombol kembali dari panik ada');
     assert(idxKerja.includes('data-dev-tab="dev-leads"') && idxKerja.includes('data-dev-tab="dev-settings"'),
       'tab lama tidak dihapus');
-    assert(idxKerja.includes('20261220r175'), 'aset r175');
+    assert(idxKerja.includes('20261220r176'), 'aset r176');
     const devKerjaSrc = fs.readFileSync(path.join(ROOT, 'assets/js/dev-workspace.js'), 'utf8');
     assert(devKerjaSrc.includes('Menunggu Lo') && devKerjaSrc.includes('Menunggu Klien'), 'urutan antrean Kerja');
     assert(devKerjaSrc.includes('data-doc-invoice'), 'tombol PDF per invoice termin');
@@ -6377,7 +6398,7 @@ test('95. QA-06 Stage 0 attachment cache prevents cross-caller file hijacking on
 
     // Statis UI fase 3.
     const idx3 = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
-    assert(idx3.includes('20261220r175'), 'aset r175');
+    assert(idx3.includes('20261220r176'), 'aset r176');
     const dev3 = fs.readFileSync(path.join(ROOT, 'assets/js/dev-workspace.js'), 'utf8');
     ['btn-kerja-stage-advance', 'btn-kerja-stage-override', 'btn-kerja-stage-back',
      'kerja-override-reason', 'kerja-domain-end', 'kerja-hosting-end',
@@ -7084,7 +7105,7 @@ test('95. QA-06 Stage 0 attachment cache prevents cross-caller file hijacking on
     const html5 = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
     ['page-dokumen', 'page-bantuan', 'portal-home-wrap',
      'portal-holiday-banner', 'adm-new-project-language', 'conv-lead-language',
-     '20261220r175'].forEach(needle =>
+     '20261220r176'].forEach(needle =>
       assert(html5.includes(needle), 'html phase5: ' + needle));
     const dev5b = fs.readFileSync(path.join(ROOT, 'assets/js/dev-workspace.js'), 'utf8');
     ['kerjaPhase5SectionHtml', 'adminSetHolidayMode', 'adminSetProjectLanguage',
@@ -7094,6 +7115,156 @@ test('95. QA-06 Stage 0 attachment cache prevents cross-caller file hijacking on
     const css5 = fs.readFileSync(path.join(ROOT, 'assets/styles.css'), 'utf8');
     assert(css5.includes('.portal-journey-item.is-locked') &&
       css5.includes('@media (max-width: 520px)'), 'portal css mobile');
+    passed += 1;
+  }
+
+
+  {
+    // Kirim ke Klien di tab Kerja (r176): opsi kirim yang dulu
+    // terkubur di tab lama kini satu seksi; tidak ada kiriman WA
+    // otomatis, portal/PIN lewat pratinjau pesan persis.
+    const dev6 = fs.readFileSync(path.join(ROOT, 'assets/js/dev-workspace.js'), 'utf8');
+    const html6 = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+    const css6 = fs.readFileSync(path.join(ROOT, 'assets/styles.css'), 'utf8');
+    const sw6 = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
+    // Seksi + urutan: sesudah Menunggu Klien, sebelum fase 5.
+    assert(dev6.includes('function kerjaSendSectionHtml(proj)'), 'kerja send section');
+    const wrap6 = dev6.slice(dev6.indexOf("clientList + '</section>'"));
+    assert(wrap6.indexOf('kerjaSendSectionHtml(proj)') >= 0 &&
+      wrap6.indexOf('kerjaSendSectionHtml(proj)') < wrap6.indexOf('kerjaPhase5SectionHtml(proj)'),
+      'send section after Menunggu Klien, before phase5');
+    // Portal: salin + WA pratinjau; PIN: status/reset acak/manual/WA.
+    ['kerja-portal-link', 'btn-kerja-send-portal-wa', 'handleKerjaPortalWa(false)',
+     'btn-kerja-send-pin-wa', 'handleKerjaPortalWa(true)',
+     'btn-kerja-reset-pin-random', 'btn-kerja-set-pin-manual',
+     'kerja-client-pin', 'kerja-generated-pin', 'handleResetClientPin',
+     "'adminResetClientPin'"].forEach(needle =>
+      assert(dev6.includes(needle), 'kerja send portal/pin: ' + needle));
+    // Pratinjau persis sebelum wa.me dibuka; tidak auto-send.
+    const portalWa6 = dev6.slice(dev6.indexOf('function handleKerjaPortalWa'),
+      dev6.indexOf('function handleResetClientPin'));
+    assert(portalWa6.includes('U.openConfirmModal') &&
+      portalWa6.indexOf('U.openConfirmModal') < portalWa6.indexOf('window.open(href'),
+      'preview modal before wa.me opens');
+    assert(portalWa6.includes('buildClientAccessOneLiner(proj, portalUrl, pinVal)'),
+      'exact message previewed');
+    assert(portalWa6.includes("sessionPlainPins[proj.project_id]"),
+      'PIN WA only from session PIN');
+    // Magic/approval: halaman+durasi+mode+wa-mode, buat/salin/cabut
+    // memakai API lama; handler Kerja membaca proyek terpilih.
+    ['kerja-magic-page', 'kerja-magic-validity', 'kerja-magic-mode',
+     'kerja-magic-wa-mode', 'btn-kerja-create-magic', 'btn-kerja-revoke-magic',
+     "'adminGenerateMagicLink'", "'adminRevokeMagicLink'",
+     "'adminRestoreMagicLink'", 'sessionMagicLinks',
+     "btn.id === 'btn-kerja-create-magic'",
+     "btn.id === 'btn-kerja-revoke-magic'"].forEach(needle =>
+      assert(dev6.includes(needle), 'kerja send magic: ' + needle));
+    // Template WA persetujuan memakai builder yang sama dgn tab lama.
+    assert(dev6.includes('function projectWaButtonsHtml(proj, includeEvent)'),
+      'shared WA buttons builder');
+    assert(dev6.includes('projectWaButtonsHtml(proj, false)'),
+      'kerja WA buttons without event');
+    assert(dev6.includes('projectWaButtonsHtml(proj, true)'),
+      'old tab WA buttons keep event');
+    ["waBtnFor('proposal_ready'", "waBtnFor('data_needed'",
+     "waBtnFor('progress_milestone'", "waBtnFor('completion'"].forEach(needle =>
+      assert(dev6.includes(needle), 'approval WA template: ' + needle));
+    // Folder final: buka/salin/WA, mati jujur bila paket belum siap.
+    assert(dev6.includes('data-handover-wa="1"') &&
+      dev6.includes('Paket final belum siap'), 'final folder honest disabled');
+    assert(dev6.includes('periksa, lalu kirim manual') ||
+      dev6.includes('periksa pesan di WhatsApp, lalu kirim manual'),
+      'manual-send note');
+    // Dokumen + invoice per termin: Kirim WA + Salin Link.
+    assert(dev6.includes("data-doc-wa=\"' + row.kind"), 'doc rows WA button');
+    assert(dev6.includes('data-doc-wa="invoice" data-doc-invoice='),
+      'invoice rows WA button with invoice no');
+    assert(dev6.includes('data-doc-wa="kwitansi" data-doc-invoice='),
+      'kwitansi rows WA button with invoice no');
+    assert(dev6.includes('Salin Link Invoice') && dev6.includes('Salin Link Kwitansi'),
+      'invoice/kwitansi copy link');
+    assert(dev6.includes('kerjaDocDefFromButton(btn, \'data-doc-wa\')'),
+      'doc WA handler resolves invoice def');
+    // ID kontrol Kerja tidak bentrok dengan tab lama di index.html.
+    ['kerja-portal-link', 'kerja-magic-page', 'kerja-magic-validity',
+     'kerja-client-pin', 'btn-kerja-create-magic', 'btn-kerja-revoke-magic',
+     'btn-kerja-send-portal-wa', 'btn-kerja-send-pin-wa'].forEach(id => {
+      assert(!html6.includes('id="' + id + '"'), 'no duplicate id in index: ' + id);
+      assert(dev6.split('id="' + id + '"').length === 2,
+        'kerja id defined once: ' + id);
+    });
+    // Versi aset r176 + CSS pratinjau/blok kirim.
+    assert(html6.includes('20261220r176') && !html6.includes('20261220r175'),
+      'index r176');
+    assert(sw6.includes('20261220r176') && !sw6.includes('20261220r175'), 'sw r176');
+    assert(css6.includes('.kerja-send-block') &&
+      css6.includes('#confirm-modal-desc { white-space: pre-wrap'),
+      'send css + preview pre-wrap');
+    passed += 1;
+  }
+
+
+  {
+    // Notifikasi developer email + popup/badge (r176/r133, keputusan
+    // Sigit 18:50 WIB): tanpa WA otomatis, email hanya ke developer.
+    const backend6 = fs.readFileSync(path.join(ROOT, 'backend/agency-hub-backend.gs'), 'utf8');
+    assert(backend6.includes("BACKEND_REVISION = '2026-12-20-r133'"), 'backend r133');
+    ['sendDeveloperNotificationEmail_', 'sendDeveloperSummaryEmail_',
+     'sendDeveloperMorningSummaryEmail', 'sendDeveloperEveningSummaryEmail',
+     'installDeveloperNotificationTriggers', 'developer_email_and_in_app',
+     'ALREADY_SENT_TODAY', 'renewal_emailed', 'HELD_HOLIDAY',
+     'VIA_SUBMISSION_EMAIL'].forEach(needle =>
+      assert(backend6.includes(needle), 'backend notif email: ' + needle));
+    assert(!backend6.includes('existing_whatsapp_reporting'),
+      'no WA auto delivery in backend');
+    // Email pembayaran cair fase 5 terkirim ke developer saja.
+    const payMail6 = sentEmails.filter(e =>
+      String(e.subject || '').includes('Pembayaran cair'));
+    assert(payMail6.length >= 1, 'payment developer email sent');
+    assert(payMail6.every(e => !String(e.to || '').includes('example.id')),
+      'payment email never to client');
+    assert(payMail6.some(e => String(e.body || '').includes('tab=kerja') &&
+      String(e.body || '').includes('Langkah berikutnya')),
+      'payment email structured with next step + Kerja link');
+    // Rangkuman manual developer: terkirim + tercatat anti-dobel.
+    const mailBefore6 = sentEmails.length;
+    const sum6 = callPost({ action: 'adminSendDeveloperSummaryEmail',
+      adminToken, period: 'morning' });
+    assert.strictEqual(sum6.status, 'SENT', JSON.stringify(sum6).slice(0, 200));
+    assert(sentEmails.slice(mailBefore6).some(e =>
+      String(e.subject || '').includes('Rangkuman pagi') &&
+      String(e.body || '').includes('khusus developer')),
+      'summary email to developer');
+    // Pasang jadwal trigger pagi/sore + status di overview.
+    const trig6 = callPost({ action: 'adminInstallNotificationTriggers', adminToken });
+    assert.strictEqual(trig6.ok, true, JSON.stringify(trig6).slice(0, 200));
+    assert(trig6.triggers.installed, 'triggers installed');
+    const ov6 = callPost({ action: 'adminGetOverview', adminToken });
+    assert(ov6.developer_notification_triggers &&
+      ov6.developer_notification_triggers.installed,
+      'overview trigger status');
+    assert.strictEqual(ov6.notification_summary.delivery,
+      'developer_email_and_in_app', 'summary delivery email+in-app');
+    const payNotif6 = (ov6.developer_notifications || []).find(n =>
+      n.type === 'payment_received');
+    assert(payNotif6 && payNotif6.email_status === 'SENT',
+      'payment notification email_status SENT');
+    // Frontend: popup sekali per sesi + badge tab Kerja + tombol jadwal.
+    const dev6b = fs.readFileSync(path.join(ROOT, 'assets/js/dev-workspace.js'), 'utf8');
+    ['maybeShowDeveloperNotificationPopup', 'updateKerjaNotifBadge',
+     'dev-kerja-notif-badge', 'btn-kerja-notif-triggers',
+     'btn-kerja-notif-summary-now', 'adminInstallNotificationTriggers',
+     'adminSendDeveloperSummaryEmail', 'Tanpa WhatsApp otomatis',
+     'belum dibaca'].forEach(needle =>
+      assert(dev6b.includes(needle), 'frontend notif: ' + needle));
+    assert(!dev6b.includes('laporan WhatsApp'), 'no WA reporting text in UI');
+    const html6b = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+    assert(html6b.includes('id="dev-kerja-notif-badge"'), 'tab badge in index');
+    const api6 = fs.readFileSync(path.join(ROOT, 'assets/js/api.js'), 'utf8');
+    assert(api6.includes('developer_email_and_in_app') &&
+      api6.includes('MOCK_NO_EMAIL') &&
+      !api6.includes('existing_whatsapp_reporting'),
+      'mock parity email delivery, no real mail');
     passed += 1;
   }
 

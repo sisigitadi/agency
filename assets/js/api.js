@@ -1037,8 +1037,10 @@
       { lock_type: lockType, missing });
   }
 
-  /* Fase 5 mock paritas backend r132: bahasa per proyek, holiday,
-     log notifikasi developer, rangkuman pagi/sore, renewal. */
+  /* Fase 5 mock paritas backend r133: bahasa per proyek, holiday,
+     log notifikasi developer (email developer + popup/badge, tanpa
+     WA otomatis; mock tidak mengirim email sungguhan), rangkuman
+     pagi/sore, renewal. */
   function mockHolidayState(db) {
     let raw = {};
     try { raw = JSON.parse((db.settings && db.settings.HOLIDAY_MODE_JSON) || '{}'); } catch (e) { raw = {}; }
@@ -1056,6 +1058,8 @@
         read_at: '', ack_by: '' });
     const holiday = mockHolidayState(db);
     ev.held = Boolean(holiday.active && !holiday.urgent_immediate);
+    ev.delivery = 'developer_email_and_in_app';
+    ev.email_status = (extra && extra.email_status) || 'MOCK_NO_EMAIL';
     const list = mockNotifications(db);
     list.push(ev);
     db.settings.DEVELOPER_NOTIFICATIONS_JSON = JSON.stringify(list.slice(-100));
@@ -1087,7 +1091,7 @@
     summary.queue = queue;
     summary.renewal = U.evaluateRenewalReminders(projects);
     summary.holiday = mockHolidayState(db);
-    summary.delivery = 'existing_whatsapp_reporting';
+    summary.delivery = 'developer_email_and_in_app';
     return summary;
   }
 
@@ -2403,7 +2407,7 @@
         }
       }
       if (mode === 'SUBMIT' && (sigStoredInDrive || payload.signatureName)) {
-        mockRecordNotification(db, 'signature_received', proj, { page_key: pageKey });
+        mockRecordNotification(db, 'signature_received', proj, { page_key: pageKey, email_status: 'VIA_SUBMISSION_EMAIL' });
       }
       proj.updated_at = now;
       bumpMockSyncVersion(db, proj.project_id);
@@ -2995,6 +2999,13 @@
         leads: db.leads,
         projects: safeProjects,
         developer_notifications: mockNotifications(db).slice().reverse(),
+        developer_notification_triggers: {
+          installed: Boolean(db.settings.MOCK_NOTIF_TRIGGERS_INSTALLED),
+          handlers: db.settings.MOCK_NOTIF_TRIGGERS_INSTALLED
+            ? ['sendDeveloperMorningSummaryEmail', 'sendDeveloperEveningSummaryEmail'] : [],
+          morning_hour_wib: 8, evening_hour_wib: 17,
+          delivery: 'developer_email_and_in_app'
+        },
         holiday_mode: mockHolidayState(db),
         renewal_reminders: U.evaluateRenewalReminders(safeProjects),
         notification_summary: mockNotificationSummary(db, 'morning', ''),
@@ -4575,6 +4586,19 @@
       db.settings.DEVELOPER_NOTIFICATIONS_JSON = JSON.stringify(list.slice(-100));
       saveMockDb(db);
       return { ok: true, backend_version: C.APP_VERSION, notification: found };
+    }
+    if (action === 'adminInstallNotificationTriggers') {
+      db.settings.MOCK_NOTIF_TRIGGERS_INSTALLED = true;
+      saveMockDb(db);
+      return { ok: true, backend_version: C.APP_VERSION, status: 'INSTALLED',
+        triggers: { installed: true,
+          handlers: ['sendDeveloperMorningSummaryEmail', 'sendDeveloperEveningSummaryEmail'],
+          morning_hour_wib: 8, evening_hour_wib: 17,
+          delivery: 'developer_email_and_in_app' } };
+    }
+    if (action === 'adminSendDeveloperSummaryEmail') {
+      return { ok: true, backend_version: C.APP_VERSION,
+        status: 'MOCK_NO_EMAIL', fresh_renewal: 0 };
     }
     if (action === 'adminSetHolidayMode') {
       const until = String(payload.until || '').trim();
