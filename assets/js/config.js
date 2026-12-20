@@ -780,7 +780,7 @@ window.AgencyHubConfig = {
       "Template brand penyelenggara",
       "Sumber materi dari klien"
     ],
-    "routing_question": "Materi ini untuk sesi yang juga dibawakan Sigit?",
+    "routing_question": "Materi ini untuk sesi yang juga dibawakan tim kami?",
     "routing_options": [
       "Ya, add-on narasumber/pelatihan",
       "Tidak, materi mandiri"

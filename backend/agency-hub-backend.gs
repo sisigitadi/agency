@@ -5,7 +5,7 @@
  */
 
 const BACKEND_VERSION = '2.0.0';
-const BACKEND_REVISION = '2026-12-20-r133';
+const BACKEND_REVISION = '2026-12-20-r135';
 // Angka yang tampil ke klien (SLA, masa berlaku proposal, sesi portal,
 // ambang stale) TIDAK paten di kode: nilainya diatur pengembang di
 // Workspace Pengembang -> Pengaturan, tersimpan di sheet Settings, dan
@@ -2028,7 +2028,7 @@ const BLUEPRINT_CUSTOMIZATION_ = {
       "Template brand penyelenggara",
       "Sumber materi dari klien"
     ],
-    "routing_question": "Materi ini untuk sesi yang juga dibawakan Sigit?",
+    "routing_question": "Materi ini untuk sesi yang juga dibawakan tim kami?",
     "routing_options": [
       "Ya, add-on narasumber/pelatihan",
       "Tidak, materi mandiri"
@@ -4659,6 +4659,7 @@ function normalizeDecisionLog_(raw) {
       requester: sanitizeSingleLine_(d.requester || '', 120),
       decision: ['APPROVED', 'REJECTED', 'PENDING'].indexOf(decision) >= 0 ? decision : 'PENDING',
       reason: sanitizeSingleLine_(d.reason || '', 500),
+      page_key: sanitizeSingleLine_(d.page_key || '', 40),
       recorded_by: sanitizeSingleLine_(d.recorded_by || 'Sigit', 80),
       recorded_at: sanitizeSingleLine_(d.recorded_at || '', 40),
       updated_by: sanitizeSingleLine_(d.updated_by || '', 80),
@@ -7655,8 +7656,8 @@ function handleSaveSubmission_(body) {
   if (pageKey === 'proposal' && isProposalFinalizedOnServer_(preProject)) {
     return errOut_('VALIDATION', 'Proposal sudah disetujui dan dikirim final sehingga tidak dapat diisi atau diubah kembali. Hubungi pengembang bila perlu revisi.');
   }
-  if (SIGN_OFF_PAGES.indexOf(pageKey) !== -1 && String(existingRev.status || '').toUpperCase() === 'APPROVED') {
-    return errOut_('VALIDATION', 'Dokumen ini sudah berstatus Disetujui dan terkunci. Hubungi pengembang bila perlu dibuka kembali.');
+  if (isCompletedStageOnServer_(preProject, pageKey)) {
+    return errOut_('VALIDATION', 'Tahap ini sudah selesai dan menjadi arsip hanya-baca. Gunakan tombol Minta Perubahan agar perubahan tercatat sebagai revisi untuk persetujuan tim kami.');
   }
 
   const payloadObj = Object.assign({}, body.payload || {});
@@ -7778,6 +7779,9 @@ function handleSaveSubmission_(body) {
       return errOut_('VALIDATION', 'Proyek ini sudah berstatus Arsip Selesai (hanya-baca). Hubungi studio untuk membuka kembali.');
     }
     if (project.active_pages[pageKey] !== true) return errOut_('VALIDATION', 'Halaman ini sedang dinonaktifkan oleh pengembang.');
+    if (isCompletedStageOnServer_(project, pageKey)) {
+      return errOut_('VALIDATION', 'Tahap ini sudah selesai dan menjadi arsip hanya-baca. Gunakan tombol Minta Perubahan agar perubahan tercatat sebagai revisi.');
+    }
 
     if (pageKey === 'proposal' && mode === 'SUBMIT') {
       if (payloadObj.agreed !== true) {
@@ -12059,6 +12063,50 @@ function writeProjectConfigField_(projectId, mutate) {
   });
 }
 
+
+function isCompletedStageOnServer_(project, pageKey) {
+  if (!project || !pageKey) return false;
+  const rev = (project.review_status && project.review_status[pageKey]) || {};
+  if (String(rev.status || '').toUpperCase() === 'APPROVED') return true;
+  const phases = (project.milestones && Array.isArray(project.milestones.phases)) ? project.milestones.phases : [];
+  const fallbackKeys = phases.length <= 8 ? LEGACY_8_PHASE_LINK_KEYS_ : DEFAULT_PHASE_LINK_KEYS_;
+  for (let i = 0; i < phases.length; i++) {
+    const ph = phases[i];
+    if (!ph || ph.enabled === false) continue;
+    const pk = String(ph.page_key !== undefined ? (ph.page_key || '') : (fallbackKeys[i] || '')).trim().toLowerCase();
+    if (pk === pageKey && String(ph.status || '').trim().toUpperCase() === 'DONE') return true;
+  }
+  return false;
+}
+
+function handleClientRequestChange_(body) {
+  const sess = verifyClientToken_(body.clientToken);
+  if (!sess) return errOut_('AUTH_EXPIRED', 'Sesi portal klien telah berakhir. Masukkan PIN proyek ulang.', { authExpired: true });
+  const pageKey = String(body.pageKey || '').trim().toLowerCase();
+  const request = sanitizeSingleLine_(body.request || '', 500);
+  if (VALID_PAGES.indexOf(pageKey) === -1) return errOut_('VALIDATION', 'Halaman tidak valid.');
+  if (!request) return errOut_('VALIDATION', 'Isi permintaan perubahan wajib diisi.');
+  const pre = findProjectByAccessToken_(sess.access_token);
+  if (!pre || !pre.is_portal_active) return errOut_('PORTAL_DISABLED', 'Portal proyek tidak ditemukan atau sedang dinonaktifkan.');
+  if (!validateClientPinVersion_(sess, pre)) return errOut_('AUTH_EXPIRED', 'PIN portal telah diperbarui. Silakan masuk ulang menggunakan PIN baru.', { authExpired: true });
+  const res = writeProjectConfigField_(pre.project_id, function (cfg, project) {
+    const log = normalizeDecisionLog_(cfg.decision_log);
+    const entry = {
+      id: 'DEC-' + generateRandomHex_(4).toUpperCase(),
+      date: nowWib_().slice(0, 10),
+      request: '[' + pageKey + '] ' + request,
+      requester: sanitizeSingleLine_(project.client_name || 'Klien', 120),
+      decision: 'PENDING', reason: '', page_key: pageKey,
+      recorded_by: 'Klien', recorded_at: nowWib_(), updated_by: '', updated_at: ''
+    };
+    log.unshift(entry);
+    cfg.decision_log = log.slice(0, 100);
+    return { entry_id: entry.id, decision: 'PENDING' };
+  });
+  if (res && res.ok) res.sync_version = bumpSyncVersion_(pre.project_id);
+  return res;
+}
+
 function handleAdminAddDecisionLog_(body) {
   if (!verifyAdminToken_(body.adminToken)) {
     return errOut_('AUTH_EXPIRED', 'Sesi pengembang telah berakhir. Silakan masuk ulang.', { authExpired: true });
@@ -14487,6 +14535,7 @@ function doPost(e) {
     if (action === 'getPortalState') return jsonOut_(handleGetPortalState_(body));
     if (action === 'getPortalSyncStatus') return jsonOut_(handleGetPortalSyncStatus_(body));
     if (action === 'saveSubmission') return jsonOut_(handleSaveSubmission_(body));
+    if (action === 'clientRequestChange') return jsonOut_(handleClientRequestChange_(body));
     if (action === 'deleteClientDraft') return jsonOut_(handleDeleteClientDraft_(body));
     if (action === 'uploadClientAsset') return jsonOut_(handleUploadClientAsset_(body));
     if (action === 'updateClientAsset') return jsonOut_(handleUpdateClientAsset_(body));

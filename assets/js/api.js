@@ -2750,6 +2750,24 @@
       };
     }
 
+    if (action === 'clientRequestChange') {
+      const sess = verifyMockSession(db, 'client', payload.clientToken);
+      if (!sess) return { ok: false, error: 'Sesi portal berakhir.', authExpired: true };
+      const proj = db.projects.find(p => p.access_token === sess.access_token);
+      if (!proj) return { ok: false, error: 'Proyek tidak ditemukan.' };
+      const req = String(payload.request || '').trim();
+      if (!req) return { ok: false, error: 'Isi permintaan perubahan wajib diisi.' };
+      if (!Array.isArray(proj.project_config.decision_log)) proj.project_config.decision_log = [];
+      const entry = { id: 'DEC-MOCK', date: new Date().toISOString().slice(0, 10),
+        request: '[' + String(payload.pageKey || '') + '] ' + req.slice(0, 500),
+        requester: proj.client_name || 'Klien', decision: 'PENDING', reason: '',
+        page_key: String(payload.pageKey || ''), recorded_by: 'Klien',
+        recorded_at: '', updated_by: '', updated_at: '' };
+      proj.project_config.decision_log.unshift(entry);
+      saveMockDb(db);
+      return { ok: true, entry_id: entry.id, decision: 'PENDING' };
+    }
+
     if (action === 'addSharedDeliverable' || action === 'deleteSharedDeliverable') {
       // Daftar hasil pekerjaan bersama: pengembang & klien sama-sama bisa
       // tambah; hapus hanya item sendiri. Item = sudah disepakati tetapi

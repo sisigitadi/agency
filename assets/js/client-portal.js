@@ -553,7 +553,7 @@
       if (propFinalLocked) {
         banner.classList.remove('hidden');
         banner.textContent = isEn()
-          ? 'This Proposal & Statement of Work has been submitted final and is awaiting developer review (or already approved). Form fields and signature are locked and cannot be re-entered unless reopened for revision by the developer.'
+          ? 'This Proposal & Statement of Work has been submitted final and is awaiting review by our team (or already approved). Form fields and signature cannot be re-entered unless reopened for revision by our team.'
           : 'Proposal & Kesepakatan Kerja ini sudah dikirim final dan menunggu peninjauan pengembang (atau sudah disetujui). Formulir isian, persetujuan, dan tanda tangan tidak dapat diubah atau diisi kembali kecuali status review dibuka ke Perlu Revisi oleh pengembang.';
       } else {
         banner.classList.add('hidden');
@@ -797,7 +797,7 @@
       const byClient = it.added_by === 'client';
       const byLabel = byClient
         ? (isEn() ? 'Added by you (client)' : 'Ditambah klien')
-        : (isEn() ? 'Added by Sigit' : 'Ditambah Sigit');
+        : (isEn() ? 'Added by our team' : 'Ditambah tim kami');
       const delBtn = byClient && !isPreviewMode()
         ? ' <button type="button" class="btn btn-sm btn-danger shared-deliv-del" data-shared-del="' + U.escapeHtml(it.id) + '">' + U.escapeHtml(isEn() ? 'Delete' : 'Hapus') + '</button>'
         : '';
@@ -869,8 +869,8 @@
       if (input && !restoreItem) input.value = '';
       renderRevBaselineTable(Api.HubState.portalData);
       U.showToast(isEn()
-        ? ('Added "' + name + '". Sigit sees the same list automatically.')
-        : ('"' + name + '" ditambahkan. Sigit melihat daftar yang sama secara otomatis.'));
+        ? ('Added "' + name + '". Our team sees the same list automatically.')
+        : ('"' + name + '" ditambahkan. Tim kami melihat daftar yang sama secara otomatis.'));
     } catch (err) {
       U.showToast((isEn() ? 'Connection issue: ' : 'Kendala koneksi: ') + err.message);
     }
@@ -884,8 +884,8 @@
     await U.openConfirmModal({
       title: isEn() ? 'Delete this deliverable?' : 'Hapus hasil pekerjaan ini?',
       desc: isEn()
-        ? ('"' + item.name + '" will be removed from the shared list for you and Sigit. You can undo right after.')
-        : ('"' + item.name + '" akan dihapus dari daftar bersama untuk Anda dan Sigit. Masih bisa diurungkan setelahnya.'),
+        ? ('"' + item.name + '" will be removed from the shared list for you and our team. You can undo right after.')
+        : ('"' + item.name + '" akan dihapus dari daftar bersama untuk Anda dan tim kami. Masih bisa diurungkan setelahnya.'),
       okLabel: isEn() ? 'Yes, delete' : 'Ya, hapus',
       danger: true,
       onConfirm: async () => {
@@ -1312,7 +1312,7 @@
     const bullets = en ? [
       '<strong>Validity:</strong> ' + validity,
       '<strong>DP (down payment)</strong>, where shown in the payment stages above, is a booking commitment, not an extra fee — it reduces the total package price. The work schedule starts counting once the DP is received; the rest is paid in the following stage(s).',
-      '<strong>Scope changes:</strong> work outside the \u201cIncluded\u201d list is discussed first. If it adds time or cost, Sigit shares the estimate and it only proceeds after your written approval — no surprise charges.',
+      '<strong>Scope changes:</strong> work outside the \u201cIncluded\u201d list is discussed first. If it adds time or cost, our team shares the estimate and it only proceeds after your written approval — no surprise charges.',
       '<strong>SOW</strong> means the written work agreement, i.e. this proposal document.'
     ] : [
       '<strong>Masa berlaku:</strong> ' + validity,
@@ -1330,8 +1330,8 @@
     if (!el) return;
     const sessionHours = U.clientNumbers(Api.HubState.portalMeta || Api.HubState.portalData).client_session_max_hours;
     el.textContent = isEn()
-      ? 'Your PIN was sent together with this portal link (by email/WhatsApp from the studio) — please do not share it. Once the PIN is accepted, your portal session lasts up to ' + sessionHours + ' hours on this device; after that you will be asked for the PIN again. Forgot your PIN? Ask Sigit for a new one instead of guessing.'
-      : 'PIN dikirim bersama tautan portal ini (lewat email/WhatsApp dari studio) — jangan bagikan ke orang lain. Setelah PIN benar, sesi portal berlaku maks. ' + sessionHours + ' jam di perangkat ini; sesudah itu Anda diminta memasukkan PIN lagi. Lupa PIN? Minta PIN baru ke Sigit, jangan coba-coba menebak.';
+      ? 'Your PIN was sent together with this portal link (by email/WhatsApp from the studio) — please do not share it. Once the PIN is accepted, your portal session lasts up to ' + sessionHours + ' hours on this device; after that you will be asked for the PIN again. Forgot your PIN? Ask our team for a new one instead of guessing.'
+      : 'PIN dikirim bersama tautan portal ini (lewat email/WhatsApp dari studio) — jangan bagikan ke orang lain. Setelah PIN benar, sesi portal berlaku maks. ' + sessionHours + ' jam di perangkat ini; sesudah itu Anda diminta memasukkan PIN lagi. Lupa PIN? Minta PIN baru ke tim kami, jangan coba-coba menebak.';
   }
 
   function renderClientProposalTerms(com) {
@@ -2425,7 +2425,7 @@
     updateClientFirstStageChromeVisibility(data);
   }
 
-  // Pola status yang sama di semua tahap: "Menunggu Anda / Menunggu Sigit"
+  // Pola status yang sama di semua tahap: menunggu Anda / sedang kami kerjakan
   // + aksi berikutnya yang konkret + batas waktu/SLA-nya. Tanggal diambil
   // dari data nyata (jatuh tempo invoice, target tahap, masa berlaku
   // proposal); bila tidak ada tanggal, ditampilkan panduan jujurnya.
@@ -2489,7 +2489,7 @@
 
     let targetPage = '';
     let message = '';
-    let owner = 'you'; // 'you' = Menunggu Anda, 'sigit' = Menunggu Sigit
+    let owner = 'you'; // you = menunggu Anda, sigit = sedang kami kerjakan
     let deadline = '';
 
     const revNeed = visiblePages.find(p => rev[p.key] && rev[p.key].status === 'REVISION_NEEDED');
@@ -2503,8 +2503,8 @@
       const pendingReview = visiblePages.find(p => rev[p.key] && rev[p.key].status === 'PENDING_REVIEW' && p.key !== 'invoice');
       targetPage = pendingReview.key;
       owner = 'sigit';
-      message = en ? ('Your document in ' + getPageLabel(pendingReview.key) + ' has been submitted and is being reviewed by Sigit.')
-                   : ('Dokumen Anda di ' + getPageLabel(pendingReview.key) + ' sudah terkirim dan sedang ditinjau Sigit.');
+      message = en ? ('Your document in ' + getPageLabel(pendingReview.key) + ' has been submitted and is being reviewed by our team.')
+                   : ('Dokumen Anda di ' + getPageLabel(pendingReview.key) + ' sudah terkirim dan sedang ditinjau tim kami.');
       deadline = slaSigit;
     } else {
       for (let i = 0; i < visiblePages.length; i++) {
@@ -2529,7 +2529,7 @@
             if (invoices.some(inv => inv.status === 'VERIFYING') && !isClientPageStageDone(p.key, data)) {
               targetPage = p.key;
               owner = 'sigit';
-              message = en ? 'Payment proof received and is being verified by Sigit.' : 'Bukti pembayaran sudah diterima dan sedang diverifikasi Sigit.';
+              message = en ? 'Payment proof received and is being verified by our team.' : 'Bukti pembayaran sudah diterima dan sedang diverifikasi tim kami.';
               deadline = slaSigit;
               break;
             }
@@ -2539,8 +2539,8 @@
             targetPage = p.key;
             owner = 'sigit';
             message = en
-              ? ('Current active stage: ' + getPageLabel(p.key) + ' \u2014 being worked on by Sigit.')
-              : ('Tahap aktif saat ini: ' + getPageLabel(p.key) + ' \u2014 sedang dikerjakan Sigit.');
+              ? ('Current active stage: ' + getPageLabel(p.key) + ' \u2014 being worked on by our team.')
+              : ('Tahap aktif saat ini: ' + getPageLabel(p.key) + ' \u2014 sedang dikerjakan tim kami.');
             deadline = targetOr(p.key, slaSigit);
             break;
           }
@@ -2573,14 +2573,14 @@
           if (stageInvs.some(inv => inv.status === 'VERIFYING') && !isClientPageStageDone('invoice', data)) {
             targetPage = 'invoice';
             owner = 'sigit';
-            message = en ? 'Payment proof received and is being verified by Sigit.' : 'Bukti pembayaran sudah diterima dan sedang diverifikasi Sigit.';
+            message = en ? 'Payment proof received and is being verified by our team.' : 'Bukti pembayaran sudah diterima dan sedang diverifikasi tim kami.';
             deadline = slaSigit;
             break;
           }
           if (isAgreed && !stageInvs.length && !isClientPageStageDone('invoice', data)) {
             targetPage = 'invoice';
             owner = 'sigit';
-            message = en ? 'Price agreed. Sigit still needs to issue the invoice.' : 'Harga sudah disepakati. Sigit masih perlu menerbitkan tagihan.';
+            message = en ? 'Price agreed. Our team still needs to issue the invoice.' : 'Harga sudah disepakati. Tim kami masih perlu menerbitkan tagihan.';
             deadline = slaSigit;
             break;
           }
@@ -2626,15 +2626,15 @@
         owner = 'sigit';
         if (pendingReview) {
           targetPage = pendingReview.key;
-          message = en ? ('Your document in ' + getPageLabel(pendingReview.key) + ' has been submitted and is being reviewed by Sigit.')
-                       : ('Dokumen Anda di ' + getPageLabel(pendingReview.key) + ' sudah terkirim dan sedang ditinjau Sigit.');
+          message = en ? ('Your document in ' + getPageLabel(pendingReview.key) + ' has been submitted and is being reviewed by our team.')
+                       : ('Dokumen Anda di ' + getPageLabel(pendingReview.key) + ' sudah terkirim dan sedang ditinjau tim kami.');
           deadline = slaSigit;
         } else {
           const curMs = currentMilestoneInfo(data);
           if (curMs && curMs.title) {
             message = en
-              ? ('Current stage: ' + curMs.title + ' \u2014 being worked on by Sigit. The next client page opens automatically once this stage is done.')
-              : ('Tahap berjalan: ' + curMs.title + ' \u2014 sedang dikerjakan Sigit. Halaman klien berikutnya terbuka otomatis setelah tahap ini selesai.');
+              ? ('Current stage: ' + curMs.title + ' \u2014 being worked on by our team. The next client page opens automatically once this stage is done.')
+              : ('Tahap berjalan: ' + curMs.title + ' \u2014 sedang dikerjakan tim kami. Halaman klien berikutnya terbuka otomatis setelah tahap ini selesai.');
           } else {
             message = t('next.all_good', 'Semua dokumen tahap aktif sudah terkirim. Pantau progres terbaru di Ringkasan.');
           }
@@ -2644,7 +2644,7 @@
     }
 
     const ownerLabel = owner === 'sigit'
-      ? (en ? 'Waiting on Sigit' : 'Menunggu Sigit')
+      ? (en ? 'Our team is on it' : 'Sedang kami kerjakan')
       : (en ? 'Waiting on you' : 'Menunggu Anda');
     const cleanMessage = String(message || '').replace(/^(Langkah berikut|Next step)\s*:\s*/i, '');
     bar.dataset.owner = owner;
@@ -2781,7 +2781,7 @@
         const curMs = currentMilestoneInfo(Api.HubState.portalData);
         if (curMs && curMs.status === 'IN_PROGRESS' && !curMs.page_key) {
           nextLbl.textContent = isEn() ? 'Being worked on' : 'Sedang dikerjakan';
-          nextBtn.title = isEn() ? 'This stage is being worked on by Sigit. The next client page opens automatically once it is done.' : 'Tahap ini sedang dikerjakan Sigit. Halaman klien berikutnya terbuka otomatis setelah tahap ini selesai.';
+          nextBtn.title = isEn() ? 'This stage is being worked on by our team. The next client page opens automatically once it is done.' : 'Tahap ini sedang dikerjakan tim kami. Halaman klien berikutnya terbuka otomatis setelah tahap ini selesai.';
         } else {
           nextLbl.textContent = nextHidden
             ? (isEn() ? 'Coming up' : 'Menyusul')
@@ -2966,8 +2966,8 @@
               : 'Semua tahap selesai. Dokumen final Anda ada di bawah.')
         : (actions.length
             ? (en ? 'Waiting on you — see below.' : 'Menunggu Anda — lihat di bawah.')
-            : (en ? 'Being worked on by Sigit. Nothing needed from you right now.'
-                  : 'Sedang dikerjakan Sigit. Tidak ada yang perlu Anda lakukan saat ini.'))) +
+            : (en ? 'Being worked on by our team. Nothing needed from you right now.'
+                  : 'Sedang kami kerjakan. Tidak ada yang perlu Anda lakukan saat ini.'))) +
       (warranty ? ' ' + U.escapeHtml(term('warranty_until') + ': ' +
         U.formatDateDisplay(warranty, warranty) + '.') : '') +
       '</div></div>';
@@ -3291,7 +3291,7 @@
         const fallbackKey = (nextBtnTarget && visiblePages.some(p => p.key === nextBtnTarget)) ? nextBtnTarget : visiblePages[0].key;
         switchPortalPage(fallbackKey);
         U.showToast(isEn()
-          ? ('Active stage updated by developer. Switched to ' + getPageLabel(fallbackKey, res) + '.')
+          ? ('Active stage updated by our team. Switched to ' + getPageLabel(fallbackKey, res) + '.')
           : ('Tahapan aktif diperbarui pengembang. Dialihkan ke ' + getPageLabel(fallbackKey, res) + '.'));
       } else {
         switchPortalPage(curPage);
@@ -3306,7 +3306,7 @@
     }
 
     restoreFocusAndScroll(focusSnap);
-    if (!o.manual) notifySharedDeliverableDiff(sharedDiff, 'Sigit');
+    if (!o.manual) notifySharedDeliverableDiff(sharedDiff, 'tim kami');
     if (o.manual) {
       U.showToast('Pembaruan portal berhasil dimuat.');
     }
@@ -3381,7 +3381,7 @@
             (stateRes.project_config && stateRes.project_config.shared_deliverables) || [];
           renderRevBaselineTable(Api.HubState.portalData);
           restoreFocusAndScroll(focusSnap);
-          notifySharedDeliverableDiff(sharedDiff, 'Sigit');
+          notifySharedDeliverableDiff(sharedDiff, 'tim kami');
         }
         pendingPortalSyncPayload = stateRes;
         if (stateRes.sync_version) Api.HubState.clientSyncVersion = stateRes.sync_version;
@@ -3487,7 +3487,7 @@
         ? (isEn() ? 'Page Currently Disabled' : 'Halaman Sedang Dinonaktifkan')
         : (isEn() ? 'Stage Not Unlocked Yet' : 'Tahap Ini Belum Terbuka');
       const lockDesc = !isDevEnabled
-        ? (isEn() ? 'This document is currently disabled by the developer for the active project stage.' : 'Dokumen ini sedang dinonaktifkan oleh pengembang sesuai tahapan proyek saat ini.')
+        ? (isEn() ? 'This document is not available yet for the current project stage.' : 'Dokumen ini belum tersedia untuk tahap proyek saat ini.')
         : (isEn() ? 'This next stage will open automatically once the previous active stage is approved or completed.' : 'Tahap ini akan terbuka otomatis setelah tahapan aktif sebelumnya disetujui atau selesai.');
       showGateLocked(
         'empty',
@@ -3569,10 +3569,46 @@
     }
     const stageDone = isClientPageStageDone(pageKey, data);
     doneBanner.classList.toggle('hidden', !stageDone);
+    // Arsip hanya-baca: tahap selesai tidak bisa diubah klien.
+    const archiveSec = document.getElementById('page-' + pageKey);
+    if (archiveSec) {
+      archiveSec.querySelectorAll('input, textarea, select, [data-save-draft], [data-submit-final]').forEach(el => {
+        if (stageDone) { el.disabled = true; el.setAttribute('data-archive-readonly', '1'); }
+        else if (el.getAttribute('data-archive-readonly') === '1') { el.disabled = false; el.removeAttribute('data-archive-readonly'); }
+      });
+    }
     if (stageDone) {
-      doneBanner.textContent = isEn()
-        ? 'This stage is complete. The submitted record below is kept as-is.'
-        : 'Tahap ini sudah selesai. Catatan yang terkirim di bawah tersimpan apa adanya.';
+      const revDone = (data.review_status && data.review_status[pageKey]) || {};
+      const stDone = (data.latest_states && data.latest_states[pageKey]) || {};
+      const doneDate = String(revDone.reviewed_at || stDone.submitted_at || stDone.updated_at || '').slice(0, 10);
+      doneBanner.innerHTML = '<strong>' + (isEn() ? 'Done \u2713' : 'Selesai \u2713') + '</strong>' +
+        (doneDate ? ' \u00b7 ' + U.escapeHtml(doneDate) : '') + ' \u2014 ' +
+        (isEn()
+          ? 'This stage is a read-only archive. The approved record below is kept as-is and cannot be edited. '
+          : 'Tahap ini arsip hanya-baca. Catatan yang sudah disetujui di bawah tersimpan apa adanya dan tidak bisa diubah. ') +
+        '<button type="button" class="btn btn-sm" id="btn-request-change">' +
+        (isEn() ? 'Request a Change' : 'Minta Perubahan') + '</button>' +
+        '<span class="hint" style="display:block;margin-top:6px">' +
+        (isEn() ? 'Changes are recorded as a revision request for our team to approve; approved data is never overwritten silently.'
+                : 'Perubahan tercatat sebagai permintaan revisi untuk persetujuan tim kami; data yang sudah disetujui tidak pernah ditimpa diam-diam.') +
+        '</span>';
+      const rcBtn = document.getElementById('btn-request-change');
+      if (rcBtn) rcBtn.addEventListener('click', async () => {
+        const req = window.prompt(isEn() ? 'What change do you need on this stage?' : 'Perubahan apa yang Anda butuhkan pada tahap ini?');
+        if (!req || !String(req).trim()) return;
+        rcBtn.disabled = true;
+        try {
+          const res = await Api.apiCall('clientRequestChange', {
+            clientToken: Api.getClientToken(Api.HubState.accessToken),
+            pageKey, request: String(req).trim()
+          }, 'POST');
+          U.showToast(res && res.ok
+            ? (isEn() ? 'Change request recorded. Our team will review it.' : 'Permintaan perubahan tercatat. Tim kami akan meninjaunya.')
+            : ((res && res.error) || (isEn() ? 'Failed to record the request.' : 'Gagal mencatat permintaan.')));
+        } catch (e) {
+          U.showToast(isEn() ? 'Failed to record the request.' : 'Gagal mencatat permintaan.');
+        } finally { rcBtn.disabled = false; }
+      });
     }
     renderPortalNav();
     renderClientNextActionBar(data);
