@@ -1303,8 +1303,8 @@
     your_action: ['Yang perlu Anda lakukan', 'What you need to do'],
     journey: ['Perjalanan proyek', 'Project journey'],
     done: ['Selesai', 'Done'],
-    running: ['Sedang berjalan', 'In progress'],
-    locked: ['Belum dibuka', 'Not open yet'],
+    running: ['Sedang dikerjakan', 'In progress'],
+    upcoming: ['Menyusul', 'Coming up'],
     download: ['Unduh', 'Download'],
     paid: ['Lunas', 'Paid'],
     due_date: ['Jatuh tempo', 'Due date'],
@@ -1312,8 +1312,8 @@
     pay: ['Bayar', 'Pay'],
     warranty_until: ['Garansi sampai', 'Warranty until'],
     final_summary: ['Ringkasan & dokumen final', 'Final summary & documents'],
-    waiting_payment: ['Menunggu pelunasan', 'Waiting for final payment'],
-    waiting_previous: ['Menunggu tahap sebelumnya selesai', 'Waiting for the previous stage to finish'],
+    waiting_payment: ['Menyusul setelah pembayaran diterima', 'Coming up after payment is received'],
+    waiting_previous: ['Menyusul setelah yang sedang dikerjakan selesai', 'Coming up after the current work is finished'],
     waiting_review: ['Menunggu peninjauan', 'Waiting for review']
   };
   function portalTerm(key, en) {
@@ -1345,40 +1345,35 @@
     if (latest) return { page: latest, reason: 'progress' };
     return { page: inp.progressPage || 'progres', reason: 'progress' };
   }
-  // Peta perjalanan: selesai / sekarang / terkunci redup + alasan singkat.
+  // Peta perjalanan klien (keputusan 22, 20 Des 2026): ringkasan
+  // status manusiawi saja — Selesai / Sedang dikerjakan / Menyusul.
+  // Tanpa daftar langkah internal, tanpa nama tahap teknis, tanpa
+  // kosakata terkunci; alasan menyusul kalimat manusia.
   function buildJourneyMap(stages, ctx) {
     const list = Array.isArray(stages) ? stages : [];
     const c = ctx || {};
-    let seenCurrent = false;
-    return list.map((st, idx) => {
-      const s = st || {};
-      let state = 'locked';
-      if (s.done) state = 'done';
-      else if (s.current && !seenCurrent) { state = 'current'; seenCurrent = true; }
-      else if (!seenCurrent && !list.slice(0, idx).some(x => x && !x.done)) {
-        state = 'current'; seenCurrent = true;
-      }
-      let reasonId = String(s.reason_id || s.reason || '').trim();
-      let reasonEn = String(s.reason_en || '').trim();
-      if (state === 'locked' && !reasonId) {
-        if (c.unpaid && ['golive', 'bast', 'handover'].indexOf(String(s.key || '')) !== -1) {
-          reasonId = portalTerm('waiting_payment', false);
-          reasonEn = portalTerm('waiting_payment', true);
-        } else if (s.active === false) {
-          reasonId = 'Dibuka setelah tahap berjalan selesai';
-          reasonEn = 'Opens after the current stage finishes';
-        } else {
-          reasonId = portalTerm('waiting_previous', false);
-          reasonEn = portalTerm('waiting_previous', true);
-        }
-      }
-      return {
-        key: String(s.key || ''), title: String(s.title || s.key || ''),
-        state, active: s.active !== false,
-        reason_id: state === 'locked' ? reasonId : '',
-        reason_en: state === 'locked' ? (reasonEn || reasonId) : ''
-      };
-    });
+    if (!list.length) return [];
+    const doneCount = list.filter(s => s && s.done).length;
+    const allDone = doneCount === list.length;
+    const out = [];
+    if (doneCount > 0) out.push({ state: 'done', count: doneCount,
+      label_id: portalTerm('done', false), label_en: portalTerm('done', true),
+      reason_id: '', reason_en: '' });
+    if (allDone) return out;
+    out.push({ state: 'current',
+      label_id: portalTerm('running', false),
+      label_en: portalTerm('running', true), reason_id: '', reason_en: '' });
+    const rest = list.filter(s => s && !s.done);
+    if (rest.length > 1) {
+      const payGate = c.unpaid && rest.slice(1).some(s =>
+        ['golive', 'bast', 'handover'].indexOf(String(s.key || '')) !== -1);
+      out.push({ state: 'upcoming',
+        label_id: portalTerm('upcoming', false),
+        label_en: portalTerm('upcoming', true),
+        reason_id: portalTerm(payGate ? 'waiting_payment' : 'waiting_previous', false),
+        reason_en: portalTerm(payGate ? 'waiting_payment' : 'waiting_previous', true) });
+    }
+    return out;
   }
   const RENEWAL_LABELS = {
     warranty: ['garansi', 'warranty'],

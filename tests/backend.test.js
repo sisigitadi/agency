@@ -5421,7 +5421,7 @@ test('95. QA-06 Stage 0 attachment cache prevents cross-caller file hijacking on
     assert(idxKerja.includes('id="btn-return-kerja"'), 'tombol kembali dari panik ada');
     assert(idxKerja.includes('data-dev-tab="dev-leads"') && idxKerja.includes('data-dev-tab="dev-settings"'),
       'tab lama tidak dihapus');
-    assert(idxKerja.includes('20261220r176'), 'aset r176');
+    assert(idxKerja.includes('20261220r177'), 'aset r176');
     const devKerjaSrc = fs.readFileSync(path.join(ROOT, 'assets/js/dev-workspace.js'), 'utf8');
     assert(devKerjaSrc.includes('Menunggu Lo') && devKerjaSrc.includes('Menunggu Klien'), 'urutan antrean Kerja');
     assert(devKerjaSrc.includes('data-doc-invoice'), 'tombol PDF per invoice termin');
@@ -6398,7 +6398,7 @@ test('95. QA-06 Stage 0 attachment cache prevents cross-caller file hijacking on
 
     // Statis UI fase 3.
     const idx3 = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
-    assert(idx3.includes('20261220r176'), 'aset r176');
+    assert(idx3.includes('20261220r177'), 'aset r176');
     const dev3 = fs.readFileSync(path.join(ROOT, 'assets/js/dev-workspace.js'), 'utf8');
     ['btn-kerja-stage-advance', 'btn-kerja-stage-override', 'btn-kerja-stage-back',
      'kerja-override-reason', 'kerja-domain-end', 'kerja-hosting-end',
@@ -6943,8 +6943,18 @@ test('95. QA-06 Stage 0 attachment cache prevents cross-caller file hijacking on
       { key: 'bast', title: 'Serah Terima' }
     ], { unpaid: true });
     assert.deepStrictEqual(Array.from(journey5.map(x => x.state)),
-      ['done', 'current', 'locked', 'locked'], 'journey states');
-    assert.strictEqual(journey5[3].reason_id, 'Menunggu pelunasan', 'journey locked reason');
+      ['done', 'current', 'upcoming'], 'journey human summary states');
+    assert.deepStrictEqual(Array.from(journey5.map(x => x.label_id)),
+      ['Selesai', 'Sedang dikerjakan', 'Menyusul'], 'journey human labels');
+    assert.strictEqual(journey5[2].reason_id,
+      'Menyusul setelah pembayaran diterima', 'journey upcoming reason');
+    assert(!JSON.stringify(journey5).includes('Go-Live') &&
+      !JSON.stringify(journey5).toLowerCase().includes('terkunci'),
+      'journey no stage names or locked vocabulary');
+    const journeyAllDone5 = U5.buildJourneyMap(
+      [{ key: 'bast', title: 'Serah Terima', done: true }], {});
+    assert.deepStrictEqual(Array.from(journeyAllDone5.map(x => x.state)),
+      ['done'], 'journey all done only');
     // Uji 20: bahasa per proyek, bawaan ID, glosarium berpasangan.
     assert.strictEqual(U5.projectLanguageOf({ project_config: {} }), 'id', 'default ID');
     assert.strictEqual(U5.projectLanguageOf({ project_config: { project_language: 'en' } }), 'en');
@@ -7105,7 +7115,7 @@ test('95. QA-06 Stage 0 attachment cache prevents cross-caller file hijacking on
     const html5 = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
     ['page-dokumen', 'page-bantuan', 'portal-home-wrap',
      'portal-holiday-banner', 'adm-new-project-language', 'conv-lead-language',
-     '20261220r176'].forEach(needle =>
+     '20261220r177'].forEach(needle =>
       assert(html5.includes(needle), 'html phase5: ' + needle));
     const dev5b = fs.readFileSync(path.join(ROOT, 'assets/js/dev-workspace.js'), 'utf8');
     ['kerjaPhase5SectionHtml', 'adminSetHolidayMode', 'adminSetProjectLanguage',
@@ -7113,7 +7123,7 @@ test('95. QA-06 Stage 0 attachment cache prevents cross-caller file hijacking on
      'U.projectLanguageOf(proj)'].forEach(needle =>
       assert(dev5b.includes(needle), 'dev UI phase5: ' + needle));
     const css5 = fs.readFileSync(path.join(ROOT, 'assets/styles.css'), 'utf8');
-    assert(css5.includes('.portal-journey-item.is-locked') &&
+    assert(css5.includes('.portal-journey-item.is-upcoming') &&
       css5.includes('@media (max-width: 520px)'), 'portal css mobile');
     passed += 1;
   }
@@ -7194,9 +7204,9 @@ test('95. QA-06 Stage 0 attachment cache prevents cross-caller file hijacking on
         'kerja id defined once: ' + id);
     });
     // Versi aset r176 + CSS pratinjau/blok kirim.
-    assert(html6.includes('20261220r176') && !html6.includes('20261220r175'),
+    assert(html6.includes('20261220r177') && !html6.includes('20261220r175'),
       'index r176');
-    assert(sw6.includes('20261220r176') && !sw6.includes('20261220r175'), 'sw r176');
+    assert(sw6.includes('20261220r177') && !sw6.includes('20261220r175'), 'sw r176');
     assert(css6.includes('.kerja-send-block') &&
       css6.includes('#confirm-modal-desc { white-space: pre-wrap'),
       'send css + preview pre-wrap');

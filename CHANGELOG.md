@@ -1,3 +1,7 @@
+## Peta Perjalanan Portal Klien Manusiawi (2026-12-20, aset `r177`)
+
+- Peta perjalanan klien kini ringkasan status manusiawi saja: Selesai \u2713 / Sedang dikerjakan / Menyusul (alasan kalimat manusia, mis. menyusul setelah pembayaran diterima), ID/EN. Tanpa daftar langkah internal, tanpa nama tahap teknis, tanpa kosakata terkunci/belum dibuka. Tampilan developer tidak berubah. Tes 126+14 lulus.
+
 ## Perbaikan Celah Audit Edelweiss — Paket Final, Review Nyangkut, Link Basi (2026-12-20, aset `r173`, backend `2026-12-20-r130`)
 
 - **Folder final tidak bisa basi diam-diam lagi**: versi dokumen baru (termasuk auto-update summary/onesheet dan ganti isi file yang sama) sekarang menyinkronkan salinan + daftar paket final (`document_handover`) di dalam aksi generate backend yang sama (`syncHandoverAfterDocument_`), bukan percobaan frontend sesudahnya yang bisa ditolak checklist/gate dan gagal diam-diam. Salinan lama di-trash, riwayat `auto_synced` tercatat; bila salin gagal, paket ditandai `sync_pending` dan item "folder final basi" tampil di Menunggu Lo. Deteksi basi antrean + gerbang membandingkan isi paket terhadap versi terbaru tiap `kind|invoice_no` dari semua `generated_documents`. Paket final kini memuat invoice + kwitansi **semua termin**, bukan hanya termin terakhir.

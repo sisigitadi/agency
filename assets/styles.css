@@ -4426,7 +4426,7 @@ input:disabled, select:disabled, textarea:disabled {
   border: 1px solid var(--line, #E3D9C6); border-radius: 10px;
   padding: 10px 12px; background: #FFFDF6; min-width: 0;
 }
-.portal-journey-item.is-locked { opacity: .55; background: #F7F2E7; }
+.portal-journey-item.is-upcoming { opacity: .55; background: #F7F2E7; }
 .portal-journey-item.is-current { border-color: #F59E0B; background: #FFFBEB; }
 .portal-journey-dot {
   flex: 0 0 auto; width: 12px; height: 12px; border-radius: 50%;

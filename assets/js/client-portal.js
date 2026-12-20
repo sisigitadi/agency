@@ -2990,30 +2990,21 @@
       '<button type="button" class="btn btn-sm" data-home-open="dokumen">' +
       U.escapeHtml(en ? 'Open all documents' : 'Buka semua dokumen') +
       '</button></div>';
-    const journeyHtml = '<div class="portal-journey">' +
+    const journeyHtml = journey.length ? '<div class="portal-journey">' +
       '<div class="portal-home-label">' + U.escapeHtml(term('journey')) + '</div>' +
       '<ol class="portal-journey-list">' + journey.map(st => {
-        const openable = st.state !== 'locked' && st.key &&
-          getVisibleClientPages(data).some(p => p.key === st.key);
-        const badge = st.state === 'done' ? term('done')
-          : st.state === 'current' ? term('running') : term('locked');
+        const label = en ? st.label_en : st.label_id;
+        const reason = en ? st.reason_en : st.reason_id;
         return '<li class="portal-journey-item is-' + st.state + '">' +
-          '<span class="portal-journey-dot" aria-hidden="true"></span>' +
+          '<span class="portal-journey-dot" aria-hidden="true">' +
+          (st.state === 'done' ? '\u2713' : '') + '</span>' +
           '<span class="portal-journey-text"><strong>' +
-          U.escapeHtml(st.title) + '</strong> ' +
-          '<span class="badge ' + (st.state === 'done' ? 'badge-ok'
-            : st.state === 'current' ? 'badge-warn' : 'badge-neutral') + '">' +
-          U.escapeHtml(badge) + '</span>' +
-          (st.state === 'locked' && (en ? st.reason_en : st.reason_id)
-            ? '<span class="hint"> ' + U.escapeHtml(
-                en ? st.reason_en : st.reason_id) + '</span>' : '') +
-          '</span>' +
-          (openable
-            ? '<button type="button" class="btn btn-sm" data-home-open="' +
-              U.escapeHtml(st.key) + '">' +
-              U.escapeHtml(en ? 'Open' : 'Buka') + '</button>' : '') +
-          '</li>';
-      }).join('') + '</ol></div>';
+          U.escapeHtml(label) + '</strong>' +
+          (reason ? '<span class="hint"> \u2014 ' +
+            U.escapeHtml(reason.replace(/^Menyusul /, '').replace(/^Coming up /, '')) +
+            '</span>' : '') +
+          '</span></li>';
+      }).join('') + '</ol></div>' : '';
     wrap.innerHTML = '<div class="portal-home-grid">' + currentCard +
       actionCard + docsCard + '</div>' + journeyHtml;
   }
