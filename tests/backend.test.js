@@ -5430,7 +5430,7 @@ test('95. QA-06 Stage 0 attachment cache prevents cross-caller file hijacking on
     assert(idxKerja.includes('id="btn-return-kerja"'), 'tombol kembali dari panik ada');
     assert(idxKerja.includes('data-dev-tab="dev-leads"') && idxKerja.includes('data-dev-tab="dev-settings"'),
       'tab lama tidak dihapus');
-    assert(idxKerja.includes('20261220r184'), 'aset r176');
+    assert(idxKerja.includes('20261220r185'), 'aset r176');
     const clientLangSrc = fs.readFileSync(path.join(ROOT, 'assets/js/client-portal.js'), 'utf8');
     assert(clientLangSrc.includes('Sedang kami kerjakan') && clientLangSrc.includes('Our team is on it'), 'status klien POV tim');
     assert(!clientLangSrc.includes('Menunggu Sigit') && !clientLangSrc.includes('Waiting on Sigit'), 'tanpa nama pribadi di status klien');
@@ -6413,7 +6413,7 @@ test('95. QA-06 Stage 0 attachment cache prevents cross-caller file hijacking on
 
     // Statis UI fase 3.
     const idx3 = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
-    assert(idx3.includes('20261220r184'), 'aset r176');
+    assert(idx3.includes('20261220r185'), 'aset r176');
     const dev3 = fs.readFileSync(path.join(ROOT, 'assets/js/dev-workspace.js'), 'utf8');
     ['btn-kerja-stage-advance', 'btn-kerja-stage-override', 'btn-kerja-stage-back',
      'kerja-override-reason', 'kerja-domain-end', 'kerja-hosting-end',
@@ -6772,7 +6772,7 @@ test('95. QA-06 Stage 0 attachment cache prevents cross-caller file hijacking on
     });
     const U4 = sb4.window.AgencyHubUtils;
     assert.strictEqual(U4.DOC_STANDARD_VERSION, 3, 'standard v3');
-    assert(U4.DOC_TEMPLATE_VERSION.includes('v3'), 'template version');
+    assert(U4.DOC_TEMPLATE_VERSION.includes('v4'), 'template version');
     // Terbilang EN kata, bukan angka; ID tetap.
     assert.strictEqual(U4.amountInWordsEn(2500000), 'Two million five hundred thousand rupiah');
     assert.strictEqual(U4.amountInWordsEn(1000001), 'One million one rupiah');
@@ -6837,7 +6837,7 @@ test('95. QA-06 Stage 0 attachment cache prevents cross-caller file hijacking on
           tag + ' page x/y');
         assert(d.standaloneHtml.includes('@bottom-left'), tag + ' per-page footer');
         assert(d.standaloneHtml.includes('agency-template-version'), tag + ' template meta');
-        assert(d.standaloneHtml.includes('@media (max-width:520px)'), tag + ' mobile css');
+        assert(!d.standaloneHtml.includes('@media (max-width'), tag + ' no viewport-adaptive css');
         assert(d.standaloneHtml.includes('table-header-group'), tag + ' thead repeat');
         assert(!/<h2>[^<]*<\/h2>\s*<h2>/.test(d.html), tag + ' no double heading');
       });
@@ -7130,7 +7130,7 @@ test('95. QA-06 Stage 0 attachment cache prevents cross-caller file hijacking on
     const html5 = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
     ['page-dokumen', 'page-bantuan', 'portal-home-wrap',
      'portal-holiday-banner', 'adm-new-project-language', 'conv-lead-language',
-     '20261220r184'].forEach(needle =>
+     '20261220r185'].forEach(needle =>
       assert(html5.includes(needle), 'html phase5: ' + needle));
     const dev5b = fs.readFileSync(path.join(ROOT, 'assets/js/dev-workspace.js'), 'utf8');
     ['kerjaPhase5SectionHtml', 'adminSetHolidayMode', 'adminSetProjectLanguage',
@@ -7219,9 +7219,9 @@ test('95. QA-06 Stage 0 attachment cache prevents cross-caller file hijacking on
         'kerja id defined once: ' + id);
     });
     // Versi aset r176 + CSS pratinjau/blok kirim.
-    assert(html6.includes('20261220r184') && !html6.includes('20261220r175'),
+    assert(html6.includes('20261220r185') && !html6.includes('20261220r175'),
       'index r176');
-    assert(sw6.includes('20261220r184') && !sw6.includes('20261220r175'), 'sw r176');
+    assert(sw6.includes('20261220r185') && !sw6.includes('20261220r175'), 'sw r176');
     assert(css6.includes('.kerja-send-block') &&
       css6.includes('#confirm-modal-desc { white-space: pre-wrap'),
       'send css + preview pre-wrap');
@@ -7316,7 +7316,7 @@ test('95. QA-06 Stage 0 attachment cache prevents cross-caller file hijacking on
      "canvas.style.pointerEvents = (readOnly && !(openRev && openRev.scope_part === 'signature')) ? 'none' : 'auto'",
      "sec.setAttribute('data-readonly'"].forEach(needle =>
       assert(portal180.includes(needle), 'read-only terpadu: ' + needle));
-    assert(html180.includes('20261220r184'), 'aset r180');
+    assert(html180.includes('20261220r185'), 'aset r180');
     const css180 = fs.readFileSync(path.join(ROOT, 'assets/styles.css'), 'utf8');
     assert(css180.includes('.portal-page[data-readonly="1"] .sig-canvas'), 'kanvas redup saat hanya-baca');
     // Backend: selesai vs dibuka-revisi.
@@ -7363,7 +7363,7 @@ test('95. QA-06 Stage 0 attachment cache prevents cross-caller file hijacking on
     assert(gsCode.includes('handleClientCancelChangeRequest_') &&
       gsCode.includes("e.recorded_by === 'Klien' && e.decision === 'PENDING'"),
       'urungkan hanya permintaan sendiri yang menunggu');
-    assert(html181.includes('20261220r184'), 'aset r181');
+    assert(html181.includes('20261220r185'), 'aset r181');
     passed += 1;
   }
 
@@ -7389,6 +7389,99 @@ test('95. QA-06 Stage 0 attachment cache prevents cross-caller file hijacking on
       { company: 'B', notes: 'x' }, 'identity'), '', 'dalam cakupan lolos');
     assert.strictEqual(ctx.enforceRevisionScope_({ company: 'A', notes: 'x' },
       { company: 'A', notes: 'y' }, 'identity'), 'notes', 'luar cakupan ditolak');
+    passed += 1;
+  }
+
+  {
+    // Audit cetak r185: satu builder, satu layout tetap A4 di semua
+    // permukaan (pratinjau developer/klien, cetak browser, PDF Drive).
+    const noop185 = () => {};
+    const ls185 = {};
+    const win185 = {
+      location: { search: '', href: 'http://127.0.0.1/', origin: 'http://127.0.0.1', pathname: '/' },
+      addEventListener: noop185, dispatchEvent: noop185, navigator: { language: 'id-ID' },
+      sessionStorage: { getItem: k => ls185[k] || null, setItem: (k, v) => { ls185[k] = String(v); }, removeItem: k => { delete ls185[k]; } },
+      localStorage: { getItem: k => ls185[k] || null, setItem: (k, v) => { ls185[k] = String(v); }, removeItem: k => { delete ls185[k]; } }
+    };
+    win185.window = win185;
+    win185.document = { documentElement: { lang: 'id' }, getElementById: () => null,
+      querySelector: () => null, querySelectorAll: () => [], addEventListener: noop185,
+      createElement: () => ({ classList: { add: noop185, remove: noop185, toggle: noop185 }, setAttribute: noop185, style: {} }) };
+    const sb185 = vm.createContext({ window: win185, document: win185.document, navigator: win185.navigator,
+      sessionStorage: win185.sessionStorage, localStorage: win185.localStorage,
+      URL, URLSearchParams, AbortController, TextEncoder,
+      CustomEvent: function (t, o) { this.type = t; this.detail = o && o.detail; },
+      console, setTimeout, clearTimeout, crypto: require('crypto').webcrypto });
+    ['config.js', 'currency.js', 'i18n.js', 'ui-utils.js', 'api.js'].forEach((fname) => {
+      vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'assets', 'js', fname), 'utf8'), sb185, { filename: fname });
+    });
+    const U185 = sb185.window.AgencyHubUtils;
+    assert.strictEqual(U185.DOC_TEMPLATE_VERSION, 'v4-2026-12-20', 'template v4 print tetap');
+    const model185 = {
+      project_id: 'PRJ-202612-099', client_name: 'PT Contoh Klien Panjang',
+      brand_name: 'Brand Contoh', client_email: 'klien@example.com',
+      commercial: { sow_number: 'SOW/099', package_price: 'Rp 12.500.000',
+        dp_percent: 'DP 50% / Pelunasan 50%', timeline_note: '21 hari kerja',
+        developer_contact: '6281200000000' },
+      project_config: { in_scope: ['Website'], out_scope: ['Iklan'],
+        deliverables: [{ code: 'D1', name: 'Website' }], shared_deliverables: [],
+        checklists: { bast: ['Akses diserahkan'], uat_design: [{ id: 'U1', label: 'Tampilan' }],
+          uat_cases: [{ id: 'C1', label: 'Form' }] }, warranty_end_date: '2027-01-20' },
+      milestones: { urls: { live: 'https://contoh.example.com' },
+        phases: [{ phase: 'Fase 1', title: 'Desain', status: 'DONE', target_date: '2026-12-20', enabled: true }] },
+      latest_states: {
+        proposal: { payload: { picName: 'Klien', picRole: 'Owner', agreed: true, signatureTypedName: 'Klien' } },
+        bast: { payload: { receiverName: 'Klien', receiverRole: 'Owner', checks: [true], signatureTypedName: 'Klien' } },
+        uat: { payload: { testerName: 'Klien', design: [{ id: 'U1', status: 'PASS' }],
+          cases: [{ id: 'C1', status: 'PASS' }], signatureTypedName: 'Klien' } } },
+      invoices: [],
+      invoice: { invoice_no: 'INV-099-1', title: 'DP', status: 'PAID',
+        issue_date: '2026-12-13', due_date: '2026-12-20', paid_at: '2026-12-14',
+        items: [{ description: 'DP', qty: 1, unit_price: 6250000 }],
+        subtotal: 6250000, discount: 0, tax_pct: 0, grand_total: 6250000 },
+      developer_bank: { bank: 'BCA', account_no: '123', holder_name: 'Sigit Adi Irianto' },
+      generated_at: '2026-12-20T02:00:00Z'
+    };
+    U185.PRINT_DOC_KINDS.forEach(kind => {
+      [false, true].forEach(en => {
+        const d = U185.buildPrintDocument(kind, Object.assign({}, model185, { en }));
+        const tag = kind + (en ? ' EN' : ' ID');
+        const html = d.standaloneHtml;
+        assert(html.includes('@page{size:A4;margin:14mm 12mm 18mm;'), tag + ' @page A4 tetap');
+        assert(html.includes('@bottom-left') && html.includes('counter(pages)'), tag + ' footer halaman');
+        assert(!/@media \(max-width/.test(html), tag + ' tanpa media lebar layar');
+        assert(!/[:\s(]\d+(\.\d+)?vw\b|clamp\(/.test(html), tag + ' tanpa unit viewport');
+        assert(!html.includes('name="viewport"'), tag + ' tanpa meta viewport');
+        assert(html.includes('.print-doc-watermark{position:absolute;top:104mm'), tag + ' watermark posisi tetap');
+        assert(html.includes('font-size:11pt') && html.includes('Arial,Helvetica,sans-serif'), tag + ' font tetap');
+        assert(html.includes('table-header-group') && html.includes('page-break-inside:avoid'), tag + ' patah halaman aman');
+        assert(html.includes('print-doc-stamp') && html.includes('print-doc-qr') &&
+          html.includes('print-doc-sig-stamp'), tag + ' stempel status + QR + stempel TTD');
+        // Pratinjau = standalone yang sama + lembar A4 layar saja;
+        // CSS cetak di dalamnya tidak berubah.
+        const prev = U185.printPreviewHtml(d);
+        assert(prev.includes('width:210mm') && prev.includes('padding:14mm 12mm 18mm'),
+          tag + ' pratinjau lembar A4');
+        assert(prev.includes('@media screen{') && prev.includes('@page{size:A4'),
+          tag + ' pratinjau mempertahankan CSS cetak');
+        assert.strictEqual(prev.replace(/<style>@media screen\{[\s\S]*?<\/style>/, ''), html,
+          tag + ' pratinjau identik standalone selain lembar layar');
+      });
+    });
+    const ui185 = fs.readFileSync(path.join(ROOT, 'assets', 'js', 'ui-utils.js'), 'utf8');
+    assert(ui185.includes('print-preview-frame') && ui185.includes('frame.srcdoc = printPreviewHtml(doc)'),
+      'pratinjau iframe lembar A4');
+    assert(ui185.includes('frame.contentWindow.print()'), 'cetak browser dari dokumen standalone');
+    assert(!ui185.includes("sheetEl.innerHTML = warnHtml + doc.html"),
+      'pratinjau tidak lagi HTML responsif modal');
+    const css185 = fs.readFileSync(path.join(ROOT, 'assets', 'styles.css'), 'utf8');
+    assert(!css185.includes('clamp(34px, 8.5vw'), 'watermark tanpa clamp vw');
+    assert(css185.includes('.print-preview-viewport') && css185.includes('width: 210mm'),
+      'css lembar A4 pratinjau');
+    assert(css185.includes('@bottom-center { content: none; }'),
+      'nomor halaman tidak dobel di cetak modal');
+    const idx185 = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+    assert(idx185.includes('20261220r185'), 'aset r185');
     passed += 1;
   }
 

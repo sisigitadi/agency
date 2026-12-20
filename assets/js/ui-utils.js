@@ -1557,7 +1557,7 @@
   // Versi templat dokumen (fase 4, rencana 6.8): dicatat di footer PDF
   // dan metadata generated_documents. Mengubah templat tidak mengubah
   // dokumen yang sudah terbit; perbaikan berlaku penerbitan berikutnya.
-  const DOC_TEMPLATE_VERSION = 'v3-2026-12-20';
+  const DOC_TEMPLATE_VERSION = 'v4-2026-12-20';
   function evaluateDocumentGate(input) {
     const inp = input || {};
     const kind = String(inp.kind || '').toLowerCase();
@@ -3632,45 +3632,51 @@
           '";font-family:Arial,Helvetica,sans-serif;font-size:8pt;color:#5A4E42}' +
         '@bottom-right{content:"' + pageLabel + '" counter(page) "' + pageOf +
           '" counter(pages);font-family:Arial,Helvetica,sans-serif;font-size:8pt;color:#5A4E42}}',
-      'body{font-family:Arial,Helvetica,sans-serif;color:#1B1712;font-size:11pt;line-height:1.45;margin:0}',
-      '.print-doc{position:relative;overflow:hidden}.print-doc-head{display:flex;gap:14px;align-items:flex-start;border-bottom:2px solid #1B1712;padding-bottom:10px;margin-bottom:14px}',
-      '.print-doc-logo{width:56px;height:56px}.print-doc-head-main{flex:1}.print-doc-agency{font-size:18pt;font-weight:700}',
-      '.print-doc h1{font-size:16pt;margin:4px 0 0}.print-doc-project-name{font-size:13pt;font-weight:700;color:#7C4A12;margin-top:2px}.print-doc h2{font-size:12pt;margin:13px 0 6px;break-after:avoid}',
+      // Satu layout tetap A4 (r185): ukuran pt/px tetap, tanpa unit
+      // viewport dan tanpa media lebar layar, supaya pratinjau lembar
+      // A4, cetak browser, dan PDF Drive menghasilkan susunan sama.
+      'body{font-family:Arial,Helvetica,sans-serif;color:#1B1712;font-size:11pt;line-height:1.45;margin:0;-webkit-print-color-adjust:exact;print-color-adjust:exact}',
+      '.print-doc{position:relative;overflow:hidden;box-sizing:border-box;width:100%}' +
+      '.print-doc-head{display:flex;flex-wrap:nowrap;gap:14px;align-items:flex-start;border-bottom:2px solid #1B1712;padding-bottom:10px;margin-bottom:14px;break-inside:avoid;page-break-inside:avoid}',
+      '.print-doc-logo{width:56px;height:56px;flex:none}.print-doc-head-main{flex:1;min-width:0}.print-doc-agency{font-size:18pt;font-weight:700}',
+      '.print-doc h1,.print-doc h2{font-family:Arial,Helvetica,sans-serif}',
+      '.print-doc h1{font-size:16pt;margin:4px 0 0;overflow-wrap:anywhere}.print-doc-project-name{font-size:13pt;font-weight:700;color:#7C4A12;margin-top:2px;overflow-wrap:anywhere}.print-doc h2{font-size:12pt;margin:13px 0 6px;break-after:avoid;page-break-after:avoid}',
       '.print-doc-head-meta{text-align:right;font-size:9.5pt;flex-shrink:0}.print-doc-note{color:#5A4E42;font-size:9pt}',
       '.print-doc-links{font-size:9.5pt;margin-top:2px}.print-doc a{color:#7C4A12;text-decoration:underline}',
-      '.print-doc-about{border-top:1px solid #C8BFB3;margin-top:14px;padding-top:8px;font-size:9.5pt;color:#5A4E42;break-inside:avoid}',
+      '.print-doc-about{border-top:1px solid #C8BFB3;margin-top:14px;padding-top:8px;font-size:9.5pt;color:#5A4E42;break-inside:avoid;page-break-inside:avoid}',
       '.print-doc-about-title{font-weight:700;color:#1B1712;margin-bottom:3px}.print-doc-about p{margin:0}',
-      '.print-doc-watermark{position:absolute;top:40%;left:0;right:0;text-align:center;font-size:46pt;font-weight:800;letter-spacing:4px;line-height:1;white-space:nowrap;color:rgba(150,108,52,0.14);transform:rotate(-24deg);z-index:3}',
+      '.print-doc-watermark{position:absolute;top:104mm;left:0;right:0;text-align:center;font-size:44pt;font-weight:800;letter-spacing:4px;line-height:1;white-space:nowrap;color:rgba(150,108,52,0.14);transform:rotate(-24deg);z-index:3;pointer-events:none}',
       '.print-doc-watermark.is-paid{color:rgba(22,101,52,0.12)}.print-doc-watermark.is-unpaid{color:rgba(154,52,18,0.13)}',
-      '.print-doc-safety{border:1.5px solid #9A3412;background:#FFF7ED;padding:10px 12px;margin:14px 0;break-inside:avoid}',
+      '.print-doc-safety{border:1.5px solid #9A3412;background:#FFF7ED;padding:10px 12px;margin:14px 0;break-inside:avoid;page-break-inside:avoid}',
       '.print-doc-safety-title{font-weight:800;color:#9A3412;margin-bottom:3px}.print-doc-safety p{margin:0}',
-      '.print-doc-verify{display:flex;gap:14px;border:1px solid #C8BFB3;background:#FAF6EC;padding:10px 12px;margin-top:14px;break-inside:avoid;font-size:9.5pt}',
-      '.print-doc-qr{width:96px;height:96px}.print-doc-verify-title{font-weight:700;margin-bottom:3px}.print-doc-verify p{margin:0 0 4px;overflow-wrap:anywhere}',
+      '.print-doc-verify{display:flex;flex-wrap:nowrap;gap:14px;border:1px solid #C8BFB3;background:#FAF6EC;padding:10px 12px;margin-top:14px;break-inside:avoid;page-break-inside:avoid;font-size:9.5pt}',
+      '.print-doc-qr{width:96px;height:96px;flex:none}.print-doc-verify-main{flex:1;min-width:0}.print-doc-verify-title{font-weight:700;margin-bottom:3px}.print-doc-verify p{margin:0 0 4px;overflow-wrap:anywhere}',
       '.print-doc-kv,.print-doc-table{width:100%;border-collapse:collapse;margin:4px 0 10px}',
       '.print-doc-kv th,.print-doc-kv td,.print-doc-table th,.print-doc-table td{border:1px solid #C8BFB3;padding:6px 8px;text-align:left;vertical-align:top}',
       '.print-doc-kv th{width:28%;background:#FAF6EC}.print-doc-table th{background:#EFE6D5}',
-      '.print-doc-table thead{display:table-header-group}.print-doc-table tr{break-inside:avoid}',
+      '.print-doc-table thead{display:table-header-group}.print-doc-table tr,.print-doc-kv tr{break-inside:avoid;page-break-inside:avoid}',
+      '.print-doc-identity{break-inside:avoid;page-break-inside:avoid}.print-doc p{orphans:3;widows:3}',
       '.print-doc-list{margin:4px 0 10px;padding-left:20px}.print-doc-list li{margin:3px 0}',
       '.print-doc-stamp{display:inline-block;margin-top:8px;border:2px solid #166534;border-radius:3px;color:#166534;background:#F0FDF4;padding:4px 12px;font-size:9.5pt;font-weight:800;letter-spacing:0.08em;text-transform:uppercase;transform:rotate(-3deg);text-align:center;line-height:1.25}',
       '.print-doc-stamp span{display:block;font-size:7.5pt;font-weight:700;letter-spacing:0.03em;margin-top:1px}',
       '.print-doc-stamp.is-unpaid{border-color:#9A3412;color:#9A3412;background:#FFF7ED}',
       '.print-doc-stamp.is-verifying{border-color:#B45309;color:#B45309;background:#FFFBEB}',
       '.print-doc-stamp.is-neutral{border-color:#5A4E42;color:#5A4E42;background:#FAF6EC}',
-      '.print-doc-signatures{display:flex;gap:48px;margin-top:16px;break-inside:avoid}.print-doc-signatures>div{flex:1}',
+      '.print-doc-signatures{display:flex;flex-wrap:nowrap;gap:48px;margin-top:16px;break-inside:avoid;page-break-inside:avoid}.print-doc-signatures>div{flex:1;min-width:0}',
       '.print-doc-sig-space{height:64px;border-bottom:1px solid #1B1712;margin-bottom:6px;display:flex;align-items:flex-end}',
       '.print-doc-sig-stamp{display:block;max-height:62px;width:auto;max-width:100%;object-fit:contain;margin-bottom:2px}',
-      '.print-doc-footer{border-top:2px solid #1B1712;margin-top:14px;padding-top:7px;font-size:8.5pt;color:#5A4E42;break-inside:avoid}',
-      '.print-doc-footer-line{display:flex;flex-wrap:wrap;gap:4px 14px;line-height:1.5}',
+      '.print-doc-footer{border-top:2px solid #1B1712;margin-top:14px;padding-top:7px;font-size:8.5pt;color:#5A4E42;break-inside:avoid;page-break-inside:avoid}',
+      '.print-doc-footer-line{display:flex;flex-wrap:wrap;gap:4px 10px;line-height:1.5}',
       '.print-doc-footer-main{font-weight:700;color:#1B1712;font-size:9pt}',
-      '.print-doc-footer-note{color:#8A7B68}',
-      '.print-doc-statement{border-left:3px solid #7C4A12;background:#FAF6EC;padding:9px 12px;margin:10px 0}',
-      '.print-doc-sign-date{text-align:right;margin-top:16px;font-size:10pt}',
+      '.print-doc-footer-note{color:#8A7B68;font-size:8pt}',
+      '.print-doc-statement{border-left:3px solid #7C4A12;background:#FAF6EC;padding:9px 12px;margin:10px 0;break-inside:avoid;page-break-inside:avoid}',
+      '.print-doc-sign-date{text-align:right;margin-top:16px;font-size:10pt;break-after:avoid;page-break-after:avoid}',
       '.print-doc-sig-party{font-weight:700}.print-doc-sig-name{font-weight:800;text-decoration:underline}',
       '.print-doc-signatures.is-single{justify-content:flex-end}.print-doc-signatures.is-single>div{flex:0 1 46%}',
       '.terms-list{margin:4px 0 10px;padding-left:20px}.terms-para{margin:4px 0}',
       // Standar fase 4: total+terbilang tidak terbelah, angka rata
       // kanan, terbilang satu baris miring kecil di bawah total.
-      '.print-doc-totals{break-inside:avoid}.print-doc-totals .print-doc-kv td{text-align:right}',
+      '.print-doc-totals{break-inside:avoid;page-break-inside:avoid}.print-doc-totals .print-doc-kv td{text-align:right}',
       '.print-doc-num{display:block;text-align:right;white-space:nowrap}',
       '.print-doc-terbilang{font-size:9.5pt;color:#5A4E42;margin:2px 0 10px;overflow-wrap:anywhere}',
       '.print-doc-identity-table th{width:16%}.print-doc-identity-table td{width:34%}',
@@ -3690,32 +3696,89 @@
       '.print-doc[data-doc-kind="onesheet"] .print-doc-agency{font-size:16pt}' +
       '.print-doc[data-doc-kind="onesheet"] h1{font-size:14pt}' +
       '.print-doc[data-doc-kind="onesheet"] .print-doc-head{padding-bottom:7px;margin-bottom:9px}',
-      '.print-doc-head{flex-wrap:wrap}.print-doc-head-main{min-width:180px}',
       '.print-doc-kv td,.print-doc-table td{overflow-wrap:anywhere}',
-      '.print-doc-sig-name{overflow-wrap:anywhere}',
-      // Keterbacaan ponsel ±390px (pratinjau HTML): tidak geser samping.
-      '@media (max-width:520px){body{font-size:10.5pt}' +
-        '.print-doc-head-meta{text-align:left}' +
-        '.print-doc-signatures{gap:20px;flex-wrap:wrap}' +
-        '.print-doc-signatures>div{flex:1 1 150px}' +
-        '.print-doc-signatures.is-single>div{flex:1 1 200px}' +
-        '.print-doc-verify{flex-wrap:wrap}' +
-        '.print-doc-kv th{width:36%}' +
-        '.print-doc-identity-table th{width:18%}.print-doc-identity-table td{width:32%}' +
-        '.print-doc-identity-table th,.print-doc-identity-table td{padding:5px 6px;font-size:9.5pt}' +
-        '.print-doc-table th,.print-doc-table td{padding:5px 6px}}'
+      '.print-doc-sig-name{overflow-wrap:anywhere}'
     ].join('\n');
     return '<!doctype html><html lang="' + (o.en ? 'en' : 'id') +
       '"><head><meta charset="utf-8">' +
-      '<meta name="viewport" content="width=device-width, initial-scale=1">' +
       '<meta name="agency-template-version" content="' + escapeHtml(DOC_TEMPLATE_VERSION) + '">' +
       '<title>' + escapeHtml(title || 'Dokumen') +
       '</title><style>' + css + '</style></head><body>' + String(bodyHtml || '') + '</body></html>';
   }
   let currentPrintDoc = null;
+  let printPreviewZoomActual = false;
+  // Pratinjau = lembar A4 yang sama persis dengan hasil cetak/PDF
+  // Drive (r185): dokumen standalone dirender di iframe selebar
+  // 210mm dengan margin cetak 14/12/18mm, lalu diskalakan utuh ke
+  // lebar modal. Layout tidak menyesuaikan viewport; di ponsel
+  // lembar mengecil proporsional dan tombol Ukuran Asli membuka
+  // skala 100% dengan geser samping untuk membaca detail.
+  // Garis batas halaman digambar tiap 265mm isi (297-14-18).
+  function printPreviewHtml(doc) {
+    const sheetCss = '<style>@media screen{' +
+      'html{background:#E7DCC8}body{margin:0;padding:16px 0 24px}' +
+      '.print-doc{width:210mm;min-height:297mm;margin:0 auto;background:#fff;' +
+      'padding:14mm 12mm 18mm;box-shadow:0 2px 14px rgba(27,23,18,0.25);' +
+      'background-image:repeating-linear-gradient(to bottom,transparent 0,' +
+      'transparent calc(265mm - 1px),#C8BFB3 calc(265mm - 1px),#C8BFB3 265mm);' +
+      'background-size:100% 265mm;background-position:0 14mm}' +
+      '.print-doc-watermark{top:118mm}}</style>';
+    const html = String(doc.standaloneHtml || '');
+    return html.indexOf('</head>') >= 0
+      ? html.replace('</head>', sheetCss + '</head>')
+      : html;
+  }
+  function fitPrintPreview() {
+    const viewport = document.getElementById('print-preview-viewport');
+    const scaler = document.getElementById('print-preview-scaler');
+    const frame = document.getElementById('print-preview-frame');
+    if (!viewport || !scaler || !frame) return;
+    const sheetW = 794; // 210mm pada 96dpi
+    let sheetH = 1123; // 297mm
+    try {
+      const body = frame.contentDocument && frame.contentDocument.body;
+      if (body) sheetH = Math.max(sheetH, body.scrollHeight);
+    } catch (e) { /* iframe belum siap */ }
+    frame.style.width = sheetW + 'px';
+    frame.style.height = sheetH + 'px';
+    const avail = viewport.clientWidth || sheetW;
+    const scale = printPreviewZoomActual ? 1 : Math.min(1, avail / sheetW);
+    scaler.style.width = Math.round(sheetW * scale) + 'px';
+    scaler.style.height = Math.round(sheetH * scale) + 'px';
+    frame.style.transform = 'scale(' + scale + ')';
+    viewport.classList.toggle('is-actual', printPreviewZoomActual);
+  }
+  function printCurrentDocument() {
+    const doc = currentPrintDoc;
+    const frame = document.getElementById('print-preview-frame');
+    // Cetak dari iframe dokumen: HTML+CSS yang sama persis dengan
+    // PDF Drive, termasuk @page A4 dan footer nomor halaman.
+    if (doc && frame && frame.contentWindow) {
+      try {
+        if (frame.contentDocument) frame.contentDocument.title = doc.filename || doc.title;
+        frame.contentWindow.focus();
+        frame.contentWindow.print();
+        return;
+      } catch (e) { /* jatuh ke cetak modal di bawah */ }
+    }
+    // Cadangan: cetak isi dokumen langsung dari modal, lalu
+    // pulihkan pratinjau lembar A4 sesudah dialog cetak selesai.
+    const sheetEl = document.getElementById('project-summary-sheet');
+    if (doc && sheetEl) {
+      sheetEl.innerHTML = doc.html;
+      const restore = () => {
+        window.removeEventListener('afterprint', restore);
+        if (currentPrintDoc === doc) openPrintDocumentPreview(doc);
+      };
+      window.addEventListener('afterprint', restore);
+      setTimeout(restore, 4000);
+    }
+    runIsolatedPrint('printing-doc', { title: doc && doc.filename });
+  }
   function openPrintDocumentPreview(doc) {
     if (!doc || !doc.html) return;
     currentPrintDoc = doc;
+    printPreviewZoomActual = false;
     const titleEl = document.getElementById('project-summary-title');
     const metaEl = document.getElementById('project-summary-meta');
     const sheetEl = document.getElementById('project-summary-sheet');
@@ -3734,9 +3797,42 @@
         doc.warnings.map(w => '<li>' + escapeHtml(w) + '</li>').join('') + '</ul>' +
         escapeHtml(en ? 'You will be asked to confirm before printing.' : 'Anda akan diminta konfirmasi sebelum mencetak.') + '</div>'
       : '';
-    sheetEl.innerHTML = warnHtml + doc.html;
+    const toolbarHtml = '<div class="print-preview-toolbar no-print">' +
+      '<span class="hint">' + escapeHtml(en
+        ? 'A4 sheet exactly as printed / PDF. Lines mark page breaks.'
+        : 'Lembar A4 persis seperti hasil cetak / PDF. Garis menandai batas halaman.') + '</span>' +
+      '<button type="button" class="btn btn-sm" id="btn-print-preview-zoom" aria-pressed="false">' +
+      escapeHtml(en ? 'Actual size' : 'Ukuran Asli') + '</button></div>';
+    sheetEl.innerHTML = warnHtml + toolbarHtml +
+      '<div class="print-preview-viewport" id="print-preview-viewport">' +
+      '<div class="print-preview-scaler" id="print-preview-scaler">' +
+      '<iframe class="print-preview-frame" id="print-preview-frame" title="' +
+      escapeHtml((en ? 'A4 preview: ' : 'Pratinjau A4: ') + doc.title) + '"></iframe>' +
+      '</div></div>';
+    const frame = document.getElementById('print-preview-frame');
+    if (frame) {
+      frame.addEventListener('load', fitPrintPreview);
+      frame.srcdoc = printPreviewHtml(doc);
+    }
+    const zoomBtn = document.getElementById('btn-print-preview-zoom');
+    if (zoomBtn) {
+      zoomBtn.addEventListener('click', () => {
+        printPreviewZoomActual = !printPreviewZoomActual;
+        zoomBtn.setAttribute('aria-pressed', printPreviewZoomActual ? 'true' : 'false');
+        zoomBtn.textContent = printPreviewZoomActual
+          ? (en ? 'Fit width' : 'Pas Lebar') : (en ? 'Actual size' : 'Ukuran Asli');
+        fitPrintPreview();
+      });
+    }
     bindPrintPreviewButtons();
     openModalAccessible('project-summary-modal', 'btn-summary-download-pdf');
+    setTimeout(fitPrintPreview, 60);
+  }
+  if (typeof window !== 'undefined' && window.addEventListener) {
+    window.addEventListener('resize', () => {
+      const modal = document.getElementById('project-summary-modal');
+      if (modal && modal.classList.contains('open') && currentPrintDoc) fitPrintPreview();
+    });
   }
   function bindPrintPreviewButtons() {
     const btnPdf = document.getElementById('btn-summary-download-pdf');
@@ -3745,7 +3841,7 @@
       btnPdf.addEventListener('click', () => {
         const doc = currentPrintDoc;
         if (!doc) { runIsolatedPrint('printing-summary'); return; }
-        const doPrint = () => runIsolatedPrint('printing-doc', { title: doc.filename });
+        const doPrint = () => printCurrentDocument();
         if (doc.warnings && doc.warnings.length) {
           const en = global.AgencyHubI18n && typeof global.AgencyHubI18n.getLang === 'function' &&
             global.AgencyHubI18n.getLang() === 'en';
@@ -4383,6 +4479,8 @@
     documentNumberFor,
     buildStandalonePrintHtml,
     openPrintDocumentPreview,
+    printPreviewHtml,
+    printCurrentDocument,
     appendDocumentWaLines,
     formatDocumentWaMessage,
     buildDocumentWaMessage,

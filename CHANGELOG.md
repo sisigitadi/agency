@@ -1,3 +1,10 @@
+## Audit Cetak Dokumen Satu Layout A4 (2026-12-20, aset `r185`, templat `v4-2026-12-20`)
+
+- Audit 8 jenis dokumen ID/EN di semua permukaan menemukan tiga layout berbeda: standalone/Drive Arial 11pt `@page A4`, pratinjau+cetak browser font aplikasi ukuran px dengan watermark `clamp(vw)`, adaptasi `@media max-width:520px` (stempel jatuh, label terpotong di 390px), tabel invoice terdorong utuh ke halaman 2, ringkasan satu halaman tercetak 2 halaman, dan nomor halaman dobel.
+- Satu CSS dokumen tetap A4 di builder (margin 14/12/18mm, footer per halaman nomor dokumen + Halaman x dari y, ukuran pt tetap, tanpa unit viewport/media lebar layar, watermark tetap 104mm, blok tanda tangan/QR/total tidak terbelah, kepala tabel berulang).
+- Pratinjau developer/klien kini lembar A4 210mm terskala utuh (iframe dokumen standalone yang sama persis dengan PDF Drive, garis batas halaman, tombol Ukuran Asli/Pas Lebar); cetak browser dari iframe dokumen itu juga. Jalur cadangan cetak modal disamakan nilainya, satu nomor halaman.
+- Backend tidak berubah (r138), dokumen Edelweiss tidak diubah/digenerate ulang, tidak ada kontak klien. Tes 130+14 lulus. Catatan audit: `~/workspace/proactivity/agency-print-r185-qa/AUDIT-CETAK-R185-2026-12-20.md`.
+
 ## Label Kelengkapan Isian Permintaan Masuk (2026-12-20, aset `r184`)
 
 - Badge permintaan proyek masuk kini Kelengkapan isian NN% \u00b7 Kurang/Cukup/Lengkap (ambang skor berbobot 100: <50 Kurang, 50-79 Cukup, >=80 Lengkap), tanpa jargon Minim. Detail permintaan sama.
