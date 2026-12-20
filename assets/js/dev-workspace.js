@@ -1559,7 +1559,7 @@
     checks.forEach(c => { score += c.weight * (c.ratio !== undefined ? c.ratio : (c.ok ? 1 : 0)); });
     score = Math.round(score);
     const missing = checks.filter(c => !c.ok).map(c => isEn() ? (c.label_en || c.label) : c.label);
-    const level = score >= 80 ? 'lengkap' : (score >= 50 ? 'cukup' : 'minim');
+    const level = score >= 80 ? 'lengkap' : (score >= 50 ? 'cukup' : 'kurang');
     return { score, level, missing, filledAnswers, expectedAnswers };
   }
 
@@ -1567,12 +1567,12 @@
     const q = leadQualification(l);
     const cls = q.level === 'lengkap' ? 'badge-ok' : (q.level === 'cukup' ? 'badge-warn' : 'badge-err');
     const label = isEn()
-      ? (q.level === 'lengkap' ? 'Complete' : (q.level === 'cukup' ? 'Partial' : 'Thin'))
-      : (q.level === 'lengkap' ? 'Lengkap' : (q.level === 'cukup' ? 'Cukup' : 'Minim'));
-    const title = (isEn() ? 'Lead completeness ' : 'Kelengkapan lead ') + q.score + '%'
+      ? (q.level === 'lengkap' ? 'Complete' : (q.level === 'cukup' ? 'Fair' : 'Incomplete'))
+      : (q.level === 'lengkap' ? 'Lengkap' : (q.level === 'cukup' ? 'Cukup' : 'Kurang'));
+    const title = (isEn() ? 'Form completeness ' : 'Kelengkapan isian ') + q.score + '% \u00b7 ' + label
       + (q.expectedAnswers ? ('; brief ' + q.filledAnswers + '/' + q.expectedAnswers) : '')
       + (q.missing.length ? ((isEn() ? '; missing: ' : '; kurang: ') + q.missing.join(', ')) : '');
-    return ' <span class="badge ' + cls + '" title="' + U.escapeHtml(title) + '">' + U.escapeHtml(label + ' ' + q.score + '%') + '</span>';
+    return ' <span class="badge ' + cls + '" title="' + U.escapeHtml(title) + '">' + U.escapeHtml((isEn() ? 'Form completeness ' : 'Kelengkapan isian ') + q.score + '% \u00b7 ' + label) + '</span>';
   }
 
   function renderQueueSummary() {
@@ -6426,7 +6426,7 @@
     bodyEl.innerHTML =
       '<div style="margin-bottom:10px;">' +
         '<span class="badge ' + (qualDetail.level === 'lengkap' ? 'badge-ok' : (qualDetail.level === 'cukup' ? 'badge-warn' : 'badge-err')) + '">' +
-          U.escapeHtml((isEn() ? 'Lead completeness ' : 'Kelengkapan lead ') + qualDetail.score + '%') + '</span>' +
+          U.escapeHtml((isEn() ? 'Form completeness ' : 'Kelengkapan isian ') + qualDetail.score + '% \u00b7 ' + (isEn() ? (qualDetail.level === 'lengkap' ? 'Complete' : (qualDetail.level === 'cukup' ? 'Fair' : 'Incomplete')) : (qualDetail.level === 'lengkap' ? 'Lengkap' : (qualDetail.level === 'cukup' ? 'Cukup' : 'Kurang')))) + '</span>' +
         staleBadgeHtml(staleDetail) +
         (qualDetail.expectedAnswers ? ' <span class="hint">' + U.escapeHtml((isEn() ? 'Service brief ' : 'Brief layanan ') + qualDetail.filledAnswers + '/' + qualDetail.expectedAnswers + (isEn() ? ' answered' : ' terjawab')) + '</span>' : '') +
         (qualDetail.missing.length ? '<div class="hint" style="margin-top:4px;">' + U.escapeHtml((isEn() ? 'Still missing: ' : 'Masih kurang: ') + qualDetail.missing.join(', ') + (isEn() ? '. Ask for these before sending the proposal.' : '. Minta ini sebelum kirim proposal.')) + '</div>' : '') +

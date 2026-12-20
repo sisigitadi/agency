@@ -1,3 +1,7 @@
+## Label Kelengkapan Isian Permintaan Masuk (2026-12-20, aset `r184`)
+
+- Badge permintaan proyek masuk kini Kelengkapan isian NN% \u00b7 Kurang/Cukup/Lengkap (ambang skor berbobot 100: <50 Kurang, 50-79 Cukup, >=80 Lengkap), tanpa jargon Minim. Detail permintaan sama.
+
 ## Status Pager Portal Klien Ikuti Tahap yang Dilihat (2026-12-20, aset `r183`)
 
 - Status tengah navigasi bawah portal klien kini mengikuti tahap yang sedang dilihat: proyek seluruhnya selesai tampil Selesai \u2713, membuka tahap lama yang sudah selesai tampil Selesai \u2713 \u00b7 arsip, menunggu klien tampil Menunggu Anda, Sedang dikerjakan hanya bila tahap itu benar-benar berjalan. Bar langkah berikutnya saat semua selesai tampil Selesai, bukan Sedang kami kerjakan. Tes 129 lulus.
