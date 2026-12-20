@@ -3148,6 +3148,14 @@
       return '<button type="button" class="btn btn-sm" data-kerja-jump="invoices">' +
         U.escapeHtml(en ? 'Open Invoices' : 'Buka Invoice') + '</button>';
     }
+    if (item.action === 'review_approve' && item.page) {
+      return '<button type="button" class="btn btn-sm btn-primary" data-kerja-review-approve="' +
+        U.escapeHtml(item.page) + '"' +
+        (item.submission_id ? ' data-kerja-review-sub="' + U.escapeHtml(item.submission_id) + '"' : '') +
+        '>' + U.escapeHtml(en ? 'Approve Review' : 'Setujui Review') + '</button>' +
+        ' <button type="button" class="btn btn-sm" data-kerja-jump="submissions">' +
+        U.escapeHtml(en ? 'Open Reviews' : 'Buka Tinjauan') + '</button>';
+    }
     if (item.action === 'submissions') {
       return '<button type="button" class="btn btn-sm" data-kerja-jump="submissions">' +
         U.escapeHtml(en ? 'Open Reviews' : 'Buka Tinjauan') + '</button>';
@@ -3745,6 +3753,38 @@
     });
   }
 
+  // Setujui review yang nyangkut PENDING_REVIEW langsung dari
+  // Menunggu Lo (audit Edelweiss 20 Des), tanpa berburu tab lama.
+  async function handleKerjaReviewApprove(btn) {
+    const proj = selectedDevProject();
+    if (!proj || !btn) return;
+    const pageKey = btn.getAttribute('data-kerja-review-approve') || '';
+    const submissionId = btn.getAttribute('data-kerja-review-sub') || '';
+    if (!pageKey) return;
+    await U.withButtonLock(btn, isEn() ? 'Approving...' : 'Menyetujui...', async () => {
+      try {
+        const res = await Api.apiCall('adminSetPageReview', {
+          adminToken: Api.getAdminToken(), projectId: proj.project_id,
+          pageKey, submissionId, reviewStatus: 'APPROVED',
+          reviewNote: '', notifyClient: false
+        }, 'POST');
+        if (checkAuthExpiredResponse(res)) return;
+        if (!res || !res.ok) {
+          U.showToast((res && res.error) ? res.error
+            : (isEn() ? 'Failed to approve review.' : 'Gagal menyetujui review.'));
+          return;
+        }
+        await loadAdminOverview({ preserveForms: true });
+        renderDevKerja();
+        U.showToast(isEn()
+          ? 'Review ' + pageKey + ' approved.'
+          : 'Review ' + pageKey + ' disetujui.');
+      } catch (err) {
+        U.showToast((isEn() ? 'Connection issue: ' : 'Kendala koneksi: ') + err.message);
+      }
+    });
+  }
+
   // Pratinjau isi paket final versi terbaru, lalu satu klik sinkron.
   function handleKerjaFinalSync(btn) {
     const proj = selectedDevProject();
@@ -3907,7 +3947,7 @@
           kind: def.kind, title: doc.title, docNo: doc.docNo,
           filename: doc.filename, projectName: doc.projectName || '', invoiceNo: def.invoice ? def.invoice.invoice_no : '',
           sharing: sharing, html: doc.standaloneHtml,
-          revisionReason: o.reason || '', revokePrevious: Boolean(o.revokePrevious),
+          revisionReason: o.reason || '', revokePrevious: o.revokePrevious !== false,
           replaceInPlace: Boolean(o.replaceInPlace),
           replaceDocumentId: o.replaceDocumentId || '',
           autoUpdate: Boolean(o.autoUpdate), sourceHash: sourceHash,
@@ -3941,7 +3981,23 @@
             if (openEl && safeRootUrl) openEl.href = safeRootUrl;
           }
           renderDevDocumentActions(proj);
-          const hoNow = proj.project_config && proj.project_config.document_handover;
+          // Backend menyinkronkan paket final di aksi generate yang
+          // sama; pakai hasilnya langsung, jangan percobaan kedua
+          // yang bisa gagal diam-diam.
+          if (res.handover) {
+            proj.project_config.document_handover = res.handover;
+            renderDevDocumentActions(proj);
+            renderDevKerja();
+            if (res.handover_sync_warning && !o.quiet) {
+              U.showToast(res.handover_sync_warning);
+            } else if (res.handover_synced && !o.quiet) {
+              U.showToast(isEn()
+                ? 'Final folder synced to the latest versions; portal list matches it exactly.'
+                : 'Folder final tersinkron ke versi terbaru; daftar portal sama persis.');
+            }
+          }
+          const hoNow = !res.handover &&
+            proj.project_config && proj.project_config.document_handover;
           if (hoNow && !o.skipFinalSync) {
             try {
               const syncRes = await Api.apiCall('adminPrepareDocumentHandover', {
@@ -4018,7 +4074,10 @@
           const res = await generateDevDocument(null, proj, def, {
             autoUpdate: true, sourceHash, quiet: true,
             reason: t('dev.doc_auto_reason', 'Auto-update setelah data sumber berubah ({action})', { action: sourceAction }),
-            revokePrevious: !sentBefore
+            // Versi lama dicabut berbaginya secara bawaan, termasuk
+            // yang sudah pernah disiapkan kirim: link basi (mis.
+            // invoice BELUM LUNAS) tidak boleh tetap hidup.
+            revokePrevious: true
           });
           if (res && res.ok && res.document && !res.auto_skipped) {
             U.showToast(res.document.pending_resend
@@ -4027,6 +4086,10 @@
           }
         }
         renderDevDocumentActions(proj);
+        // Antrean Menunggu Lo harus langsung mencerminkan hasil
+        // auto-update (folder final basi / review nyangkut), bukan
+        // menunggu render berikutnya.
+        renderDevKerja();
       }
     } catch (err) {
       U.showToast(t('dev.doc_auto_failed', 'Auto-update PDF gagal: {error}', { error: err.message || err }));
@@ -6105,6 +6168,8 @@
       if (kerjaBackBtn) { handleKerjaStageBack(kerjaBackBtn); return; }
       const kerjaFinalSyncBtn = e.target.closest('[data-kerja-final-sync]');
       if (kerjaFinalSyncBtn) { handleKerjaFinalSync(kerjaFinalSyncBtn); return; }
+      const kerjaReviewApproveBtn = e.target.closest('[data-kerja-review-approve]');
+      if (kerjaReviewApproveBtn) { handleKerjaReviewApprove(kerjaReviewApproveBtn); return; }
       const kerjaJump = e.target.closest('[data-kerja-jump]');
       if (kerjaJump) {
         const target = kerjaJump.getAttribute('data-kerja-jump');

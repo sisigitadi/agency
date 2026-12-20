@@ -4038,7 +4038,7 @@ test('95. QA-06 Stage 0 attachment cache prevents cross-caller file hijacking on
   // invite session + PINV2 storage. Brief forwarding asserted above stays.
   const sha = (x) => crypto.createHash('sha256').update(String(x), 'utf8').digest('hex');
   assert(backendGs.includes('const DEFAULT_CLIENT_SESSION_MAX_HOURS = 12'), 'session hours default 12, editable in settings');
-  assert(backendGs.includes("const BACKEND_REVISION = '2026-12-20-r129'"));
+  assert(backendGs.includes("const BACKEND_REVISION = '2026-12-20-r130'"));
   const devWsSrc = fs.readFileSync(path.join(ROOT, 'assets/js/dev-workspace.js'), 'utf8');
   const clientPortalSrc = fs.readFileSync(path.join(ROOT, 'assets/js/client-portal.js'), 'utf8');
   assert(devWsSrc.includes('Serahkan Semua Dokumen') || devWsSrc.includes('dev.handover_btn'), 'handover dev button wired');
@@ -5177,9 +5177,16 @@ test('95. QA-06 Stage 0 attachment cache prevents cross-caller file hijacking on
     } });
     assert.strictEqual(saveCfgHo.ok, true, JSON.stringify(saveCfgHo));
     const docHtmlHo = '<!doctype html><html><body><article class="print-doc">Final</article></body></html>';
-    [['proposal', 'Proposal & SOW', ''], ['invoice', 'Invoice', latestPaidNo],
-     ['kwitansi', 'Kwitansi', latestPaidNo], ['sla', 'SLA', ''], ['bast', 'BAST', ''],
-     ['summary', 'Ringkasan', ''], ['onesheet', 'Ringkasan Satu Halaman', ''], ['uat', 'UAT', '']].forEach(([kind, title, invoiceNo]) => {
+    // Paket final memuat invoice + kwitansi SEMUA termin (r173),
+    // bukan hanya termin terakhir.
+    const hoDocDefs = [['proposal', 'Proposal & SOW', '']];
+    invsHo.forEach(inv => {
+      hoDocDefs.push(['invoice', 'Invoice', inv.invoice_no]);
+      hoDocDefs.push(['kwitansi', 'Kwitansi', inv.invoice_no]);
+    });
+    hoDocDefs.push(['sla', 'SLA', ''], ['bast', 'BAST', ''],
+      ['summary', 'Ringkasan', ''], ['onesheet', 'Ringkasan Satu Halaman', ''], ['uat', 'UAT', '']);
+    hoDocDefs.forEach(([kind, title, invoiceNo]) => {
       const gen = callPost({ action: 'adminGenerateDocumentPdf', adminToken,
         projectId: convRes.project_id, kind, title, docNo: 'HO/' + kind,
         filename: title.replace(/\s+/g, '-') + '-HO-Final', invoiceNo,
@@ -5200,19 +5207,19 @@ test('95. QA-06 Stage 0 attachment cache prevents cross-caller file hijacking on
     const prepHo = callPost({ action: 'adminPrepareDocumentHandover', adminToken,
       projectId: convRes.project_id, sharing: 'link_view' });
     assert.strictEqual(prepHo.ok, true, JSON.stringify(prepHo));
-    assert.strictEqual(prepHo.handover.documents.length, 8, 'package eight docs incl onesheet');
+    assert.strictEqual(prepHo.handover.documents.length, 6 + invsHo.length * 2, 'package all termin docs incl onesheet');
     assert(prepHo.handover.folder_url.includes('/drive/folders/'), 'folder url');
     const hoFolder = registry.folders[prepHo.handover.folder_id];
     assert(hoFolder, 'handover folder in Drive');
     assert.strictEqual(hoFolder.name, '06_Serah_Terima_Final');
-    assert.strictEqual(hoFolder.files.length, 8, 'copies only latest');
+    assert.strictEqual(hoFolder.files.length, 6 + invsHo.length * 2, 'copies only latest');
     assert.strictEqual(hoFolder.sharing.acc, 'ANYONE', 'folder link view');
     assert(hoFolder.files.every(f => f.sharing && f.sharing.acc === 'ANYONE'), 'copies link view');
     assert(hoFolder.files[0].name.startsWith('01-'), 'numbered copy names');
     const prepAgain = callPost({ action: 'adminPrepareDocumentHandover', adminToken,
       projectId: convRes.project_id, sharing: 'link_view' });
     assert.strictEqual(prepAgain.already_prepared, true, 'idempotent prepare');
-    assert.strictEqual(hoFolder.files.length, 8, 'no duplicate copies');
+    assert.strictEqual(hoFolder.files.length, 6 + invsHo.length * 2, 'no duplicate copies');
     const markHo = callPost({ action: 'adminMarkHandoverSendPrepared', adminToken, projectId: convRes.project_id });
     assert.strictEqual(markHo.ok, true, JSON.stringify(markHo));
     assert(markHo.handover.send_prepared_at, 'send prepared recorded');
@@ -5393,7 +5400,7 @@ test('95. QA-06 Stage 0 attachment cache prevents cross-caller file hijacking on
     assert(idxKerja.includes('id="btn-return-kerja"'), 'tombol kembali dari panik ada');
     assert(idxKerja.includes('data-dev-tab="dev-leads"') && idxKerja.includes('data-dev-tab="dev-settings"'),
       'tab lama tidak dihapus');
-    assert(idxKerja.includes('20261220r172'), 'aset r172');
+    assert(idxKerja.includes('20261220r173'), 'aset r173');
     const devKerjaSrc = fs.readFileSync(path.join(ROOT, 'assets/js/dev-workspace.js'), 'utf8');
     assert(devKerjaSrc.includes('Menunggu Lo') && devKerjaSrc.includes('Menunggu Klien'), 'urutan antrean Kerja');
     assert(devKerjaSrc.includes('data-doc-invoice'), 'tombol PDF per invoice termin');
@@ -6370,7 +6377,7 @@ test('95. QA-06 Stage 0 attachment cache prevents cross-caller file hijacking on
 
     // Statis UI fase 3.
     const idx3 = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
-    assert(idx3.includes('20261220r172'), 'aset r172');
+    assert(idx3.includes('20261220r173'), 'aset r173');
     const dev3 = fs.readFileSync(path.join(ROOT, 'assets/js/dev-workspace.js'), 'utf8');
     ['btn-kerja-stage-advance', 'btn-kerja-stage-override', 'btn-kerja-stage-back',
      'kerja-override-reason', 'kerja-domain-end', 'kerja-hosting-end',
@@ -6482,6 +6489,222 @@ test('95. QA-06 Stage 0 attachment cache prevents cross-caller file hijacking on
       assert(dev4.includes(needle), 'UI N/A: ' + needle));
     const css4 = fs.readFileSync(path.join(ROOT, 'assets/styles.css'), 'utf8');
     assert(css4.includes('.kerja-renewal-na'), 'CSS toggle N/A');
+    passed += 1;
+  }
+
+
+  {
+    // Audit Edelweiss 20 Des 17:19-17:27 (r173/r130) — ulangi tiga
+    // celah yang membuat proyek nyangkut diam-diam:
+    // 1) summary v3 + onesheet v2 auto-generated sesudah paket final
+    //    disiapkan, paket tetap v2/v1 tanpa laporan;
+    // 2) review uat/golive/bast PENDING_REVIEW sejak 11:15 tidak
+    //    terlihat padahal milestone DONE + dokumen FINAL;
+    // 3) invoice BELUM LUNAS versi lama tetap link_view +
+    //    superseded_by 0 sesudah versi LUNAS baru terbit.
+    const U5 = mSb.window.AgencyHubUtils;
+    const mk5 = (kind, version, extra) => Object.assign({
+      id: 'edel-' + kind + '-v' + version, kind, version, title: kind,
+      file_name: kind + '-v' + version + '.pdf',
+      drive_file_id: 'edel-file-' + kind + '-v' + version,
+      drive_url: 'https://drive.google.com/file/d/edel-' + kind + '/view',
+      sharing: 'link_view', pending_resend: false, status_label: 'FINAL'
+    }, extra || {});
+    const edelProj = {
+      project_id: 'PRJ-EDEL-REPLAY', client_name: 'Edelweiss',
+      active_pages: { uat: true, golive: true, bast: true },
+      milestones: { urls: { live: 'https://croosfaithdevotion.com' }, phases: [
+        { title: 'UAT', page_key: 'uat', status: 'DONE', enabled: true },
+        { title: 'Go-Live', page_key: 'golive', status: 'DONE', enabled: true },
+        { title: 'Serah Terima', page_key: 'bast', status: 'DONE', enabled: true } ] },
+      review_status: {
+        uat: { status: 'PENDING_REVIEW', reviewed_at: '' },
+        golive: { status: 'PENDING_REVIEW', reviewed_at: '' },
+        bast: { status: 'PENDING_REVIEW', reviewed_at: '' } },
+      project_config: {
+        family: 'web', warranty_end_date: '2027-01-20',
+        generated_documents: [
+          mk5('proposal', 1), mk5('sla', 1), mk5('bast', 1), mk5('uat', 1),
+          mk5('summary', 2), mk5('summary', 3, { auto_generated: true }),
+          mk5('onesheet', 1), mk5('onesheet', 2, { auto_generated: true }),
+          mk5('invoice', 3, { invoice_no: 'INV-EDEL-2', status_label: 'LUNAS' }),
+          mk5('kwitansi', 1, { invoice_no: 'INV-EDEL-2', status_label: 'LUNAS' })
+        ],
+        document_handover: { status: 'prepared', sharing: 'link_view',
+          folder_url: 'https://drive.google.com/drive/folders/edel-final',
+          prepared_at: '2026-12-20 17:08:00',
+          documents: [
+            { kind: 'proposal', invoice_no: '', version: 1 },
+            { kind: 'sla', invoice_no: '', version: 1 },
+            { kind: 'bast', invoice_no: '', version: 1 },
+            { kind: 'uat', invoice_no: '', version: 1 },
+            { kind: 'summary', invoice_no: '', version: 2 },
+            { kind: 'onesheet', invoice_no: '', version: 1 },
+            { kind: 'invoice', invoice_no: 'INV-EDEL-2', version: 3 },
+            { kind: 'kwitansi', invoice_no: 'INV-EDEL-2', version: 1 }
+          ] }
+      } };
+    const edelInvoices = [{ invoice_no: 'INV-EDEL-2', status: 'PAID', issue_date: '2026-12-15' }];
+    const edelQ = U5.evaluateWorkQueue({
+      project: edelProj, invoices: edelInvoices, submissions: [] });
+    const staleItem = edelQ.dev.find(d => d.code === 'final_package_stale');
+    assert(staleItem && staleItem.action === 'final_sync',
+      'folder final basi tertangkap antrean: ' + JSON.stringify(edelQ.dev.map(d => d.code)));
+    assert(/summary di paket v2, terbaru v3/.test(staleItem.text_id),
+      'basi summary v2 vs v3 persis: ' + staleItem.text_id);
+    assert(/onesheet di paket v1, terbaru v2/.test(staleItem.text_id),
+      'basi onesheet v1 vs v2 persis: ' + staleItem.text_id);
+    ['uat', 'golive', 'bast'].forEach(page => {
+      const item = edelQ.dev.find(d => d.code === 'submission_review' && d.page === page);
+      assert(item, 'review ' + page + ' PENDING_REVIEW tampil di Menunggu Lo');
+      assert.strictEqual(item.action, 'review_approve', 'aksi Setujui langsung ' + page);
+      assert.strictEqual(item.inconsistent, true, 'inkonsistensi DONE vs pending ' + page);
+      assert(/PENDING_REVIEW/.test(item.text_id) && /DONE/.test(item.text_id),
+        'teks inkonsistensi ' + page);
+    });
+    const edelGates = U5.evaluateStageGates({
+      project: edelProj, invoices: edelInvoices, submissions: [] });
+    assert.strictEqual(edelGates.handover.package_fresh, false,
+      'gerbang: paket basi tidak segar');
+    assert.strictEqual(
+      edelGates.review_inconsistencies.map(x => x.page).sort().join(','),
+      'bast,golive,uat',
+      'gerbang menandai inkonsistensi review DONE vs PENDING_REVIEW');
+    assert(edelGates.stages.every(stg => stg.review_pending),
+      'tiap tahap DONE berflag review_pending');
+
+    // Backend: versi dokumen baru menyinkronkan paket final di aksi
+    // generate yang sama (salinan folder + daftar), tanpa percobaan
+    // frontend terpisah.
+    const ovEdel = callPost({ action: 'adminGetOverview', adminToken });
+    const projEdel = ovEdel.projects.find(x => x.project_id === convRes.project_id);
+    const hoBefore = projEdel.project_config.document_handover;
+    assert(hoBefore && hoBefore.folder_id, 'paket final contoh ada');
+    const folderBefore = registry.folders[hoBefore.folder_id];
+    const filesBefore = folderBefore.files.filter(f => !f.trashed).length;
+    const summaryBefore = hoBefore.documents.find(d => d.kind === 'summary');
+    const genSummary5 = callPost({ action: 'adminGenerateDocumentPdf', adminToken,
+      projectId: convRes.project_id, kind: 'summary', title: 'Ringkasan Progres',
+      docNo: 'SA/RKP/001/XII/2026', filename: 'Ringkasan-Progres-EdelReplay',
+      sharing: 'link_view',
+      html: '<!doctype html><html><body><article class="print-doc">Ringkasan terbaru</article></body></html>',
+      snapshot: { client_name: 'Klien Uji', has_stamp: true, status_label: 'FINAL' },
+      standardVersion: 2,
+      revisionReason: 'Auto-update setelah review (replay audit Edelweiss)' });
+    assert.strictEqual(genSummary5.ok, true, JSON.stringify(genSummary5));
+    assert.strictEqual(genSummary5.handover_synced, true,
+      'paket final tersinkron di aksi generate: ' + JSON.stringify(genSummary5.handover_sync_warning));
+    const pkgSummary5 = genSummary5.handover.documents.find(d => d.kind === 'summary');
+    assert.strictEqual(pkgSummary5.version, genSummary5.document.version,
+      'daftar paket menunjuk summary versi terbaru');
+    assert(pkgSummary5.version > summaryBefore.version, 'versi paket naik');
+    assert.strictEqual(folderBefore.files.filter(f => !f.trashed).length, filesBefore,
+      'salinan lama diganti (trashed), bukan menumpuk');
+    assert(folderBefore.files.some(f => f.trashed &&
+      f.id === summaryBefore.copied_file_id), 'salinan summary lama di-trash');
+    assert(folderBefore.files.some(f => f.name.includes('Ringkasan-Progres-EdelReplay')),
+      'salinan folder final berisi file terbaru');
+    assert(!genSummary5.handover.sync_pending.length, 'tidak ada sync_pending');
+    assert(genSummary5.handover.history.some(h => h.event === 'auto_synced'),
+      'riwayat auto_synced tercatat');
+    // Versi summary lama: superseded + berbagi dicabut secara bawaan
+    // (tanpa revokePrevious di payload).
+    const oldSummary5 = genSummary5.generated_documents
+      .filter(d => d.kind === 'summary' && d.version < genSummary5.document.version)
+      .sort((a, b) => b.version - a.version)[0];
+    assert.strictEqual(oldSummary5.superseded_by, genSummary5.document.version,
+      'summary lama resmi digantikan');
+    assert.strictEqual(oldSummary5.sharing, 'private',
+      'berbagi summary lama dicabut secara bawaan');
+
+    // Backend gap 3 persis: invoice versi lama BELUM LUNAS (tersimpan
+    // hanya doc_no, tanpa invoice_no) lalu versi LUNAS baru terbit
+    // tanpa revokePrevious -> lama superseded + private.
+    const invEdel = (ovEdel.invoices || [])
+      .find(i => i.project_id === convRes.project_id && i.status === 'PAID');
+    assert(invEdel, 'invoice lunas contoh ada');
+    const genInvOld = callPost({ action: 'adminGenerateDocumentPdf', adminToken,
+      projectId: convRes.project_id, kind: 'invoice', title: 'Invoice',
+      docNo: invEdel.invoice_no, filename: 'Invoice-EdelReplay',
+      sharing: 'link_view',
+      html: '<!doctype html><html><body><article class="print-doc">BELUM LUNAS</article></body></html>',
+      statusLabel: 'BELUM LUNAS',
+      revisionReason: 'Replay versi lama belum lunas', revokePrevious: false });
+    assert.strictEqual(genInvOld.ok, true, JSON.stringify(genInvOld));
+    const genInvNew = callPost({ action: 'adminGenerateDocumentPdf', adminToken,
+      projectId: convRes.project_id, kind: 'invoice', title: 'Invoice',
+      docNo: 'SA/INV/REPLAY/XII/2026', invoiceNo: invEdel.invoice_no,
+      filename: 'Invoice-EdelReplay',
+      sharing: 'link_view',
+      html: '<!doctype html><html><body><article class="print-doc">LUNAS</article></body></html>',
+      statusLabel: 'LUNAS',
+      revisionReason: 'Replay versi lunas terbaru' });
+    assert.strictEqual(genInvNew.ok, true, JSON.stringify(genInvNew));
+    const oldInvDoc = genInvNew.generated_documents
+      .find(d => d.id === genInvOld.document.id);
+    assert.strictEqual(oldInvDoc.superseded_by, genInvNew.document.version,
+      'invoice BELUM LUNAS lama resmi digantikan versi LUNAS');
+    assert.strictEqual(oldInvDoc.sharing, 'private',
+      'link invoice BELUM LUNAS lama dicabut secara bawaan');
+    assert(genInvNew.revoked_versions.includes(genInvOld.document.version),
+      'versi lama tercatat dicabut');
+    assert.strictEqual(genInvNew.handover_synced, true,
+      'paket final ikut tersinkron versi invoice terbaru');
+    assert.strictEqual(
+      genInvNew.handover.documents.find(d =>
+        d.kind === 'invoice' && d.invoice_no === invEdel.invoice_no).version,
+      genInvNew.document.version, 'paket menunjuk invoice LUNAS terbaru');
+
+    // Backend gap 2: review PENDING pada tahap DONE terflag gerbang,
+    // lalu persetujuan membersihkannya.
+    const pendBast = callPost({ action: 'adminSetPageReview', adminToken,
+      projectId: convRes.project_id, pageKey: 'uat',
+      reviewStatus: 'PENDING_REVIEW', reviewNote: 'Replay audit Edelweiss' });
+    assert.strictEqual(pendBast.ok, true, JSON.stringify(pendBast));
+    const gatesPend = callPost({ action: 'adminEvaluateStageGates', adminToken,
+      projectId: convRes.project_id }).stage_gates;
+    assert(gatesPend.review_inconsistencies.some(x => x.page === 'uat'),
+      'gerbang backend menandai uat DONE vs PENDING_REVIEW: ' +
+        JSON.stringify(gatesPend.review_inconsistencies) + ' stages=' +
+        JSON.stringify(gatesPend.stages.map(x => x.page_key + ':' + x.status + ':' + x.review_pending)));
+    const apprBast = callPost({ action: 'adminSetPageReview', adminToken,
+      projectId: convRes.project_id, pageKey: 'uat',
+      reviewStatus: 'APPROVED', reviewNote: 'Disetujui dari Menunggu Lo (replay)' });
+    assert.strictEqual(apprBast.ok, true, JSON.stringify(apprBast));
+    const gatesAppr = callPost({ action: 'adminEvaluateStageGates', adminToken,
+      projectId: convRes.project_id }).stage_gates;
+    assert(!gatesAppr.review_inconsistencies.some(x => x.page === 'uat'),
+      'persetujuan membersihkan inkonsistensi uat');
+
+    // Paritas mock: sinkron paket + cabut bawaan.
+    const mGen5 = await MockApi.apiCall('adminGenerateDocumentPdf', { adminToken: aTok,
+      projectId: 'PRJ-M-EDEL', kind: 'summary', title: 'Ringkasan Progres',
+      docNo: 'SA/RKP/001/XII/2026', filename: 'Ringkasan-Progres-MockReplay',
+      sharing: 'link_view',
+      html: '<article class="print-doc">Ringkasan mock terbaru</article>',
+      revisionReason: 'Replay audit Edelweiss mock' }, 'POST');
+    assert.strictEqual(mGen5.ok, true, JSON.stringify(mGen5));
+    if (mGen5.handover) {
+      assert.strictEqual(mGen5.handover_synced, true, 'mock paket tersinkron');
+      assert.strictEqual(
+        mGen5.handover.documents.find(d => d.kind === 'summary').version,
+        mGen5.document.version, 'mock daftar paket versi terbaru');
+    }
+    const mOldSummary = mGen5.generated_documents
+      .filter(d => d.kind === 'summary' && d.version < mGen5.document.version)
+      .sort((a, b) => b.version - a.version)[0];
+    if (mOldSummary) {
+      assert.strictEqual(mOldSummary.superseded_by, mGen5.document.version,
+        'mock summary lama digantikan');
+      assert.strictEqual(mOldSummary.sharing, 'private',
+        'mock berbagi lama dicabut bawaan');
+    }
+
+    // Statis UI: tombol Setujui Review + render antrean pasca auto-update.
+    const dev5 = fs.readFileSync(path.join(ROOT, 'assets/js/dev-workspace.js'), 'utf8');
+    ['data-kerja-review-approve', 'handleKerjaReviewApprove', 'Setujui Review',
+     'handover_synced'].forEach(needle =>
+      assert(dev5.includes(needle), 'UI replay Edelweiss: ' + needle));
     passed += 1;
   }
 

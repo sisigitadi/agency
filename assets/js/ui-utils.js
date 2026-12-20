@@ -363,14 +363,26 @@
     const uatApplicable = (proj.active_pages && proj.active_pages.uat === true) ||
       (Array.isArray(chk.uat_cases) && chk.uat_cases.length > 0) ||
       (Array.isArray(chk.uat_design) && chk.uat_design.length > 0);
+    // Invoice + kwitansi SEMUA termin masuk paket final, bukan hanya
+    // termin terakhir: antrean/gerbang membandingkan paket terhadap
+    // versi terbaru per kind|invoice_no, jadi paket satu termin akan
+    // selamanya terlihat basi di proyek multi-termin (dan invoice DP
+    // tanpa PDF adalah kejadian asal 20 Des).
+    const invoiceDefs = issued.length ? issued.map(inv => ({
+      kind: 'invoice', invoice_no: inv.invoice_no,
+      doc: latestFor('invoice', inv.invoice_no),
+      gate: unpaid.length ? 'unpaid' : ''
+    })) : [{ kind: 'invoice', invoice_no: '', doc: null, gate: 'no_invoice' }];
+    const kwitansiDefs = paid.length ? paid.map(inv => ({
+      kind: 'kwitansi', invoice_no: inv.invoice_no,
+      doc: latestFor('kwitansi', inv.invoice_no), gate: ''
+    })) : [{ kind: 'kwitansi', invoice_no: '', doc: null, gate: 'unpaid' }];
     const defs = [
       { kind: 'proposal', doc: latestFor('proposal'),
         gate: (inp.proposalFinalized === true || proj.proposal_finalized === true || pageDone('proposal'))
           ? '' : 'not_approved' },
-      { kind: 'invoice', doc: latestInvoice ? latestFor('invoice', latestInvoice.invoice_no) : null,
-        gate: !issued.length ? 'no_invoice' : (unpaid.length ? 'unpaid' : '') },
-      { kind: 'kwitansi', doc: latestPaid ? latestFor('kwitansi', latestPaid.invoice_no) : null,
-        gate: latestPaid ? '' : 'unpaid' },
+      ...invoiceDefs,
+      ...kwitansiDefs,
       { kind: 'sla', doc: latestFor('sla'), gate: '' },
       { kind: 'bast', doc: latestFor('bast'), gate: pageDone('bast') ? '' : 'not_approved' },
       { kind: 'summary', doc: latestFor('summary'), gate: '' },
@@ -393,8 +405,7 @@
         status,
         safe: status === 'safe' || status === 'not_applicable',
         document: def.doc || null,
-        invoice_no: def.kind === 'invoice' && latestInvoice ? latestInvoice.invoice_no
-          : (def.kind === 'kwitansi' && latestPaid ? latestPaid.invoice_no : '')
+        invoice_no: def.invoice_no || ''
       };
     });
     const documents = items.filter(x => x.status === 'safe' && x.document).map(x => x.document);
@@ -659,21 +670,34 @@
       hosting: String(cfg.hosting_end_date || '').trim()
     };
     const renewalNa = normalizeRenewalNa(cfg.renewal_na, cfg);
+    // Folder final segar hanya bila isinya sama persis dengan versi
+    // TERBARU tiap jenis/invoice di metadata (audit Edelweiss 20 Des:
+    // summary v3 + onesheet v2 auto-update tidak tersinkron ke paket
+    // v2/v1 dan tidak terlaporkan). Bandingkan dari SEMUA
+    // generated_documents per kind|invoice_no, bukan hanya dokumen
+    // yang kebetulan terhubung invoice aktif, dan sync_pending dari
+    // backend (salinan gagal diperbarui) ikut membuat paket basi.
     const packageFresh = (() => {
       if (!ho || !ho.folder_url || !Array.isArray(ho.documents) || !ho.documents.length) return false;
-      const expected = {};
-      ['proposal', 'sla', 'bast', 'summary', 'onesheet', 'uat'].forEach(kind => {
-        const d = latestFor(kind); if (d) expected[kind + '|'] = Number(d.version) || 1;
-      });
-      invoicesAll.forEach(inv => {
-        ['invoice', 'kwitansi'].forEach(kind => {
-          const d = latestFor(kind, inv.invoice_no);
-          if (d) expected[kind + '|' + inv.invoice_no] = Number(d.version) || 1;
-        });
-      });
+      if (Array.isArray(ho.sync_pending) && ho.sync_pending.length) return false;
+      const keyOf = (kind, invoiceNo) => kind + '|' +
+        ((kind === 'invoice' || kind === 'kwitansi') ? String(invoiceNo || '') : '');
       const inPackage = {};
       ho.documents.forEach(d => {
-        inPackage[d.kind + '|' + (d.invoice_no || '')] = Number(d.version) || 1;
+        inPackage[keyOf(d.kind, d.invoice_no)] = Number(d.version) || 1;
+      });
+      const activeInvoiceNos = {};
+      invoicesAll.forEach(inv => { activeInvoiceNos[inv.invoice_no] = true; });
+      const expected = {};
+      docs.forEach(d => {
+        if (!d || !d.kind) return;
+        const k = keyOf(d.kind, d.invoice_no);
+        // Dokumen invoice/kwitansi yatim (invoice_no tidak ada di
+        // daftar invoice proyek dan tidak di paket) tidak membuat
+        // paket basi selamanya; yang di paket tetap dibandingkan.
+        if ((d.kind === 'invoice' || d.kind === 'kwitansi') &&
+            !activeInvoiceNos[d.invoice_no] && inPackage[k] === undefined) return;
+        expected[k] = Math.max(expected[k] || 0, Number(d.version) || 1);
       });
       return Object.keys(expected).every(k => inPackage[k] === expected[k]) &&
         Object.keys(inPackage).every(k => expected[k] !== undefined);
@@ -797,6 +821,26 @@
     }
     if (hasBast && !pageApproved('bast')) signedMissing.push('bast_signed');
     if (hasUat && !pageApproved('uat')) signedMissing.push('uat_signed');
+    // Inkonsistensi review (audit Edelweiss 20 Des): tahap sudah DONE /
+    // dokumen FINAL tetapi review pengembang halaman itu masih
+    // PENDING_REVIEW. Gerbang menandainya eksplisit supaya tidak
+    // tersembunyi di balik milestone yang terlihat selesai.
+    const reviewInconsistencies = [];
+    stages.forEach(stg => {
+      const page = String(stg.page_key || '').toLowerCase();
+      if (!page) return;
+      const rev = String(((review[page] || {}).status) || '').toUpperCase();
+      const subPending = subs.some(x => x.page_key === page &&
+        String(x.mode || '').toUpperCase() === 'SUBMIT' &&
+        String(x.review_status || '').toUpperCase() === 'PENDING_REVIEW');
+      stg.review_pending = rev === 'PENDING_REVIEW' || subPending;
+      if (stg.review_pending && stg.status === 'DONE') {
+        reviewInconsistencies.push({
+          page, stage_index: stg.index, stage_title: stg.title,
+          stage_status: stg.status, review_status: 'PENDING_REVIEW'
+        });
+      }
+    });
     return {
       template, template_source: snapshot ? 'snapshot' : 'derived',
       stages, current_index: currentIdx,
@@ -837,7 +881,8 @@
         missing: (template.renewal_dates || []).filter(k =>
           !/^\d{4}-\d{2}-\d{2}$/.test(renewal[k] || '') && !renewalNa[k])
       }),
-      overrides
+      overrides,
+      review_inconsistencies: reviewInconsistencies
     };
   }
 
@@ -1060,15 +1105,34 @@
         }
       });
 
-      // Paket/folder final basi terhadap metadata terbaru.
+      // Paket/folder final basi terhadap metadata terbaru. Bandingkan
+      // isi paket dengan versi TERBARU tiap kind|invoice_no dari
+      // SEMUA generated_documents (audit Edelweiss 20 Des: summary v3
+      // + onesheet v2 hasil auto-update tidak masuk paket v2/v1 dan
+      // tidak terlaporkan karena perbandingan lama hanya melihat
+      // dokumen yang terhubung invoice/kind aktif saat itu).
       if (ho && Array.isArray(ho.documents)) {
-        const expected = {};
-        latestDocs.forEach(doc => {
-          expected[doc.kind + '|' + (doc.invoice_no || '')] = Number(doc.version) || 1;
-        });
+        const keyOf = (kind, invoiceNo) => kind + '|' +
+          ((kind === 'invoice' || kind === 'kwitansi') ? String(invoiceNo || '') : '');
         const inPackage = {};
         ho.documents.forEach(d => {
-          inPackage[d.kind + '|' + (d.invoice_no || '')] = Number(d.version) || 1;
+          inPackage[keyOf(d.kind, d.invoice_no)] = Number(d.version) || 1;
+        });
+        const activeInvoiceNos = {};
+        invoicesAll.forEach(inv => { activeInvoiceNos[inv.invoice_no] = true; });
+        const expected = {};
+        docs.forEach(doc => {
+          if (!doc || !doc.kind) return;
+          const k = keyOf(doc.kind, doc.invoice_no);
+          if ((doc.kind === 'invoice' || doc.kind === 'kwitansi') &&
+              !activeInvoiceNos[doc.invoice_no] && inPackage[k] === undefined) return;
+          expected[k] = Math.max(expected[k] || 0, Number(doc.version) || 1);
+        });
+        (Array.isArray(ho.sync_pending) ? ho.sync_pending : []).forEach(sp => {
+          if (sp && sp.kind) {
+            const k = keyOf(sp.kind, sp.invoice_no);
+            if (inPackage[k] === expected[k]) inPackage[k] = (expected[k] || 1) - 1;
+          }
         });
         const mismatches = [];
         Object.keys(expected).forEach(k => {
@@ -1102,19 +1166,45 @@
         }
       }
 
-      // Kiriman klien menunggu tinjauan developer (satu baris per halaman).
+      // Review pengembang menunggu (satu baris per halaman) dari DUA
+      // sumber: kiriman PENDING_REVIEW dan review_status per halaman.
+      // Audit Edelweiss 20 Des: uat/golive/bast PENDING_REVIEW sejak
+      // 11:15 tidak terlihat karena antrean lama hanya membaca
+      // kiriman, padahal milestone sudah DONE dan dokumen FINAL.
+      // Item ini membawa aksi Setujui langsung di Menunggu Lo.
       const pendingPages = {};
       subs.forEach(s => {
         if (String(s.mode || '').toUpperCase() === 'SUBMIT' &&
             String(s.review_status || '').toUpperCase() === 'PENDING_REVIEW') {
-          pendingPages[s.page_key || ''] = true;
+          const pg = String(s.page_key || '').toLowerCase();
+          if (pg && !pendingPages[pg]) {
+            pendingPages[pg] = { submission_id: s.submission_id || '' };
+          }
+        }
+      });
+      Object.keys(review).forEach(page => {
+        const pg = String(page || '').toLowerCase();
+        if (pg && String(((review[page] || {}).status) || '').toUpperCase() === 'PENDING_REVIEW' &&
+            !pendingPages[pg]) {
+          pendingPages[pg] = { submission_id: '' };
         }
       });
       Object.keys(pendingPages).forEach(page => {
+        const stage = phases.find(ph =>
+          String(ph.page_key || '').toLowerCase() === page) || null;
+        const stageDone = Boolean(stage && stage.status === 'DONE');
         addDev('submission_review',
-          'Kiriman klien halaman ' + page + ' menunggu tinjauan lo.',
-          'Client submission on page ' + page + ' is waiting for your review.',
-          { page, action: 'submissions' });
+          'Review halaman ' + page + ' masih PENDING_REVIEW menunggu persetujuan lo.' +
+            (stageDone
+              ? ' Inkonsisten: tahap ' + (stage.title || page) + ' sudah DONE, jadi review ini nyangkut tidak terlihat.'
+              : ''),
+          'Page ' + page + ' review is still PENDING_REVIEW waiting for your approval.' +
+            (stageDone
+              ? ' Inconsistent: stage ' + (stage.title || page) + ' is already DONE, so this review was stuck invisibly.'
+              : ''),
+          { page, action: 'review_approve',
+            submission_id: pendingPages[page].submission_id || '',
+            stage_done: stageDone, inconsistent: stageDone });
       });
 
       // Giliran klien pada tahap berjalan / revisi yang diminta.

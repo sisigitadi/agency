@@ -5,7 +5,7 @@
  */
 
 const BACKEND_VERSION = '2.0.0';
-const BACKEND_REVISION = '2026-12-20-r129';
+const BACKEND_REVISION = '2026-12-20-r130';
 // Angka yang tampil ke klien (SLA, masa berlaku proposal, sesi portal,
 // ambang stale) TIDAK paten di kode: nilainya diatur pengembang di
 // Workspace Pengembang -> Pengaturan, tersimpan di sheet Settings, dan
@@ -4569,7 +4569,8 @@ function normalizeDocumentHandover_(raw) {
     ? asString_(raw.status).trim() : 'prepared';
   const sharing = ['link_view', 'private', 'client_email'].indexOf(asString_(raw.sharing).trim()) >= 0
     ? asString_(raw.sharing).trim() : 'link_view';
-  const documents = (Array.isArray(raw.documents) ? raw.documents : []).slice(0, 12).map(function (d) {
+  // Batas longgar: paket memuat invoice+kwitansi semua termin.
+  const documents = (Array.isArray(raw.documents) ? raw.documents : []).slice(0, 32).map(function (d) {
     if (!d || typeof d !== 'object') return null;
     const kind = asString_(d.kind).trim().toLowerCase();
     if (GENERATED_DOC_KINDS.indexOf(kind) < 0) return null;
@@ -4596,6 +4597,18 @@ function normalizeDocumentHandover_(raw) {
       note: sanitizeSingleLine_(h.note || '', 240)
     };
   }).filter(function (h) { return h && h.event; });
+  const syncPending = (Array.isArray(raw.sync_pending) ? raw.sync_pending : []).slice(0, 12).map(function (sp) {
+    if (!sp || typeof sp !== 'object') return null;
+    const kind = asString_(sp.kind).trim().toLowerCase();
+    if (GENERATED_DOC_KINDS.indexOf(kind) < 0) return null;
+    return {
+      kind: kind,
+      invoice_no: sanitizeSingleLine_(sp.invoice_no || '', 60),
+      version: Math.max(1, Math.round(asNumber_(sp.version, 1))),
+      at: sanitizeSingleLine_(sp.at || '', 40),
+      note: sanitizeSingleLine_(sp.note || '', 240)
+    };
+  }).filter(Boolean);
   const folderId = sanitizeSingleLine_(raw.folder_id || '', 120).replace(/[^A-Za-z0-9_-]/g, '');
   if (!folderId || !documents.length) return null;
   return {
@@ -4612,6 +4625,7 @@ function normalizeDocumentHandover_(raw) {
     send_prepared_at: sanitizeSingleLine_(raw.send_prepared_at || '', 40),
     received_at: sanitizeSingleLine_(raw.received_at || '', 40),
     received_by_name: sanitizeSingleLine_(raw.received_by_name || '', 120),
+    sync_pending: syncPending,
     history: history
   };
 }
@@ -11803,21 +11817,30 @@ function handleAdminSetWarrantyEndDate_(body) {
     // kedaluwarsa): ditandai developer + audit siapa/kapan, dan
     // checklist menganggapnya terpenuhi sama seperti tanggal tercatat.
     const renewalNa = normalizeRenewalNa_(cfg.renewal_na, cfg);
+    // Cermin ui-utils: paket segar hanya bila sama persis versi
+    // terbaru tiap kind|invoice_no dari semua generated_documents
+    // dan tidak ada sync_pending (audit Edelweiss 20 Des).
     const packageFresh = (() => {
       if (!ho || !ho.folder_url || !Array.isArray(ho.documents) || !ho.documents.length) return false;
-      const expected = {};
-      ['proposal', 'sla', 'bast', 'summary', 'onesheet', 'uat'].forEach(kind => {
-        const d = latestFor(kind); if (d) expected[kind + '|'] = Number(d.version) || 1;
-      });
-      invoicesAll.forEach(inv => {
-        ['invoice', 'kwitansi'].forEach(kind => {
-          const d = latestFor(kind, inv.invoice_no);
-          if (d) expected[kind + '|' + inv.invoice_no] = Number(d.version) || 1;
-        });
-      });
+      if (Array.isArray(ho.sync_pending) && ho.sync_pending.length) return false;
+      const keyOf = (kind, invoiceNo) => kind + '|' +
+        ((kind === 'invoice' || kind === 'kwitansi') ? String(invoiceNo || '') : '');
       const inPackage = {};
       ho.documents.forEach(d => {
-        inPackage[d.kind + '|' + (d.invoice_no || '')] = Number(d.version) || 1;
+        inPackage[keyOf(d.kind, d.invoice_no)] = Number(d.version) || 1;
+      });
+      const activeInvoiceNos = {};
+      invoicesAll.forEach(inv => { activeInvoiceNos[inv.invoice_no] = true; });
+      const expected = {};
+      docs.forEach(d => {
+        if (!d || !d.kind) return;
+        const k = keyOf(d.kind, d.invoice_no);
+        // Dokumen invoice/kwitansi yatim (invoice_no tidak ada di
+        // daftar invoice proyek dan tidak di paket) tidak membuat
+        // paket basi selamanya; yang di paket tetap dibandingkan.
+        if ((d.kind === 'invoice' || d.kind === 'kwitansi') &&
+            !activeInvoiceNos[d.invoice_no] && inPackage[k] === undefined) return;
+        expected[k] = Math.max(expected[k] || 0, Number(d.version) || 1);
       });
       return Object.keys(expected).every(k => inPackage[k] === expected[k]) &&
         Object.keys(inPackage).every(k => expected[k] !== undefined);
@@ -11941,6 +11964,24 @@ function handleAdminSetWarrantyEndDate_(body) {
     }
     if (hasBast && !pageApproved('bast')) signedMissing.push('bast_signed');
     if (hasUat && !pageApproved('uat')) signedMissing.push('uat_signed');
+    // Inkonsistensi review (audit Edelweiss 20 Des): tahap DONE tapi
+    // review pengembang masih PENDING_REVIEW, ditandai eksplisit.
+    const reviewInconsistencies = [];
+    stages.forEach(stg => {
+      const page = String(stg.page_key || '').toLowerCase();
+      if (!page) return;
+      const rev = String(((review[page] || {}).status) || '').toUpperCase();
+      const subPending = subs.some(x => x.page_key === page &&
+        String(x.mode || '').toUpperCase() === 'SUBMIT' &&
+        String(x.review_status || '').toUpperCase() === 'PENDING_REVIEW');
+      stg.review_pending = rev === 'PENDING_REVIEW' || subPending;
+      if (stg.review_pending && stg.status === 'DONE') {
+        reviewInconsistencies.push({
+          page, stage_index: stg.index, stage_title: stg.title,
+          stage_status: stg.status, review_status: 'PENDING_REVIEW'
+        });
+      }
+    });
     return {
       template, template_source: snapshot ? 'snapshot' : 'derived',
       stages, current_index: currentIdx,
@@ -11981,7 +12022,8 @@ function handleAdminSetWarrantyEndDate_(body) {
         missing: (template.renewal_dates || []).filter(k =>
           !/^\d{4}-\d{2}-\d{2}$/.test(renewal[k] || '') && !renewalNa[k])
       }),
-      overrides
+      overrides,
+      review_inconsistencies: reviewInconsistencies
     };
   }
 
@@ -12755,6 +12797,83 @@ function replaceDriveFileContent_(fileId, pdfBlob) {
   }
   return parsed;
 }
+
+// Sinkronkan salinan + daftar paket final (document_handover) setiap
+// versi dokumen baru terbit / isi file diganti di tempat, DI DALAM
+// aksi generate yang sama. Audit Edelweiss 20 Des: summary v3 +
+// onesheet v2 auto-generated 17:19-17:20 tetapi paket final yang
+// disiapkan 17:08 tetap memuat v2/v1, karena sinkronisasi lama hanya
+// percobaan frontend sesudah generate (adminPrepareDocumentHandover
+// yang bisa ditolak checklist/gate dan gagal diam-diam saat quiet).
+// Sekarang backend yang menjamin: salinan di folder final diganti
+// versi terbaru (atau ditambah bila belum masuk), daftar + riwayat
+// diperbarui, dan bila salin gagal paket ditandai sync_pending
+// supaya Menunggu Lo menampilkan "folder final basi" — tidak pernah
+// basi diam-diam. Mengembalikan null bila belum ada paket final.
+function syncHandoverAfterDocument_(project, meta) {
+  const cfg = project.project_config || {};
+  const ho = normalizeDocumentHandover_(cfg.document_handover);
+  if (!ho || !meta || !meta.drive_file_id) return null;
+  const isInvoiceKind = meta.kind === 'invoice' || meta.kind === 'kwitansi';
+  const matchIdx = ho.documents.findIndex(function (d) {
+    return d.kind === meta.kind && (!isInvoiceKind ||
+      d.invoice_no === meta.invoice_no ||
+      (meta.invoice_no && d.doc_no === meta.invoice_no));
+  });
+  const now = nowWib_();
+  try {
+    const folder = DriveApp.getFolderById(ho.folder_id);
+    const src = DriveApp.getFileById(meta.drive_file_id);
+    const oldEntry = matchIdx >= 0 ? ho.documents[matchIdx] : null;
+    const prefixMatch = oldEntry && /^\d{2}-/.exec(oldEntry.file_name || '');
+    const prefix = prefixMatch ? prefixMatch[0]
+      : String(ho.documents.length + 1).padStart(2, '0') + '-';
+    const cleanName = prefix +
+      String(meta.file_name || (meta.kind + '.pdf')).replace(/[\\/:*?"<>|]+/g, '-');
+    const copy = src.makeCopy(cleanName, folder);
+    applyDocumentSharing_(copy,
+      ho.sharing === 'private' ? 'link_view' : ho.sharing, project.client_email);
+    if (oldEntry && oldEntry.copied_file_id &&
+        oldEntry.copied_file_id !== copy.getId()) {
+      try { DriveApp.getFileById(oldEntry.copied_file_id).setTrashed(true); } catch (e) {}
+    }
+    const entry = {
+      kind: meta.kind, document_id: meta.id, doc_no: meta.doc_no, title: meta.title,
+      file_name: cleanName, version: meta.version, invoice_no: meta.invoice_no,
+      drive_file_id: meta.drive_file_id, drive_url: meta.drive_url,
+      copied_file_id: copy.getId(), copied_url: copy.getUrl()
+    };
+    if (matchIdx >= 0) ho.documents[matchIdx] = entry;
+    else ho.documents.push(entry);
+    ho.sync_pending = (ho.sync_pending || []).filter(function (sp) {
+      return !(sp.kind === meta.kind &&
+        (!isInvoiceKind || sp.invoice_no === meta.invoice_no));
+    });
+    ho.history.push({ at: now, event: 'auto_synced', actor: 'Sigit',
+      note: meta.kind + (meta.invoice_no ? ' ' + meta.invoice_no : '') +
+        ' v' + meta.version + ' tersinkron ke folder final' });
+    ho.history = ho.history.slice(-30);
+    const writeErr = writeDocumentHandover_(project, ho);
+    if (writeErr) throw new Error(writeErr.error || 'Gagal menulis paket final.');
+    return { handover: normalizeDocumentHandover_(ho), synced: true, warning: '' };
+  } catch (err) {
+    const note = String((err && err.message) || err).slice(0, 240);
+    ho.sync_pending = (ho.sync_pending || []).filter(function (sp) {
+      return !(sp.kind === meta.kind &&
+        (!isInvoiceKind || sp.invoice_no === meta.invoice_no));
+    });
+    ho.sync_pending.push({ kind: meta.kind, invoice_no: meta.invoice_no || '',
+      version: meta.version, at: now, note: note });
+    ho.history.push({ at: now, event: 'sync_failed', actor: 'Sigit',
+      note: meta.kind + ' v' + meta.version + ' belum tersinkron: ' + note });
+    ho.history = ho.history.slice(-30);
+    try { writeDocumentHandover_(project, ho); } catch (e) {}
+    return { handover: normalizeDocumentHandover_(ho), synced: false,
+      warning: 'Dokumen terbit, tetapi folder final belum tersinkron (' +
+        meta.kind + ' v' + meta.version + '): ' + note +
+        ' Item folder final basi menunggu di Menunggu Lo.' };
+  }
+}
 function handleAdminGenerateDocumentPdf_(body) {
   if (!verifyAdminToken_(body.adminToken)) {
     return errOut_('AUTH_EXPIRED', 'Sesi pengembang telah berakhir. Silakan masuk ulang.', { authExpired: true });
@@ -12778,7 +12897,11 @@ function handleAdminGenerateDocumentPdf_(body) {
   const statusLabel = sanitizeSingleLine_(body.statusLabel || body.status_label || '', 40);
   const statusLabelEn = sanitizeSingleLine_(body.statusLabelEn || body.status_label_en || '', 40);
   const revisionReason = sanitizeSingleLine_(body.revisionReason || body.revision_reason || '', 240);
-  const revokePrevious = body.revokePrevious === true || body.revoke_previous === true;
+  // Versi baru menggantikan + mencabut berbagi versi lama SECARA
+  // BAWAAN (audit Edelweiss 20 Des: invoice BELUM LUNAS versi lama
+  // tetap link_view sesudah LUNAS v3 terbit). Developer hanya bisa
+  // mempertahankannya dengan pilihan eksplisit revokePrevious:false.
+  const revokePrevious = body.revokePrevious !== false && body.revoke_previous !== false;
   const autoUpdate = body.autoUpdate === true || body.auto_update === true;
   const replaceInPlace = body.replaceInPlace === true || body.replace_in_place === true;
   const replaceDocumentId = sanitizeSingleLine_(body.replaceDocumentId || body.replace_document_id || '', 64);
@@ -12830,8 +12953,16 @@ function handleAdminGenerateDocumentPdf_(body) {
     }
     const settings = getSettingsMap_();
     const docs = normalizeGeneratedDocuments_((project.project_config || {}).generated_documents);
+    // Dokumen yang sama: cocokkan invoice_no/doc_no silang (versi lama
+    // bisa tersimpan hanya dengan salah satunya, sehingga versi baru
+    // dulu tidak menandai superseded_by versi lama), dan versi lama
+    // tanpa label sama sekali dianggap dokumen yang sama.
     const same = docs.filter(function (d) {
-      return d.kind === kind && (kind !== 'invoice' && kind !== 'kwitansi' || d.invoice_no === invoiceNo || d.doc_no === docNo);
+      if (d.kind !== kind) return false;
+      if (kind !== 'invoice' && kind !== 'kwitansi') return true;
+      if (d.invoice_no && (d.invoice_no === invoiceNo || d.invoice_no === docNo)) return true;
+      if (d.doc_no && (d.doc_no === invoiceNo || d.doc_no === docNo)) return true;
+      return !d.invoice_no && !d.doc_no;
     });
     if (same.length && !revisionReason) {
       return errOut_('VALIDATION', 'Alasan revisi wajib diisi saat membuat versi dokumen baru.');
@@ -12902,11 +13033,15 @@ function handleAdminGenerateDocumentPdf_(body) {
       if (snapshot) target.snapshot = snapshot;
       const replaceWriteErr = writeGeneratedDocuments_(project, docs);
       if (replaceWriteErr) return replaceWriteErr;
+      const replaceSync = syncHandoverAfterDocument_(project, target);
       return {
         ok: true, backend_version: BACKEND_VERSION, backend_rev: BACKEND_REVISION,
         project_id: projectId, document: target, auto_policy: 'replaced_in_place',
         replaced_in_place: true, superseded_versions: [], revoked_versions: [],
         revoke_warnings: [], placement_warning: '',
+        handover: replaceSync ? replaceSync.handover : null,
+        handover_synced: replaceSync ? replaceSync.synced : null,
+        handover_sync_warning: replaceSync ? replaceSync.warning : '',
         generated_documents: normalizeGeneratedDocuments_(docs)
       };
     }
@@ -12995,6 +13130,7 @@ function handleAdminGenerateDocumentPdf_(body) {
       } catch (e) {}
       return writeErr;
     }
+    const hoSync = syncHandoverAfterDocument_(project, meta);
     const docsRootId = String(settings.CLIENT_DOCS_ROOT_FOLDER_ID || '').trim() ||
       (tree.docsRoot ? tree.docsRoot.getId() : '');
     return {
@@ -13004,6 +13140,9 @@ function handleAdminGenerateDocumentPdf_(body) {
       revoked_versions: revokedVersions,
       revoke_warnings: revokeWarnings,
       placement_warning: placementWarning,
+      handover: hoSync ? hoSync.handover : null,
+      handover_synced: hoSync ? hoSync.synced : null,
+      handover_sync_warning: hoSync ? hoSync.warning : '',
       project_drive_folder_id: project.drive_folder_id || (tree.root ? tree.root.getId() : ''),
       client_docs_root_folder_id: docsRootId,
       client_docs_root_folder_name: CLIENT_DOCS_ROOT_FOLDER_NAME,
@@ -13183,13 +13322,20 @@ function evaluateDocumentHandover_(project) {
   const uatApplicable = Boolean((project.active_pages && project.active_pages.uat === true) ||
     (Array.isArray(chk.uat_cases) && chk.uat_cases.length) ||
     (Array.isArray(chk.uat_design) && chk.uat_design.length));
+  // Invoice + kwitansi SEMUA termin masuk paket final (cermin
+  // ui-utils), bukan hanya termin terakhir.
+  const invoiceDefs = issued.length ? issued.map(function (inv) {
+    return { kind: 'invoice', invoice_no: inv.invoice_no,
+      doc: latestFor('invoice', inv.invoice_no), gate: unpaid.length ? 'unpaid' : '' };
+  }) : [{ kind: 'invoice', invoice_no: '', doc: null, gate: 'no_invoice' }];
+  const kwitansiDefs = paid.length ? paid.map(function (inv) {
+    return { kind: 'kwitansi', invoice_no: inv.invoice_no,
+      doc: latestFor('kwitansi', inv.invoice_no), gate: '' };
+  }) : [{ kind: 'kwitansi', invoice_no: '', doc: null, gate: 'unpaid' }];
   const defs = [
     { kind: 'proposal', doc: latestFor('proposal', ''),
-      gate: isProposalFinalizedOnServer_(project, states.proposal && states.proposal.mode) ? '' : 'not_approved' },
-    { kind: 'invoice', doc: latestInvoice ? latestFor('invoice', latestInvoice.invoice_no) : null,
-      gate: !issued.length ? 'no_invoice' : (unpaid.length ? 'unpaid' : '') },
-    { kind: 'kwitansi', doc: latestPaid ? latestFor('kwitansi', latestPaid.invoice_no) : null,
-      gate: latestPaid ? '' : 'unpaid' },
+      gate: isProposalFinalizedOnServer_(project, states.proposal && states.proposal.mode) ? '' : 'not_approved' }].concat(
+    invoiceDefs, kwitansiDefs, [
     { kind: 'sla', doc: latestFor('sla', ''), gate: '' },
     { kind: 'bast', doc: latestFor('bast', ''), gate: pageDone('bast') ? '' : 'not_approved' },
     { kind: 'summary', doc: latestFor('summary', ''), gate: '' },
@@ -13198,7 +13344,7 @@ function evaluateDocumentHandover_(project) {
       gate: '' },
     { kind: 'uat', doc: latestFor('uat', ''), applicable: uatApplicable,
       gate: !uatApplicable ? '' : (pageDone('uat') ? '' : 'not_approved') }
-  ];
+  ]);
   const items = defs.map(function (def) {
     let status = 'safe';
     if (def.applicable === false) status = 'not_applicable';

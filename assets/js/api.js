@@ -546,6 +546,40 @@
     db.sync.global = nextMockVer(db.sync.global);
   }
 
+  // Cermin syncHandoverAfterDocument_ backend: versi dokumen baru
+  // langsung menyinkronkan salinan + daftar paket final mock.
+  function syncMockHandoverAfterDocument(proj, meta, now) {
+    const cfg = (proj && proj.project_config) || {};
+    const ho = cfg.document_handover || null;
+    if (!ho || !Array.isArray(ho.documents) || !meta) return null;
+    const isInvoiceKind = meta.kind === 'invoice' || meta.kind === 'kwitansi';
+    const idx = ho.documents.findIndex(d => d.kind === meta.kind &&
+      (!isInvoiceKind || d.invoice_no === meta.invoice_no ||
+        (meta.invoice_no && d.doc_no === meta.invoice_no)));
+    const oldEntry = idx >= 0 ? ho.documents[idx] : null;
+    const prefixMatch = oldEntry && /^\d{2}-/.exec(oldEntry.file_name || '');
+    const prefix = prefixMatch ? prefixMatch[0]
+      : String(ho.documents.length + 1).padStart(2, '0') + '-';
+    const copyId = 'mockcopy' + randomHex(10);
+    const entry = {
+      kind: meta.kind, document_id: meta.id, doc_no: meta.doc_no, title: meta.title,
+      file_name: prefix + String(meta.file_name || (meta.kind + '.pdf')),
+      version: meta.version, invoice_no: meta.invoice_no,
+      drive_file_id: meta.drive_file_id, drive_url: meta.drive_url,
+      copied_file_id: copyId,
+      copied_url: 'https://drive.google.com/file/d/' + copyId + '/view?usp=sharing'
+    };
+    if (idx >= 0) ho.documents[idx] = entry; else ho.documents.push(entry);
+    ho.sync_pending = (ho.sync_pending || []).filter(sp =>
+      !(sp.kind === meta.kind && (!isInvoiceKind || sp.invoice_no === meta.invoice_no)));
+    if (!Array.isArray(ho.history)) ho.history = [];
+    ho.history.push({ at: now, event: 'auto_synced', actor: 'Sigit',
+      note: meta.kind + (meta.invoice_no ? ' ' + meta.invoice_no : '') +
+        ' v' + meta.version + ' tersinkron ke folder final' });
+    ho.history = ho.history.slice(-30);
+    return { handover: JSON.parse(JSON.stringify(ho)), synced: true, warning: '' };
+  }
+
   function mockErr(code, msg, extra) {
     return Object.assign({
       ok: false,
@@ -3084,8 +3118,13 @@
       const docs = proj.project_config.generated_documents;
       const invoiceNo = String(payload.invoiceNo || payload.invoice_no || '').trim();
       const docNo = String(payload.docNo || payload.doc_no || '').trim();
-      const same = docs.filter(d => d.kind === kind &&
-        (kind !== 'invoice' && kind !== 'kwitansi' || d.invoice_no === invoiceNo || d.doc_no === docNo));
+      const same = docs.filter(d => {
+        if (d.kind !== kind) return false;
+        if (kind !== 'invoice' && kind !== 'kwitansi') return true;
+        if (d.invoice_no && (d.invoice_no === invoiceNo || d.invoice_no === docNo)) return true;
+        if (d.doc_no && (d.doc_no === invoiceNo || d.doc_no === docNo)) return true;
+        return !d.invoice_no && !d.doc_no;
+      });
       const revisionReason = String(payload.revisionReason || payload.revision_reason || '').trim().slice(0, 240);
       if (same.length && !revisionReason) {
         return mockErr('VALIDATION', 'Alasan revisi wajib diisi saat membuat versi dokumen baru.');
@@ -3138,12 +3177,17 @@
           target.standard_version = Math.round(Number(payload.standardVersion || payload.standard_version));
         }
         if (payload.snapshot) target.snapshot = JSON.parse(JSON.stringify(payload.snapshot));
+        const hoSyncMockR = syncMockHandoverAfterDocument(proj, target, now);
         bumpMockSyncVersion(db, pid);
         saveMockDb(db);
         return { ok: true, backend_version: C.APP_VERSION, backend_rev: '2026-12-19-r125',
           project_id: pid, document: target, auto_policy: 'replaced_in_place',
           replaced_in_place: true, superseded_versions: [], revoked_versions: [],
-          revoke_warnings: [], generated_documents: docs.slice() };
+          revoke_warnings: [],
+          handover: hoSyncMockR ? hoSyncMockR.handover : null,
+          handover_synced: hoSyncMockR ? hoSyncMockR.synced : null,
+          handover_sync_warning: hoSyncMockR ? hoSyncMockR.warning : '',
+          generated_documents: docs.slice() };
       }
       const version = same.reduce((mx, d) => Math.max(mx, Number(d.version) || 0), 0) + 1;
       const baseName = String(payload.filename || ('Dokumen-' + pid)).replace(/\.pdf$/i, '')
@@ -3170,16 +3214,21 @@
       };
       const supersededVersions = [];
       const revokedVersions = [];
+      // Bawaan: versi baru menggantikan + mencabut berbagi versi lama;
+      // hanya pilihan eksplisit false yang mempertahankannya.
+      const revokePrevious = payload.revokePrevious !== false &&
+        payload.revoke_previous !== false;
       same.forEach(old => {
         old.superseded_by = version;
         old.superseded_at = now;
         supersededVersions.push(old.version);
-        if ((payload.revokePrevious === true || payload.revoke_previous === true) && old.sharing !== 'private') {
+        if (revokePrevious && old.sharing !== 'private') {
           old.sharing = 'private';
           revokedVersions.push(old.version);
         }
       });
       docs.push(meta);
+      const hoSyncMock = syncMockHandoverAfterDocument(proj, meta, now);
       bumpMockSyncVersion(db, pid);
       saveMockDb(db);
       if (!db.settings.CLIENT_DOCS_ROOT_FOLDER_ID) db.settings.CLIENT_DOCS_ROOT_FOLDER_ID = 'mock_client_docs_root';
@@ -3188,6 +3237,9 @@
       return { ok: true, backend_version: C.APP_VERSION, backend_rev: '2026-12-16-r111',
         project_id: pid, document: meta, auto_policy: autoPolicy, generated_documents: docs.slice(),
         superseded_versions: supersededVersions, revoked_versions: revokedVersions, revoke_warnings: [],
+        handover: hoSyncMock ? hoSyncMock.handover : null,
+        handover_synced: hoSyncMock ? hoSyncMock.synced : null,
+        handover_sync_warning: hoSyncMock ? hoSyncMock.warning : '',
         project_drive_folder_id: proj.drive_folder_id,
         client_docs_root_folder_id: db.settings.CLIENT_DOCS_ROOT_FOLDER_ID,
         client_docs_root_folder_name: 'Agency Hub Studio \u2014 Proyek & Dokumen Klien',
