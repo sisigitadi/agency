@@ -3954,7 +3954,9 @@
           verifyToken: doc.verifyToken || '', statusLabel: doc.statusLabel || '',
           statusLabelEn: doc.statusLabelEn || '',
           snapshot: o.snapshot || null,
-          standardVersion: U.DOC_STANDARD_VERSION || 2
+          standardVersion: U.DOC_STANDARD_VERSION || 3,
+          templateVersion: (doc && doc.templateVersion) || U.DOC_TEMPLATE_VERSION || '',
+          gateOverrideReason: o.gateOverrideReason || ''
         }, 'POST');
         if (checkAuthExpiredResponse(res)) return;
         result = res;
@@ -4182,6 +4184,15 @@
               risk: isEn() ? 'RISKY' : 'BERISIKO', same: isEn() ? 'SAME' : 'SAMA' }[h.state] || h.state) +
             '</span></li>').join('') + '</ul></div>'
         : '') +
+      (v.gate && v.gate.checklist && v.gate.checklist.length
+        ? '<div class="doc-gate-highlights"><strong>' +
+          U.escapeHtml(isEn() ? 'Document legal checklist:' : 'Checklist valid/legal dokumen:') +
+          '</strong><ul>' + v.gate.checklist.map(c =>
+            '<li><span>' + U.escapeHtml(isEn() ? c.label_en : c.label_id) + '</span>' +
+            '<span class="badge ' + (c.ok ? 'badge-ok' : 'badge-warn') + '">' +
+            U.escapeHtml(c.ok ? (isEn() ? 'OK' : 'LENGKAP') : (isEn() ? 'MISSING' : 'KURANG')) +
+            '</span></li>').join('') + '</ul></div>'
+        : '') +
       list(v.errors, 'alert-err') + list(v.warnings, 'alert-warn') +
       (v.warnings.length
         ? '<label class="hint" style="display:flex;gap:8px;align-items:flex-start;">' +
@@ -4292,6 +4303,7 @@
     }
     const res = await generateDevDocument(saveBtn, proj, def, {
       doc: freshDoc, reason,
+      gateOverrideReason: freshValidation.warnings.length ? reason : '',
       snapshot: freshValidation.gate ? freshValidation.gate.snapshot : null,
       revokePrevious: !replaceInPlace && Boolean(revokeEl && revokeEl.checked),
       replaceInPlace,

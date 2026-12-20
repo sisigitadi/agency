@@ -3113,6 +3113,31 @@
           (html.indexOf('Belum ditandatangani') >= 0 || html.indexOf('Not signed yet') >= 0)) {
         return mockErr('DOC_GATE', 'Dokumen FINAL tidak boleh terbit tanpa tanda tangan klien tercatat.');
       }
+      // Fase 4: syarat FINAL BAST/UAT ditegakkan juga di mock.
+      if (String(payload.statusLabel || '').toUpperCase() === 'FINAL' &&
+          (kind === 'bast' || kind === 'uat')) {
+        const cfgM = proj.project_config || {};
+        const chkM = cfgM.checklists || {};
+        const statesM = proj.latest_states || {};
+        if (kind === 'bast') {
+          const bp = (statesM.bast && statesM.bast.payload) || {};
+          const itemsM = Array.isArray(chkM.bast) ? chkM.bast : [];
+          const checksM = Array.isArray(bp.checks) ? bp.checks : [];
+          if (!String(bp.receiverName || '').trim() || !String(bp.receiverRole || '').trim() ||
+              !itemsM.length || checksM.length < itemsM.length ||
+              !checksM.slice(0, itemsM.length).every(Boolean)) {
+            return mockErr('DOC_GATE', 'BAST FINAL ditolak: nama/jabatan penerima dan daftar periksa serah terima harus lengkap dulu.');
+          }
+        } else {
+          const up = (statesM.uat && statesM.uat.payload) || {};
+          const cfgCasesM = Array.isArray(chkM.uat_cases) ? chkM.uat_cases : [];
+          const casesM = Array.isArray(up.cases) ? up.cases : [];
+          if (!cfgCasesM.length || casesM.length < cfgCasesM.length ||
+              !casesM.slice(0, cfgCasesM.length).every(x => String((x && x.status) || '').toUpperCase() === 'PASS')) {
+            return mockErr('DOC_GATE', 'UAT FINAL ditolak: belum semua kasus uji PASS.');
+          }
+        }
+      }
       if (!proj.project_config) proj.project_config = {};
       if (!Array.isArray(proj.project_config.generated_documents)) proj.project_config.generated_documents = [];
       const docs = proj.project_config.generated_documents;
@@ -3176,6 +3201,12 @@
         if (Number(payload.standardVersion || payload.standard_version) > 0) {
           target.standard_version = Math.round(Number(payload.standardVersion || payload.standard_version));
         }
+        if (String(payload.templateVersion || payload.template_version || '').trim()) {
+          target.template_version = String(payload.templateVersion || payload.template_version).trim().slice(0, 40);
+        }
+        if (String(payload.gateOverrideReason || payload.gate_override_reason || '').trim()) {
+          target.gate_override = { reason: String(payload.gateOverrideReason || payload.gate_override_reason).trim().slice(0, 240), at: now, actor: 'Sigit' };
+        }
         if (payload.snapshot) target.snapshot = JSON.parse(JSON.stringify(payload.snapshot));
         const hoSyncMockR = syncMockHandoverAfterDocument(proj, target, now);
         bumpMockSyncVersion(db, pid);
@@ -3210,6 +3241,9 @@
         pending_resend: autoPolicy === 'sent_pending_resend',
         has_stamp: true,
         standard_version: Math.max(0, Math.round(Number(payload.standardVersion || payload.standard_version) || 0)),
+        template_version: String(payload.templateVersion || payload.template_version || '').trim().slice(0, 40),
+        gate_override: String(payload.gateOverrideReason || payload.gate_override_reason || '').trim()
+          ? { reason: String(payload.gateOverrideReason || payload.gate_override_reason).trim().slice(0, 240), at: now, actor: 'Sigit' } : null,
         snapshot: payload.snapshot ? JSON.parse(JSON.stringify(payload.snapshot)) : null
       };
       const supersededVersions = [];

@@ -5,7 +5,7 @@
  */
 
 const BACKEND_VERSION = '2.0.0';
-const BACKEND_REVISION = '2026-12-20-r130';
+const BACKEND_REVISION = '2026-12-20-r131';
 // Angka yang tampil ke klien (SLA, masa berlaku proposal, sesi portal,
 // ambang stale) TIDAK paten di kode: nilainya diatur pengembang di
 // Workspace Pengembang -> Pengaturan, tersimpan di sheet Settings, dan
@@ -4514,7 +4514,9 @@ function normalizeDocumentSnapshot_(raw) {
     status_label: sanitizeSingleLine_(raw.status_label || '', 40),
     live_url: sanitizeHttpUrl_(raw.live_url || '', false),
     warranty_end_date: sanitizeSingleLine_(raw.warranty_end_date || '', 20),
-    warranty_na: raw.warranty_na === true
+    warranty_na: raw.warranty_na === true,
+    template_version: sanitizeSingleLine_(raw.template_version || '', 40),
+    standard_version: Math.max(0, Math.round(asNumber_(raw.standard_version, 0)))
   };
 }
 function normalizeGeneratedDocuments_(raw) {
@@ -4556,6 +4558,12 @@ function normalizeGeneratedDocuments_(raw) {
       in_place_revisions: Math.max(0, Math.round(asNumber_(d.in_place_revisions, 0))),
       has_stamp: d.has_stamp === false ? false : (d.has_stamp === true ? true : null),
       standard_version: Math.max(0, Math.round(asNumber_(d.standard_version, 0))),
+      template_version: sanitizeSingleLine_(d.template_version || '', 40),
+      gate_override: (d.gate_override && typeof d.gate_override === 'object' &&
+          sanitizeSingleLine_(d.gate_override.reason || '', 240))
+        ? { reason: sanitizeSingleLine_(d.gate_override.reason || '', 240),
+            at: sanitizeSingleLine_(d.gate_override.at || '', 40),
+            actor: sanitizeSingleLine_(d.gate_override.actor || 'Sigit', 80) } : null,
       snapshot: normalizeDocumentSnapshot_(d.snapshot)
     });
   });
@@ -12909,6 +12917,9 @@ function handleAdminGenerateDocumentPdf_(body) {
     .replace(/[^a-f0-9]/gi, '').toLowerCase();
   const snapshot = normalizeDocumentSnapshot_(body.snapshot);
   const standardVersion = Math.max(0, Math.round(asNumber_(body.standardVersion || body.standard_version, 0)));
+  const templateVersion = sanitizeSingleLine_(body.templateVersion || body.template_version || '', 40);
+  const gateOverrideReason = sanitizeSingleLine_(
+    body.gateOverrideReason || body.gate_override_reason || '', 240);
 
   const res = withScriptLock_(function () {
     const project = findProjectRow_(projectId);
@@ -12950,6 +12961,34 @@ function handleAdminGenerateDocumentPdf_(body) {
     if (String(statusLabel).toUpperCase() === 'FINAL' &&
         (html.indexOf('Belum ditandatangani') >= 0 || html.indexOf('Not signed yet') >= 0)) {
       return errOut_('DOC_GATE', 'Dokumen FINAL tidak boleh terbit tanpa tanda tangan klien tercatat.');
+    }
+    // Fase 4 (rencana 6.5/6.6): syarat FINAL BAST/UAT di server juga,
+    // termasuk jalur otomatis; tanpa syaratnya hanya DRAF yang jujur.
+    if (String(statusLabel).toUpperCase() === 'FINAL' && (kind === 'bast' || kind === 'uat')) {
+      const cfgFinal = project.project_config || {};
+      const chkFinal = cfgFinal.checklists || {};
+      const statesFinal = project.latest_states || {};
+      if (kind === 'bast') {
+        const bpFinal = (statesFinal.bast && statesFinal.bast.payload) || {};
+        const itemsFinal = Array.isArray(chkFinal.bast) ? chkFinal.bast : [];
+        const checksFinal = Array.isArray(bpFinal.checks) ? bpFinal.checks : [];
+        if (!asString_(bpFinal.receiverName || '').trim() ||
+            !asString_(bpFinal.receiverRole || '').trim() ||
+            !itemsFinal.length || checksFinal.length < itemsFinal.length ||
+            !checksFinal.slice(0, itemsFinal.length).every(Boolean)) {
+          return errOut_('DOC_GATE', 'BAST FINAL ditolak: nama/jabatan penerima dan daftar periksa serah terima harus lengkap dulu.');
+        }
+      } else {
+        const upFinal = (statesFinal.uat && statesFinal.uat.payload) || {};
+        const cfgCasesFinal = Array.isArray(chkFinal.uat_cases) ? chkFinal.uat_cases : [];
+        const casesFinal = Array.isArray(upFinal.cases) ? upFinal.cases : [];
+        if (!cfgCasesFinal.length || casesFinal.length < cfgCasesFinal.length ||
+            !casesFinal.slice(0, cfgCasesFinal.length).every(function (x) {
+              return String((x && x.status) || '').toUpperCase() === 'PASS';
+            })) {
+          return errOut_('DOC_GATE', 'UAT FINAL ditolak: belum semua kasus uji PASS.');
+        }
+      }
     }
     const settings = getSettingsMap_();
     const docs = normalizeGeneratedDocuments_((project.project_config || {}).generated_documents);
@@ -13030,6 +13069,9 @@ function handleAdminGenerateDocumentPdf_(body) {
       target.pending_resend = false;
       target.has_stamp = true;
       if (standardVersion) target.standard_version = standardVersion;
+      if (templateVersion) target.template_version = templateVersion;
+      if (gateOverrideReason) target.gate_override = {
+        reason: gateOverrideReason, at: replacedAt, actor: 'Sigit' };
       if (snapshot) target.snapshot = snapshot;
       const replaceWriteErr = writeGeneratedDocuments_(project, docs);
       if (replaceWriteErr) return replaceWriteErr;
@@ -13099,7 +13141,11 @@ function handleAdminGenerateDocumentPdf_(body) {
       source_hash: /^[a-f0-9]{64}$/.test(sourceHash) ? sourceHash : '',
       auto_generated: autoUpdate, send_prepared_at: '',
       pending_resend: autoPolicy === 'sent_pending_resend',
-      has_stamp: true, standard_version: standardVersion, snapshot: snapshot
+      has_stamp: true, standard_version: standardVersion,
+      template_version: templateVersion,
+      gate_override: gateOverrideReason
+        ? { reason: gateOverrideReason, at: nowWib_(), actor: 'Sigit' } : null,
+      snapshot: snapshot
     };
     // Versi lama dokumen yang sama resmi digantikan versi ini; opsional
     // link berbaginya sekalian dicabut agar klien tidak membuka versi basi.

@@ -1273,7 +1273,11 @@
      klien, nominal, tanggal, status tanda tangan, stempel, tautan
      live + garansi. Snapshot disimpan di metadata saat terbit supaya
      revisi berikutnya bisa menunjukkan persis apa yang berubah. */
-  const DOC_STANDARD_VERSION = 2;
+  const DOC_STANDARD_VERSION = 3;
+  // Versi templat dokumen (fase 4, rencana 6.8): dicatat di footer PDF
+  // dan metadata generated_documents. Mengubah templat tidak mengubah
+  // dokumen yang sudah terbit; perbaikan berlaku penerbitan berikutnya.
+  const DOC_TEMPLATE_VERSION = 'v3-2026-12-20';
   function evaluateDocumentGate(input) {
     const inp = input || {};
     const kind = String(inp.kind || '').toLowerCase();
@@ -1347,6 +1351,96 @@
       if (!warrantyEnd && !warrantyNa) err('warranty_empty', 'Tanggal akhir garansi kosong — ringkasan satu halaman tidak boleh terbit.', 'Warranty end date is empty — the one-page summary must not be issued.');
     }
 
+    // Fase 4 (rencana 6.5/6.6): syarat FINAL BAST/UAT + urutan tanggal.
+    const cfgGate = cfg || {};
+    const chkGate = cfgGate.checklists || {};
+    const bastPayload = ((states.bast || {}).payload) || {};
+    const uatPayload = ((states.uat || {}).payload) || {};
+    const bastItems = Array.isArray(chkGate.bast) ? chkGate.bast : [];
+    const bastChecks = Array.isArray(bastPayload.checks) ? bastPayload.checks : [];
+    const bastChecklistOk = bastItems.length > 0 && bastChecks.length >= bastItems.length &&
+      bastChecks.slice(0, bastItems.length).every(Boolean);
+    const bastReceiverOk = Boolean(String(bastPayload.receiverName || '').trim() &&
+      String(bastPayload.receiverRole || '').trim());
+    const uatCasesCfg = Array.isArray(chkGate.uat_cases) ? chkGate.uat_cases : [];
+    const uatCases = Array.isArray(uatPayload.cases) ? uatPayload.cases : [];
+    const uatAllPass = uatCasesCfg.length > 0 && uatCases.length >= uatCasesCfg.length &&
+      uatCases.slice(0, uatCasesCfg.length).every(x => String((x && x.status) || '').toUpperCase() === 'PASS');
+    if (kind === 'bast' && wantsFinal && (!bastReceiverOk || !bastChecklistOk)) {
+      err('bast_final_incomplete',
+        'BAST FINAL ditolak: nama/jabatan penerima dan daftar periksa serah terima harus lengkap dulu. Tanpa itu dokumen hanya bisa jadi DRAF yang jujur.',
+        'FINAL BAST rejected: receiver name/role and the handover checklist must be complete first. Without them the document can only be an honest DRAFT.');
+    }
+    if (kind === 'uat' && wantsFinal && !uatAllPass) {
+      err('uat_not_all_pass',
+        'UAT FINAL ditolak: belum semua kasus uji PASS. Dokumen hanya bisa jadi DRAF yang menyatakan belum diterima dan perlu perbaikan serta uji ulang.',
+        'FINAL UAT rejected: not all test cases PASS yet. The document can only be a DRAFT stating it is not yet accepted and needs fixes and retesting.');
+    }
+    if (inv) {
+      const dIssue = String(inv.issue_date || '').slice(0, 10);
+      const dDue = String(inv.due_date || '').slice(0, 10);
+      const dPaid = String(inv.paid_at || '').slice(0, 10);
+      if (dIssue && dDue && dDue < dIssue) warnG('due_before_issue',
+        'Jatuh tempo lebih awal dari tanggal terbit invoice — periksa tanggalnya.',
+        'Due date is earlier than the invoice issue date — check the dates.');
+      if (dIssue && dPaid && dPaid < dIssue) warnG('paid_before_issue',
+        'Tanggal lunas lebih awal dari tanggal terbit invoice — periksa tanggalnya.',
+        'Paid date is earlier than the invoice issue date — check the dates.');
+    }
+    // Checklist legal per jenis (rencana 6.5) untuk pratinjau: yang
+    // kurang jadi peringatan kuning kecuali sudah blokir keras di atas.
+    const comGate = proj.commercial || {};
+    const deliverablesGate = Array.isArray(cfgGate.deliverables) ? cfgGate.deliverables : [];
+    const bankGate = Object.assign({}, proj.developer_bank || proj.bank || {}, (inv && inv.payment_info) || {});
+    const bankOk = Boolean(String(bankGate.bank || '').trim() &&
+      String(bankGate.account_no || '').trim() && String(bankGate.holder_name || '').trim());
+    const checklist = [];
+    const chk = (code, ok, id, en2) => checklist.push({ code, ok: Boolean(ok), label_id: id, label_en: en2 });
+    chk('client_name', clientName, 'Nama klien terisi', 'Client name filled');
+    if (kind === 'proposal') {
+      chk('package_value', parseIdrNumber(comGate.package_price) > 0, 'Nilai paket terisi', 'Package value filled');
+      chk('payment_schedule', String(comGate.dp_percent || '').trim(), 'Tahap pembayaran terisi', 'Payment schedule filled');
+      chk('timeline', String(comGate.timeline_note || '').trim(), 'Estimasi pengerjaan terisi', 'Timeline filled');
+      chk('scope', (cfgGate.in_scope || []).length, 'Ruang lingkup terisi', 'Scope filled');
+      chk('deliverables', deliverablesGate.length, 'Hasil pekerjaan terisi', 'Deliverables filled');
+      chk('out_scope', (cfgGate.out_scope || []).length, 'Di luar ruang lingkup terisi', 'Out of scope filled');
+    } else if (kind === 'invoice' || kind === 'kwitansi') {
+      chk('invoice_no', inv && String(inv.invoice_no || '').trim(), 'Nomor invoice terisi', 'Invoice number filled');
+      chk('items', items.length, 'Rincian item terisi', 'Line items filled');
+      chk('total_matches', !(items.length && statedTotal && Math.abs(computedTotal - statedTotal) > 1),
+        'Total cocok dengan rincian', 'Total matches line items');
+      if (kind === 'invoice') {
+        chk('due_date', inv && inv.due_date, 'Jatuh tempo terisi', 'Due date filled');
+        chk('bank', bankOk, 'Data rekening + nama pemilik lengkap', 'Bank account + holder complete');
+      } else {
+        chk('paid', inv && String(inv.status || '').toUpperCase() === 'PAID', 'Invoice berstatus PAID', 'Invoice is PAID');
+        chk('paid_date', inv && inv.paid_at, 'Tanggal lunas tercatat', 'Paid date recorded');
+      }
+    } else if (kind === 'sla') {
+      chk('contact', String(comGate.developer_contact || proj.agency_whatsapp || '').trim(),
+        'Kontak studio/eskalasi terisi', 'Studio/escalation contact filled');
+      chk('deliverables', deliverablesGate.length, 'Hasil pekerjaan terisi', 'Deliverables filled');
+    } else if (kind === 'bast') {
+      chk('receiver', bastReceiverOk, 'Nama + jabatan penerima terisi', 'Receiver name + role filled');
+      chk('handover_checklist', bastChecklistOk, 'Daftar periksa serah terima lengkap', 'Handover checklist complete');
+      chk('signed', signed, 'Tanda tangan penerima tercatat', 'Receiver signature recorded');
+    } else if (kind === 'uat') {
+      chk('tester', String(uatPayload.testerName || '').trim(), 'Nama penguji terisi', 'Tester name filled');
+      chk('cases_pass', uatAllPass, 'Semua kasus uji PASS', 'All test cases PASS');
+      chk('signed', signed, 'Tanda tangan penguji tercatat', 'Tester signature recorded');
+    } else if (kind === 'onesheet') {
+      chk('live_url', liveUrl, 'Tautan live terisi', 'Live link filled');
+      chk('warranty', warrantyEnd || warrantyNa, 'Akhir garansi tercatat / tidak berlaku', 'Warranty end recorded / not applicable');
+    } else if (kind === 'summary') {
+      chk('milestones', ((proj.milestones || {}).phases || []).length, 'Tahapan proyek terisi', 'Project stages filled');
+    }
+    checklist.forEach(c => {
+      if (!c.ok && !errors.some(e => e.code === c.code)) {
+        warnG('checklist_' + c.code, 'Checklist dokumen belum lengkap: ' + c.label_id + '.',
+          'Document checklist incomplete: ' + c.label_en + '.');
+      }
+    });
+
     (doc && Array.isArray(doc.warnings) ? doc.warnings : []).forEach(w =>
       warnG('field_empty', 'Field kosong tercetak "-": ' + w, 'Empty field prints as "-": ' + w));
 
@@ -1361,7 +1455,9 @@
       status_label: doc ? String(doc.statusLabel || '') : '',
       live_url: kind === 'onesheet' ? liveUrl : '',
       warranty_end_date: kind === 'onesheet' ? warrantyEnd : '',
-      warranty_na: kind === 'onesheet' ? warrantyNa : false
+      warranty_na: kind === 'onesheet' ? warrantyNa : false,
+      template_version: DOC_TEMPLATE_VERSION,
+      standard_version: DOC_STANDARD_VERSION
     };
     const prev = meta && meta.snapshot && typeof meta.snapshot === 'object' ? meta.snapshot : null;
     const changed = (key) => !meta ? 'new' : (!prev ? 'risk' : (String(prev[key]) !== String(snapshot[key]) ? 'changed' : 'same'));
@@ -1393,8 +1489,8 @@
       meta && (meta.has_stamp === false || (prev && prev.has_stamp === false)) ? 'changed' : changed('has_stamp'));
     hl('status_label', 'Status dokumen', 'Document status', snapshot.status_label || '-', changed('status_label'));
 
-    return { errors, warnings, highlights, snapshot, can_issue: errors.length === 0,
-      standard_version: DOC_STANDARD_VERSION };
+    return { errors, warnings, highlights, snapshot, checklist, can_issue: errors.length === 0,
+      standard_version: DOC_STANDARD_VERSION, template_version: DOC_TEMPLATE_VERSION };
   }
 
   // WA serah terima: personal, singkat, satu folder + satu portal.
@@ -2505,6 +2601,34 @@
     const words = conv(v).replace(/\s+/g, ' ').trim();
     return words.charAt(0).toUpperCase() + words.slice(1) + ' rupiah';
   }
+  function amountInWordsEn(n) {
+    const ones = ['', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine',
+      'ten', 'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen',
+      'eighteen', 'nineteen'];
+    const tens = ['', '', 'twenty', 'thirty', 'forty', 'fifty', 'sixty', 'seventy', 'eighty', 'ninety'];
+    const under1000 = (x) => {
+      const parts = [];
+      if (x >= 100) { parts.push(ones[Math.floor(x / 100)] + ' hundred'); x %= 100; }
+      if (x >= 20) { parts.push(tens[Math.floor(x / 10)] + (x % 10 ? '-' + ones[x % 10] : '')); }
+      else if (x > 0) parts.push(ones[x]);
+      return parts.join(' ');
+    };
+    const scales = [[1e12, 'trillion'], [1e9, 'billion'], [1e6, 'million'], [1e3, 'thousand']];
+    const conv = (x) => {
+      for (const [v, name] of scales) {
+        if (x >= v) return under1000(Math.floor(x / v)) + ' ' + name +
+          (x % v ? ' ' + conv(x % v) : '');
+      }
+      return under1000(x);
+    };
+    const v = Math.round(Math.abs(docNum(n)));
+    if (!v) return 'Zero rupiah';
+    const words = conv(v).replace(/\s+/g, ' ').trim();
+    return words.charAt(0).toUpperCase() + words.slice(1) + ' rupiah';
+  }
+  // Terbilang total akhir dihitung sistem dari angka, tidak pernah
+  // diketik manual (fase 4, rencana 6.4), ID dan EN sama-sama kata.
+  function terbilangAmount(n, en) { return en ? amountInWordsEn(n) : terbilangId(n); }
   // Nomor dokumen beridentitas pembuat: PREFIX/JENIS/NOMOR/BULAN-ROMAWI/TAHUN.
   // Invoice yang sudah terbit TIDAK diubah nomornya (rujukan pembayaran).
   // Nomor SOW lama (com.sow_number) hanya referensi, bukan nomor dokumen.
@@ -2529,97 +2653,161 @@
     const seq = kind === 'kwitansi' ? seqOf(invoiceNo) : seqOf(projectId);
     return cleanPrefix + '/' + kindCode + '/' + seq + '/' + roman + '/' + year;
   }
+  // Logo kop ditanam data URI supaya PDF Drive tidak bergantung
+  // path relatif (fase 4); sumber assets/img/logo-192.png 112px.
+  const PRINT_DOC_LOGO_DATA_URI = 'data:image/png;base64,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';
   const STUDIO_SEAL_DATA_URI = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAUoAAAEECAMAAAB5pY0rAAAAwFBMVEUUMlkdMWgBHDAOFR4OcekdVZoTNmQaUpoQHzISHS0TM14AOb0XQXokSHAUQnsWQXpVVaobUJUzmf9/f38A/wAAAAAaTI0AVaoZS4wZS40aS40XSYwAf38BPn4ZS40aS40AAP8ZS40SEhIICAkREREAAH8MDAwAVVUQEBAODQ0ZU48cUJYQEBALN5cjR48ODg0WSn4QEBAqVX8BVX4TGyYAZpkPDgwRDgoA//8ZUJEUIzcyZpgzM5kAAFUpVakRDgsxaubmAAAAQHRSTlPrEQ1cBxpoXZ7RnwPoCFWdA5kFAgEA8AMvT9AUAgRurwGP9S7QAk4DsG0P/pIHCIoLdAYG+QWozAEo+wUFAwbqIwI5NgAAOZ5JREFUeNrtfYl24rjWLqm5uvucf7hXyLZkWwaMwQmEylBzVb//W929tyRbnrBMSFLV57JWd00BrE97HmfsSV5KxrHSv41FEIZJlqVphK+5fsHv0jTLkjAMhHmPjLlkv9Fr9gQw8lhDUgYAYVqhN/QCULMkCG7pPfa9/x9KVmhiBBQBxPmUV5QmYVDoz5D/6VAqzvEXESYTUXTwBPo8EHVy9R8LZU6kJIIkPcLJJCHpFQ3zPZBnEP8GaM4eiR4JxzCL+pDR2iUQ5X6XV+/YCxGQPkr7SDjKQkFo/odBWeCBRYccI+DW8IvYdZS7VE1yQx3flawWTfkfA6UiHMO0K/NErdF3+Ipj+p9+/Wl/E1vCi7t4Apqx+YZ/PpQSVK4KmnwNAATKWDYarGMyT5of0sSHsrb1YcGvSppnhRIxEknUgjGvUKwwjEkwJglY6vaVJCg+RYUo4Uk/v2uprjQsf0kwzwgl8l2QdaWbhlEZKqutdKu+M6vCjUYH9EVe4ylZR2IQaUr+T4USDsbd88JxyYKJuZF+pTYvyZchAmzTlToQqZKAjBDQn8Z95HQPTTQ1n/8ToYRD7VzOtrYLj+mfAzKLyH/Zu7an5PZVuPLTaHDEs2TmcxD4wP2KNPzFwJydCcjSOWWaGByNs0OoVBocFDjEKdoGkLWL4B8LCyjgiR8W3BNxFiQeXZWGYObynwRlC0jNeoYeiY4ADWk0uJ+2UNJKBYHQRSnROLB6zJp6DcGU+T8FSimZCqvDRQkCGUvS1QRDpkM8PC6mun05r1RO1KR0R2qmwS/D5bOHk2R9sAjPy4uCWxwJ2IcEypSOCu3w0wyasmUpZL8KmLOHAhnUQIa3dFKpmdDg+PAAmQkwEZohs1/hgAkQ/woic/Yw3hZZDeTOJRmSmPnZDGmJUjIH+o+SEn0q/B73u+HKfmcokberfEKCFKmMIIvIhjlzwFZyo3O0fY5/rCkTRab8XaEElvqSOiymgYzhqOmjeclW5yCfKw1m/QjyuSXm7HSSTBqCX5GVDn8QyNjq0QLzWoAgS6MV6jAG3KCSvx+U8Mwidc0RBXZ1ARRJ5Dl+IKWNTPthRfV7n0uUJCYRTAkvuj9DmM8rMWenSkmXsXI4EZBHlIBXGCsvIMduakxqIpiWGSr9A7daqN8Kyrjx8EwaBUSa57gaNv/MIZQBybNEMaRuig6F7ds6qrQMgNo+jx0uD59R+5wAZcGCqDZCuDEuUUbyY0qqvoksAoIK4O0lvCOwAtfBQJBFKo8RmIrttyoJ0qW6W/iL+HeBUtb6Bh6b54qMy1R4uBxBkn3B98NFBExEFZRRiECUlvFj+AIMGXtoILjTxNymJUy4pfj3gJKzQ1YzkzmEllrH3gZ0JlmK74nNrwcCNEYoU8KzErL0A5dzvJ5cOzvFsMxMSGRKwFXUz6XUbwBlXDF3+gXQ05o8OQ6kwp+JhJRoKjGQlxkdN0UovxGDR9qUsW+4gT9jLC3lOYoTNhyX1Mo8s3dayYpnEZiziTQZ1oYH18ZlKkbtuZgoUBMg3EZGbyfavLEfWEMpiUYJ4pKsrgDjxfkxlytCkxII0xrs8Ej814YSzpVUTCRRcQO5hQMk46ReCqLDOMA3CyBEpM5cEm3uEcoU/yUSBku6rvQ2pL+KtQwE/SaHReatIcyY3WfPKDBnkxSO+6RoStL9q3GpgFBF5g6IEFNDlQRlxso5kq2JD9O3RMSoFw4XSPMMveEpJEyuH+nZsJxNQPKn4Z+sJBIAYhggSR0EC42c0yxbQfKNCeTBbK5lJaJMibGyenvFplIK/JcwqZGWsveuQBcm2sK1sjx8ch6f+YtJ6ypWz4yUoPqTuDKcX4aWMBRaPpiWIHIEzk8qSovt7yNLlPTDEVQPBQhRSDJBS9cYKzbY0FcCh9zAj8TOY/JfE0pOcNjrzlHfZIOKFWAIXbpQmpuRHCMM08oEE94hCUdI2CJuO6t1uOF/LQYx8slEnBndH+oIW6/EFBFxNWdFZrEsfkUoKyTN4zJk7s+yx/BRHNNYQeBCSbSX8XutyfFdUpRdSaz9InJicoFOJkGZyD3eRGIsUnQM+pk8x2fiKleW0rPjDtPzQFmJIFKqsaWAnrA6/BeSynWhJEqLVM6A/OJKBnD7Jt42wm29C11BqnUJytXQ8kU+5IYlaGZUJlvmETp5YigrJMlgQw8l/VcPkoCHwIcPqAhjHlRQ5oB9mjTecMQhUYVj3EdGQ6UIeYqxUUPZPXUu9GAFPaG1Vncq/6WgrJHcwxnwOXv9CYmZrABViRYGgfMzqmQTqspV7UNa40awHf1+jx48qaAe7iV20XxjbIaUPx2PzyYgmRVAX6h/w76wINnvl1GMDBanHXPktGopuh6ocQVlle/wKdJ0bnz3PkOMvjnQWEZPLS9nHjE1YZ9KYYARhXs85FPqWiFJtmF6Dk8YPuJe3JKKrqLNGSiXMkL907lRciNaWPJfBUpZI0l1PvpJ+2IWERk8lpBbHP6wRCPYkgo/P4FAEBqcOVmPUQ9hgqBN6K6fHssxKCXevw3N5kymPUii4uY6WAE5QaVJGVO4ZzqEqoIc3xMUlPf0pYn2u3qUT0hYVnIpeSIfchTKQjsPKYRecrZLo27QReJhjWV9X5D9jidPxFkfFMg+S7SdGVs7CQmTqz4sk2fAcjYWidCuQwrMrdSPPiTB3Q6QMDVLY57aGnOPIO9T4xBqCZLOL9N7yY5gaQ3R+NmhtC5yKhRmHtLodVc48XAe7fOc7SnygPEyYux8JPUIhjmVp0OpZaEr+bHocqQZCDoG6NMVxTkg+o45RjaA5Z+1TRQ8hbyc+UR6I/TVEEnRfnDJX8WkrGNHwx6XkdiEO/zvoyWYgSBxgsxSlWCr9rX9aegydg/wnFBaBonw6nkfkgVlYiPjISfNGA/rLZk0h95hgT82SFDqNjPty8JmeYfS2bpnRz8Y3JgmY04OVQfLsIHl41e0zjzMoIB8sWzeIyeDgLPqXCAm0zTZDyFZaIG1a7c2Re1221jDKQdMCvJDiRNsgE0kr9tfGldYGhH1+OJydowo00po4xN1BE7OE+ooKXU+QapmjKfbrAddEllqGx2pzVGI2/2uhF90v72GuCpcH0BTKbQqBbnXoO+w5Au+/nPzh3bmia3ifHw1PhtVOUmFZNwpLbA1GkgkMdWU9vqH9Jemk4lw2g96lNQcoXsDAttV1fdKKNujqgR4FLRzdX+SNwEyPk6fJqw+G1M5qZE4PQaFlJnDn9mNHO4xu9WdDanhXlaWsQiFDMKdCsKLGFrOSvgnIe6rdjzIhGs0e7ttlTW1KMmYRn2uFckklVs5BRmP/FmgzK3KEVKhzYi2RfdAO9TeplW5Shn2VfFFVPFPTfLfg+CVAO9PiJjdmDbceAfaS0AdkVCBaSUrqWSDinz7yIlLbbUT3wTojBV9EipSvNKeacGfA0rFb1KjcqT6LDAd0EL6Ys+M/E/YAago7UMy56YLzBb4B6G4CMTxOo4SiDTW/bsZ0KZuXlG9USPj0qb9lmOeiyhzVM8jZ3tmxwWlVjlp1DqLZPeAXWykQDho+lDFs0GDaVLUn5OrPmfIiruyxB+uuqHBO+ylzFwkurKDvLGegLJmp7hSPY9rqc+OWpSZeY6WhQv1oWmtj0Dk83vVCYubwr1L6kABq0kdgu+Gon2qLyH5ExD9BvYzeK/20UkxkuSq8+F41VhzKY24PDxm8HLW75CYr95L8zS8eVhEMmMB1eal/XEsU0JKjROluAlOCG6UwOv4PqRsAlP2RDPJM4h0lDTPktbP4FWT6qlJ44TX8uP6VCh5xRDgI4i2SabNugx9sz3nn0EexXnPGdHapD4bGDdQnhreiIMAEo7YinpJ0UnVKfSXOxPi0In6LpZp6ojL0yyizWKxPA1KawfRA8ZR21HQUd4o0xUVih36PkGZw8tA26P5qYFKbNsVdDGXfU14isIoAcplqiXIWlACg+kokUq1mZFPf5LlYrW4OglKy95pjledRZ1MU22pCYrMqL4eMwASHHexRwvoAQIKDy52O6HFRU8OQrES6E6aoHnSuTMtoLBb6+SY+svFerM6CcqavfM+QcmrEupQRH0xF87KTLfyiLA8j0TfkWlP99MhTAXjI2yYt8/cIbUpq9zQCVp8u1heLU6B0vqDWOkgu4KS5CC3ue550o6JYeVVRLwodnvBzuVh7DG6hk5iJrpYWoeiP8TLGcgobkMKkZBPByXXPrD+9qj54NjZABed22B/2GZeiB8kupA1CG/OmY4AkYm2gGnY6bPdhgoBEWcKXAUnGuoA5YdToLR1ZgHGGcKWa0saJ4spBhFEPWQQIxcSSbLzpnaqAhisx8zbaEgSpOx2KJwAFlGuqpNNbToDKF96qPBZJxwo7N3lxN5NoiSD8ga8wBjlfDtwpaiaIuFsP9rfcBJhkuwVcFeiY1Tk6ZHSNcPiRRxZfpsK5XKxngyl0TkRCeqsxd50r4ku+APYdi1G030owH87/ggkqaUPEiZ1RTThyMnWDdmroU4jrCiRtRaYCiVbXE+F0vk2FEDtyBWwd6p/gkrGVKeYFQmGSPJxHDSFwSOm77JQbQMNYpZqkMWjW2npJJVyOpRX06E0Ogf81jhqGWGk25NyoBiHkMy4Ls19vFdR/kQ5fZm0YhcSJakanriHh8mN9JpIli9PgdKGMQJd5iyaaOmyAehdCnv87ti0dgWPCqSOMAm6tbjJMuoYK+DBvihbux2JSSbaGgTlZCilNoTMBbYvT3N/chPoAKFs1zaimIxD8egljSgvb7LLtIVlro5mT8En4taRm2YQLRfbyVBajwDQ0F/N+tg/TaLOwxCSAftTsCd5YT9phnLZW+hJIo3CnDASk3r3VleToZSxvbOCdE7RfR7blndftFOl8PM3YfAULXFKHVD5JJOwRHsE6p7k7gSy3GymQulcmewjSluMBxJg15BLhiYZfyKiRD2yIywP3o6pdoL5SWQJwYyJUOZ5arK1+IWi5RRwLrWHnSQtY4drJAVMqlTntcmPVQNDwgKw3OfKmywxCgyqZzpZXq+Wq0lQVhcGmOZRbzSqMOMkZcdGgobN4GzcrTymRjCMFQGWn7n/TOzIJcsJ175drKdBaWxK83UNDoC/wGZ3qgSohsdWTA+WZqiHKj1oVkvRSnO9HhMX2GZ26Z9jMKfKLVnGE6yh7SQorU0JjC1Z1HxCtW9WoDRk0A7bb9E9zk/RIC1u5vgxIgnUN5YdR6kANlAyvfTHRDXI8kZNsIauJ0JpbUq6PhcYsmztQIW0bEdW4TRonqhJAKpWQkiEocLW7oz9JFqD/4/GHTBREfn7LvpcUv2MJro8mJHY+kOZm4i9YJooG40imBjJQl0clTWGaUP+Cc7tE1Gz9Xuqp28MtAgUZAlUDAfAGSxXmFmdRLIYN9ZFNA98mxk1WZqU2ZQGjtViSmTIfIElyqb6VjFZ5SmOOm7Ia5QKEVanHDuNbDUfC0GpGrBDLeXpXLvC9tkMY6IgmTFkPqpI0IeEByg909t4xr2SVYsWP2vKsWbwg/n8Imdp1nEZha6CCKRo+mplRKMc1MBcobhGGBtE8ejYdZuR8mXfEUrJTDNfirCgoRVio1NAv4zp2ZjUuG/uC24Jo9W8ohpfKD9OgdII41Spoie4ZnVSOzWK8hWerTyaMhRUzgrTukv6ZOgKD+V3ZGJw2ZOa8rAmBf4DLDOcYRBCvjYcT7MpuMXs0lfuxejyKBtJ9LeHrhYTMo5KKx26s6xHjGiok2ZSnxNF7MIy70+pQHU0TR8BiQbpLSgXKqmHAjBUhwgqtoiJFWXeghQL9kWWAt8HpbcYg0L/QJK49GuehCegNE86zR7aToDSXFSEhzj0KjctSxv/IklOqX2/8sY3hFgtGhCzsgQmQNwAivcywljcnLCDD4jIWBBJErSVlN+QZUEf5rnzhKI0NqiRFj+8DcuNN5S10oHfRfFQPXVL5+yot2wwco16A8SiICgFqRJA8ScjUQn/BhU+Byij/uYmhnGs/8QaKShaSC49HUFOPCKZtpO/+FtD/lCy2Co1JaN+wlegYhpEyekEIhyoGMer3yNse3gb9IOHEYrABJuRcfaDaLlHp85WBo0V8v0EFkfvw1DOH9ul57f4M7jRKpE016b6n2IXN7U6lroN2ubI/iGWsDNiaJKCTIhms4MOkjw0ekks7keWyHS39ryzvxd+YC4XC38osyomBEqn8BsYiOz9+ZjlQbNGJNZVNPRSUbDzjk0TF95aHMq1qO5EK543YOVs/KD0NoZqo/VwxKNqau8QtPch/K6OWND1e2DOcSwflohcrq82q9W6z1QIZYkJG+WreHilG9ZXHmlZUDu+UFqNBnEoclO9zJBv0bzEkj81Mu+bnWVOANSSLRaL1abfGQ7wYv00j3bEC+0mR/doM27WHlB6Oo6mVltPRMx8nwijGE/1Aht5s10vyYfro48d+x41y7zXg2R0H1WDdnDCz9KDxwFK33CG1t9YIyb8XFMFYTewjIKnGQCwXtVcuOw5FBrqJG94I4kw6PGk1dgtHPt2NQ7l1hdKY5+nWFkeRp72WXKJQcrPTzDjY71ZuBKyN3IoAtSCLlmuh2SgtlG44fALxMkHSr94pbkh0t+e/M3+NY++sfj74wO5hKjMdStnNWCqmwCFsW+uBzXFDgzd2OjwAHG6GpcvHooeofxsP5Uz4RcRjTVRPkHvP0ip62XrWP2G+p7I8gWGvI0kuBpM46bYBmzoBzM340G2lReUpkw70r2MfiXPB4jz8PDxc7XXi1Wbtq5WAxlIGVKip4LwaoAstQ7nVqpRddVY6HfzceUDpTGFMn/7PCb1XT56ddCyrzOhSR96Bxe6TP9iRJY1lOsBVQFeG9XYXhhduxmFElTdlReUtSnEeOQVeFL6oZ8AyXXPsa70yi3e3K25w73ZaJ/VjD3E4WTxxdwee7XyqL/aLrxkpaLrKanIwqd0hJOEL4NHnpndRVLJFxyO5T7hQe8rND35KKVqsh1SUDHFpWLLjMtR/v6AxejLrom2bUFp8mNkCsFXKB/vG8KQKgged6JhjaQmQVOaeo3ksS/NUAOTUzarIUkZ1mpkqK1BUgg1roTluIOwYp1i9GXTRCMoXVGZ+iToMUMCD3DzBNx90Yz+wgTWf6/uLAnq3Zo61lTqjdgJIWPJcrhDREZanGlh+cOj/Grd5BCwdTviY8Z4LSpjr9lfqHTAEvr5OBAq2h/scnesh79oEpwtZoSgzoEYAOEVQgwZosgkwy1ZDkLJXWE57t2h9HWhXG5XHRPNyMrUFZXKY3gfPLA6ryVEO3dcEtwsXnJXChoS5Gi5XJQOgs7KV/Iewatmxp4ehNIKy8Qvw4Mw1nF0aIdarPpsg5lu/pxHufkCNt51KEjpnIkEaylIr1tNgu8Xs3rDvSmuoakvq8W/NQkG7rRg/ByZAzELqhTYajNo0EORRDSVsJSjvs4SI5abpVZB5jddKKu0LCc/P/b0dB4GoGySIExUbCjiaLZ4F5q5L7HLxMGbxeZPd/YeL9wIXnxvxgBsFts1iLNhL+YbCUtNRPG4ga4LNNC6XA0BCVAam4DI3MuqRP4uWRCfsBiOt/asN6QgkmCiSXD99+aiApCYuNzVvPYDSbAnBqosh5OkXSyOxHS1ZWkc5jH7T8eiVhv80M1mOEI0i63wjSnAJv30twh9LaGOFNTKoiMFHRJ8s1i90Ty8Lxrz8PiLzVFLeRdAnlsz7Hq9Xh4tLSA3PPOpw9JaDElzfdQCnSl7NZ5ah2v9LXykIB8kQQ2gkYKyqYgvVo4NpxokuBzPHqSeh4gkcxnyqKjs+qv93o4WGIp5Gui8fzjbEAlaKRh1SVAPD3MUMbdUsGUveFMKsuMRCqeyLfGJbTX0zlhYUYM43lw/s2rsVexR0EivKFJxqI4r4rJPCpK8uxcNKfjFHSqGNiWIw4+DXz0WNRQh+bSxR8GL1jv67P/3uKj8MBiQakFpfR2J+f7YY4qyNoVkjyI+IgX3ot8W7Cri1Wo5HHIbiSxCnd1NlDKf/YekYsnfiXZjDrj+ZRzKZJKvQ6IyPiIFHUWM6duGFGzagkWvIj4WiG0Rpeyt6PASljGpcGlj3vJ4p4l+rnEopylwXVR60GOAekiwdD1iS4JtRXwsm3sk5KVRViROFKuWyrTMoaTPFex+YUK5skHXseYM42uvR6Oas4kKHFcHhknqkCAhmLeNabQFYzagiEectKFqhtXqRePv4CaDTo+zmR028tpSbVhsWZJ3MxDL1gP5Qmm2gHnViUQtEhTeUpD5NW71TKSt2rIreRyomywNaaNXgy4Fmb1taL63iOTj4lqr8AFryCkhuF5Y7TOWAZo5tpBHoTtaERk+1c82gPdtj/ikYKbNcive6A6C/N1ntrrLYBQrlLjiepOEBn2C4E6b8hIuLmqTBI4w4O6sZkBq8TIKeqyh7XW7jN/akz5QGpfezxaiRUwugs3x3MVDa1rAcHS3MiPH5rjfBCrVXy4+/E+6h/vGbBhMxALNKwsRNSQdlXqlUIuo2lH/sCmPofaUrKHSDBJo1lFuFx8tcMYU6i9laEFp76XwivtSKW9jEhMu/zyRBF2NILVRZb0ZgRQfm9AJL2D2+vzrJ/Y6o8QiTGz4P3ClNMYsbbCntHqnNacCR+ok1fqAD4DT5hNAudP+SW09GfNhtalEdp2OHHW0ZtOCGVj6e2BQM+arRsYQdHtQ4vLd4o+3wMU8D7LLSOh8XHSBqwCy/7p7/0pkunQgZTDXFgV8odL2gB5Fw3QdwpaJad5KClmT3oe/Z3jc7ybA2PSmFh8qdq4NitF+shrKwm99RhQ9pE4or6bLVivZxQGOfwNF/llwsbibfwnMRrhIb6LQWIm3WwifH7LvijqFbqmNLFC3VOPpkmAs2ipcHeyQQFc7L/+evcWfMkq3YYkBjstKb2/7k8Z9UFYWuvDqypLgTIjJCTLVU+RzQOckSWEt0Wccq5YCJ6//nsFDYAoW54Xg4qckwM4BGNGUrVYwLoZWvJlNT9j4Q26iHHUdQ23vbSlCZtD5+LW20a1+Nz6rM1fIiUSN5nibUEqPCFvGfLuVFU7S5m7vghSKFjvBJPosgkaUW9snQnXt6sMCoaTFzjutT8DmwuEmF+yPxZanZpge/NONRF2UJWl7XqUMyBpyaSLGLRcwtmS5oHo0A8n27g/2w6R3vpgPudIog/1joHRruEbjGTNj7+8ooZl7eeDxzciijaK5ZeCw3zmalKufwMM7M9gg1YItVtgBtPmU4grmQHMeYCxg+neok9sr6neDv9tDOxqUtYOmg0LZ7uzMMMZRV7LV9yRY+F/g3MOnXBl6Wy7qagpLGiY1B6AZKN3w6CQoy1G+1XOId4MRytzpuldcBDDgHFxL4GKzchCUyQ6VFWAicY4IU6aGPCYTZ/URmJv2tt8asxGrYYGxv7xczF7jTneBY4xEvcW0OzUQ0O0YliGW+WIsBOpdKzpb3V203J2tsSZXHw2UjfDo6LDAWaopHPfRxV7VxyFrFRPA9J7aJ6GRfmBxwrEjmM8bZV9AFAnjk0CzGE1aUEhyeYj8muh+biTY9MXiGv9II7SwkbmEdtyAh+iarhYXPS1mA1OsUqyabL5+QE3ANeruumvkavGiBeVKV5yjKamNoUY1kSeUtNpvJNjkQNlww2xgIdAuMXTYhbiasiixojnTOlboscaQqcY+3ZjYmnp2sbOPx1pypGyxfQswwhujMATnHjPbepmKsY9VPDZTQ+FXpfPWaDaUNygh0MtZusGzCxdKIMqVtcrJnGzG7EcL3mZVNCOMCp9qgrbzDyyFO15CeP9lJrQRAz6ojAnDWFt+tlI4oQlZ2I0fEh1qFUxzLUDLvlm8g+6eEENObummjC9AZuW+ywrBBJi/XHZ7Z9e6WNMh03UTSugZqKCkIGWzxG09BUrmBSWkooqW9BToExOvkiLGAXRMaxRJsGnpKnmGBBsJ86MENfw5OdCMB0zqbG4rqgMvXOY8P14M3Z+TyGaLdj2PLm9b19WaBXvz9druHycrH2eNbCyUV6vOt67HnPBZVZrhByV6ZW5hhsmKB8DRqDgYzbIoBeoGxBBb4C4TrmdQC1QiKAMFqB9YW4RdYFg2de+UOWE0VxV5e0jAJCv2j7tFuzlEq2InM16w17NPS+ZACQpeixGEEumz9a2j8YwZeU6vJ0EZ7Ftzr2A6SU4d8Qgl+PPgqmV7xBC6P2mtq16+nKXBT7Qpw0DXnTWYFkNBA+Jo7dGe4Lif7N2iUytMYYq1UzElAUrExjh7F0h0hu4QUaDPq9a3jsYzZpPClRrKpqC/AXPqUo8YiGiKEttLJEgyb17xmwTGRu9JpgKAbFdTNHKvwnDcGGarFZuw2PU161ZQEAxLt+dTsi9/IQNXUALd2nwmVA8sNtdtoeIH5XwalOJfDQMcFHM2173dXE8F0S25EI6B7VoBJnq+N+xPhdGk3DujOIko2f9C2cHXC/aim8poNKIBlNFqoyyUJEytl73F0o5uyfCYwHahVJ5qx5WVXJvRKDBjMPUBOjAnwZ8r0fKxe0zsLBPuU+j0EKLUdZmL2auWxYQ2YXOUCI5230CCw8jKFxt33CcV/fXNC/S2K2NPY8gd21SQBhdpdBAU3MGhbaErTMfXCY60sHv0gjRTCZ/u/uItKOFjN4tGT3cB58WLM1CuyYD/UH/nlo30EwxBGZC3s2d+VS7u6zMwMq4OPLAb4YTRYr3Bkk2f5n41tYyAtZpTXlzfRT+bUIKUXC2avXVY6gJxeWtXooZ3hOH1gp0ApeODH9qOhCx7CvoTNrjwRTty0psKIXTEC6dvEhp/r9t9sNdTiHKzuH7x4tPXSHQR3q4awoPGUcAtEZRvya9xDMfeLp0xQXM0nCEyXKDaCWcEzRCSpMjOtEmAdoqYMvOIan8QZL4LZt06srSvY2JyS0HdKO+mtVvKi6AEWiQo/03QOabYZuORDB2CMu5MF8rv29klG2QT4nxzZsOkmrMldnp78wdq/P5AmC0/LjZXm83HDbWD69dqoH9bB3YCCHr+T088tUVTVGwG7iFB+Y6kpNNP0svLm8UDQr+42DxMnOCFDv2yBw83hzy2znEKimuA382wSCHT8e/l1gGuwu/qg35dgwJZbLozL3QP3+d/r1Z9tWlt5UW5apCOREmLT63QT6+yHgsN1bmd20ZuBywuXcFymXxrOCW4yehBHTs4GQaDFtiSHeGgK3CHcN4bwBo4tu1ye3V1db3omxMCkx9WndL6TdUl+q6vlq1NZ5SrfrH6mFLXxbbJwP3W+FhoyM04NmI+StgFp62WvEj+K3wgUaJbaXorIY0DsyyA2eBkc6i2AHPPXVI8qDURTQfMpbW/X738+01PuUWnGYz6TdjV39g9cPep9V39kYvjoaH12ubBoTC7k7zV2SX5qlOo+rCFRDlBiLIEAkrA4PAfzP5JIpWGItvD3CJPm3Jdg0mFKRAJ+ZPxd5/edIuAuvYqlUDC+2ZIlOsWV3/oBe1oPAO+YbikIOY45as1AFZ7jvf5Q+chw6BKkdwiS8+DewhSHlAF3fKJ9gcYOBRMc1qdv7xfZV2h39dci3FB0Pbzv+7e66B7baH36+qjTjgQ8nChC6EGhSViNCMx8SUVqJhUASffg0oLWp/vPsNgWRvVBaKbvf4EbV2bxdUFtyVM71cRZFZU65xdNYIzuT6DDQpE+YfxBbYj3vYxKKGSdUbbNajGHQSWbLAA+dqlYGOG5fTRX0nInTGhPIfC1759Qq2IIZYZN1yoA+dv3oM+f6dLmNBIu1hdd7JkPcStTNr/+m62+GoUfoXUkFg5Fs8AQm4UBfasY+R9rSbnmdktybI/4l0aTzin0kK3AMOpontrg5NU/Z6l0APZsYV6oNF1/S8gKwHBj7dahlVQDhmQR+IZ6Ek4Vb+dUtW+vRpYc1c8dFmWjMeLZX4o1BXOExwIwKqKTlAKPN7+ffd+8b6uPP5j8UdbgffFSDgFwl6wN3eLr1ZLVVAOteQfccLxtpxadO8CavBRzrRUsHtTRIKqjrjF7UrY2GkfwA6+r1EKDZEYlidst5/+aBXsLFc9Oic2BdSQu5jZskKrdgaTOEc8RxQhDpTcp/7KhNnKc3cuF82RgUJAFcG7mgSJDbhotwC9W2wuwFbbfFqa1r8ACzyaCy56Wx11G/MPgPKuKs6wUA56NcP9JuTgz6oa4tyrKlDadOt5SLCpRr45JPjm7tOFuKgaMJwutLp2G3ohbRDtRYG0/N/hatVqNrmubZxus8mrGdTORSYiZn9wkI+HPUeSrlULlPRsvIVaNlj+FjyQBF01UpTNfgBNgteLd2+b/RfUD16/DXXGhukRA5W1c/HpfVNUbgfU7p6Kfi8gNzmzIx8MlMPm44chd0eHr2aMFtBAVsazHVz7Oyc01hOCjhopy4YaMTAJQ4IgBJ2hGMrt9sG2KywzXjthcaN0YzQUXTE1MKTXKnCIIi1mVuEbKAcBG/YcdR5llk9vF8VR0eWE3m9XCvJ2WxlVG8RlqwXov+5WF+VFo0w7bvX7uEjqUAOEYGKK+yonfL4cbhcFXv46/3r3xlCxYexh5TJIr/q+Zs6UoYN/E/No9Ic6nZxnbyti1lDEGkBnrIgxBXXnX6/p2UDSaF0IWX366pq9qwE6ImGGue/Z5Wzx0swhMRgeSYAMGJbmYWfuBAnv1voBDm+ToNtWphWxsjMdmr24YaNfCqXgR/YjP55YbNBbRTCfvjq16YPJDGqt/2/28Q7jQtcNrXKsnmWzOWYkOQMfPGfj6NIWxw0nW9Ctz/v+ukWCP2kvaKsdnEjw0GxZNFJwOT7wuU1vxJ0wOuH93cWoyoEXjhLTcSHsvGi00K+OJeGO8T2OIZk7DeG+Y0iwKLVlyog+RVw2SNCqEdkCsJWcXI02wbWrUIgyDqF6NauJant0DEmJ1W1/0RjqpaOHt8diFv3BX5u8n7GpYwoMh++qnrcWCd7ouQN6OlXDkrlpbDqzJHhCr3IPvSFVwuW9/auC4npY6GmiWf79noaj/711PuMoP/TrHWuIzdzpdhNGNuGY/YYUJLbpJcE2D4+1nI0XtvSYOOY86dww6HpzJI7jhtDnbz5d1RbVSP1Cn/VeVZScOEgsQgTNoBVlpWCDBHeuJYOTXHwLDMaXDPSIUoxwC5gTN88A5vV6uzk+MvoCt6qsNno2TpX0Bokw8t09hlJdGjyjpe7TxttxCmmUXUUcBK/lRBLsc8KWo1VBy+6G37Uy4+0+UILyw+jkjJeLl/rcdaHS1dj4856ht/Xj4iCxwgxd1AOFc6+hi/VcFiRBt3mr0Grk1DD7dpS9+0QpnrEAARXd5pCQXK9Hlx9gDOSN5kaHqdfLqd3qjjSasfZ8u9hHiUOnQxB+UQ8mwRPWsfTO8AXOA3Ed+q3PI6vS5sBDj57aI3rHCRPPnJmYekCt19Tk0NRtGI/4fOG2I0NIjsS4oRDtf8O9jDxaj+xaLWDryPQ3rjb+UF4N/8WJY5NxwLwszz+kdjNqB/Xqd0gCcVFN8/aIIpRs8bEabrfxL+Bso+7GPlrDvHd+w7x1cWAQnnvv8na8FaLPGzHyNZ17pe/IAQcB+dbWTl8tTobSFUcnjphXO9p7wM6N5GZ8jMG6F96ALCG/9TZY0gOUaOjnhc807wFrqKEBZ3b/r11sEsWeG4CwZnX31Ej2dvCgCg5uOq3hR+yPV2ANcrPa5Md4R85Q8rJpAut1HOX0dRwlGB7yrKOTPZDsj3NonveUlJq/Qem8rSaQLBcfTlPhzdL5mbMEyi6J8aFLvSRGPKi2oFOgxsbro5e9qooHuPZbKC/R/TN6izIvrac1+avwxo+29Hl3dVG09/pMenb2xK8+uv0IhBKKSauLXgFLv57X49gmqHBXRbXMspm7pRU5vPRcUaznzMvgsTLiEAPNfZolKNy2oykQXnNlXuFCLVs5ndlG8KW/FFoO+WXdNW+p5+45veYNd3SfEUDF3CV6ctwQwpaKHbWP+655E9D9vmjw9xS94wjL9tPMGhtvmeK+o9nM8kG2PxeAzeKXHYTwxGAQpuFnyjCYtnwQqVvz9953HFM3Otk1y9orMQvll+GpVmIOt574fETcHAMWQ2DkkOCmXAqYtAity4c6wyPYn94rMT/jSkyQjc1dzB47ntqWZTcW2LuotfCzcDgnFg+nsjhuUG/M4IYU+C3E6wKqnoZ0RyDIKMtapXUd7UDhtvjA/Be1ognNobrvs6GcV54zhLqOazcW2FofTHN8PBWPXh+8O9VOx/4nHPmHddQ00SbUAALZwOAI3PIQtqITnVgCTmA50Lb1VE5YH7w1RmVdEXO1mhJwGYgFzpyEzbGl1oMsnrFJfTy7HTZB4kgIXMoM8U4sbdfbXIEWMcgHjQPYvgNiJo0aZYlt5aDXTMC4q503e+dkoFinsRZkE7xwbUb0uRMzt0WeAiWyb9X6kRFtuDjvIL3btaMAWyJgFpA4oFjG1N89AThPzXpcEJUBRlhwdJMc5m+NJEadp61ax+pdbjZ4q7FqoP68MbQVbYY3MTu7Wr3XYqLEo/5v/y0nOUp9RC7DdbhIHDApggDEDh5p9l3j/6F/Vx2LFRKSBQ4tTC59HxfsZ/i+tQkKOe9aT2mkhG/uLdOYuQkb+vyC7CHlS5Y4M41d+MaI0Or6goPCsiiEUg0YjIoxZAIwlcVnBnaNupesz65sHtfMPRU0HOHgGb1H5RrjgCFrrnhPIBgaBNwLpVkGhbxNpON5zzERRRz6igTIZaTpjQTSC6HxGWy8JL2lheGHstnB2+nfbTDhluqqcD8xsUXhKV9w9zm0kCWdjSYTrCE2tmrdIUtO2/lU7oslTvaTwp8sAfobmOykm3VaeB3pf3ZFJe1WfcHhAuPI196wWweBAtPOsOTVmaHU9lAJRVQTyFLJvZ5l5cvjSMGqOdHSq4Hcsf1MFx7kIPQwHl/zCxcCQqnwH3TOGzWhbX4alNYeSiaSZY7RzpDsuymxyxwdxQnGvRNUNAP9cLhJdpl5I4mngjLxq7//Msec0Os9EUrjiKOZPkVa6iA8yMrCE5f4pPjHh2qQMSEJXxrQOFDF/S8vwkwOVQLOo+bFX50XSpbnTbKU3tdNWCrfEaHsNCiXtkl0rXcqoL+Y7r1rFzg2VuZYgdklSo+1BtOgrMgSina9Y21a9RCWIlCPuf12WY0i+JH/DDWSwv/yZEnuzZKKKvGMU3q9p0IJxoIly4JcnmIilujFsUdbybyl+rSNGdk/FUkwUKI4/2HqU5NO796ZoTRkiSoHXMLInyw1liFp5/yRsITN9SsacPNDO/0TaVJRlOYHDGybdYny/FCCXZwa2zJXwt9gq7FkQj3ipnDqpIcOS+DuOJuEpA4JFUq9en/3V5coHwFKY1sib5OUnlBOBVjimE9WhuKRlI8diwPdFgxmf2c3k5AMychgyewOo+fKt7vpZCitbYkXKOMJBpFemQHn25EYe7RXkZchRTgxuCenvC8iVivn2NTYZbfrM2vwOgSMX8YnBNsMlnsY8QkHvYE05GNJTLopGl8ypQARWQxiHugbA5RR17I9s4nueuJQp6Ymah6ikmQ+yYlkE3vxv1MiKZlPEuOaQEJ0T4FOAMqeN5/Zcaw0nTGI8lzMk0mPDOYoEsyOFZ+D3WNsDxfg4YAYSQM2abkpx6nzHPJWEFy7+5r2GHnnjQw5vGCCbUZWT/k4OmmEnk8Ys/P23LM97e2Cu8riSRdMRypzpU9297XHXl5OmMvsDyV0M0da83A2mcVpHktCc55uJVp/59TlAVA6DFxGCSLZiewNzWOrqSOEToeS15pHSTFPpvESnhL0K+ZpxNlWiCtkbYzEhXOcvT5xS41lb22czD5NHmx1MpRW82CzREEsXkz7SFhTBYSZvWbsT9GeM32qwuH4QUFKJMmnPk42JyWqPbl3fah9OIMt1Acl0KLD4llUTu17kHTqCNTPTaAVxMM0kAhxhTbOiMN9O2oqTZJNZ628/+nNiJ3DFuqDsnLFUX1zXHw6WYMA4cAeBMwswmyIIH4IZ3PYs4XSIpmT1Ji6ggodYFrJqiM10avejNjq4yNBWbG4uc1kOpYSh1QCYSOYATSA35wynNHshNgjkPpi+GTyjtH3jm0hD8qHnjTOtHHhk6CsWDzmxnst2AmEiSwZhffYXQzBzHwKo8uKs2MDZHLLTig/JEGJ4VfN3thP38PMq3Pwdz+UFYtndKFYjHKCVaPBvKSyFZjFEJY5nwAjxOTJnIKZq/gZ5XTerua4c0sa4MMVPX1927MQ5QCUFYujj8UVjsM5QXNg2gUpCkrTgLZ2eyTOnbLJj16OVtarETfkI4ownVNh1ilA6qHtRA3p3Kk8b+vwc3iNw1AqrpsmdIWBmGfsJN2BdLhDNCK96FfEAnn9SFATlqBDhYtWVSUsVMB7YKcBaTepVYLSeMHtysjtOezzYSirEFF0KFRxmuqp1/8GuJUS0LylGRrA6zA6PMgLZ3IGllhCagjothB6uJoIM3qTOBVI6AGWxjbXR6mSVc2eteXiPEQ5CKUtbTPXGs5DdqpNg7KBBwQM7MjaWRZGfldIpLC/Flz2Eqym79/s0JyERkESKRenOp/A1lAfoSSzgrJKQsAi5qUzZGf5yFDaQRBG2CTz4GQsaQg9oAm0eQlzIKCB/NAoznA/F2Y3ZTr6rEXCkIxul14PzTSUSpauoGS2h36z/fBhS5Osz4TkESjBOk/nVaM4PdcDVrQW3HCt/kwAlAZGgP29/3a7E8JObzL/qAvcB9HivQ0UjdfOrK/nDkU4XH1lxq1frRl7fCituKQn0ibRQ9bdMlPjfEC6Mxt9Nazu75Fmb3SASg4LQXYfUpX1WMt6rXK6evP4EoXzQlnJa6pQ5zQShz/s23JuGbYkKsxgDhu+cDdKWM8ugamrx22vMNLsIn2RTPfyEcsdxqGsVA9gCWus87Qx/f30mYvHxNz4dh7FzPD7+XD7Nz54YvSlPQB7VijrS43RgCYsOTvTHFVOI3Ng3obUv419Fo5zphVyFgTpfLD/u0bSEVHPDGUltNMYtuGwIoXekid4qKPbxfOfVMGOiMKmP3UESSugJibVHglKKkS1mfGcxSmN/X6+V1iaUR8Byu6od+qIg2TUo7yfC0pmDVzssgUsf6T+9qWMY3ne3C3Vf1DFIo7QjKDxSfULJY2keFIkR6FsYgkCM/PFUpl07jmh1D4LZWmSrJdxwVBK9Dzt+rmfSCTNPMIr1TMx3Dmf+fmQuN4gOW9pAQnupModzpOeNdfMPF/85Eh6QFlLb9DjOSWVPapMMMGGS0cDWkV2Om2quFXugGRJhkXaY6KDK6ElUGzlZMYe36D0h7KW3+keB5/RFtsxA1PBKKp5ClncB6fC7+MOWULgL02KLrnFNKzARTK9eDIkvaBsYMnJWktHFfkNvEMcILnzDTjd5nbUBC+TVuJCDN2ZqZlrsjQfI/tqPNODeUJNk5I9GZJ+UNZYRpp7YJvoqNWb0JSPW+qR0jYyrRj0WVMY23AFSUVriEtThaOln+wt/qJSQevjwJ/U0yHpCWWtDwlLroX7Md6FtAymEpC9oO/C7qis2p153BUQeVHLVJhgRH1AOD3XkCH9h2SZ8X67/Ac+k0RXIpk/tZycAGWNJRXAKNwvluWDTI4j3AUYfmbXpt4QfgsttRD5GeuUot2EkdbQeawrAOl7MAivqB+yN1gfRPU1PweS3lBSUe/c7tCTJNgjSvwMVH5fRhlBeWPAyL/pt+tGujAMeir+qCnADkygW/uGf0DVJePMWuSqv4RhnpYkfMrqMYsnRdIfSoyz2euO6Zl3uH6xnzCVgmjDJYCwy6kkW7B7kp2wr560SA6JbRR8Eb5Q7mIJAmYsCKwL8K4DDP+kmJikt6O3eJmijCyKPpKEa65u+Cn97tOgxOMaIUScRIVloMn5QPgqSLIEMYDUJUCiFEAS4FIz3MG2w78Der3UhBoab9Aki5FDBY7NjcwVhLh5KxgSDUSSEaW7mVU4D0hFPQWU2imzT0rRYEFNt/FQEKfee7lDRCM0ZSK9cIrC2jBLCDANIUZBVneaEi9r+Ui5a73nCzg7P/ZQAhe80h3k7l3/ylBS0MXwT/adnh0BEHicHn8n5kBLRGJoCh0QShSfRgDqDEEcmd0eIAcus4TaXIwFdE9UiS2CES0jlb1mlCVJnA/DAiMmU/EcocDZ1ISoVT4pchRIQi2ljiQQIDW2N10sicaVlDpqH8VBQKb8ntQ2RH2EMRoxFBlWod0jA2PwZ+H7c32tlrnHfbFfAUp0JbKayXlFFWMbwrVeholWZqQwSUUCkKrsddQnogJZaZqHQCWbgXV8eLN7Qm4+kmRZP5fK2W8ApekosXwE8eAcZVU6XNUDW4dMpCitVnclmulrKI2DEpGLjX3eWH7gVgf2F9GEUX2h0TOKydOgpKIm+9ikczgW+WJB7nEBlSOvoz2pjCspHShJpIZCmMmPgS6KGalG0t8qsTi6ypxl4tkyJrOTKkiqJ0dqLJQmiiQ+Dma1kgdcliwryS20UJL+AeoLk6oXgPPjQJZ6yFODJJFGC/YbQYlPa0X8HINdSkutKJHHZWbe3LJFZZem8ywOyp+qYuXjEU6pKzcJSGVKYmtVyH4rKNH0sJpcczmeKE504ZnHfJbBTa18fIUrfvwXA2QOd8iT6lbZc6ZDT4TStjpV8kmTx86AKf1PJK317Rd60DWGmrVJSNa8nQZnzSQ9HZSwFLWyiIEeLJhQ5GtqSx/jVCQ+QxdI5xGelyQfAiVriHtdLJ7bo4bfkIDOa91JtHHoqr4QMbtC8vlJ8mFQImHWh4lwezon1g6wWSkgNSPPiaOCWzLSWDaAjAYCAb8PlIw1WCwKD1gSifAJOjTp5oeXFRgbH+uGjexAg6Fybki8yJz95lA2uVyTDGy2tfXnBk3+ADhNmSXimOq6dIn2TlADmYlnl5LngRI1b5w4YGq6Ic7G80dZcK/jRJNj2spcARX4m/r+QhoV7gjJXwPIM0BJJylrMEHn5EiaXOdjoD4f66H3NjkmPSsGjX25pwJ/TY9SEyS18lTfxZ7TKD87lDrW5YBpKMigqYnKlpfrivz+Ukra+BpXRrqgQmsIa5TaqK8o3QVSSsb+SVB2wNQNYOi7aB4tdRMOFpqXzbqB6iWbCbMEUUwz7ZEX5nNEks4bQCrO2D8NSjpUGTpgRhoGoKZYu+XQjJNhvNJsfNx3rJdC1Euu8Yd0i4+KKRqPn+7gSLr8lwLyfFDqg+WN4xo0iThNlEO4C8FxJTjW9NP/I2e3ptlgjxWasa49CMK0cU0B68+C/DOgNNHuIGk2j5iZ3FRtXhlF0q4czqoX9fHUuzVl/fOmt6wpPLhk7J8MpT6haJCmbsfLWY3n8U4SaX5Imp6UpNHjownyVwTy7FDqqGxTP2gEkkrhWLDc1+779x294qqYaK91z7wjMdQvY/48MpSWZoI2moQnaHDZNoA6dhG2R2UtFCvJ+0sS5KNBaQlH9yG3ESENjnJR1Omb/L40bY6glNLum9CL2o8kKf6hUFYVAFV/aA86VoOT9jYKvPcHM+PK/6KM/ehQ6lRO7bWc9kKVRVqdF+xXf80e9+OVdh7JPk+nogjZR/nQyNI/B0pNnF37/CiG5A4Jm4P4LWB8IigNdVrrW+n+ZSMiK7GJgpPsdKfI+veBEV//D7Dp0pB097GhAAAAAElFTkSuQmCC';
   function buildPrintDocument(kind, model) {
     const m = model || {};
     const en = Boolean(m.en || m.lang === 'en');
-    const L = en ? {
-      proposal: 'Proposal & Statement of Work', invoice: 'Invoice', kwitansi: 'Payment Receipt',
-      sla: 'Service Level Agreement (SLA)', bast: 'Handover Report (BAST)',
-      summary: 'Project Progress Summary', onesheet: 'One-Page Project Summary', uat: 'UAT Sign-off Summary',
-      docNo: 'Document No.', date: 'Date', client: 'Client', brand: 'Brand / Project',
-      project: 'Project', studio: 'Studio', contact: 'Contact', status: 'Status',
-      scopeIn: 'Included Work', scopeOut: 'Out of Scope', deliverables: 'Deliverables',
-      shared: 'Agreed work not yet written in the form', milestones: 'Stages & Timeline',
-      commercial: 'Commercial Terms', price: 'Package Value', schedule: 'Payment Schedule',
-      timeline: 'Estimated Timeline', validity: 'Proposal Validity', days: 'days from issue',
-      terms: 'Payment & Change Terms', pic: 'Client Representative', company: 'Company / Brand',
-      agreed: 'Agreement', signed: 'Signed', notSigned: 'Not signed yet', signature: 'Signature',
-      items: 'Description', receiptProof: 'Proof of Payment', receiverParty: 'Receiving Party', testerData: 'Tester Details', checklistItem: 'Item', qty: 'Qty', unit: 'Unit Price', subtotal: 'Subtotal', discount: 'Discount',
-      tax: 'Tax', total: 'Total', due: 'Due Date', issued: 'Issued', billTo: 'Billed To',
-      bank: 'Payment Transfer', account: 'Account', holder: 'Account Holder', notes: 'Notes',
-      paidAt: 'Paid On', receivedFrom: 'Received From', amount: 'Amount', inWords: 'In Words',
-      forPayment: 'For Payment Of', response: 'Initial Response', review: 'Review / Verification',
-      businessDays: 'business day(s)', session: 'Portal Session', hours: 'hours',
-      magic: 'WhatsApp Portal Link Validity', slaIntro: 'This SLA summarises the service commitments recorded for this project in the client portal.',
-      receiver: 'Official Receiver', role: 'Role', email: 'Email', handoverItems: 'Handover Checklist',
-      checked: 'Checked', unchecked: 'Not checked', warranty: 'Warranty / Support',
-      progress: 'Progress', invoices: 'Invoices', paid: 'Paid', remaining: 'Outstanding Invoices',
-      reviewStatus: 'Document Review Status', fieldNotes: 'Field Notes', assets: 'Files & Assets',
-      tester: 'Tester', design: 'Design Review', cases: 'Test Cases', result: 'Result',
-      page: 'Page', updated: 'Updated', target: 'Target', stage: 'Stage', title: 'Title',
-      footer: 'Generated from Agency Hub project data', printDate: 'Printed', portfolio: 'Portfolio', aboutStudio: 'About', issuedBy: 'Issued by', verifyTitle: 'Verify Document Authenticity',
-      verifyHint: 'Scan the QR code or open the link below to check this document number, type, issue date, and status. Verification is active once the studio has issued the PDF.',
-      safetyTitle: 'Payment Safety',
-      warnClient: 'client name is empty', warnBrand: 'brand/project name is empty',
-      warnSow: 'proposal document number is empty', warnPrice: 'package value is empty',
-      warnSchedule: 'payment schedule is empty', warnTimeline: 'timeline is empty',
-      warnDeliverables: 'deliverables list is empty', warnInvoice: 'no invoice selected',
-      warnItems: 'invoice items are empty', warnBank: 'bank account details are incomplete',
-      warnDue: 'invoice due date is empty', warnPaid: 'paid date is empty',
-      warnReceiver: 'receiver name/role is empty', warnChecks: 'handover checklist is incomplete',
-      warnBastSig: 'BAST signature is not recorded', warnTester: 'tester name is empty',
-      warnCases: 'UAT test cases are empty or not all PASS', warnUatSig: 'UAT signature is not recorded',
-      warnStudioContact: 'studio contact is empty', warnMilestones: 'milestones are empty',
-      storedDrive: 'digital signature stored in Drive', typedSig: 'typed digital signature',
-      party1: 'First Party (Provider)', party2: 'Second Party (Client)',
-      picStudio: 'Person in Charge', signDate: 'Date', generalTerms: 'General Terms',
-      acceptance: 'Acceptance Statement', preparedBy: 'Prepared by', receivedBy: 'Received by',
-      nextStep: 'Next Step', workDone: 'Work Completed', liveLink: 'Live Link', warrantyUntil: 'Warranty Until', contactUs: 'Contact', warnLive: 'live link is empty', warnWarranty: 'warranty end date is empty', payRef: 'Please quote the invoice number in the transfer reference.'
-    } : {
-      proposal: 'Proposal & Kesepakatan Kerja (SOW)', invoice: 'Tagihan / Invoice', kwitansi: 'Kwitansi Pembayaran',
-      sla: 'Perjanjian Tingkat Layanan (SLA)', bast: 'Berita Acara Serah Terima (BAST)',
-      summary: 'Ringkasan Progres Proyek', onesheet: 'Ringkasan Proyek Satu Halaman', uat: 'Ringkasan Persetujuan UAT',
-      docNo: 'Nomor Dokumen', date: 'Tanggal', client: 'Klien', brand: 'Brand / Proyek',
-      project: 'Proyek', studio: 'Studio', contact: 'Kontak', status: 'Status',
-      scopeIn: 'Pekerjaan yang Termasuk', scopeOut: 'Di Luar Ruang Lingkup', deliverables: 'Hasil Pekerjaan',
-      shared: 'Pekerjaan yang sudah disepakati, belum tertulis di form', milestones: 'Tahapan & Jadwal',
-      commercial: 'Ketentuan Komersial', price: 'Nilai Paket', schedule: 'Tahap Pembayaran',
-      timeline: 'Estimasi Pengerjaan', validity: 'Masa Berlaku Proposal', days: 'hari sejak diterbitkan',
-      terms: 'Ketentuan Pembayaran & Perubahan', pic: 'Penanggung Jawab Klien', company: 'Perusahaan / Brand',
-      agreed: 'Persetujuan', signed: 'Sudah ditandatangani', notSigned: 'Belum ditandatangani', signature: 'Tanda Tangan',
-      items: 'Deskripsi', receiptProof: 'Bukti Pembayaran', receiverParty: 'Pihak Penerima', testerData: 'Data Penguji', checklistItem: 'Item', qty: 'Jml', unit: 'Harga Satuan', subtotal: 'Subtotal', discount: 'Diskon',
-      tax: 'Pajak', total: 'Total', due: 'Jatuh Tempo', issued: 'Terbit', billTo: 'Ditagihkan Kepada',
-      bank: 'Transfer Pembayaran', account: 'No. Rekening', holder: 'Atas Nama', notes: 'Catatan',
-      paidAt: 'Tanggal Lunas', receivedFrom: 'Telah Diterima Dari', amount: 'Jumlah', inWords: 'Terbilang',
-      forPayment: 'Untuk Pembayaran', response: 'Respons Awal', review: 'Peninjauan / Verifikasi',
-      businessDays: 'hari kerja', session: 'Sesi Portal', hours: 'jam',
-      magic: 'Masa Berlaku Link Portal WhatsApp', slaIntro: 'SLA ini merangkum komitmen layanan yang tercatat untuk proyek ini di portal klien.',
-      receiver: 'Penerima Resmi', role: 'Jabatan', email: 'Email', handoverItems: 'Daftar Periksa Serah Terima',
-      checked: 'Sudah dicek', unchecked: 'Belum dicek', warranty: 'Garansi / Dukungan',
-      progress: 'Progres', invoices: 'Tagihan', paid: 'Sudah Dibayar', remaining: 'Sisa Tagihan Terbit',
-      reviewStatus: 'Status Peninjauan Dokumen', fieldNotes: 'Catatan Lapangan', assets: 'Berkas & Aset',
-      tester: 'Penguji', design: 'Peninjauan Desain', cases: 'Kasus Uji', result: 'Hasil',
-      page: 'Halaman', updated: 'Pembaruan', target: 'Target', stage: 'Tahap', title: 'Judul',
-      footer: 'Dibuat dari data proyek Agency Hub', printDate: 'Dicetak', portfolio: 'Portofolio', aboutStudio: 'Tentang', issuedBy: 'Diterbitkan oleh', verifyTitle: 'Verifikasi Keaslian Dokumen',
-      verifyHint: 'Pindai kode QR atau buka tautan di bawah untuk memeriksa nomor, jenis, tanggal terbit, dan status dokumen ini. Verifikasi aktif setelah PDF diterbitkan studio.',
-      safetyTitle: 'Keamanan Pembayaran',
-      warnClient: 'nama klien kosong', warnBrand: 'nama brand/proyek kosong',
-      warnSow: 'nomor dokumen proposal kosong', warnPrice: 'nilai paket kosong',
-      warnSchedule: 'tahap pembayaran kosong', warnTimeline: 'estimasi pengerjaan kosong',
-      warnDeliverables: 'daftar hasil pekerjaan kosong', warnInvoice: 'belum ada invoice dipilih',
-      warnItems: 'rincian invoice kosong', warnBank: 'data rekening bank belum lengkap',
-      warnDue: 'jatuh tempo invoice kosong', warnPaid: 'tanggal lunas kosong',
-      warnReceiver: 'nama/jabatan penerima kosong', warnChecks: 'daftar periksa serah terima belum lengkap',
-      warnBastSig: 'tanda tangan BAST belum tercatat', warnTester: 'nama penguji kosong',
-      warnCases: 'kasus uji UAT kosong atau belum semua PASS', warnUatSig: 'tanda tangan UAT belum tercatat',
-      warnStudioContact: 'kontak studio kosong', warnMilestones: 'tahapan proyek kosong',
-      storedDrive: 'tanda tangan digital tersimpan di Drive', typedSig: 'tanda tangan digital ketik nama',
-      party1: 'Pihak Pertama (Penyedia Jasa)', party2: 'Pihak Kedua (Klien)',
-      picStudio: 'Penanggung Jawab', signDate: 'Tanggal', generalTerms: 'Ketentuan Umum',
-      acceptance: 'Pernyataan Penerimaan', preparedBy: 'Disiapkan oleh', receivedBy: 'Penerima',
-      nextStep: 'Langkah Berikutnya', workDone: 'Pekerjaan yang Sudah Dikerjakan', liveLink: 'Tautan Live', warrantyUntil: 'Garansi Sampai', contactUs: 'Cara Menghubungi', warnLive: 'tautan live kosong', warnWarranty: 'tanggal akhir garansi kosong', payRef: 'Mohon cantumkan nomor invoice pada berita/keterangan transfer.'
+    // Glosarium ID/EN satu tabel label (fase 4, rencana 6.3): satu
+    // konsep satu kata di semua dokumen; label baru masuk tabel ini dulu.
+    const DOC_GLOSSARY = {
+      proposal: ["Proposal & Kesepakatan Kerja (SOW)", "Proposal & Statement of Work"],
+      invoice: ["Tagihan / Invoice", "Invoice"],
+      kwitansi: ["Kwitansi Pembayaran", "Payment Receipt"],
+      sla: ["Perjanjian Tingkat Layanan (SLA)", "Service Level Agreement (SLA)"],
+      bast: ["Berita Acara Serah Terima (BAST)", "Handover Report (BAST)"],
+      summary: ["Ringkasan Progres Proyek", "Project Progress Summary"],
+      onesheet: ["Ringkasan Proyek Satu Halaman", "One-Page Project Summary"],
+      uat: ["Ringkasan Persetujuan UAT", "UAT Sign-off Summary"],
+      docNo: ["Nomor Dokumen", "Document No."],
+      date: ["Tanggal", "Date"],
+      client: ["Klien", "Client"],
+      brand: ["Brand / Proyek", "Brand / Project"],
+      project: ["Proyek", "Project"],
+      studio: ["Studio", "Studio"],
+      contact: ["Kontak", "Contact"],
+      status: ["Status", "Status"],
+      scopeIn: ["Pekerjaan yang Termasuk", "Included Work"],
+      scopeOut: ["Di Luar Ruang Lingkup", "Out of Scope"],
+      deliverables: ["Hasil Pekerjaan", "Deliverables"],
+      shared: ["Pekerjaan yang sudah disepakati, belum tertulis di form", "Agreed work not yet written in the form"],
+      milestones: ["Tahapan & Jadwal", "Stages & Timeline"],
+      commercial: ["Ketentuan Komersial", "Commercial Terms"],
+      price: ["Nilai Paket", "Package Value"],
+      schedule: ["Tahap Pembayaran", "Payment Schedule"],
+      timeline: ["Estimasi Pengerjaan", "Estimated Timeline"],
+      validity: ["Masa Berlaku Proposal", "Proposal Validity"],
+      days: ["hari sejak diterbitkan", "days from issue"],
+      terms: ["Ketentuan Pembayaran & Perubahan", "Payment & Change Terms"],
+      pic: ["Penanggung Jawab Klien", "Client Representative"],
+      company: ["Perusahaan / Brand", "Company / Brand"],
+      agreed: ["Persetujuan", "Agreement"],
+      signed: ["Sudah ditandatangani", "Signed"],
+      notSigned: ["Belum ditandatangani", "Not signed yet"],
+      signature: ["Tanda Tangan", "Signature"],
+      items: ["Deskripsi", "Description"],
+      receiptProof: ["Bukti Pembayaran", "Proof of Payment"],
+      receiverParty: ["Pihak Penerima", "Receiving Party"],
+      testerData: ["Data Penguji", "Tester Details"],
+      checklistItem: ["Item", "Item"],
+      qty: ["Jml", "Qty"],
+      unit: ["Harga Satuan", "Unit Price"],
+      subtotal: ["Subtotal", "Subtotal"],
+      discount: ["Diskon", "Discount"],
+      tax: ["Pajak", "Tax"],
+      total: ["Total", "Total"],
+      due: ["Jatuh Tempo", "Due Date"],
+      issued: ["Terbit", "Issued"],
+      billTo: ["Ditagihkan Kepada", "Billed To"],
+      bank: ["Transfer Pembayaran", "Payment Transfer"],
+      account: ["No. Rekening", "Account"],
+      holder: ["Atas Nama", "Account Holder"],
+      notes: ["Catatan", "Notes"],
+      paidAt: ["Tanggal Lunas", "Paid On"],
+      receivedFrom: ["Telah Diterima Dari", "Received From"],
+      amount: ["Jumlah", "Amount"],
+      inWords: ["Terbilang", "In Words"],
+      forPayment: ["Untuk Pembayaran", "For Payment Of"],
+      response: ["Respons Awal", "Initial Response"],
+      review: ["Peninjauan / Verifikasi", "Review / Verification"],
+      businessDays: ["hari kerja", "business day(s)"],
+      session: ["Sesi Portal", "Portal Session"],
+      hours: ["jam", "hours"],
+      magic: ["Masa Berlaku Link Portal WhatsApp", "WhatsApp Portal Link Validity"],
+      slaIntro: ["SLA ini merangkum komitmen layanan yang tercatat untuk proyek ini di portal klien.", "This SLA summarises the service commitments recorded for this project in the client portal."],
+      receiver: ["Penerima Resmi", "Official Receiver"],
+      role: ["Jabatan", "Role"],
+      email: ["Email", "Email"],
+      handoverItems: ["Daftar Periksa Serah Terima", "Handover Checklist"],
+      checked: ["Sudah dicek", "Checked"],
+      unchecked: ["Belum dicek", "Not checked"],
+      warranty: ["Garansi / Dukungan", "Warranty / Support"],
+      progress: ["Progres", "Progress"],
+      invoices: ["Tagihan", "Invoices"],
+      paid: ["Sudah Dibayar", "Paid"],
+      remaining: ["Sisa Tagihan Terbit", "Outstanding Invoices"],
+      reviewStatus: ["Status Peninjauan Dokumen", "Document Review Status"],
+      fieldNotes: ["Catatan Lapangan", "Field Notes"],
+      assets: ["Berkas & Aset", "Files & Assets"],
+      tester: ["Penguji", "Tester"],
+      design: ["Peninjauan Desain", "Design Review"],
+      cases: ["Kasus Uji", "Test Cases"],
+      result: ["Hasil", "Result"],
+      page: ["Halaman", "Page"],
+      updated: ["Pembaruan", "Updated"],
+      target: ["Target", "Target"],
+      stage: ["Tahap", "Stage"],
+      title: ["Judul", "Title"],
+      footer: ["Dibuat dari data proyek Agency Hub", "Generated from Agency Hub project data"],
+      printDate: ["Dicetak", "Printed"],
+      portfolio: ["Portofolio", "Portfolio"],
+      aboutStudio: ["Tentang", "About"],
+      issuedBy: ["Diterbitkan oleh", "Issued by"],
+      verifyTitle: ["Verifikasi Keaslian Dokumen", "Verify Document Authenticity"],
+      verifyHint: ["Pindai kode QR atau buka tautan di bawah untuk memeriksa nomor, jenis, tanggal terbit, dan status dokumen ini. Verifikasi aktif setelah PDF diterbitkan studio.", "Scan the QR code or open the link below to check this document number, type, issue date, and status. Verification is active once the studio has issued the PDF."],
+      safetyTitle: ["Keamanan Pembayaran", "Payment Safety"],
+      warnClient: ["nama klien kosong", "client name is empty"],
+      warnBrand: ["nama brand/proyek kosong", "brand/project name is empty"],
+      warnSow: ["nomor dokumen proposal kosong", "proposal document number is empty"],
+      warnPrice: ["nilai paket kosong", "package value is empty"],
+      warnSchedule: ["tahap pembayaran kosong", "payment schedule is empty"],
+      warnTimeline: ["estimasi pengerjaan kosong", "timeline is empty"],
+      warnDeliverables: ["daftar hasil pekerjaan kosong", "deliverables list is empty"],
+      warnInvoice: ["belum ada invoice dipilih", "no invoice selected"],
+      warnItems: ["rincian invoice kosong", "invoice items are empty"],
+      warnBank: ["data rekening bank belum lengkap", "bank account details are incomplete"],
+      warnDue: ["jatuh tempo invoice kosong", "invoice due date is empty"],
+      warnPaid: ["tanggal lunas kosong", "paid date is empty"],
+      warnReceiver: ["nama/jabatan penerima kosong", "receiver name/role is empty"],
+      warnChecks: ["daftar periksa serah terima belum lengkap", "handover checklist is incomplete"],
+      warnBastSig: ["tanda tangan BAST belum tercatat", "BAST signature is not recorded"],
+      warnTester: ["nama penguji kosong", "tester name is empty"],
+      warnCases: ["kasus uji UAT kosong atau belum semua PASS", "UAT test cases are empty or not all PASS"],
+      warnUatSig: ["tanda tangan UAT belum tercatat", "UAT signature is not recorded"],
+      warnStudioContact: ["kontak studio kosong", "studio contact is empty"],
+      warnMilestones: ["tahapan proyek kosong", "milestones are empty"],
+      storedDrive: ["tanda tangan digital tersimpan di Drive", "digital signature stored in Drive"],
+      typedSig: ["tanda tangan digital ketik nama", "typed digital signature"],
+      party1: ["Pihak Pertama (Penyedia Jasa)", "First Party (Provider)"],
+      party2: ["Pihak Kedua (Klien)", "Second Party (Client)"],
+      picStudio: ["Penanggung Jawab", "Person in Charge"],
+      signDate: ["Tanggal", "Date"],
+      generalTerms: ["Ketentuan Umum", "General Terms"],
+      acceptance: ["Pernyataan Penerimaan", "Acceptance Statement"],
+      preparedBy: ["Disiapkan oleh", "Prepared by"],
+      receivedBy: ["Penerima", "Received by"],
+      nextStep: ["Langkah Berikutnya", "Next Step"],
+      workDone: ["Pekerjaan yang Sudah Dikerjakan", "Work Completed"],
+      liveLink: ["Tautan Live", "Live Link"],
+      warrantyUntil: ["Garansi Sampai", "Warranty Until"],
+      contactUs: ["Cara Menghubungi", "Contact"],
+      warnLive: ["tautan live kosong", "live link is empty"],
+      warnWarranty: ["tanggal akhir garansi kosong", "warranty end date is empty"],
+      payRef: ["Mohon cantumkan nomor invoice pada berita/keterangan transfer.", "Please quote the invoice number in the transfer reference."],
+      templateVersion: ["Versi templat", "Template version"],
+      inWordsRemaining: ["Terbilang sisa tagihan", "Outstanding amount in words"],
+      code: ["Kode", "Code"],
+      bankName: ["Bank", "Bank"],
+      receivedAccess: ["Alamat / Akses yang Diterima", "Received Address / Access"],
+      sowReference: ["Referensi SOW", "SOW Reference"],
+      agreedShort: ["Disepakati", "Agreed"],
+      handedOver: ["Sudah diserahterimakan", "Handed over"],
+      notApplicable: ["Tidak berlaku", "Not applicable"]
     };
+    const L = {};
+    Object.keys(DOC_GLOSSARY).forEach(key => { L[key] = DOC_GLOSSARY[key][en ? 1 : 0]; });
     const k = PRINT_DOC_KINDS.indexOf(kind) >= 0 ? kind : 'summary';
     const cfg = m.project_config || m.config || {};
     const com = m.commercial || {};
@@ -2668,15 +2856,31 @@
       const how = p.signatureStoredInDrive ? L.storedDrive : (p.signatureMode === 'type' ? L.typedSig : L.signed);
       return [name, how, when ? docDate(when, en) : ''].filter(Boolean).join(' · ');
     };
-    const section = (title, body) => body ? '<section class="print-doc-section"><h2>' + esc(title) + '</h2>' + body + '</section>' : '';
+    const section = (title, body, cls) => body ? '<section class="print-doc-section' + (cls ? ' ' + cls : '') + '"><h2>' + esc(title) + '</h2>' + body + '</section>' : '';
+    const terbilangLine = (amount, label) => docNum(amount) > 0
+      ? '<p class="print-doc-terbilang"><em>' + esc(label || L.inWords) + ': ' +
+        esc(terbilangAmount(amount, en)) + '</em></p>' : '';
     const ul = (items) => items.length ? '<ul class="print-doc-list">' + items.map(x => '<li>' + esc(x) + '</li>').join('') + '</ul>' : '';
     const kv = (pairs) => '<table class="print-doc-kv"><tbody>' + pairs.filter(p => p && p[1] !== undefined && p[1] !== null && String(p[1]) !== '')
       .map(p => '<tr><th>' + esc(p[0]) + '</th><td>' + p[1] + '</td></tr>').join('') + '</tbody></table>';
+    // Blok identitas ringkas dua kolom pasangan label-nilai supaya
+    // ringkasan satu halaman benar-benar satu halaman (fase 4).
+    const identityTable = (pairs) => {
+      const rows = pairs.filter(p2 => p2 && p2[1] !== undefined && p2[1] !== null && String(p2[1]) !== '');
+      let out = '<table class="print-doc-kv print-doc-identity-table"><tbody>';
+      for (let i = 0; i < rows.length; i += 2) {
+        out += '<tr><th>' + esc(rows[i][0]) + '</th><td>' + rows[i][1] + '</td>' +
+          (rows[i + 1]
+            ? '<th>' + esc(rows[i + 1][0]) + '</th><td>' + rows[i + 1][1] + '</td>'
+            : '<th></th><td></td>') + '</tr>';
+      }
+      return out + '</tbody></table>';
+    };
     const table = (heads, rows) => rows.length
       ? '<table class="print-doc-table"><thead><tr>' + heads.map(h => '<th>' + esc(h) + '</th>').join('') + '</tr></thead><tbody>' +
         rows.map(r => '<tr>' + r.map(c => '<td>' + c + '</td>').join('') + '</tr>').join('') + '</tbody></table>' : '';
     const deliverableRows = deliverables.map(d => [esc(d.code || '-'), esc(d.name)])
-      .concat(shared.map(name => [esc(en ? 'Agreed' : 'Disepakati'), esc(name) + ' <span class="print-doc-note">(' + esc(L.shared) + ')</span>']));
+      .concat(shared.map(name => [esc(L.agreedShort), esc(name) + ' <span class="print-doc-note">(' + esc(L.shared) + ')</span>']));
     const milestoneRows = phases.filter(ph => ph && ph.enabled !== false).map(ph => [
       esc(docText(ph.phase) || '-'), esc(docText(ph.title) || '-'),
       esc(docDate(ph.target_date, en)), esc(translateStatusLabel(ph.status || '-'))
@@ -2707,9 +2911,9 @@
         [L.company, val(p.company || brand)],
         [L.pic, val([p.picName, p.picRole].filter(Boolean).join(' · '))],
         [L.agreed, esc(p.agreed ? L.signed : L.notSigned)]
-      ]));
+      ]) + terbilangLine(parseIdrNumber(com.package_price)));
       body += section(L.scopeIn, ul(list(cfg.in_scope)));
-      body += section(L.deliverables, table([en ? 'Code' : 'Kode', L.title], deliverableRows));
+      body += section(L.deliverables, table([L.code, L.title], deliverableRows));
       body += section(L.scopeOut, ul(list(cfg.out_scope)));
       body += section(L.milestones, table([L.stage, L.title, L.target, L.status], milestoneRows));
       body += section(L.terms, renderPaymentTermsHtml(com.payment_terms || '', en ? 'en' : 'id'));
@@ -2759,7 +2963,6 @@
         body += section(L.receiptProof, kv([
           [L.receivedFrom, val(client)], [L.brand, val(brand)],
           [L.amount, '<strong>' + esc(formatIdr(t.total)) + '</strong>'],
-          [L.inWords, esc(en ? formatIdr(t.total) : terbilangId(t.total))],
           [L.forPayment, val([inv && inv.title, inv && inv.invoice_no ? (en ? 'Invoice No. ' : 'Invoice No. ') + inv.invoice_no : ''].filter(Boolean).join(' · '))], [L.paidAt, esc(docDate(inv && inv.paid_at, en))],
           [L.status, esc(docStatusLabel((inv && inv.status) || '-'))]
         ]));
@@ -2775,16 +2978,16 @@
         t.items.map(it => [
           '<strong>' + esc(docText(it.description) || '-') + '</strong>' +
             (docText(it.note) ? '<div class="print-doc-note">' + esc(it.note) + '</div>' : ''),
-          esc(docText(it.qty) || '0'), esc(formatIdr(it.unit_price)),
-          '<strong>' + esc(formatIdr(docNum(it.qty) * docNum(it.unit_price))) + '</strong>'
+          '<span class="print-doc-num">' + esc(docText(it.qty) || '0') + '</span>',
+          '<span class="print-doc-num">' + esc(formatIdr(it.unit_price)) + '</span>',
+          '<span class="print-doc-num"><strong>' + esc(formatIdr(docNum(it.qty) * docNum(it.unit_price))) + '</strong></span>'
         ])));
       body += section(L.total, kv([
         [L.subtotal, esc(formatIdr(t.subtotal))],
         t.discount > 0 ? [L.discount, esc('-' + formatIdr(t.discount))] : null,
         t.taxPct > 0 ? [L.tax + ' (' + t.taxPct + '%)', esc(formatIdr(t.tax))] : null,
-        [L.total, '<strong>' + esc(formatIdr(t.total)) + '</strong>'],
-        [L.inWords, esc(en ? formatIdr(t.total) : terbilangId(t.total))]
-      ]));
+        [L.total, '<strong>' + esc(formatIdr(t.total)) + '</strong>']
+      ]) + terbilangLine(t.total), 'print-doc-totals');
       if (k === 'kwitansi') {
         body += '<p class="print-doc-statement">' + esc(en
           ? 'This receipt is valid proof of payment for the invoice stated above, received in full on the date shown.'
@@ -2794,7 +2997,7 @@
       }
       if (k === 'invoice') {
         body += section(L.bank, kv([
-          [en ? 'Bank' : 'Bank', val(bank.bank)], [L.account, val(bank.account_no)],
+          [L.bankName, val(bank.bank)], [L.account, val(bank.account_no)],
           [L.holder, val(bank.holder_name)], docText(bank.notes) ? [L.notes, val(bank.notes)] : null
         ]));
       }
@@ -2821,7 +3024,7 @@
         [L.timeline, val(com.timeline_note)],
         [L.contact, val(com.developer_contact || m.agency_whatsapp)]
       ]));
-      body += section(L.deliverables, table([en ? 'Code' : 'Kode', L.title], deliverableRows));
+      body += section(L.deliverables, table([L.code, L.title], deliverableRows));
       body += section(L.milestones, table([L.stage, L.title, L.target, L.status], milestoneRows));
       body += section(L.generalTerms, '<ol class="terms-list">' + (en ? [
         'Response time means the first substantive reply on business days, not a guaranteed resolution time; resolution depends on the issue and is communicated through the client portal.',
@@ -2849,12 +3052,12 @@
       body += section(L.receiverParty, kv([
         [L.receiver, val(p.receiverName)], [L.role, val(p.receiverRole)],
         [L.email, val(p.receiverEmail || m.client_email)],
-        [en ? 'Received Address / Access' : 'Alamat / Akses yang Diterima', val(p.storeUrl)],
+        [L.receivedAccess, val(p.storeUrl)],
         [L.signature, esc(sigLine('bast'))]
       ]));
       body += section(L.handoverItems, table([L.checklistItem, L.status],
         items.map((item, i) => [esc(item), esc(checks[i] ? L.checked : L.unchecked)])));
-      body += section(L.deliverables, table([en ? 'Code' : 'Kode', L.title], deliverableRows));
+      body += section(L.deliverables, table([L.code, L.title], deliverableRows));
       if (warranty.length) body += section(L.warranty, ul(warranty));
       body += section(L.acceptance, '<p class="print-doc-statement">' + esc(en
         ? 'By signing this report, the Second Party states that the deliverables listed above have been received and checked, and accepts the handover as recorded in this document. Any warranty applies as stated in the handover checklist. This document may be stamped with duty (materai) if required by the parties.'
@@ -2907,18 +3110,15 @@
         ? 'One page to keep: what was done, where to open it, how long the warranty runs, and how to reach us.'
         : 'Satu halaman untuk disimpan: pekerjaan yang sudah dikerjakan, tautan live-nya, masa garansi sampai kapan, dan cara menghubungi kami.') + '</p>';
       body += section(L.workDone, ul(workItems.length ? workItems : donePhases));
-      body += section(L.liveLink + ' & ' + L.warranty, kv([
+      body += section(L.liveLink + ' & ' + L.warranty + ' & ' + L.contactUs, kv([
         [L.liveLink, liveUrl
           ? '<a href="' + esc(liveUrl) + '">' + esc(liveUrl) + '</a>' : val('')],
         [L.warrantyUntil, esc(warrantyNa
-          ? (en ? 'Not applicable' : 'Tidak berlaku')
+          ? L.notApplicable
           : docDate(warrantyEnd, en))],
-        [L.status, esc(en ? 'Handed over' : 'Sudah diserahterimakan')]
-      ]));
-      body += section(L.contactUs, kv([
+        [L.status, esc(L.handedOver)],
         [L.contact, val(com.developer_contact || m.agency_whatsapp)],
-        [L.email, val('x@sigitadi.id')],
-        [L.studio, val(agency)]
+        [L.email, val('x@sigitadi.id')]
       ]));
       body += '<p class="print-doc-note">' + esc(en
         ? 'Warranty covers fixes for issues in the delivered work until the date above; new features follow a written change request.'
@@ -2940,15 +3140,15 @@
               docText(nextPhase.target_date) ? (en ? 'target ' : 'target ') + docDate(nextPhase.target_date, en) : '']
               .filter(Boolean).join(' · '))
           : esc(en ? 'All recorded stages are complete.' : 'Seluruh tahapan yang tercatat telah selesai.')]
-      ]));
+      ]) + terbilangLine(openTotal, L.inWordsRemaining));
       body += '<p class="print-doc-note">' + esc(en
         ? 'This summary reflects the project data recorded in the client portal as of the issue date of this document.'
         : 'Ringkasan ini mencerminkan data proyek yang tercatat di portal klien per tanggal dokumen ini diterbitkan.') + '</p>';
       body += section(L.milestones, table([L.stage, L.title, L.target, L.status], milestoneRows));
-      body += section(L.deliverables, table([en ? 'Code' : 'Kode', L.title], deliverableRows));
+      body += section(L.deliverables, table([L.code, L.title], deliverableRows));
       body += section(L.invoices, table([L.docNo, L.title, L.due, L.total, L.status],
         invoices.map(x => [esc(docText(x.invoice_no) || '-'), esc(docText(x.title) || '-'),
-          esc(docDate(x.due_date, en)), esc(formatIdr(invoiceTotals(x).total)),
+          esc(docDate(x.due_date, en)), '<span class="print-doc-num">' + esc(formatIdr(invoiceTotals(x).total)) + '</span>',
           esc(translateStatusLabel(x.status || '-'))])));
       const rev = m.review_status || {};
       const revRows = Object.keys(rev).map(page => [esc(page), esc(translateStatusLabel((rev[page] && rev[page].status) || '-')),
@@ -3080,28 +3280,39 @@
       sla: 'SLA', bast: 'BAST', summary: 'Ringkasan-Progres', onesheet: 'Ringkasan-Satu-Halaman', uat: 'Persetujuan-UAT' }[k] || 'Dokumen';
     const filename = (kindFileLabel + '-' + docSlug(docNo) + '-' +
       docSlug(projectName).slice(0, 48).replace(/-+$/, '')).slice(0, 120).replace(/-+$/, '');
+    // Stempel status satu posisi/ukuran/warna di semua jenis (6.2):
+    // invoice/kwitansi sudah punya stempel status bayar; jenis lain
+    // memakai stempel FINAL/DRAF yang sama di kop kanan.
+    if (!stamp) {
+      const stampCls2 = watermarkId === 'FINAL' ? '' : ' is-neutral';
+      stamp = '<div class="print-doc-stamp' + stampCls2 + '">' + esc(watermark) + '</div>';
+    }
     const wmClass = watermarkId === 'LUNAS' ? ' is-paid'
       : ((watermarkId === 'BELUM LUNAS' || watermarkId === 'VOID') ? ' is-unpaid' : '');
     const html =
-      '<article class="print-doc" data-doc-kind="' + esc(k) + '">' +
+      '<article class="print-doc" data-doc-kind="' + esc(k) +
+        '" data-template-version="' + esc(DOC_TEMPLATE_VERSION) + '">' +
         '<div class="print-doc-watermark' + wmClass + '" aria-hidden="true">' + esc(watermark) + '</div>' +
         '<header class="print-doc-head">' +
-          '<img class="print-doc-logo" src="assets/img/logo-192.png" alt="" width="56" height="56">' +
+          '<img class="print-doc-logo" src="' + PRINT_DOC_LOGO_DATA_URI + '" alt="" width="56" height="56">' +
           '<div class="print-doc-head-main"><div class="print-doc-agency">' + esc(agency) + '</div>' +
             '<h1>' + esc(title) + '</h1><div class="print-doc-project-name">' + esc(projectName) + '</div></div>' +
-          '<div class="print-doc-head-meta"><div>' + esc(L.docNo) + ': <strong>' + esc(docNo) + '</strong></div>' +
-            '<div>' + esc(L.date) + ': ' + esc(today) + '</div>' +
-            '<div>' + esc(L.project) + ': ' + esc(projectName) + (projectId ? ' (' + esc(projectId) + ')' : '') + '</div>' +
-            stamp + '</div>' +
+          '<div class="print-doc-head-meta">' + stamp + '</div>' +
         '</header>' +
-        '<section class="print-doc-identity">' + kv([
+        '<section class="print-doc-identity">' + identityTable([
+          [L.docNo, '<strong>' + esc(docNo) + '</strong>'],
+          [L.date, esc(today)],
           [L.client, val(client)], [L.brand, val(brand)],
-          [L.email, val(m.client_email || m.clientEmail)],
-          [L.studio, val(studioName)],
+          [L.project, esc(projectName) + (projectId ? ' (' + esc(projectId) + ')' : '')],
           [L.picStudio, val(signerName)],
-          [L.contact, val(com.developer_contact || m.agency_whatsapp)],
+          [L.status, esc(watermark)],
+          // Ringkasan satu halaman: kontak ada di bagiannya sendiri,
+          // tidak didobel di identitas supaya benar-benar satu halaman.
+          k === 'onesheet' ? null : [L.email, val(m.client_email || m.clientEmail)],
+          k === 'onesheet' ? null : [L.studio, val(studioName)],
+          k === 'onesheet' ? null : [L.contact, val(com.developer_contact || m.agency_whatsapp)],
           sowReference && sowReference !== docNo
-            ? [en ? 'SOW Reference' : 'Referensi SOW', val(sowReference)] : null
+            ? [L.sowReference, val(sowReference)] : null
         ]) + '</section>' + body + signatures + verifyBlock + aboutBlock +
         '<footer class="print-doc-footer">' +
           '<div class="print-doc-footer-line print-doc-footer-main"><span>' + esc(docNo) + '</span>' +
@@ -3112,7 +3323,8 @@
             '<span><a href="https://agency.sigitadi.id">agency.sigitadi.id</a></span></div>' +
           '<div class="print-doc-footer-line print-doc-footer-note"><span>' + esc(L.footer) + '</span>' +
             '<span>' + esc(L.printDate) + ' ' + esc(today) + '</span>' +
-            '<span>' + esc(L.verifyTitle) + ': ' + esc(docNo) + '</span></div>' +
+            '<span>' + esc(L.verifyTitle) + ': ' + esc(docNo) + '</span>' +
+            '<span>' + esc(L.templateVersion) + ' ' + esc(DOC_TEMPLATE_VERSION) + '</span></div>' +
         '</footer>' +
       '</article>';
     return {
@@ -3121,25 +3333,38 @@
       statusLabel: statusLabelId, statusLabelEn: statusLabelEn, watermark: watermark,
       folder: PRINT_DOC_FOLDER[k], page: PRINT_DOC_PAGE[k],
       warnings: warnings, html: html,
-      standaloneHtml: buildStandalonePrintHtml(title, html)
+      templateVersion: DOC_TEMPLATE_VERSION, standardVersion: DOC_STANDARD_VERSION,
+      standaloneHtml: buildStandalonePrintHtml(title, html,
+        { en: en, docNo: docNo, projectName: projectName })
     };
   }
-  function buildStandalonePrintHtml(title, bodyHtml) {
+  function buildStandalonePrintHtml(title, bodyHtml, opts) {
+    const o = opts || {};
+    const cssPage = (s2) => String(s2 || '').replace(/["\\]/g, ' ').slice(0, 90);
+    const pageLabel = o.en ? 'Page ' : 'Halaman ';
+    const pageOf = o.en ? ' of ' : ' dari ';
     const css = [
-      '@page{size:A4;margin:14mm 12mm 16mm}',
+      // Footer tiap halaman + nomor halaman x/y (rencana 6.2): halaman
+      // lepas tetap dikenali dari nomor dokumen + nama proyeknya.
+      '@page{size:A4;margin:14mm 12mm 18mm;' +
+        '@bottom-left{content:"' + cssPage(o.docNo) +
+          (o.projectName ? ' · ' + cssPage(o.projectName) : '') +
+          '";font-family:Arial,Helvetica,sans-serif;font-size:8pt;color:#5A4E42}' +
+        '@bottom-right{content:"' + pageLabel + '" counter(page) "' + pageOf +
+          '" counter(pages);font-family:Arial,Helvetica,sans-serif;font-size:8pt;color:#5A4E42}}',
       'body{font-family:Arial,Helvetica,sans-serif;color:#1B1712;font-size:11pt;line-height:1.45;margin:0}',
       '.print-doc{position:relative;overflow:hidden}.print-doc-head{display:flex;gap:14px;align-items:flex-start;border-bottom:2px solid #1B1712;padding-bottom:10px;margin-bottom:14px}',
       '.print-doc-logo{width:56px;height:56px}.print-doc-head-main{flex:1}.print-doc-agency{font-size:18pt;font-weight:700}',
-      '.print-doc h1{font-size:16pt;margin:4px 0 0}.print-doc-project-name{font-size:13pt;font-weight:700;color:#7C4A12;margin-top:2px}.print-doc h2{font-size:12pt;margin:16px 0 7px;break-after:avoid}',
+      '.print-doc h1{font-size:16pt;margin:4px 0 0}.print-doc-project-name{font-size:13pt;font-weight:700;color:#7C4A12;margin-top:2px}.print-doc h2{font-size:12pt;margin:13px 0 6px;break-after:avoid}',
       '.print-doc-head-meta{text-align:right;font-size:9.5pt;flex-shrink:0}.print-doc-note{color:#5A4E42;font-size:9pt}',
       '.print-doc-links{font-size:9.5pt;margin-top:2px}.print-doc a{color:#7C4A12;text-decoration:underline}',
-      '.print-doc-about{border-top:1px solid #C8BFB3;margin-top:22px;padding-top:9px;font-size:9.5pt;color:#5A4E42;break-inside:avoid}',
+      '.print-doc-about{border-top:1px solid #C8BFB3;margin-top:14px;padding-top:8px;font-size:9.5pt;color:#5A4E42;break-inside:avoid}',
       '.print-doc-about-title{font-weight:700;color:#1B1712;margin-bottom:3px}.print-doc-about p{margin:0}',
       '.print-doc-watermark{position:absolute;top:40%;left:0;right:0;text-align:center;font-size:46pt;font-weight:800;letter-spacing:4px;line-height:1;white-space:nowrap;color:rgba(150,108,52,0.14);transform:rotate(-24deg);z-index:3}',
       '.print-doc-watermark.is-paid{color:rgba(22,101,52,0.12)}.print-doc-watermark.is-unpaid{color:rgba(154,52,18,0.13)}',
       '.print-doc-safety{border:1.5px solid #9A3412;background:#FFF7ED;padding:10px 12px;margin:14px 0;break-inside:avoid}',
       '.print-doc-safety-title{font-weight:800;color:#9A3412;margin-bottom:3px}.print-doc-safety p{margin:0}',
-      '.print-doc-verify{display:flex;gap:14px;border:1px solid #C8BFB3;background:#FAF6EC;padding:12px;margin-top:22px;break-inside:avoid;font-size:9.5pt}',
+      '.print-doc-verify{display:flex;gap:14px;border:1px solid #C8BFB3;background:#FAF6EC;padding:10px 12px;margin-top:14px;break-inside:avoid;font-size:9.5pt}',
       '.print-doc-qr{width:96px;height:96px}.print-doc-verify-title{font-weight:700;margin-bottom:3px}.print-doc-verify p{margin:0 0 4px;overflow-wrap:anywhere}',
       '.print-doc-kv,.print-doc-table{width:100%;border-collapse:collapse;margin:4px 0 10px}',
       '.print-doc-kv th,.print-doc-kv td,.print-doc-table th,.print-doc-table td{border:1px solid #C8BFB3;padding:6px 8px;text-align:left;vertical-align:top}',
@@ -3151,20 +3376,60 @@
       '.print-doc-stamp.is-unpaid{border-color:#9A3412;color:#9A3412;background:#FFF7ED}',
       '.print-doc-stamp.is-verifying{border-color:#B45309;color:#B45309;background:#FFFBEB}',
       '.print-doc-stamp.is-neutral{border-color:#5A4E42;color:#5A4E42;background:#FAF6EC}',
-      '.print-doc-signatures{display:flex;gap:48px;margin-top:28px;break-inside:avoid}.print-doc-signatures>div{flex:1}',
-      '.print-doc-sig-space{height:88px;border-bottom:1px solid #1B1712;margin-bottom:6px;display:flex;align-items:flex-end}',
-      '.print-doc-sig-stamp{display:block;max-height:84px;width:auto;max-width:100%;object-fit:contain;margin-bottom:2px}',
-      '.print-doc-footer{border-top:2px solid #1B1712;margin-top:24px;padding-top:8px;font-size:8.5pt;color:#5A4E42;break-inside:avoid}',
+      '.print-doc-signatures{display:flex;gap:48px;margin-top:16px;break-inside:avoid}.print-doc-signatures>div{flex:1}',
+      '.print-doc-sig-space{height:64px;border-bottom:1px solid #1B1712;margin-bottom:6px;display:flex;align-items:flex-end}',
+      '.print-doc-sig-stamp{display:block;max-height:62px;width:auto;max-width:100%;object-fit:contain;margin-bottom:2px}',
+      '.print-doc-footer{border-top:2px solid #1B1712;margin-top:14px;padding-top:7px;font-size:8.5pt;color:#5A4E42;break-inside:avoid}',
       '.print-doc-footer-line{display:flex;flex-wrap:wrap;gap:4px 14px;line-height:1.5}',
       '.print-doc-footer-main{font-weight:700;color:#1B1712;font-size:9pt}',
       '.print-doc-footer-note{color:#8A7B68}',
       '.print-doc-statement{border-left:3px solid #7C4A12;background:#FAF6EC;padding:9px 12px;margin:10px 0}',
-      '.print-doc-sign-date{text-align:right;margin-top:26px;font-size:10pt}',
+      '.print-doc-sign-date{text-align:right;margin-top:16px;font-size:10pt}',
       '.print-doc-sig-party{font-weight:700}.print-doc-sig-name{font-weight:800;text-decoration:underline}',
       '.print-doc-signatures.is-single{justify-content:flex-end}.print-doc-signatures.is-single>div{flex:0 1 46%}',
-      '.terms-list{margin:4px 0 10px;padding-left:20px}.terms-para{margin:4px 0}'
+      '.terms-list{margin:4px 0 10px;padding-left:20px}.terms-para{margin:4px 0}',
+      // Standar fase 4: total+terbilang tidak terbelah, angka rata
+      // kanan, terbilang satu baris miring kecil di bawah total.
+      '.print-doc-totals{break-inside:avoid}.print-doc-totals .print-doc-kv td{text-align:right}',
+      '.print-doc-num{display:block;text-align:right;white-space:nowrap}',
+      '.print-doc-terbilang{font-size:9.5pt;color:#5A4E42;margin:2px 0 10px;overflow-wrap:anywhere}',
+      '.print-doc-identity-table th{width:16%}.print-doc-identity-table td{width:34%}',
+      '.print-doc[data-doc-kind="onesheet"]{font-size:10pt;line-height:1.38}' +
+      '.print-doc[data-doc-kind="onesheet"] h2{margin:9px 0 4px}' +
+      '.print-doc[data-doc-kind="onesheet"] .print-doc-kv th,.print-doc[data-doc-kind="onesheet"] .print-doc-kv td{padding:4px 7px}' +
+      '.print-doc[data-doc-kind="onesheet"] .print-doc-sig-space{height:44px}' +
+      '.print-doc[data-doc-kind="onesheet"] .print-doc-sig-stamp{max-height:42px}' +
+      '.print-doc[data-doc-kind="onesheet"] .print-doc-qr{width:76px;height:76px}' +
+      '.print-doc[data-doc-kind="onesheet"] .print-doc-verify{margin-top:10px;padding:8px 10px}' +
+      '.print-doc[data-doc-kind="onesheet"] .print-doc-about{margin-top:9px;padding-top:6px}' +
+      '.print-doc[data-doc-kind="onesheet"] .print-doc-footer{margin-top:9px}' +
+      '.print-doc[data-doc-kind="onesheet"] .print-doc-signatures{margin-top:10px}' +
+      '.print-doc[data-doc-kind="onesheet"] .print-doc-about{font-size:8.5pt}' +
+      '.print-doc[data-doc-kind="onesheet"] .print-doc-footer{font-size:7.5pt}' +
+      '.print-doc[data-doc-kind="onesheet"] .print-doc-logo{width:44px;height:44px}' +
+      '.print-doc[data-doc-kind="onesheet"] .print-doc-agency{font-size:16pt}' +
+      '.print-doc[data-doc-kind="onesheet"] h1{font-size:14pt}' +
+      '.print-doc[data-doc-kind="onesheet"] .print-doc-head{padding-bottom:7px;margin-bottom:9px}',
+      '.print-doc-head{flex-wrap:wrap}.print-doc-head-main{min-width:180px}',
+      '.print-doc-kv td,.print-doc-table td{overflow-wrap:anywhere}',
+      '.print-doc-sig-name{overflow-wrap:anywhere}',
+      // Keterbacaan ponsel ±390px (pratinjau HTML): tidak geser samping.
+      '@media (max-width:520px){body{font-size:10.5pt}' +
+        '.print-doc-head-meta{text-align:left}' +
+        '.print-doc-signatures{gap:20px;flex-wrap:wrap}' +
+        '.print-doc-signatures>div{flex:1 1 150px}' +
+        '.print-doc-signatures.is-single>div{flex:1 1 200px}' +
+        '.print-doc-verify{flex-wrap:wrap}' +
+        '.print-doc-kv th{width:36%}' +
+        '.print-doc-identity-table th{width:18%}.print-doc-identity-table td{width:32%}' +
+        '.print-doc-identity-table th,.print-doc-identity-table td{padding:5px 6px;font-size:9.5pt}' +
+        '.print-doc-table th,.print-doc-table td{padding:5px 6px}}'
     ].join('\n');
-    return '<!doctype html><html><head><meta charset="utf-8"><title>' + escapeHtml(title || 'Dokumen') +
+    return '<!doctype html><html lang="' + (o.en ? 'en' : 'id') +
+      '"><head><meta charset="utf-8">' +
+      '<meta name="viewport" content="width=device-width, initial-scale=1">' +
+      '<meta name="agency-template-version" content="' + escapeHtml(DOC_TEMPLATE_VERSION) + '">' +
+      '<title>' + escapeHtml(title || 'Dokumen') +
       '</title><style>' + css + '</style></head><body>' + String(bodyHtml || '') + '</body></html>';
   }
   let currentPrintDoc = null;
@@ -3850,8 +4115,11 @@
     STAGE_TEMPLATE_VERSION,
     STAGE_FAMILY_TEMPLATES,
     DOC_STANDARD_VERSION,
+    DOC_TEMPLATE_VERSION,
     buildHandoverWaMessage,
     terbilangId,
+    amountInWordsEn,
+    terbilangAmount,
     PRINT_DOC_KINDS,
     PRINT_DOC_FOLDER,
     PRINT_DOC_PAGE

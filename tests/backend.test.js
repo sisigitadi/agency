@@ -4038,7 +4038,7 @@ test('95. QA-06 Stage 0 attachment cache prevents cross-caller file hijacking on
   // invite session + PINV2 storage. Brief forwarding asserted above stays.
   const sha = (x) => crypto.createHash('sha256').update(String(x), 'utf8').digest('hex');
   assert(backendGs.includes('const DEFAULT_CLIENT_SESSION_MAX_HOURS = 12'), 'session hours default 12, editable in settings');
-  assert(backendGs.includes("const BACKEND_REVISION = '2026-12-20-r130'"));
+  assert(backendGs.includes("const BACKEND_REVISION = '2026-12-20-r131'"));
   const devWsSrc = fs.readFileSync(path.join(ROOT, 'assets/js/dev-workspace.js'), 'utf8');
   const clientPortalSrc = fs.readFileSync(path.join(ROOT, 'assets/js/client-portal.js'), 'utf8');
   assert(devWsSrc.includes('Serahkan Semua Dokumen') || devWsSrc.includes('dev.handover_btn'), 'handover dev button wired');
@@ -5400,7 +5400,7 @@ test('95. QA-06 Stage 0 attachment cache prevents cross-caller file hijacking on
     assert(idxKerja.includes('id="btn-return-kerja"'), 'tombol kembali dari panik ada');
     assert(idxKerja.includes('data-dev-tab="dev-leads"') && idxKerja.includes('data-dev-tab="dev-settings"'),
       'tab lama tidak dihapus');
-    assert(idxKerja.includes('20261220r173'), 'aset r173');
+    assert(idxKerja.includes('20261220r174'), 'aset r174');
     const devKerjaSrc = fs.readFileSync(path.join(ROOT, 'assets/js/dev-workspace.js'), 'utf8');
     assert(devKerjaSrc.includes('Menunggu Lo') && devKerjaSrc.includes('Menunggu Klien'), 'urutan antrean Kerja');
     assert(devKerjaSrc.includes('data-doc-invoice'), 'tombol PDF per invoice termin');
@@ -6377,7 +6377,7 @@ test('95. QA-06 Stage 0 attachment cache prevents cross-caller file hijacking on
 
     // Statis UI fase 3.
     const idx3 = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
-    assert(idx3.includes('20261220r173'), 'aset r173');
+    assert(idx3.includes('20261220r174'), 'aset r174');
     const dev3 = fs.readFileSync(path.join(ROOT, 'assets/js/dev-workspace.js'), 'utf8');
     ['btn-kerja-stage-advance', 'btn-kerja-stage-override', 'btn-kerja-stage-back',
      'kerja-override-reason', 'kerja-domain-end', 'kerja-hosting-end',
@@ -6705,6 +6705,176 @@ test('95. QA-06 Stage 0 attachment cache prevents cross-caller file hijacking on
     ['data-kerja-review-approve', 'handleKerjaReviewApprove', 'Setujui Review',
      'handover_synced'].forEach(needle =>
       assert(dev5.includes(needle), 'UI replay Edelweiss: ' + needle));
+    passed += 1;
+  }
+
+  {
+    // Fase 4 standar dokumen (r174/r131, rencana 6 + uji 11-16):
+    // satu sistem desain 8 jenis ID/EN, glosarium satu tabel,
+    // terbilang total semua dokumen bernominal, gerbang BAST/UAT
+    // FINAL, checklist legal, versi templat tercatat.
+    const noop4 = () => {};
+    const ls4 = {};
+    const win4 = {
+      location: { search: '?api=mock', href: 'http://127.0.0.1/?api=mock', origin: 'http://127.0.0.1', pathname: '/' },
+      addEventListener: noop4, dispatchEvent: noop4, navigator: { language: 'id-ID' },
+      sessionStorage: { getItem: k => ls4[k] || null, setItem: (k, v) => { ls4[k] = String(v); }, removeItem: k => { delete ls4[k]; } },
+      localStorage: { getItem: k => ls4[k] || null, setItem: (k, v) => { ls4[k] = String(v); }, removeItem: k => { delete ls4[k]; } },
+      URL, URLSearchParams
+    };
+    win4.window = win4;
+    win4.document = { documentElement: { lang: 'id' }, getElementById: () => null,
+      querySelector: () => null, querySelectorAll: () => [], addEventListener: noop4,
+      createElement: () => ({ classList: { add: noop4, remove: noop4, toggle: noop4 }, setAttribute: noop4, style: {} }) };
+    const sb4 = vm.createContext({ window: win4, document: win4.document, navigator: win4.navigator,
+      sessionStorage: win4.sessionStorage, localStorage: win4.localStorage,
+      URL, URLSearchParams, AbortController, TextEncoder,
+      CustomEvent: function (t, o) { this.type = t; this.detail = o && o.detail; },
+      console, setTimeout, clearTimeout, crypto: require('crypto').webcrypto });
+    ['config.js', 'currency.js', 'i18n.js', 'ui-utils.js', 'api.js'].forEach((fname) => {
+      vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'assets', 'js', fname), 'utf8'), sb4, { filename: fname });
+    });
+    const U4 = sb4.window.AgencyHubUtils;
+    assert.strictEqual(U4.DOC_STANDARD_VERSION, 3, 'standard v3');
+    assert(U4.DOC_TEMPLATE_VERSION.includes('v3'), 'template version');
+    // Terbilang EN kata, bukan angka; ID tetap.
+    assert.strictEqual(U4.amountInWordsEn(2500000), 'Two million five hundred thousand rupiah');
+    assert.strictEqual(U4.amountInWordsEn(1000001), 'One million one rupiah');
+    assert.strictEqual(U4.amountInWordsEn(0), 'Zero rupiah');
+    assert.strictEqual(U4.terbilangAmount(1500000, true), 'One million five hundred thousand rupiah');
+    assert.strictEqual(U4.terbilangAmount(1500000, false), 'Satu juta lima ratus ribu rupiah');
+
+    const model4 = {
+      project_id: 'PRJ-202612-099', client_name: 'PT Contoh Klien Dengan Nama Sangat Panjang Sekali',
+      brand_name: 'Brand Contoh Panjang', client_email: 'klien@example.com',
+      commercial: { sow_number: 'SOW/099', package_price: 'Rp 12.500.000',
+        dp_percent: 'DP 50% / Pelunasan 50%', timeline_note: '21 hari kerja',
+        developer_contact: '6281200000000' },
+      project_config: {
+        in_scope: ['Website'], out_scope: ['Iklan'],
+        deliverables: [{ code: 'D1', name: 'Website' }], shared_deliverables: [],
+        checklists: { bast: ['Akses diserahkan', 'Garansi 30 hari'],
+          uat_design: [{ id: 'U1', label: 'Tampilan' }],
+          uat_cases: [{ id: 'C1', label: 'Form' }, { id: 'C2', label: 'Login' }] },
+        warranty_end_date: '2027-01-20'
+      },
+      milestones: { urls: { live: 'https://contoh.example.com' },
+        phases: [{ phase: 'Fase 1', title: 'Desain', status: 'DONE', target_date: '2026-12-20', enabled: true }] },
+      latest_states: {
+        proposal: { payload: { picName: 'Klien', picRole: 'Owner', agreed: true, signatureTypedName: 'Klien' } },
+        bast: { payload: { receiverName: 'Klien', receiverRole: 'Owner', checks: [true, true], signatureTypedName: 'Klien' } },
+        uat: { payload: { testerName: 'Klien', design: [{ id: 'U1', status: 'PASS' }],
+          cases: [{ id: 'C1', status: 'PASS' }, { id: 'C2', status: 'PASS' }], signatureTypedName: 'Klien' } }
+      },
+      invoices: [{ invoice_no: 'INV-099-2', title: 'Pelunasan', status: 'UNPAID',
+        issue_date: '2026-12-20', due_date: '2026-12-27', items: [{ description: 'Sisa', qty: 1, unit_price: 6250000 }],
+        subtotal: 6250000, discount: 0, tax_pct: 0, grand_total: 6250000 }],
+      invoice: { invoice_no: 'INV-099-1', title: 'DP', status: 'PAID',
+        issue_date: '2026-12-13', due_date: '2026-12-20', paid_at: '2026-12-14',
+        items: [{ description: 'DP', qty: 1, unit_price: 6250000 }],
+        subtotal: 6250000, discount: 0, tax_pct: 0, grand_total: 6250000 },
+      developer_bank: { bank: 'BCA', account_no: '123', holder_name: 'Sigit Adi Irianto' },
+      generated_at: '2026-12-20T02:00:00Z'
+    };
+    const kinds4 = ['proposal', 'invoice', 'kwitansi', 'sla', 'bast', 'summary', 'onesheet', 'uat'];
+    kinds4.forEach(kind => {
+      [false, true].forEach(en => {
+        const d = U4.buildPrintDocument(kind, Object.assign({}, model4, { en }));
+        const tag = kind + (en ? ' EN' : ' ID');
+        // Urutan blok tetap: kop -> identitas -> isi -> tanda tangan -> QR -> Tentang -> footer.
+        const order = ['print-doc-head', 'print-doc-identity', 'print-doc-signatures',
+          'print-doc-verify', 'print-doc-about', 'print-doc-footer']
+          .map(c => d.html.indexOf(c));
+        assert(order.every((v, i) => v >= 0 && (i === 0 || v > order[i - 1])), tag + ' block order');
+        assert(d.html.includes('print-doc-stamp'), tag + ' status stamp same position');
+        assert(d.html.includes('data-template-version="' + U4.DOC_TEMPLATE_VERSION + '"'), tag + ' template version attr');
+        assert(d.html.includes(U4.DOC_TEMPLATE_VERSION), tag + ' template version footer');
+        assert.strictEqual(d.templateVersion, U4.DOC_TEMPLATE_VERSION, tag + ' templateVersion return');
+        // Identitas urutan tetap: nomor, tanggal, klien, brand, proyek, PIC, status.
+        const idHtml = d.html.split('<section class="print-doc-identity">')[1].split('</section>')[0];
+        const labels = en ? ['Document No.', 'Date', 'Client', 'Brand / Project', 'Project', 'Person in Charge', 'Status']
+          : ['Nomor Dokumen', 'Tanggal', 'Klien', 'Brand / Proyek', 'Proyek', 'Penanggung Jawab', 'Status'];
+        const pos = labels.map(l => idHtml.indexOf('>' + l + '<'));
+        assert(pos.every((v, i) => v >= 0 && (i === 0 || v > pos[i - 1])), tag + ' identity order ' + pos.join(','));
+        // Nomor halaman x/y + footer per halaman di standalone.
+        assert(d.standaloneHtml.includes('counter(page)') && d.standaloneHtml.includes('counter(pages)'),
+          tag + ' page x/y');
+        assert(d.standaloneHtml.includes('@bottom-left'), tag + ' per-page footer');
+        assert(d.standaloneHtml.includes('agency-template-version'), tag + ' template meta');
+        assert(d.standaloneHtml.includes('@media (max-width:520px)'), tag + ' mobile css');
+        assert(d.standaloneHtml.includes('table-header-group'), tag + ' thead repeat');
+        assert(!/<h2>[^<]*<\/h2>\s*<h2>/.test(d.html), tag + ' no double heading');
+      });
+    });
+    // Terbilang total akhir satu baris miring: proposal/invoice/kwitansi/summary, ID+EN.
+    const prop4 = U4.buildPrintDocument('proposal', model4);
+    assert(prop4.html.includes('print-doc-terbilang') &&
+      prop4.html.includes('Dua belas juta lima ratus ribu rupiah'), 'proposal terbilang ID');
+    const prop4en = U4.buildPrintDocument('proposal', Object.assign({}, model4, { en: true }));
+    assert(prop4en.html.includes('Twelve million five hundred thousand rupiah'), 'proposal terbilang EN words');
+    const inv4en = U4.buildPrintDocument('invoice', Object.assign({}, model4, { en: true }));
+    assert(inv4en.html.includes('Six million two hundred fifty thousand rupiah'), 'invoice terbilang EN');
+    assert.strictEqual((inv4en.html.match(/print-doc-terbilang/g) || []).length, 1, 'invoice one terbilang line');
+    const kw4 = U4.buildPrintDocument('kwitansi', model4);
+    assert.strictEqual((kw4.html.match(/Enam juta dua ratus lima puluh ribu rupiah/g) || []).length, 1,
+      'kwitansi terbilang exactly once');
+    const sum4 = U4.buildPrintDocument('summary', model4);
+    assert(sum4.html.includes('Terbilang sisa tagihan') &&
+      sum4.html.includes('Enam juta dua ratus lima puluh ribu rupiah'), 'summary terbilang sisa');
+    assert(!inv4en.html.includes('In Words</th><td>Rp'), 'EN terbilang not duplicate amount');
+
+    // Gerbang fase 4: BAST/UAT FINAL ditolak, DRAF jujur boleh (uji 13).
+    const proj4 = { project_id: 'PRJ-202612-099', client_name: 'Klien',
+      commercial: model4.commercial, project_config: model4.project_config,
+      milestones: model4.milestones, latest_states: JSON.parse(JSON.stringify(model4.latest_states)) };
+    proj4.latest_states.bast.payload.receiverName = '';
+    proj4.latest_states.bast.payload.checks = [true, false];
+    const gateBast = U4.evaluateDocumentGate({ kind: 'bast', project: proj4,
+      doc: { statusLabel: 'FINAL' }, requireFinal: true });
+    assert(gateBast.errors.some(e => e.code === 'bast_final_incomplete'), 'BAST final incomplete blocked');
+    assert.strictEqual(gateBast.can_issue, false, 'BAST final cannot issue');
+    const gateBastDraft = U4.evaluateDocumentGate({ kind: 'bast', project: proj4,
+      doc: { statusLabel: 'DRAFT' } });
+    assert(!gateBastDraft.errors.some(e => e.code === 'bast_final_incomplete'), 'BAST draft allowed');
+    assert(gateBastDraft.warnings.length > 0, 'BAST draft yellow warnings');
+    assert(gateBastDraft.checklist.some(c => c.code === 'receiver' && !c.ok), 'checklist receiver missing');
+    proj4.latest_states.uat.payload.cases = [{ id: 'C1', status: 'PASS' }, { id: 'C2', status: 'FAIL' }];
+    const gateUat = U4.evaluateDocumentGate({ kind: 'uat', project: proj4,
+      doc: { statusLabel: 'FINAL' }, requireFinal: true });
+    assert(gateUat.errors.some(e => e.code === 'uat_not_all_pass'), 'UAT final non-PASS blocked');
+    const uatDraftDoc = U4.buildPrintDocument('uat', Object.assign({}, model4, {
+      latest_states: proj4.latest_states }));
+    assert.strictEqual(uatDraftDoc.watermark, 'DRAFT', 'UAT non-PASS honest DRAFT');
+    assert(uatDraftDoc.html.includes('belum dinyatakan diterima'), 'UAT draft statement honest');
+    // Urutan tanggal kuning + checklist legal invoice.
+    const gateDates = U4.evaluateDocumentGate({ kind: 'invoice',
+      project: Object.assign({}, proj4, { developer_bank: model4.developer_bank }),
+      invoice: { invoice_no: 'INV-X', status: 'UNPAID', issue_date: '2026-12-20',
+        due_date: '2026-12-19', items: [{ description: 'A', qty: 1, unit_price: 1000 }],
+        grand_total: 1000 }, doc: { statusLabel: 'BELUM LUNAS' } });
+    assert(gateDates.warnings.some(w => w.code === 'due_before_issue'), 'due before issue yellow');
+    assert(gateDates.checklist.some(c => c.code === 'bank'), 'invoice checklist bank');
+    assert.strictEqual(gateDates.template_version, U4.DOC_TEMPLATE_VERSION, 'gate template version');
+    assert.strictEqual(gateDates.snapshot.template_version, U4.DOC_TEMPLATE_VERSION, 'snapshot template version');
+
+    // Backend + mock: metadata versi templat + alasan override tercatat,
+    // BAST FINAL tanpa syarat ditolak server (uji 11/13/15).
+    const backend4 = fs.readFileSync(path.join(ROOT, 'backend', 'agency-hub-backend.gs'), 'utf8');
+    assert(backend4.includes('template_version') && backend4.includes('gate_override'),
+      'backend stores template version + override');
+    assert(backend4.includes('BAST FINAL ditolak') && backend4.includes('UAT FINAL ditolak'),
+      'backend BAST/UAT final gate');
+    const api4 = fs.readFileSync(path.join(ROOT, 'assets', 'js', 'api.js'), 'utf8');
+    assert(api4.includes('template_version') && api4.includes('BAST FINAL ditolak'),
+      'mock parity template + gate');
+    const ui4 = fs.readFileSync(path.join(ROOT, 'assets', 'js', 'ui-utils.js'), 'utf8');
+    assert(ui4.includes('const DOC_GLOSSARY = {'), 'single glossary label table');
+    const dev4 = fs.readFileSync(path.join(ROOT, 'assets', 'js', 'dev-workspace.js'), 'utf8');
+    assert(dev4.includes('Checklist valid/legal dokumen') && dev4.includes('gateOverrideReason'),
+      'preview checklist + override reason wired');
+    const css4 = fs.readFileSync(path.join(ROOT, 'assets', 'styles.css'), 'utf8');
+    assert(css4.includes('.print-doc-terbilang') && css4.includes('counter(pages)'),
+      'css terbilang + page numbers');
     passed += 1;
   }
 
