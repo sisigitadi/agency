@@ -1,3 +1,10 @@
+## Agency Hub Simple Fase 1 — Tab Kerja (2026-12-20, aset `r167`, backend `2026-12-20-r126`)
+
+- **Satu tab Kerja per proyek** di samping tab lama (bawaan tetap tampilan lama sampai uji proyek tes lolos): baris ringkas nama/tahap/status gerbang berikutnya, **Menunggu Lo** dari data asli (PDF invoice per termin termasuk termin lama, kwitansi invoice lunas, paket final basi/tidak lengkap, dokumen siap belum dikirim, kiriman menunggu tinjauan, bukti bayar menunggu verifikasi), **Menunggu Klien** redup, detail tahapan + tautan kerja, dokumen, dan invoice per termin masing-masing dengan tombol Pratinjau/Buat PDF/Kwitansi sendiri. Menunggu Lo kosong tampil keadaan beres yang jelas.
+- **Tombol panik**: kembali ke tab lama dengan data yang sama, pemakaian tercatat siapa/kapan di riwayat proyek, tombol kembali memulihkan tab Kerja. Tab lama disembunyikan dari alur baru, tidak dihapus.
+- **Catatan keputusan/permintaan perubahan klien**: tanggal, isi, peminta, disetujui/ditolak/menunggu + alasan wajib untuk keputusan final, audit siapa mencatat/kapan; khusus developer, disaring dari payload portal klien di backend dan mock demo.
+- Backend hanya menambah tiga aksi admin (`adminAddDecisionLog`, `adminUpdateDecisionLog`, `adminRecordDevViewEvent`) di `project_config`; PDF per invoice memakai aksi `adminGenerateDocumentPdf` yang sudah ada. Tidak ada pesan terkirim ke klien selama implementasi/pengujian.
+
 ## Stempel + TTD Invoice, Link Tetap (2026-12-19, aset `r166`, backend `2026-12-19-r125`)
 
 - PDF invoice lama yang terkirim belum memuat stempel + tanda tangan karena dibuat sebelum stempel resmi masuk template (r148). Template invoice/pratinjau/PDF Drive sekarang selalu memuat stempel bulat Agency Hub Portal + tanda tangan Sigit Adi Irianto, S.Kom. di blok Diterbitkan oleh.

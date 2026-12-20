@@ -339,6 +339,9 @@
       'common.select_all': 'Pilih Semua Teks',
 
       // Developer Workspace (simple 1-7 tabs + full labels)
+      'dev.tab_kerja': 'Kerja',
+      'dev.panic_return_text': 'Tampilan lama aktif (tombol panik). Data sama, tidak ada yang berubah.',
+      'dev.panic_return_btn': 'Kembali ke Tab Kerja',
       'dev.tab_leads': '1. Permintaan',
       'dev.tab_projects': '2. Proyek',
       'dev.tab_milestones': '3. Progres',
@@ -1383,6 +1386,9 @@
       'common.select_all': 'Select All Text',
 
       // Developer Workspace (simple 1-7 tabs + full labels)
+      'dev.tab_kerja': 'Work',
+      'dev.panic_return_text': 'Old view is active (panic button). Same data, nothing changed.',
+      'dev.panic_return_btn': 'Back to Work Tab',
       'dev.tab_leads': '1. Requests',
       'dev.tab_projects': '2. Projects',
       'dev.tab_milestones': '3. Progress',

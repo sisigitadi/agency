@@ -5,7 +5,7 @@
  */
 
 const BACKEND_VERSION = '2.0.0';
-const BACKEND_REVISION = '2026-12-19-r125';
+const BACKEND_REVISION = '2026-12-20-r126';
 // Angka yang tampil ke klien (SLA, masa berlaku proposal, sesi portal,
 // ambang stale) TIDAK paten di kode: nilainya diatur pengembang di
 // Workspace Pengembang -> Pengaturan, tersimpan di sheet Settings, dan
@@ -4585,6 +4585,48 @@ function normalizeDocumentHandover_(raw) {
   };
 }
 
+/* --- Tab Kerja fase 1 (r167/r126): catatan keputusan klien +
+   catatan pemakaian tombol panik. Keduanya catatan developer di
+   project_config, tidak pernah dikirim ke portal klien (disaring di
+   buildPortalPayload_) dan hanya diubah lewat aksi khusus di bawah,
+   supaya simpan proyek biasa tidak menimpanya. --- */
+function normalizeDecisionLog_(raw) {
+  if (!Array.isArray(raw)) return [];
+  return raw.slice(0, 100).map(function (d) {
+    if (!d || typeof d !== 'object') return null;
+    const decision = asString_(d.decision || 'PENDING').trim().toUpperCase();
+    const request = sanitizeSingleLine_(d.request || '', 500);
+    if (!request) return null;
+    return {
+      id: sanitizeSingleLine_(d.id || '', 40),
+      date: sanitizeSingleLine_(d.date || '', 20),
+      request: request,
+      requester: sanitizeSingleLine_(d.requester || '', 120),
+      decision: ['APPROVED', 'REJECTED', 'PENDING'].indexOf(decision) >= 0 ? decision : 'PENDING',
+      reason: sanitizeSingleLine_(d.reason || '', 500),
+      recorded_by: sanitizeSingleLine_(d.recorded_by || 'Sigit', 80),
+      recorded_at: sanitizeSingleLine_(d.recorded_at || '', 40),
+      updated_by: sanitizeSingleLine_(d.updated_by || '', 80),
+      updated_at: sanitizeSingleLine_(d.updated_at || '', 40)
+    };
+  }).filter(Boolean);
+}
+
+function normalizeDevViewEvents_(raw) {
+  if (!Array.isArray(raw)) return [];
+  return raw.slice(-50).map(function (e) {
+    if (!e || typeof e !== 'object') return null;
+    const event = asString_(e.event || '').trim().toLowerCase();
+    if (['panic_to_old', 'return_to_kerja'].indexOf(event) < 0) return null;
+    return {
+      event: event,
+      actor: sanitizeSingleLine_(e.actor || 'Sigit', 80),
+      at: sanitizeSingleLine_(e.at || '', 40),
+      from_tab: sanitizeSingleLine_(e.from_tab || '', 40)
+    };
+  }).filter(Boolean);
+}
+
 function normalizeProjectConfig_(rawJson, fallbackBlueprint) {
   const fallback = buildProjectConfigFromBlueprint_(fallbackBlueprint || getDefaultBlueprintsSeed_()[0]);
   const parsed = parseJsonSafe_(rawJson, null);
@@ -4597,6 +4639,8 @@ function normalizeProjectConfig_(rawJson, fallbackBlueprint) {
       shared_deliverables: [],
       generated_documents: [],
       document_handover: null,
+      decision_log: [],
+      dev_view_events: [],
       drive_folder_custom: false,
       is_archived: false,
       archived_at: ''
@@ -4696,6 +4740,8 @@ function normalizeProjectConfig_(rawJson, fallbackBlueprint) {
     shared_deliverables: normalizeSharedDeliverables_(parsed.shared_deliverables),
     generated_documents: normalizeGeneratedDocuments_(parsed.generated_documents),
     document_handover: normalizeDocumentHandover_(parsed.document_handover),
+    decision_log: normalizeDecisionLog_(parsed.decision_log),
+    dev_view_events: normalizeDevViewEvents_(parsed.dev_view_events),
     is_archived: Boolean(parsed.is_archived),
     archived_at: asString_(parsed.archived_at || '')
   };
@@ -7337,6 +7383,11 @@ function buildPortalPayload_(settings, project, requestedPage, isPreview) {
     });
   }
 
+  if (!isPreview && workProject.project_config) {
+    // Catatan developer fase 1 tidak pernah terlihat klien.
+    delete workProject.project_config.decision_log;
+    delete workProject.project_config.dev_view_events;
+  }
   if (!isPreview && workProject.project_config && workProject.project_config.document_handover) {
     const ho = normalizeDocumentHandover_(workProject.project_config.document_handover);
     if (ho && ho.sharing === 'private') {
@@ -9581,6 +9632,8 @@ function handleAdminSaveProject_(body) {
       projectConfig.shared_deliverables = normalizeSharedDeliverables_(existing.project_config.shared_deliverables);
       projectConfig.generated_documents = normalizeGeneratedDocuments_(existing.project_config.generated_documents);
       projectConfig.document_handover = normalizeDocumentHandover_(existing.project_config.document_handover);
+      projectConfig.decision_log = normalizeDecisionLog_(existing.project_config.decision_log);
+      projectConfig.dev_view_events = normalizeDevViewEvents_(existing.project_config.dev_view_events);
       if (p.project_config === undefined || p.project_config.is_archived === undefined) {
         projectConfig.is_archived = Boolean(existing.project_config.is_archived);
         projectConfig.archived_at = existing.project_config.archived_at || '';
@@ -11208,6 +11261,123 @@ function handleAdminTestNotification_(body) {
   }
 }
 
+/* --- Tab Kerja fase 1: aksi catatan keputusan + tombol panik --- */
+function writeProjectConfigField_(projectId, mutate) {
+  return withScriptLock_(function () {
+    const project = findProjectRow_(projectId);
+    if (!project) return errOut_('NOT_FOUND', 'Proyek ' + projectId + ' tidak ditemukan.');
+    const ss = getPortalSpreadsheet_();
+    const sheet = ss.getSheetByName(PORTAL_SHEETS.PROJECTS);
+    const col = getHeaderColMap_(sheet, HEADERS_PROJECTS);
+    const cfg = project.project_config || normalizeProjectConfig_('', null);
+    const out = mutate(cfg, project);
+    if (out && out.ok === false) return out;
+    const cfgJson = JSON.stringify(cfg);
+    const sizeErr = assertCellSizeLimit_(cfgJson, 'konfigurasi proyek');
+    if (sizeErr) return errOut_('VALIDATION', sizeErr);
+    const now = nowWib_();
+    sheet.getRange(project.rowIndex, colIdx_(col, 'project_config_json', COL_AH_PROJECTS.PROJECT_CONFIG_JSON) + 1).setValue(cfgJson);
+    sheet.getRange(project.rowIndex, colIdx_(col, 'updated_at', COL_AH_PROJECTS.UPDATED_AT) + 1).setValue(now);
+    SpreadsheetApp.flush();
+    return Object.assign({ ok: true, backend_version: BACKEND_VERSION, backend_rev: BACKEND_REVISION, project_id: projectId }, out || {});
+  });
+}
+
+function handleAdminAddDecisionLog_(body) {
+  if (!verifyAdminToken_(body.adminToken)) {
+    return errOut_('AUTH_EXPIRED', 'Sesi pengembang telah berakhir. Silakan masuk ulang.', { authExpired: true });
+  }
+  const projectId = normalizeProjectId_(body.projectId || '');
+  const request = sanitizeSingleLine_(body.request || '', 500);
+  const requester = sanitizeSingleLine_(body.requester || '', 120);
+  const decision = asString_(body.decision || 'PENDING').trim().toUpperCase();
+  const reason = sanitizeSingleLine_(body.reason || '', 500);
+  const date = sanitizeSingleLine_(body.date || '', 20);
+  if (!projectId) return errOut_('VALIDATION', 'Kode proyek wajib diisi.');
+  if (!request) return errOut_('VALIDATION', 'Isi permintaan perubahan wajib diisi.');
+  if (!requester) return errOut_('VALIDATION', 'Nama peminta wajib diisi.');
+  if (['APPROVED', 'REJECTED', 'PENDING'].indexOf(decision) < 0) {
+    return errOut_('VALIDATION', 'Keputusan harus disetujui, ditolak, atau menunggu keputusan.');
+  }
+  if (decision !== 'PENDING' && !reason) {
+    return errOut_('VALIDATION', 'Alasan wajib diisi untuk keputusan disetujui/ditolak.');
+  }
+  if (date && !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+    return errOut_('VALIDATION', 'Tanggal harus format YYYY-MM-DD.');
+  }
+  const res = writeProjectConfigField_(projectId, function (cfg) {
+    const log = normalizeDecisionLog_(cfg.decision_log);
+    const entry = {
+      id: 'DEC-' + generateRandomHex_(4).toUpperCase(),
+      date: date || nowWib_().slice(0, 10),
+      request: request, requester: requester, decision: decision, reason: reason,
+      recorded_by: sanitizeSingleLine_(body.actor || 'Sigit', 80) || 'Sigit',
+      recorded_at: nowWib_(), updated_by: '', updated_at: ''
+    };
+    log.unshift(entry);
+    cfg.decision_log = log.slice(0, 100);
+    return { decision_log: cfg.decision_log, entry: entry };
+  });
+  if (res && res.ok) res.sync_version = bumpSyncVersion_(projectId);
+  return res;
+}
+
+function handleAdminUpdateDecisionLog_(body) {
+  if (!verifyAdminToken_(body.adminToken)) {
+    return errOut_('AUTH_EXPIRED', 'Sesi pengembang telah berakhir. Silakan masuk ulang.', { authExpired: true });
+  }
+  const projectId = normalizeProjectId_(body.projectId || '');
+  const entryId = sanitizeSingleLine_(body.entryId || '', 40);
+  const decision = asString_(body.decision || '').trim().toUpperCase();
+  const reason = sanitizeSingleLine_(body.reason || '', 500);
+  if (!projectId || !entryId) return errOut_('VALIDATION', 'Kode proyek dan ID catatan wajib diisi.');
+  if (['APPROVED', 'REJECTED', 'PENDING'].indexOf(decision) < 0) {
+    return errOut_('VALIDATION', 'Keputusan harus disetujui, ditolak, atau menunggu keputusan.');
+  }
+  if (decision !== 'PENDING' && !reason) {
+    return errOut_('VALIDATION', 'Alasan wajib diisi untuk keputusan disetujui/ditolak.');
+  }
+  const res = writeProjectConfigField_(projectId, function (cfg) {
+    const log = normalizeDecisionLog_(cfg.decision_log);
+    const idx = log.findIndex(function (d) { return d.id === entryId; });
+    if (idx < 0) return errOut_('NOT_FOUND', 'Catatan keputusan tidak ditemukan.');
+    log[idx].decision = decision;
+    log[idx].reason = reason;
+    log[idx].updated_by = sanitizeSingleLine_(body.actor || 'Sigit', 80) || 'Sigit';
+    log[idx].updated_at = nowWib_();
+    cfg.decision_log = log;
+    return { decision_log: log, entry: log[idx] };
+  });
+  if (res && res.ok) res.sync_version = bumpSyncVersion_(projectId);
+  return res;
+}
+
+function handleAdminRecordDevViewEvent_(body) {
+  if (!verifyAdminToken_(body.adminToken)) {
+    return errOut_('AUTH_EXPIRED', 'Sesi pengembang telah berakhir. Silakan masuk ulang.', { authExpired: true });
+  }
+  const projectId = normalizeProjectId_(body.projectId || '');
+  const event = asString_(body.event || '').trim().toLowerCase();
+  if (!projectId) return errOut_('VALIDATION', 'Kode proyek wajib diisi.');
+  if (['panic_to_old', 'return_to_kerja'].indexOf(event) < 0) {
+    return errOut_('VALIDATION', 'Peristiwa tampilan tidak dikenal.');
+  }
+  const res = writeProjectConfigField_(projectId, function (cfg) {
+    const events = normalizeDevViewEvents_(cfg.dev_view_events);
+    const entry = {
+      event: event,
+      actor: sanitizeSingleLine_(body.actor || 'Sigit', 80) || 'Sigit',
+      at: nowWib_(),
+      from_tab: sanitizeSingleLine_(body.fromTab || '', 40)
+    };
+    events.push(entry);
+    cfg.dev_view_events = events.slice(-50);
+    return { dev_view_events: cfg.dev_view_events, entry: entry };
+  });
+  if (res && res.ok) res.sync_version = bumpSyncVersion_(projectId);
+  return res;
+}
+
 function handleAdminAddProjectNote_(body) {
   if (!verifyAdminToken_(body.adminToken)) {
     return errOut_('AUTH_EXPIRED', 'Sesi pengembang telah berakhir. Silakan masuk ulang.', { authExpired: true });
@@ -12527,6 +12697,9 @@ function doPost(e) {
     if (action === 'adminSaveProject') return jsonOut_(handleAdminSaveProject_(body));
     if (action === 'adminDeleteProject') return jsonOut_(handleAdminDeleteProject_(body));
     if (action === 'adminAddProjectNote') return jsonOut_(handleAdminAddProjectNote_(body));
+    if (action === 'adminAddDecisionLog') return jsonOut_(handleAdminAddDecisionLog_(body));
+    if (action === 'adminUpdateDecisionLog') return jsonOut_(handleAdminUpdateDecisionLog_(body));
+    if (action === 'adminRecordDevViewEvent') return jsonOut_(handleAdminRecordDevViewEvent_(body));
     if (action === 'adminUpdateProjectNote') return jsonOut_(handleAdminUpdateProjectNote_(body));
     if (action === 'adminDeleteProjectNote') return jsonOut_(handleAdminDeleteProjectNote_(body));
     if (action === 'adminSetProjectArchived') return jsonOut_(handleAdminSetProjectArchived_(body));

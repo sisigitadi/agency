@@ -4269,3 +4269,47 @@ input:disabled, select:disabled, textarea:disabled {
   .print-doc thead { display: table-header-group; }
   .print-doc tr { break-inside: avoid; }
 }
+
+/* --- Tab Kerja fase 1 (r167): satu layar monitor, mobile tanpa geser
+   menyamping. Semua baris flex-wrap + min-width:0 + overflow-wrap. --- */
+.kerja-head { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; margin-bottom: 12px; }
+.kerja-project-field { flex: 1 1 220px; min-width: 0; margin: 0; }
+.kerja-project-field select { width: 100%; max-width: 100%; }
+.kerja-panic-btn { flex: 0 1 auto; }
+.kerja-summary {
+  display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center;
+  border: 1px solid var(--line, #E3D9C6); border-radius: 10px;
+  padding: 10px 12px; margin-bottom: 14px; background: #FFFDF6;
+  overflow-wrap: anywhere;
+}
+.kerja-summary-name { font-size: 16px; }
+.kerja-section { margin: 0 0 18px; min-width: 0; }
+.kerja-h2 { font-size: 15px; margin: 0 0 8px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.kerja-muted { opacity: 0.72; }
+.kerja-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.kerja-item, .kerja-stage {
+  display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center;
+  justify-content: space-between; min-width: 0;
+  border: 1px solid var(--line, #E3D9C6); border-radius: 10px; padding: 9px 11px;
+  background: #FFFDF6;
+}
+.kerja-stage-current { border-color: #B45309; }
+.kerja-item-text { flex: 1 1 200px; min-width: 0; overflow-wrap: anywhere; line-height: 1.45; }
+.kerja-item-actions { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
+.kerja-done {
+  border: 1px solid #166534; background: #F0FDF4; color: #14532D;
+  border-radius: 10px; padding: 12px; font-weight: 700; overflow-wrap: anywhere;
+}
+.kerja-links { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.kerja-dec-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); gap: 10px; margin-bottom: 12px; }
+.kerja-dec-form .field { min-width: 0; margin: 0; }
+.kerja-dec-form input, .kerja-dec-form select { width: 100%; max-width: 100%; box-sizing: border-box; }
+.kerja-dec-wide { grid-column: span 2; }
+.kerja-dec-actions { display: flex; align-items: flex-end; }
+#dev-panic-return-bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; }
+#dev-panic-return-bar.hidden { display: none; }
+@media (max-width: 520px) {
+  .kerja-dec-wide { grid-column: span 1; }
+  .kerja-item-actions .btn, .kerja-links .btn { flex: 1 1 130px; justify-content: center; text-align: center; }
+  .kerja-panic-btn { flex: 1 1 100%; }
+}

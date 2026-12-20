@@ -4024,7 +4024,7 @@ test('95. QA-06 Stage 0 attachment cache prevents cross-caller file hijacking on
   // invite session + PINV2 storage. Brief forwarding asserted above stays.
   const sha = (x) => crypto.createHash('sha256').update(String(x), 'utf8').digest('hex');
   assert(backendGs.includes('const DEFAULT_CLIENT_SESSION_MAX_HOURS = 12'), 'session hours default 12, editable in settings');
-  assert(backendGs.includes("const BACKEND_REVISION = '2026-12-19-r125'"));
+  assert(backendGs.includes("const BACKEND_REVISION = '2026-12-20-r126'"));
   const devWsSrc = fs.readFileSync(path.join(ROOT, 'assets/js/dev-workspace.js'), 'utf8');
   const clientPortalSrc = fs.readFileSync(path.join(ROOT, 'assets/js/client-portal.js'), 'utf8');
   assert(devWsSrc.includes('Serahkan Semua Dokumen') || devWsSrc.includes('dev.handover_btn'), 'handover dev button wired');
@@ -5197,6 +5197,168 @@ test('95. QA-06 Stage 0 attachment cache prevents cross-caller file hijacking on
       { adminToken: aTok, projectId: 'PRJ-M-EDEL', sharing: 'link_view' }, 'POST');
     assert.strictEqual(mBlocked.ok, false, 'mock blocked checklist');
     assert.strictEqual(mBlocked.error_code, 'HANDOVER_NOT_READY');
+    passed += 1;
+  }
+  {
+    // Tab Kerja fase 1 (r167): antrean Menunggu Lo/Klien dari data asli,
+    // skenario 20 Des, catatan keputusan, tombol panik, paritas mock.
+    const Uk = mSb.window.AgencyHubUtils;
+    const mkKDoc = (kind, version, extra) => Object.assign({
+      id: 'kdoc-' + kind + '-v' + version, kind, version, title: kind,
+      file_name: kind + '-v' + version + '.pdf',
+      drive_file_id: 'kfile-' + kind + '-v' + version,
+      drive_url: 'https://drive.google.com/file/d/kfile-' + kind + '/view',
+      sharing: 'link_view', pending_resend: false
+    }, extra || {});
+    // Ulangi kejadian 20 Des: invoice DP (termin lama) tanpa PDF + lunas
+    // tanpa kwitansi, kwitansi pelunasan tidak masuk paket final, paket
+    // final berisi invoice versi basi, BAST siap belum dikirim.
+    const replay = Uk.evaluateWorkQueue({
+      project: { project_id: 'PRJ-KERJA', active_pages: { bast: true },
+        milestones: { phases: [
+          { title: 'DP', page_key: 'invoice', status: 'DONE' },
+          { title: 'Serah Terima', page_key: 'bast', status: 'IN_PROGRESS' },
+          { title: 'Garansi', page_key: 'bast', status: 'PENDING' }
+        ] },
+        review_status: {},
+        project_config: {
+          generated_documents: [
+            mkKDoc('invoice', 2, { invoice_no: 'INV-K-2' }),
+            mkKDoc('kwitansi', 1, { invoice_no: 'INV-K-2' }),
+            mkKDoc('bast', 1)
+          ],
+          document_handover: { status: 'prepared', sharing: 'link_view',
+            folder_url: 'https://drive.google.com/drive/folders/final',
+            documents: [
+              { kind: 'invoice', invoice_no: 'INV-K-2', version: 1 },
+              { kind: 'bast', invoice_no: '', version: 1 }
+            ] }
+        } },
+      invoices: [
+        { invoice_no: 'INV-K-1', status: 'PAID', issue_date: '2026-12-01' },
+        { invoice_no: 'INV-K-2', status: 'PAID', issue_date: '2026-12-15' }
+      ],
+      submissions: []
+    });
+    const replayCodes = replay.dev.map(d => d.code + ':' + (d.invoice_no || d.kind || ''));
+    assert(replayCodes.includes('invoice_pdf_missing:INV-K-1'), 'termin lama tanpa PDF tertangkap: ' + replayCodes.join(','));
+    assert(replayCodes.includes('kwitansi_missing:INV-K-1'), 'lunas tanpa kwitansi tertangkap');
+    assert(replay.dev.some(d => d.code === 'final_package_stale' && /kwitansi belum masuk/.test(d.text_id)),
+      'kwitansi nyangkut dari paket final tertangkap');
+    assert(replay.dev.some(d => d.code === 'final_package_stale' && /invoice di paket v1, terbaru v2/.test(d.text_id)),
+      'paket final basi tertangkap');
+    assert(replay.dev.some(d => d.code === 'doc_ready_unsent' && d.kind === 'bast'),
+      'dokumen siap belum dikirim tertangkap');
+    assert.strictEqual(replay.gate, 'blocked_dev');
+    assert.strictEqual(replay.current_stage.title, 'Serah Terima');
+    assert(replay.client.some(c => c.code === 'handover_receipt'), 'konfirmasi terima menunggu klien');
+
+    // Keadaan beres: semua PDF ada, paket final sama persis, sudah diterima.
+    const doneQ = Uk.evaluateWorkQueue({
+      project: { project_id: 'PRJ-KERJA-OK', active_pages: {},
+        milestones: { phases: [{ title: 'Serah Terima', page_key: 'bast', status: 'DONE' }] },
+        review_status: { proposal: { status: 'APPROVED' }, bast: { status: 'APPROVED' }, uat: { status: 'APPROVED' } },
+        project_config: {
+          generated_documents: [
+            mkKDoc('proposal', 1, { send_prepared_at: '2026-12-20 10:00:00' }),
+            mkKDoc('invoice', 1, { invoice_no: 'INV-OK-1' }),
+            mkKDoc('kwitansi', 1, { invoice_no: 'INV-OK-1' }),
+            mkKDoc('sla', 1), mkKDoc('bast', 1, { send_prepared_at: '2026-12-20 10:00:00' }),
+            mkKDoc('summary', 1), mkKDoc('uat', 1, { send_prepared_at: '2026-12-20 10:00:00' })
+          ],
+          document_handover: { status: 'received', sharing: 'link_view',
+            folder_url: 'https://drive.google.com/drive/folders/final',
+            documents: [
+              { kind: 'proposal', invoice_no: '', version: 1 },
+              { kind: 'invoice', invoice_no: 'INV-OK-1', version: 1 },
+              { kind: 'kwitansi', invoice_no: 'INV-OK-1', version: 1 },
+              { kind: 'sla', invoice_no: '', version: 1 },
+              { kind: 'bast', invoice_no: '', version: 1 },
+              { kind: 'summary', invoice_no: '', version: 1 },
+              { kind: 'uat', invoice_no: '', version: 1 }
+            ] }
+        } },
+      invoices: [{ invoice_no: 'INV-OK-1', status: 'PAID', issue_date: '2026-12-01' }],
+      submissions: [], proposalFinalized: true
+    });
+    assert.strictEqual(doneQ.dev_count, 0, 'Menunggu Lo kosong saat beres: ' + JSON.stringify(doneQ.dev));
+    assert.strictEqual(doneQ.client_count, 0, 'Menunggu Klien kosong saat beres');
+    assert.strictEqual(doneQ.gate, 'done');
+
+    // Backend: catatan keputusan + panik tercatat, tidak terlihat klien,
+    // tidak tertimpa simpan proyek biasa, wajib alasan + auth.
+    const kerjaPid = convRes.project_id;
+    assert.strictEqual(callPost({ action: 'adminAddDecisionLog', adminToken: 'bogus',
+      projectId: kerjaPid, request: 'Tambah halaman', requester: 'Klien' }).ok, false, 'decision log needs admin');
+    assert.strictEqual(callPost({ action: 'adminAddDecisionLog', adminToken,
+      projectId: kerjaPid, request: 'Tambah halaman', requester: 'Klien',
+      decision: 'APPROVED' }).ok, false, 'approved needs reason');
+    const decAdd = callPost({ action: 'adminAddDecisionLog', adminToken,
+      projectId: kerjaPid, date: '2026-12-20', request: 'Tambah halaman galeri',
+      requester: 'Klien Uji', decision: 'PENDING' });
+    assert.strictEqual(decAdd.ok, true, JSON.stringify(decAdd));
+    assert.strictEqual(decAdd.entry.recorded_by, 'Sigit');
+    assert(decAdd.entry.recorded_at, 'recorded_at audit');
+    const decUpd = callPost({ action: 'adminUpdateDecisionLog', adminToken,
+      projectId: kerjaPid, entryId: decAdd.entry.id, decision: 'REJECTED',
+      reason: 'Di luar ruang lingkup, perlu addendum' });
+    assert.strictEqual(decUpd.ok, true, JSON.stringify(decUpd));
+    assert.strictEqual(decUpd.entry.decision, 'REJECTED');
+    assert(decUpd.entry.updated_at, 'updated_at audit');
+    const panicRes = callPost({ action: 'adminRecordDevViewEvent', adminToken,
+      projectId: kerjaPid, event: 'panic_to_old', fromTab: 'dev-kerja' });
+    assert.strictEqual(panicRes.ok, true, JSON.stringify(panicRes));
+    assert.strictEqual(panicRes.entry.actor, 'Sigit');
+    assert(panicRes.entry.at, 'panic timestamp');
+    assert.strictEqual(callPost({ action: 'adminRecordDevViewEvent', adminToken,
+      projectId: kerjaPid, event: 'bogus' }).ok, false, 'unknown view event rejected');
+    const ovKerja = callPost({ action: 'adminGetOverview', adminToken });
+    const projKerja = ovKerja.projects.find(p => p.project_id === kerjaPid);
+    assert.strictEqual(projKerja.project_config.decision_log.length, 1, 'overview carries decision log');
+    assert.strictEqual(projKerja.project_config.dev_view_events.length, 1, 'overview carries panic record');
+    const portalKerja = callPost({ action: 'getPortalState', clientToken });
+    assert.strictEqual(portalKerja.ok, true, JSON.stringify(portalKerja));
+    assert.strictEqual(portalKerja.project_config.decision_log, undefined, 'decision log hidden from client');
+    assert.strictEqual(portalKerja.project_config.dev_view_events, undefined, 'panic record hidden from client');
+    const saveKeep = callPost({ action: 'adminSaveProject', adminToken, project: {
+      project_id: kerjaPid, client_name: projKerja.client_name,
+      blueprint_id: projKerja.blueprint_id,
+      project_config: { decision_log: [], dev_view_events: [] }
+    } });
+    assert.strictEqual(saveKeep.ok, true, JSON.stringify(saveKeep));
+    const ovKerja2 = callPost({ action: 'adminGetOverview', adminToken });
+    const projKerja2 = ovKerja2.projects.find(p => p.project_id === kerjaPid);
+    assert.strictEqual(projKerja2.project_config.decision_log.length, 1, 'save project cannot wipe decision log');
+    assert.strictEqual(projKerja2.project_config.dev_view_events.length, 1, 'save project cannot wipe panic record');
+
+    // Mock parity: tambah/ubah keputusan, panik, sembunyi dari klien.
+    const mDec = await MockApi.apiCall('adminAddDecisionLog', { adminToken: aTok,
+      projectId: 'PRJ-M-EDEL', date: '2026-12-20', request: 'Ganti warna tombol',
+      requester: 'Klien Demo', decision: 'APPROVED', reason: 'Kecil, masih dalam lingkup' }, 'POST');
+    assert.strictEqual(mDec.ok, true, JSON.stringify(mDec));
+    const mPanic = await MockApi.apiCall('adminRecordDevViewEvent', { adminToken: aTok,
+      projectId: 'PRJ-M-EDEL', event: 'return_to_kerja', fromTab: 'dev-projects' }, 'POST');
+    assert.strictEqual(mPanic.ok, true, JSON.stringify(mPanic));
+    const mPortalKerja = await MockApi.apiCall('getPortalState', { clientToken: vRes.clientToken }, 'POST');
+    assert.strictEqual(mPortalKerja.project_config.decision_log, undefined, 'mock decision log hidden from client');
+    assert.strictEqual(mPortalKerja.project_config.dev_view_events, undefined, 'mock panic record hidden from client');
+
+    // Statis UI: tab Kerja di samping tab lama, panik + kembali, per-invoice.
+    const idxKerja = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+    assert(idxKerja.includes('data-dev-tab="dev-kerja"'), 'tab Kerja ada');
+    assert(idxKerja.includes('id="dev-panel-kerja"'), 'panel Kerja ada');
+    assert(idxKerja.includes('id="btn-return-kerja"'), 'tombol kembali dari panik ada');
+    assert(idxKerja.includes('data-dev-tab="dev-leads"') && idxKerja.includes('data-dev-tab="dev-settings"'),
+      'tab lama tidak dihapus');
+    assert(idxKerja.includes('20261220r167'), 'aset r167');
+    const devKerjaSrc = fs.readFileSync(path.join(ROOT, 'assets/js/dev-workspace.js'), 'utf8');
+    assert(devKerjaSrc.includes('Menunggu Lo') && devKerjaSrc.includes('Menunggu Klien'), 'urutan antrean Kerja');
+    assert(devKerjaSrc.includes('data-doc-invoice'), 'tombol PDF per invoice termin');
+    assert(devKerjaSrc.includes('adminAddDecisionLog') && devKerjaSrc.includes('adminRecordDevViewEvent'),
+      'aksi keputusan + panik terhubung');
+    const cssKerja = fs.readFileSync(path.join(ROOT, 'assets/styles.css'), 'utf8');
+    assert(cssKerja.includes('.kerja-item') && cssKerja.includes('overflow-wrap: anywhere'),
+      'CSS Kerja anti geser menyamping');
     passed += 1;
   }
   {

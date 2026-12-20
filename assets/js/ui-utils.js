@@ -405,6 +405,257 @@
     };
   }
 
+/* --- Tab Kerja fase 1 (r167): daftar Menunggu Lo / Menunggu Klien
+     diturunkan dari data asli, bukan centang manual. Fungsi murni ini
+     satu sumber logika untuk UI pengembang + tes; ia hanya membaca
+     metadata yang sudah ada (invoice, generated_documents, kiriman,
+     status review, paket final) dan tidak mengubah apa pun.
+     Kejadian 20 Des yang wajib tertangkap: invoice termin lama tanpa
+     PDF, invoice lunas tanpa kwitansi, kwitansi/dokumen tidak masuk
+     paket final, paket final basi (versi beda dari metadata terbaru),
+     dokumen siap tapi belum disiapkan kirim / belum ditandatangani. */
+  function evaluateWorkQueue(input) {
+    const inp = input || {};
+    const proj = inp.project || {};
+    const cfg = proj.project_config || {};
+    const docs = Array.isArray(cfg.generated_documents) ? cfg.generated_documents : [];
+    const invoicesAll = (Array.isArray(inp.invoices) ? inp.invoices : [])
+      .filter(x => x && String(x.status || '').toUpperCase() !== 'VOID')
+      .slice().sort((a, b) =>
+        String(a.issue_date || a.created_at || '').localeCompare(String(b.issue_date || b.created_at || '')) ||
+        String(a.invoice_no || '').localeCompare(String(b.invoice_no || '')));
+    const subs = (Array.isArray(inp.submissions) ? inp.submissions : [])
+      .filter(x => x && (!proj.project_id || x.project_id === proj.project_id));
+    const review = proj.review_status || {};
+    const ho = cfg.document_handover || null;
+    const archived = Boolean(proj.is_archived || cfg.is_archived);
+    const latestFor = (kind, invoiceNo) => docs
+      .filter(d => d && d.kind === kind &&
+        (!invoiceNo || d.invoice_no === invoiceNo || d.doc_no === invoiceNo))
+      .slice().sort((a, b) => (Number(b.version) || 0) - (Number(a.version) || 0))[0] || null;
+    const pageApproved = (page) => {
+      const rev = String(((review[page] || {}).status) || '').toUpperCase();
+      if (rev === 'APPROVED') return true;
+      if (rev === 'REVISION_NEEDED') return false;
+      return subs.some(x => x.page_key === page &&
+        String(x.mode || '').toUpperCase() === 'SUBMIT' &&
+        String(x.review_status || '').toUpperCase() === 'APPROVED');
+    };
+    const phases = ((proj.milestones && Array.isArray(proj.milestones.phases))
+      ? proj.milestones.phases : []).filter(ph => ph && ph.enabled !== false);
+    const currentIdx = phases.findIndex(ph => ph.status === 'IN_PROGRESS');
+    const pendingIdx = phases.findIndex(ph => ph.status === 'PENDING');
+    const curIdx = currentIdx >= 0 ? currentIdx
+      : (pendingIdx >= 0 ? pendingIdx : phases.length - 1);
+    const currentStage = curIdx >= 0 ? phases[curIdx] : null;
+    const nextStage = curIdx >= 0 && curIdx + 1 < phases.length ? phases[curIdx + 1] : null;
+    const allDone = phases.length > 0 && phases.every(ph => ph.status === 'DONE');
+
+    const dev = [];
+    const client = [];
+    const addDev = (code, textId, textEn, extra) =>
+      dev.push(Object.assign({ code, text_id: textId, text_en: textEn }, extra || {}));
+    const addClient = (code, textId, textEn, extra) =>
+      client.push(Object.assign({ code, text_id: textId, text_en: textEn }, extra || {}));
+
+    const invoiceRows = invoicesAll.map(inv => ({
+      invoice: inv,
+      invoice_doc: latestFor('invoice', inv.invoice_no),
+      kwitansi_doc: latestFor('kwitansi', inv.invoice_no)
+    }));
+    const docKinds = ['proposal', 'sla', 'bast', 'summary', 'uat'];
+    const documents = docKinds.map(kind => ({ kind, document: latestFor(kind) }));
+
+    if (!archived) {
+      // Per termin: PDF invoice + kwitansi invoice lunas (termasuk termin lama).
+      invoiceRows.forEach(row => {
+        const inv = row.invoice;
+        const st = String(inv.status || '').toUpperCase();
+        const no = inv.invoice_no || '-';
+        if (st === 'DRAFT') {
+          addDev('invoice_draft',
+            'Invoice ' + no + ' masih Draf — tinjau lalu terbitkan.',
+            'Invoice ' + no + ' is still a draft — review and issue it.',
+            { kind: 'invoice', invoice_no: no, action: 'invoices' });
+          return;
+        }
+        if (!row.invoice_doc || !row.invoice_doc.drive_url) {
+          addDev('invoice_pdf_missing',
+            'PDF invoice ' + no + ' belum dibuat ke Drive.',
+            'Invoice ' + no + ' PDF has not been generated to Drive yet.',
+            { kind: 'invoice', invoice_no: no, action: 'doc_pdf' });
+        }
+        if (st === 'PAID' && (!row.kwitansi_doc || !row.kwitansi_doc.drive_url)) {
+          addDev('kwitansi_missing',
+            'Invoice ' + no + ' sudah lunas tapi kwitansinya belum dibuat.',
+            'Invoice ' + no + ' is paid but its receipt has not been generated yet.',
+            { kind: 'kwitansi', invoice_no: no, action: 'doc_pdf' });
+        }
+        if (st !== 'PAID' && (inv.has_payment_proof || inv.payment_proof_url)) {
+          addDev('payment_proof_review',
+            'Bukti bayar invoice ' + no + ' menunggu verifikasi lo.',
+            'Payment proof for invoice ' + no + ' is waiting for your verification.',
+            { kind: 'invoice', invoice_no: no, action: 'invoices' });
+        } else if (st !== 'PAID') {
+          addClient('invoice_unpaid',
+            'Pembayaran invoice ' + no + (st === 'OVERDUE' ? ' (lewat jatuh tempo)' : '') + ' menunggu klien.',
+            'Payment for invoice ' + no + (st === 'OVERDUE' ? ' (overdue)' : '') + ' is waiting on the client.',
+            { kind: 'invoice', invoice_no: no });
+        }
+      });
+
+      // Dokumen non-invoice yang tahapnya sudah menuntut.
+      const bastApproved = pageApproved('bast');
+      documents.forEach(row => {
+        const kind = row.kind;
+        const doc = row.document;
+        const label = { proposal: 'Proposal & SOW', sla: 'SLA', bast: 'BAST',
+          summary: 'Ringkasan Progres', uat: 'Persetujuan UAT' }[kind] || kind;
+        const demanded = (kind === 'proposal' && (inp.proposalFinalized === true || pageApproved('proposal'))) ||
+          (kind === 'bast' && bastApproved) ||
+          (kind === 'uat' && pageApproved('uat')) ||
+          ((kind === 'sla' || kind === 'summary') && (bastApproved || Boolean(ho)));
+        if (!doc && demanded) {
+          addDev('doc_pdf_missing',
+            'PDF ' + label + ' belum dibuat padahal tahapnya sudah jalan.',
+            label + ' PDF has not been generated yet although its stage is underway.',
+            { kind, action: 'doc_pdf' });
+        }
+        if (doc && (kind === 'proposal' || kind === 'bast' || kind === 'uat') &&
+            !pageApproved(kind === 'proposal' ? 'proposal' : kind)) {
+          if (!doc.send_prepared_at && !doc.pending_resend) {
+            addDev('doc_ready_unsent',
+              label + ' v' + (doc.version || 1) + ' siap tapi belum disiapkan kirim ke klien.',
+              label + ' v' + (doc.version || 1) + ' is ready but has not been prepared to send to the client.',
+              { kind, action: 'doc_wa' });
+          } else {
+            addClient('doc_unsigned',
+              'Tanda tangan/persetujuan ' + label + ' menunggu klien.',
+              label + ' signature/approval is waiting on the client.',
+              { kind });
+          }
+        }
+      });
+
+      // Metadata dokumen terbaru yang bermasalah: versi baru belum
+      // dikonfirmasi kirim ulang, link hilang/privat, versi tergantikan.
+      const latestDocs = documents.map(r => r.document).filter(Boolean)
+        .concat(invoiceRows.flatMap(r => [r.invoice_doc, r.kwitansi_doc].filter(Boolean)));
+      const seenDoc = {};
+      latestDocs.forEach(doc => {
+        const key = doc.kind + '|' + (doc.invoice_no || doc.doc_no || '');
+        if (seenDoc[key]) return;
+        seenDoc[key] = true;
+        const label = (doc.title || doc.kind) + (doc.invoice_no ? ' ' + doc.invoice_no : '');
+        if (doc.pending_resend) {
+          addDev('doc_pending_resend',
+            label + ' v' + (doc.version || 1) + ' versi baru siap, belum dikonfirmasi kirim ulang.',
+            label + ' v' + (doc.version || 1) + ' new version is ready, resend not confirmed yet.',
+            { kind: doc.kind, invoice_no: doc.invoice_no || '', action: 'documents' });
+        } else if (doc.superseded_by) {
+          addDev('doc_superseded_latest',
+            label + ' versi terbaru tercatat tergantikan v' + doc.superseded_by + ' — periksa metadata dokumen.',
+            label + ' latest version is marked superseded by v' + doc.superseded_by + ' — check document metadata.',
+            { kind: doc.kind, invoice_no: doc.invoice_no || '', action: 'documents' });
+        } else if (!doc.drive_url || doc.sharing === 'private') {
+          addDev('doc_link_private',
+            label + ' v' + (doc.version || 1) + ' link Drive-nya ' +
+              (doc.drive_url ? 'masih privat' : 'belum ada') + '.',
+            label + ' v' + (doc.version || 1) + ' Drive link is ' +
+              (doc.drive_url ? 'still private' : 'missing') + '.',
+            { kind: doc.kind, invoice_no: doc.invoice_no || '', action: 'documents' });
+        }
+      });
+
+      // Paket/folder final basi terhadap metadata terbaru.
+      if (ho && Array.isArray(ho.documents)) {
+        const expected = {};
+        latestDocs.forEach(doc => {
+          expected[doc.kind + '|' + (doc.invoice_no || '')] = Number(doc.version) || 1;
+        });
+        const inPackage = {};
+        ho.documents.forEach(d => {
+          inPackage[d.kind + '|' + (d.invoice_no || '')] = Number(d.version) || 1;
+        });
+        const mismatches = [];
+        Object.keys(expected).forEach(k => {
+          if (inPackage[k] === undefined) mismatches.push(k.split('|')[0] + ' belum masuk paket final');
+          else if (inPackage[k] !== expected[k]) {
+            mismatches.push(k.split('|')[0] + ' di paket v' + inPackage[k] + ', terbaru v' + expected[k]);
+          }
+        });
+        Object.keys(inPackage).forEach(k => {
+          if (expected[k] === undefined) mismatches.push(k.split('|')[0] + ' di paket tidak ada di metadata terbaru');
+        });
+        if (mismatches.length) {
+          addDev('final_package_stale',
+            'Folder final basi: ' + mismatches.join('; ') + '. Buat paket baru agar isinya versi terbaru.',
+            'Final folder is stale: ' + mismatches.join('; ') + '. Rebuild the package so it holds the latest versions.',
+            { action: 'handover' });
+        }
+        if (ho.sharing === 'private' || !ho.folder_url) {
+          addDev('final_package_private',
+            'Folder final ' + (ho.folder_url ? 'berbaginya masih privat' : 'link-nya belum ada') + '.',
+            'Final folder ' + (ho.folder_url ? 'sharing is still private' : 'link is missing') + '.',
+            { action: 'handover' });
+        }
+        if (ho.status !== 'received' && ho.folder_url) {
+          addClient('handover_receipt',
+            'Konfirmasi terima paket dokumen final menunggu klien.',
+            'Final document package receipt confirmation is waiting on the client.',
+            {});
+        }
+      }
+
+      // Kiriman klien menunggu tinjauan developer (satu baris per halaman).
+      const pendingPages = {};
+      subs.forEach(s => {
+        if (String(s.mode || '').toUpperCase() === 'SUBMIT' &&
+            String(s.review_status || '').toUpperCase() === 'PENDING_REVIEW') {
+          pendingPages[s.page_key || ''] = true;
+        }
+      });
+      Object.keys(pendingPages).forEach(page => {
+        addDev('submission_review',
+          'Kiriman klien halaman ' + page + ' menunggu tinjauan lo.',
+          'Client submission on page ' + page + ' is waiting for your review.',
+          { page, action: 'submissions' });
+      });
+
+      // Giliran klien pada tahap berjalan / revisi yang diminta.
+      Object.keys(review).forEach(page => {
+        if (String(((review[page] || {}).status) || '').toUpperCase() === 'REVISION_NEEDED' &&
+            (!proj.active_pages || proj.active_pages[page] !== false)) {
+          addClient('page_revision_needed',
+            'Perbaikan halaman ' + page + ' menunggu klien.',
+            'Fixes on page ' + page + ' are waiting on the client.',
+            { page });
+        }
+      });
+      const curPage = currentStage && String(currentStage.page_key || '').trim().toLowerCase();
+      if (currentStage && currentStage.status === 'IN_PROGRESS' &&
+          (curPage === 'data' || curPage === 'revisi') &&
+          !pendingPages[curPage] && !pageApproved(curPage) &&
+          !client.some(x => x.page === curPage)) {
+        addClient('stage_client_turn',
+          'Tahap ' + (currentStage.title || curPage) + ' menunggu isian/tindakan klien.',
+          'Stage ' + (currentStage.title || curPage) + ' is waiting on client input/action.',
+          { page: curPage });
+      }
+    }
+
+    const gate = archived ? 'archived'
+      : dev.length ? 'blocked_dev'
+      : client.length ? 'waiting_client'
+      : allDone ? 'done' : 'ready';
+    return {
+      dev, client, gate,
+      current_stage: currentStage, next_stage: nextStage, phases,
+      invoices: invoiceRows, documents,
+      dev_count: dev.length, client_count: client.length
+    };
+  }
+
   // WA serah terima: personal, singkat, satu folder + satu portal.
   function buildHandoverWaMessage(vars, en) {
     const v = vars || {};
@@ -2807,6 +3058,7 @@
     formatDocumentWaMessage,
     buildDocumentWaMessage,
     evaluateDocumentHandover,
+    evaluateWorkQueue,
     buildHandoverWaMessage,
     terbilangId,
     PRINT_DOC_KINDS,

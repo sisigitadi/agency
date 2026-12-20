@@ -987,6 +987,10 @@
 
   function switchDevTab(tabKey) {
     Api.HubState.activeDevTab = tabKey;
+    if (tabKey !== 'dev-kerja') kerjaLastOldTab = tabKey;
+    else {
+      try { localStorage.setItem(KERJA_VIEW_KEY, 'kerja'); } catch (e) {}
+    }
     document.querySelectorAll('[data-dev-tab]').forEach(btn => {
       const active = btn.getAttribute('data-dev-tab') === tabKey;
       btn.classList.toggle('active', active);
@@ -998,6 +1002,7 @@
     document.querySelectorAll('.dev-tab-panel').forEach(panel => {
       panel.classList.toggle('hidden', panel.id !== 'dev-panel-' + tabKey.replace('dev-', ''));
     });
+    if (tabKey === 'dev-kerja') renderDevKerja();
   }
 
   function setDevLoadingState(isLoading) {
@@ -2371,6 +2376,7 @@
     }
     renderDevInvoicesTable();
     renderDevSubmissionsTable();
+    renderDevKerja();
     const activeInvPid = (invProj && invProj.value) || activePid;
     renderDevPriceAgreementPanel(activeInvPid, { preserveInputs: preserveForms });
     renderInvoiceProjectBalance(activeInvPid);
@@ -3024,6 +3030,7 @@
       summary: isEn() ? 'Progress Summary' : 'Ringkasan Progres',
       uat: isEn() ? 'UAT Sign-off' : 'Persetujuan UAT'
     };
+    renderDevKerja();
     wrap.innerHTML = renderDevHandoverPanel(proj, labels) + '<div class="doc-center-list">' + devDocDefs(proj).map(def => {
       const meta = latestGeneratedDoc(proj, def);
       const title = labels[def.kind] + (def.invoice ? ' · ' + def.invoice.invoice_no : '');
@@ -3062,15 +3069,435 @@
         '</div>' + renderDocVersionHistory(proj, def) + '</div>';
     }).join('') + '</div>';
   }
+/* --- Tab Kerja fase 1 (r167): satu layar monitor per proyek di atas
+     data yang sama dengan tab lama. Urutan: baris ringkas, Menunggu Lo,
+     Menunggu Klien (redup), detail tahap+dokumen+invoice per termin,
+     tautan kerja, catatan keputusan + riwayat. Tab lama tidak dihapus;
+     tombol panik kembali ke tab lama dan tercatat siapa/kapan. --- */
+  let kerjaLastOldTab = 'dev-projects';
+  let kerjaPanicActive = false;
+  const KERJA_VIEW_KEY = 'agency_hub_dev_view_v1';
+
+  function kerjaDocDefFromButton(btn, attr) {
+    const proj = selectedDevProject();
+    if (!proj || !btn) return null;
+    const kind = btn.getAttribute(attr);
+    const invoiceNo = btn.getAttribute('data-doc-invoice') || '';
+    if (invoiceNo) {
+      const inv = devDocInvoices(proj).find(x => x.invoice_no === invoiceNo) || null;
+      return inv ? { kind, invoice: inv, disabled: '' } : null;
+    }
+    return devDocDefs(proj).find(d => d.kind === kind) || null;
+  }
+
+  function kerjaQueueFor(proj) {
+    const ov = Api.HubState.adminOverview || {};
+    return U.evaluateWorkQueue({
+      project: proj,
+      invoices: devDocInvoices(proj),
+      submissions: ov.submissions || [],
+      proposalFinalized: isDevProjectProposalLocked(proj, ov)
+    });
+  }
+
+  function kerjaItemActionHtml(item) {
+    const en = isEn();
+    if (item.action === 'doc_pdf' && item.kind) {
+      return '<button type="button" class="btn btn-sm btn-primary" data-doc-revise="' +
+        U.escapeHtml(item.kind) + '"' +
+        (item.invoice_no ? ' data-doc-invoice="' + U.escapeHtml(item.invoice_no) + '"' : '') + '>' +
+        U.escapeHtml(en ? 'Generate PDF' : 'Buat PDF') + '</button>';
+    }
+    if (item.action === 'doc_wa' && item.kind) {
+      return '<button type="button" class="btn btn-sm" data-doc-wa="' + U.escapeHtml(item.kind) + '">' +
+        U.escapeHtml(t('dev.doc_send_wa', 'Kirim WA')) + '</button>';
+    }
+    if (item.action === 'handover') {
+      return '<button type="button" class="btn btn-sm" data-kerja-jump="documents">' +
+        U.escapeHtml(en ? 'Open Final Package' : 'Buka Paket Final') + '</button>';
+    }
+    if (item.action === 'invoices') {
+      return '<button type="button" class="btn btn-sm" data-kerja-jump="invoices">' +
+        U.escapeHtml(en ? 'Open Invoices' : 'Buka Invoice') + '</button>';
+    }
+    if (item.action === 'submissions') {
+      return '<button type="button" class="btn btn-sm" data-kerja-jump="submissions">' +
+        U.escapeHtml(en ? 'Open Reviews' : 'Buka Tinjauan') + '</button>';
+    }
+    if (item.action === 'documents') {
+      return '<button type="button" class="btn btn-sm" data-kerja-jump="documents">' +
+        U.escapeHtml(en ? 'Open Documents' : 'Buka Dokumen') + '</button>';
+    }
+    return '';
+  }
+
+  function renderDevKerja() {
+    const wrap = document.getElementById('adm-kerja-wrap');
+    if (!wrap) return;
+    const ov = Api.HubState.adminOverview || {};
+    const projects = ov.projects || [];
+    const proj = selectedDevProject() || projects.find(p => !p.is_archived) || projects[0] || null;
+    // Pertahankan isian form catatan keputusan saat auto-sync me-render ulang.
+    const keep = {};
+    ['kerja-dec-date', 'kerja-dec-request', 'kerja-dec-requester', 'kerja-dec-decision', 'kerja-dec-reason']
+      .forEach(id => { const el = document.getElementById(id); if (el) keep[id] = el.value; });
+    const en = isEn();
+    const projectOptions = projects.length
+      ? projects.map(p => '<option value="' + U.escapeHtml(p.project_id) + '"' +
+          (proj && p.project_id === proj.project_id ? ' selected' : '') + '>' +
+          U.escapeHtml(formatProjectOptionLabel(p)) + '</option>').join('')
+      : '<option value="">' + U.escapeHtml(en ? 'No projects yet' : 'Belum ada proyek') + '</option>';
+    const header =
+      '<div class="kerja-head">' +
+        '<div class="field kerja-project-field"><label for="adm-kerja-project">' +
+          U.escapeHtml(en ? 'Project' : 'Proyek') + '</label>' +
+          '<select id="adm-kerja-project">' + projectOptions + '</select></div>' +
+        '<button type="button" class="btn btn-sm kerja-panic-btn" id="btn-kerja-panic">' +
+          U.escapeHtml(en ? 'Panic: Old View' : 'Panik: Tampilan Lama') + '</button>' +
+      '</div>';
+    if (!proj) {
+      wrap.innerHTML = header + '<p class="hint">' +
+        U.escapeHtml(en ? 'Select or create a project first.' : 'Pilih atau buat proyek dulu.') + '</p>';
+      return;
+    }
+    const q = kerjaQueueFor(proj);
+    const brand = getProjectEffectiveBrand(proj) || proj.client_name || proj.project_id;
+    const stageTitle = q.current_stage ? tl(q.current_stage.title || q.current_stage.phase || '-') : '-';
+    const gateText = {
+      blocked_dev: en ? 'Next stage: blocked — ' + q.dev_count + ' waiting on you'
+        : 'Tahap berikutnya: terkunci — ' + q.dev_count + ' menunggu lo',
+      waiting_client: en ? 'Next stage: waiting on client' : 'Tahap berikutnya: menunggu klien',
+      ready: en ? 'Next stage: ready' : 'Tahap berikutnya: siap lanjut',
+      done: en ? 'All stages done' : 'Semua tahap selesai',
+      archived: en ? 'Archived project' : 'Proyek arsip'
+    }[q.gate] || q.gate;
+    const summary =
+      '<div class="kerja-summary" role="status">' +
+        '<strong class="kerja-summary-name">' + U.escapeHtml(brand) + '</strong>' +
+        '<span>' + U.escapeHtml((en ? 'Stage: ' : 'Tahap: ') + stageTitle) + '</span>' +
+        '<span class="badge ' + (q.gate === 'blocked_dev' ? 'badge-warn' : 'badge-ok') + '">' +
+          U.escapeHtml(gateText) + '</span>' +
+      '</div>';
+    const devList = q.dev.length
+      ? '<ul class="kerja-list">' + q.dev.map(item =>
+          '<li class="kerja-item"><span class="kerja-item-text">' +
+            U.escapeHtml(en ? item.text_en : item.text_id) + '</span>' +
+            kerjaItemActionHtml(item) + '</li>').join('') + '</ul>'
+      : '<div class="kerja-done" role="status">' +
+          U.escapeHtml(en ? 'All clear. Nothing is waiting on you for this project.'
+            : 'Beres. Tidak ada yang menunggu lo di proyek ini.') + '</div>';
+    const clientList = q.client.length
+      ? '<ul class="kerja-list kerja-list-muted">' + q.client.map(item =>
+          '<li class="kerja-item"><span class="kerja-item-text">' +
+            U.escapeHtml(en ? item.text_en : item.text_id) + '</span></li>').join('') + '</ul>'
+      : '<p class="hint kerja-muted">' +
+          U.escapeHtml(en ? 'Nothing is waiting on the client.' : 'Tidak ada yang menunggu klien.') + '</p>';
+
+    const stageRows = q.phases.length
+      ? q.phases.map(ph => {
+          const isCur = q.current_stage && ph === q.current_stage;
+          return '<li class="kerja-stage' + (isCur ? ' kerja-stage-current' : '') + '">' +
+            '<span class="kerja-item-text">' + U.escapeHtml(tl(ph.title || ph.phase || '-')) + '</span>' +
+            '<span class="badge ' + (ph.status === 'DONE' ? 'badge-ok' : (isCur ? 'badge-warn' : 'badge-neutral')) + '">' +
+              U.escapeHtml(U.translateStatusLabel(ph.status || 'PENDING')) + '</span></li>';
+        }).join('')
+      : '<li class="hint">' + U.escapeHtml(en ? 'No stages yet.' : 'Belum ada tahapan.') + '</li>';
+
+    const docLabels = { proposal: 'Proposal & SOW', sla: 'SLA', bast: 'BAST',
+      summary: en ? 'Progress Summary' : 'Ringkasan Progres', uat: en ? 'UAT Sign-off' : 'Persetujuan UAT' };
+    const docRows = q.documents.map(row => {
+      const doc = row.document;
+      const safeUrl = doc ? U.sanitizeHttpUrl(doc.drive_url || '') : '';
+      return '<li class="kerja-item"><span class="kerja-item-text">' +
+        U.escapeHtml(docLabels[row.kind] || row.kind) +
+        (doc ? ' <span class="badge badge-ok">v' + U.escapeHtml(doc.version) + '</span>' +
+               ' <span class="hint">' + U.escapeHtml(doc.file_name || '') + '</span>'
+             : ' <span class="badge badge-neutral">' + U.escapeHtml(t('dev.doc_not_made', 'Belum dibuat')) + '</span>') +
+        '</span><span class="kerja-item-actions">' +
+        '<button type="button" class="btn btn-sm" data-doc-preview="' + row.kind + '">' +
+          U.escapeHtml(t('dev.doc_preview', 'Pratinjau')) + '</button>' +
+        '<button type="button" class="btn btn-sm' + (doc ? '' : ' btn-primary') + '" data-doc-revise="' + row.kind + '">' +
+          U.escapeHtml(doc ? t('dev.doc_revise', 'Revisi Dokumen') : t('dev.doc_create', 'Buat Dokumen')) + '</button>' +
+        (safeUrl ? '<a class="btn btn-sm" href="' + U.escapeHtml(safeUrl) + '" target="_blank" rel="noopener noreferrer">' +
+          U.escapeHtml(t('dev.doc_open_drive', 'Buka di Drive')) + '</a>' : '') +
+        '</span></li>';
+    }).join('');
+
+    const invoiceRows = q.invoices.length
+      ? q.invoices.map(row => {
+          const inv = row.invoice;
+          const st = String(inv.status || '').toUpperCase();
+          const invUrl = row.invoice_doc ? U.sanitizeHttpUrl(row.invoice_doc.drive_url || '') : '';
+          const kwUrl = row.kwitansi_doc ? U.sanitizeHttpUrl(row.kwitansi_doc.drive_url || '') : '';
+          return '<li class="kerja-item kerja-invoice"><span class="kerja-item-text">' +
+            '<strong>' + U.escapeHtml(inv.invoice_no) + '</strong> · ' + U.escapeHtml(inv.title || '') +
+            '<br><span class="hint">' + U.escapeHtml(U.formatIdr(inv.grand_total)) + ' · ' +
+              U.escapeHtml(U.translateStatusLabel(inv.status)) +
+              (inv.due_date ? ' · ' + U.escapeHtml(U.formatDateDisplay(inv.due_date, '')) : '') + '</span>' +
+            '<br><span class="hint">' +
+              U.escapeHtml((en ? 'Invoice PDF: ' : 'PDF Invoice: ') +
+                (row.invoice_doc ? 'v' + row.invoice_doc.version : (en ? 'not generated' : 'belum dibuat'))) +
+              (st === 'PAID' ? ' · ' + U.escapeHtml((en ? 'Receipt: ' : 'Kwitansi: ') +
+                (row.kwitansi_doc ? 'v' + row.kwitansi_doc.version : (en ? 'not generated' : 'belum dibuat'))) : '') +
+            '</span></span><span class="kerja-item-actions">' +
+            '<button type="button" class="btn btn-sm" data-doc-preview="invoice" data-doc-invoice="' +
+              U.escapeHtml(inv.invoice_no) + '">' + U.escapeHtml(t('dev.doc_preview', 'Pratinjau')) + '</button>' +
+            '<button type="button" class="btn btn-sm' + (row.invoice_doc ? '' : ' btn-primary') +
+              '" data-doc-revise="invoice" data-doc-invoice="' + U.escapeHtml(inv.invoice_no) + '">' +
+              U.escapeHtml(row.invoice_doc ? (en ? 'Revise Invoice PDF' : 'Revisi PDF Invoice')
+                : (en ? 'Generate Invoice PDF' : 'Buat PDF Invoice')) + '</button>' +
+            (invUrl ? '<a class="btn btn-sm" href="' + U.escapeHtml(invUrl) + '" target="_blank" rel="noopener noreferrer">' +
+              U.escapeHtml(en ? 'Open Invoice PDF' : 'Buka PDF Invoice') + '</a>' : '') +
+            (st === 'PAID'
+              ? '<button type="button" class="btn btn-sm' + (row.kwitansi_doc ? '' : ' btn-primary') +
+                  '" data-doc-revise="kwitansi" data-doc-invoice="' + U.escapeHtml(inv.invoice_no) + '">' +
+                  U.escapeHtml(row.kwitansi_doc ? (en ? 'Revise Receipt' : 'Revisi Kwitansi')
+                    : (en ? 'Generate Receipt' : 'Buat Kwitansi')) + '</button>' +
+                (kwUrl ? '<a class="btn btn-sm" href="' + U.escapeHtml(kwUrl) + '" target="_blank" rel="noopener noreferrer">' +
+                  U.escapeHtml(en ? 'Open Receipt' : 'Buka Kwitansi') + '</a>' : '')
+              : '') +
+            '</span></li>';
+        }).join('')
+      : '<li class="hint">' + U.escapeHtml(en ? 'No invoices yet.' : 'Belum ada invoice.') + '</li>';
+
+    const urls = (proj.milestones && proj.milestones.urls) || {};
+    const ho = proj.project_config && proj.project_config.document_handover;
+    const driveUrl = proj.drive_folder_id
+      ? U.sanitizeHttpUrl('https://drive.google.com/drive/folders/' + encodeURIComponent(proj.drive_folder_id), false) : '';
+    const sheetUrl = U.sanitizeHttpUrl(ov.spreadsheet_url || (ov.settings && ov.settings.SPREADSHEET_URL) || '', false);
+    const linkBtn = (url, label) => {
+      const safe = U.sanitizeHttpUrl(url || '', false);
+      return safe ? '<a class="btn btn-sm" href="' + U.escapeHtml(safe) + '" target="_blank" rel="noopener noreferrer">' +
+        U.escapeHtml(label) + '</a>' : '';
+    };
+    const workLinks =
+      linkBtn(urls.design, en ? 'Design' : 'Desain') +
+      linkBtn(urls.staging, 'Staging') +
+      linkBtn(urls.live, 'Live') +
+      linkBtn(urls.admin, 'Admin') +
+      linkBtn(driveUrl, en ? 'Project Drive Folder' : 'Folder Drive Proyek') +
+      linkBtn(ho && ho.folder_url, en ? 'Final Folder' : 'Folder Final') +
+      linkBtn(sheetUrl, 'Spreadsheet') +
+      '<button type="button" class="btn btn-sm" id="btn-kerja-preview-client">' +
+        U.escapeHtml(en ? 'Preview as Client' : 'Pratinjau sebagai Klien') + '</button>';
+
+    const decisions = Array.isArray(proj.project_config && proj.project_config.decision_log)
+      ? proj.project_config.decision_log : [];
+    const decBadge = d => d === 'APPROVED' ? 'badge-ok' : (d === 'REJECTED' ? 'badge-err' : 'badge-warn');
+    const decLabel = d => en
+      ? ({ APPROVED: 'Approved', REJECTED: 'Rejected', PENDING: 'Pending' }[d] || d)
+      : ({ APPROVED: 'Disetujui', REJECTED: 'Ditolak', PENDING: 'Menunggu keputusan' }[d] || d);
+    const decisionRows = decisions.length
+      ? decisions.map(d =>
+          '<li class="kerja-item"><span class="kerja-item-text">' +
+            '<span class="badge ' + decBadge(d.decision) + '">' + U.escapeHtml(decLabel(d.decision)) + '</span> ' +
+            '<strong>' + U.escapeHtml(d.request || '') + '</strong>' +
+            '<br><span class="hint">' + U.escapeHtml([d.date, d.requester,
+              d.reason ? ((en ? 'Reason: ' : 'Alasan: ') + d.reason) : '',
+              (en ? 'Recorded by ' : 'Dicatat oleh ') + (d.recorded_by || 'Sigit') + ' · ' + (d.recorded_at || '')
+            ].filter(Boolean).join(' · ')) + '</span></span>' +
+            (d.decision === 'PENDING'
+              ? '<span class="kerja-item-actions">' +
+                  '<button type="button" class="btn btn-sm" data-kerja-decide="APPROVED" data-kerja-dec-id="' +
+                    U.escapeHtml(d.id) + '">' + U.escapeHtml(en ? 'Approve' : 'Setujui') + '</button>' +
+                  '<button type="button" class="btn btn-sm" data-kerja-decide="REJECTED" data-kerja-dec-id="' +
+                    U.escapeHtml(d.id) + '">' + U.escapeHtml(en ? 'Reject' : 'Tolak') + '</button></span>'
+              : '') +
+          '</li>').join('')
+      : '<li class="hint">' + U.escapeHtml(en
+          ? 'No client change requests recorded yet.'
+          : 'Belum ada permintaan perubahan klien yang tercatat.') + '</li>';
+
+    const viewEvents = Array.isArray(proj.project_config && proj.project_config.dev_view_events)
+      ? proj.project_config.dev_view_events.slice().reverse() : [];
+    const eventRows = viewEvents.length
+      ? viewEvents.map(e => '<li class="kerja-item"><span class="kerja-item-text hint">' +
+          U.escapeHtml((e.event === 'panic_to_old'
+            ? (en ? 'Panic to old view' : 'Panik ke tampilan lama')
+            : (en ? 'Back to Work tab' : 'Kembali ke tab Kerja')) +
+            ' · ' + (e.actor || 'Sigit') + ' · ' + (e.at || '')) + '</span></li>').join('')
+      : '<li class="hint">' + U.escapeHtml(en ? 'Panic button has not been used.' : 'Tombol panik belum pernah dipakai.') + '</li>';
+
+    wrap.innerHTML = header + summary +
+      '<section class="kerja-section" aria-label="Menunggu Lo"><h2 class="kerja-h2">' +
+        U.escapeHtml(en ? 'Waiting on You' : 'Menunggu Lo') +
+        ' <span class="badge ' + (q.dev_count ? 'badge-warn' : 'badge-ok') + '">' + q.dev_count + '</span></h2>' +
+        devList + '</section>' +
+      '<section class="kerja-section kerja-muted" aria-label="Menunggu Klien"><h2 class="kerja-h2">' +
+        U.escapeHtml(en ? 'Waiting on Client' : 'Menunggu Klien') +
+        ' <span class="badge badge-neutral">' + q.client_count + '</span></h2>' +
+        clientList + '</section>' +
+      '<section class="kerja-section"><h2 class="kerja-h2">' +
+        U.escapeHtml(en ? 'Stages & Work Links' : 'Tahapan & Tautan Kerja') + '</h2>' +
+        '<ul class="kerja-list">' + stageRows + '</ul>' +
+        '<div class="kerja-links">' + workLinks + '</div></section>' +
+      '<section class="kerja-section"><h2 class="kerja-h2">' +
+        U.escapeHtml(en ? 'Documents' : 'Dokumen') + '</h2>' +
+        '<ul class="kerja-list">' + docRows + '</ul></section>' +
+      '<section class="kerja-section"><h2 class="kerja-h2">' +
+        U.escapeHtml(en ? 'Invoices per Term' : 'Invoice per Termin') + '</h2>' +
+        '<ul class="kerja-list">' + invoiceRows + '</ul></section>' +
+      '<section class="kerja-section"><h2 class="kerja-h2">' +
+        U.escapeHtml(en ? 'Client Decision / Change Log (developer only)' : 'Catatan Keputusan / Permintaan Perubahan Klien (khusus developer)') +
+        '</h2>' +
+        '<div class="kerja-dec-form">' +
+          '<div class="field"><label for="kerja-dec-date">' + U.escapeHtml(en ? 'Date' : 'Tanggal') + '</label>' +
+            '<input type="date" id="kerja-dec-date"></div>' +
+          '<div class="field"><label for="kerja-dec-requester">' + U.escapeHtml(en ? 'Requested by' : 'Diminta oleh') + '</label>' +
+            '<input type="text" id="kerja-dec-requester" maxlength="120" placeholder="' +
+              U.escapeHtml(en ? 'Client name' : 'Nama klien') + '"></div>' +
+          '<div class="field kerja-dec-wide"><label for="kerja-dec-request">' +
+            U.escapeHtml(en ? 'Change request' : 'Permintaan perubahan') + '</label>' +
+            '<input type="text" id="kerja-dec-request" maxlength="500"></div>' +
+          '<div class="field"><label for="kerja-dec-decision">' + U.escapeHtml(en ? 'Decision' : 'Keputusan') + '</label>' +
+            '<select id="kerja-dec-decision">' +
+              '<option value="PENDING">' + U.escapeHtml(decLabel('PENDING')) + '</option>' +
+              '<option value="APPROVED">' + U.escapeHtml(decLabel('APPROVED')) + '</option>' +
+              '<option value="REJECTED">' + U.escapeHtml(decLabel('REJECTED')) + '</option>' +
+            '</select></div>' +
+          '<div class="field kerja-dec-wide"><label for="kerja-dec-reason">' +
+            U.escapeHtml(en ? 'Reason (required if approved/rejected)' : 'Alasan (wajib bila disetujui/ditolak)') + '</label>' +
+            '<input type="text" id="kerja-dec-reason" maxlength="500"></div>' +
+          '<div class="kerja-dec-actions"><button type="button" class="btn btn-sm btn-primary" id="btn-kerja-dec-add">' +
+            U.escapeHtml(en ? 'Record Decision' : 'Catat Keputusan') + '</button></div>' +
+        '</div>' +
+        '<ul class="kerja-list">' + decisionRows + '</ul></section>' +
+      '<section class="kerja-section kerja-muted"><h2 class="kerja-h2">' +
+        U.escapeHtml(en ? 'Project History — View Events' : 'Riwayat Proyek — Peristiwa Tampilan') + '</h2>' +
+        '<ul class="kerja-list kerja-list-muted">' + eventRows + '</ul></section>';
+
+    Object.keys(keep).forEach(id => {
+      const el = document.getElementById(id);
+      if (el && keep[id]) el.value = keep[id];
+    });
+    const dateEl = document.getElementById('kerja-dec-date');
+    if (dateEl && !dateEl.value) dateEl.value = new Date().toISOString().slice(0, 10);
+  }
+
+  async function recordKerjaViewEvent(event, fromTab) {
+    const proj = selectedDevProject();
+    if (!proj) return;
+    try {
+      const res = await Api.apiCall('adminRecordDevViewEvent', {
+        adminToken: Api.getAdminToken(), projectId: proj.project_id,
+        event, fromTab: fromTab || '', actor: 'Sigit'
+      }, 'POST');
+      if (res && res.ok) {
+        if (!proj.project_config) proj.project_config = {};
+        proj.project_config.dev_view_events = res.dev_view_events || proj.project_config.dev_view_events;
+      }
+    } catch (e) { /* pencatatan gagal tidak boleh menghalangi tombol panik */ }
+  }
+
+  async function handleKerjaPanic() {
+    kerjaPanicActive = true;
+    try { localStorage.setItem(KERJA_VIEW_KEY, 'lama'); } catch (e) {}
+    const bar = document.getElementById('dev-panic-return-bar');
+    if (bar) bar.classList.remove('hidden');
+    switchDevTab(kerjaLastOldTab || 'dev-projects');
+    await recordKerjaViewEvent('panic_to_old', 'dev-kerja');
+    U.showToast(isEn()
+      ? 'Old view restored. Data is unchanged; use the return button to go back to the Work tab.'
+      : 'Tampilan lama dipulihkan. Data tidak berubah; pakai tombol kembali untuk balik ke tab Kerja.');
+  }
+
+  async function handleKerjaReturn() {
+    kerjaPanicActive = false;
+    try { localStorage.setItem(KERJA_VIEW_KEY, 'kerja'); } catch (e) {}
+    const bar = document.getElementById('dev-panic-return-bar');
+    if (bar) bar.classList.add('hidden');
+    switchDevTab('dev-kerja');
+    await recordKerjaViewEvent('return_to_kerja', kerjaLastOldTab || '');
+    renderDevKerja();
+  }
+
+  async function handleKerjaDecisionAdd(btn) {
+    const proj = selectedDevProject();
+    if (!proj) return;
+    const val = id => { const el = document.getElementById(id); return el ? el.value.trim() : ''; };
+    const payload = {
+      adminToken: Api.getAdminToken(), projectId: proj.project_id,
+      date: val('kerja-dec-date'), request: val('kerja-dec-request'),
+      requester: val('kerja-dec-requester'), decision: val('kerja-dec-decision') || 'PENDING',
+      reason: val('kerja-dec-reason'), actor: 'Sigit'
+    };
+    if (!payload.request || !payload.requester) {
+      U.showToast(isEn() ? 'Fill in the change request and who requested it.'
+        : 'Isi permintaan perubahan dan siapa yang meminta.');
+      return;
+    }
+    if (payload.decision !== 'PENDING' && !payload.reason) {
+      U.showToast(isEn() ? 'Reason is required for approved/rejected decisions.'
+        : 'Alasan wajib diisi untuk keputusan disetujui/ditolak.');
+      return;
+    }
+    await U.withButtonLock(btn, isEn() ? 'Saving...' : 'Menyimpan...', async () => {
+      try {
+        const res = await Api.apiCall('adminAddDecisionLog', payload, 'POST');
+        if (checkAuthExpiredResponse(res)) return;
+        if (!res || !res.ok) {
+          U.showToast((res && res.error) ? res.error : (isEn() ? 'Failed to record decision.' : 'Gagal mencatat keputusan.'));
+          return;
+        }
+        if (!proj.project_config) proj.project_config = {};
+        proj.project_config.decision_log = res.decision_log || [];
+        ['kerja-dec-request', 'kerja-dec-reason'].forEach(id => {
+          const el = document.getElementById(id); if (el) el.value = '';
+        });
+        renderDevKerja();
+        U.showToast(isEn() ? 'Decision recorded (developer only).' : 'Keputusan tercatat (khusus developer).');
+      } catch (err) {
+        U.showToast((isEn() ? 'Connection issue: ' : 'Kendala koneksi: ') + err.message);
+      }
+    });
+  }
+
+  async function handleKerjaDecide(btn) {
+    const proj = selectedDevProject();
+    if (!proj) return;
+    const decision = btn.getAttribute('data-kerja-decide');
+    const entryId = btn.getAttribute('data-kerja-dec-id');
+    const reasonEl = document.getElementById('kerja-dec-reason');
+    const reason = reasonEl ? reasonEl.value.trim() : '';
+    if (!reason) {
+      U.showToast(isEn()
+        ? 'Write the reason in the Reason field first, then approve/reject.'
+        : 'Tulis dulu alasannya di kolom Alasan, baru setujui/tolak.');
+      if (reasonEl) reasonEl.focus();
+      return;
+    }
+    await U.withButtonLock(btn, isEn() ? 'Saving...' : 'Menyimpan...', async () => {
+      try {
+        const res = await Api.apiCall('adminUpdateDecisionLog', {
+          adminToken: Api.getAdminToken(), projectId: proj.project_id,
+          entryId, decision, reason, actor: 'Sigit'
+        }, 'POST');
+        if (checkAuthExpiredResponse(res)) return;
+        if (!res || !res.ok) {
+          U.showToast((res && res.error) ? res.error : (isEn() ? 'Failed to update decision.' : 'Gagal memperbarui keputusan.'));
+          return;
+        }
+        if (!proj.project_config) proj.project_config = {};
+        proj.project_config.decision_log = res.decision_log || [];
+        if (reasonEl) reasonEl.value = '';
+        renderDevKerja();
+        U.showToast(isEn() ? 'Decision updated.' : 'Keputusan diperbarui.');
+      } catch (err) {
+        U.showToast((isEn() ? 'Connection issue: ' : 'Kendala koneksi: ') + err.message);
+      }
+    });
+  }
+
   function selectedDevProject() {
     const ov = Api.HubState.adminOverview || {};
-    const pid = (document.getElementById('adm-project-select') || {}).value || devExplicitProjectId || '';
+    const pid = (document.getElementById('adm-project-select') || {}).value ||
+      (document.getElementById('adm-kerja-project') || {}).value || devExplicitProjectId || '';
     return (ov.projects || []).find(p => p.project_id === pid) || null;
   }
   async function handleDevDocPreview(btn) {
     const proj = selectedDevProject();
     if (!proj) return;
-    const def = devDocDefs(proj).find(d => d.kind === btn.getAttribute('data-doc-preview'));
+    const def = kerjaDocDefFromButton(btn, 'data-doc-preview');
     if (!def || def.disabled) return;
     await U.withButtonLock(btn, isEn() ? 'Loading...' : 'Memuat...', async () => {
       const doc = await fetchDevDocument(proj, def);
@@ -3410,7 +3837,7 @@
   async function handleDevDocRevise(btn) {
     const proj = selectedDevProject();
     if (!proj) return;
-    const def = devDocDefs(proj).find(d => d.kind === btn.getAttribute('data-doc-revise'));
+    const def = kerjaDocDefFromButton(btn, 'data-doc-revise');
     if (!def || def.disabled) return;
     await U.withButtonLock(btn, t('dev.doc_loading', 'Memuat...'), async () => {
       const doc = await fetchDevDocument(proj, def);
@@ -3460,7 +3887,7 @@
     const proj = selectedDevProject();
     if (!proj) return;
     const ov = Api.HubState.adminOverview || {};
-    const def = devDocDefs(proj).find(d => d.kind === btn.getAttribute('data-doc-wa'));
+    const def = kerjaDocDefFromButton(btn, 'data-doc-wa');
     if (!def || def.disabled) return;
     const meta = latestGeneratedDoc(proj, def);
     if (!meta || !meta.drive_url) { U.showToast(t('dev.doc_need_pdf', 'Buat PDF ke Drive dulu sebelum kirim WA.')); return; }
@@ -5185,6 +5612,17 @@
     }
 
     document.getElementById('developer-workspace-view').addEventListener('change', (e) => {
+      if (e.target && e.target.id === 'adm-kerja-project') {
+        const pid = e.target.value;
+        if (pid) {
+          devExplicitProjectId = pid;
+          syncProjectDropdowns(pid);
+          populateAdminProjectForm(pid);
+          populateDevMilestonesForm(pid);
+          renderDevKerja();
+        }
+        return;
+      }
       if (e.target && e.target.id === 'adm-magic-validity') {
         const pid = (document.getElementById('adm-project-select') || {}).value || '';
         setMagicValidity(pid, e.target.value);
@@ -5199,6 +5637,25 @@
     });
 
     document.getElementById('developer-workspace-view').addEventListener('click', async (e) => {
+      if (e.target.closest('#btn-kerja-panic')) { handleKerjaPanic(); return; }
+      if (e.target.closest('#btn-return-kerja')) { handleKerjaReturn(); return; }
+      const kerjaDecAdd = e.target.closest('#btn-kerja-dec-add');
+      if (kerjaDecAdd) { handleKerjaDecisionAdd(kerjaDecAdd); return; }
+      const kerjaDecide = e.target.closest('[data-kerja-decide]');
+      if (kerjaDecide) { handleKerjaDecide(kerjaDecide); return; }
+      if (e.target.closest('#btn-kerja-preview-client')) { previewAsClient(); return; }
+      const kerjaJump = e.target.closest('[data-kerja-jump]');
+      if (kerjaJump) {
+        const target = kerjaJump.getAttribute('data-kerja-jump');
+        if (target === 'invoices') switchDevTab('dev-invoices');
+        else if (target === 'submissions') switchDevTab('dev-submissions');
+        else {
+          switchDevTab('dev-projects');
+          const docCard = document.getElementById('adm-doc-card');
+          if (docCard) docCard.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+        return;
+      }
       const copyBtn = e.target.closest('[data-copy-url]');
       if (copyBtn) { U.copyText(copyBtn.getAttribute('data-copy-url'), copyBtn.getAttribute('data-copy-lbl') || 'Tautan'); return; }
 
@@ -8079,6 +8536,7 @@
         renderLeadsAndInvitesTables();
         renderDevInvoicesTable();
         renderDevSubmissionsTable();
+        renderDevKerja();
       }
     };
     global.addEventListener('agencyhub:lang-changed', refreshDevDynamic);

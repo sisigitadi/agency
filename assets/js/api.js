@@ -1003,7 +1003,7 @@
     }
     const brandAudit = computeMockBrandAudit(proj, db);
 
-    const clientProjectConfig = (proj.project_config && !isPreview && Array.isArray(proj.project_config.generated_documents))
+    let clientProjectConfig = (proj.project_config && !isPreview && Array.isArray(proj.project_config.generated_documents))
       ? (() => {
           const cloneCfg = JSON.parse(JSON.stringify(proj.project_config));
           const latestByKey = {};
@@ -1045,6 +1045,14 @@
           return cloneCfg;
         })()
       : proj.project_config;
+    if (!isPreview && clientProjectConfig) {
+      // Catatan developer fase 1 tidak pernah terlihat klien (paritas backend).
+      if (clientProjectConfig === proj.project_config) {
+        clientProjectConfig = JSON.parse(JSON.stringify(clientProjectConfig));
+      }
+      delete clientProjectConfig.decision_log;
+      delete clientProjectConfig.dev_view_events;
+    }
 
     return {
       ok: true,
@@ -3529,6 +3537,10 @@
           ? prev.project_config.generated_documents.map(x => Object.assign({}, x)) : [];
         nextCfg.document_handover = prev.project_config.document_handover
           ? JSON.parse(JSON.stringify(prev.project_config.document_handover)) : null;
+        nextCfg.decision_log = Array.isArray(prev.project_config.decision_log)
+          ? prev.project_config.decision_log.map(x => Object.assign({}, x)) : [];
+        nextCfg.dev_view_events = Array.isArray(prev.project_config.dev_view_events)
+          ? prev.project_config.dev_view_events.map(x => Object.assign({}, x)) : [];
         if (nextCfg.is_archived === undefined) {
           nextCfg.is_archived = Boolean(prev.project_config.is_archived);
           nextCfg.archived_at = prev.project_config.archived_at || '';
@@ -4111,6 +4123,74 @@
       bumpMockSyncVersion(db, pid);
       saveMockDb(db);
       return { ok: true, backend_version: C.APP_VERSION, project_id: pid, margin_notes: notes, note: newNote, sync_version: getMockSyncVersion(db, pid) };
+    }
+
+    // Tab Kerja fase 1 (r167): paritas mock catatan keputusan + panik.
+    if (action === 'adminAddDecisionLog' || action === 'adminUpdateDecisionLog' ||
+        action === 'adminRecordDevViewEvent') {
+      const pid = String(payload.projectId || '').trim().toUpperCase();
+      const proj = db.projects[pid];
+      if (!proj) return mockErr('NOT_FOUND', 'Proyek ' + pid + ' tidak ditemukan.');
+      if (!proj.project_config) proj.project_config = {};
+      const actor = String(payload.actor || 'Sigit').trim().slice(0, 80) || 'Sigit';
+      if (action === 'adminRecordDevViewEvent') {
+        const event = String(payload.event || '').trim().toLowerCase();
+        if (['panic_to_old', 'return_to_kerja'].indexOf(event) < 0) {
+          return mockErr('VALIDATION', 'Peristiwa tampilan tidak dikenal.');
+        }
+        const events = Array.isArray(proj.project_config.dev_view_events)
+          ? proj.project_config.dev_view_events.slice() : [];
+        const entry = { event, actor, at: now, from_tab: String(payload.fromTab || '').slice(0, 40) };
+        events.push(entry);
+        proj.project_config.dev_view_events = events.slice(-50);
+        proj.updated_at = now;
+        bumpMockSyncVersion(db, pid);
+        saveMockDb(db);
+        return { ok: true, backend_version: C.APP_VERSION, project_id: pid,
+          dev_view_events: proj.project_config.dev_view_events, entry,
+          sync_version: getMockSyncVersion(db, pid) };
+      }
+      const decision = String(payload.decision || (action === 'adminAddDecisionLog' ? 'PENDING' : '')).trim().toUpperCase();
+      const reason = String(payload.reason || '').trim().slice(0, 500);
+      if (['APPROVED', 'REJECTED', 'PENDING'].indexOf(decision) < 0) {
+        return mockErr('VALIDATION', 'Keputusan harus disetujui, ditolak, atau menunggu keputusan.');
+      }
+      if (decision !== 'PENDING' && !reason) {
+        return mockErr('VALIDATION', 'Alasan wajib diisi untuk keputusan disetujui/ditolak.');
+      }
+      const log = Array.isArray(proj.project_config.decision_log)
+        ? proj.project_config.decision_log.map(x => Object.assign({}, x)) : [];
+      let entry;
+      if (action === 'adminAddDecisionLog') {
+        const request = String(payload.request || '').trim().slice(0, 500);
+        const requester = String(payload.requester || '').trim().slice(0, 120);
+        const date = String(payload.date || '').trim().slice(0, 20);
+        if (!request) return mockErr('VALIDATION', 'Isi permintaan perubahan wajib diisi.');
+        if (!requester) return mockErr('VALIDATION', 'Nama peminta wajib diisi.');
+        if (date && !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+          return mockErr('VALIDATION', 'Tanggal harus format YYYY-MM-DD.');
+        }
+        entry = { id: 'DEC-' + randomHex(4).toUpperCase(), date: date || now.slice(0, 10),
+          request, requester, decision, reason, recorded_by: actor, recorded_at: now,
+          updated_by: '', updated_at: '' };
+        log.unshift(entry);
+        proj.project_config.decision_log = log.slice(0, 100);
+      } else {
+        const entryId = String(payload.entryId || '').trim();
+        entry = log.find(d => d.id === entryId);
+        if (!entry) return mockErr('NOT_FOUND', 'Catatan keputusan tidak ditemukan.');
+        entry.decision = decision;
+        entry.reason = reason;
+        entry.updated_by = actor;
+        entry.updated_at = now;
+        proj.project_config.decision_log = log;
+      }
+      proj.updated_at = now;
+      bumpMockSyncVersion(db, pid);
+      saveMockDb(db);
+      return { ok: true, backend_version: C.APP_VERSION, project_id: pid,
+        decision_log: proj.project_config.decision_log, entry,
+        sync_version: getMockSyncVersion(db, pid) };
     }
 
     if (action === 'adminUpdateProjectNote') {
