@@ -4059,7 +4059,7 @@ test('95. QA-06 Stage 0 attachment cache prevents cross-caller file hijacking on
   // invite session + PINV2 storage. Brief forwarding asserted above stays.
   const sha = (x) => crypto.createHash('sha256').update(String(x), 'utf8').digest('hex');
   assert(backendGs.includes('const DEFAULT_CLIENT_SESSION_MAX_HOURS = 12'), 'session hours default 12, editable in settings');
-  assert(backendGs.includes("const BACKEND_REVISION = '2026-12-20-r137'"));
+  assert(backendGs.includes("const BACKEND_REVISION = '2026-12-20-r138'"));
   const devWsSrc = fs.readFileSync(path.join(ROOT, 'assets/js/dev-workspace.js'), 'utf8');
   const clientPortalSrc = fs.readFileSync(path.join(ROOT, 'assets/js/client-portal.js'), 'utf8');
   assert(devWsSrc.includes('Serahkan Semua Dokumen') || devWsSrc.includes('dev.handover_btn'), 'handover dev button wired');
@@ -5421,7 +5421,7 @@ test('95. QA-06 Stage 0 attachment cache prevents cross-caller file hijacking on
     assert(idxKerja.includes('id="btn-return-kerja"'), 'tombol kembali dari panik ada');
     assert(idxKerja.includes('data-dev-tab="dev-leads"') && idxKerja.includes('data-dev-tab="dev-settings"'),
       'tab lama tidak dihapus');
-    assert(idxKerja.includes('20261220r181'), 'aset r176');
+    assert(idxKerja.includes('20261220r182'), 'aset r176');
     const clientLangSrc = fs.readFileSync(path.join(ROOT, 'assets/js/client-portal.js'), 'utf8');
     assert(clientLangSrc.includes('Sedang kami kerjakan') && clientLangSrc.includes('Our team is on it'), 'status klien POV tim');
     assert(!clientLangSrc.includes('Menunggu Sigit') && !clientLangSrc.includes('Waiting on Sigit'), 'tanpa nama pribadi di status klien');
@@ -6404,7 +6404,7 @@ test('95. QA-06 Stage 0 attachment cache prevents cross-caller file hijacking on
 
     // Statis UI fase 3.
     const idx3 = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
-    assert(idx3.includes('20261220r181'), 'aset r176');
+    assert(idx3.includes('20261220r182'), 'aset r176');
     const dev3 = fs.readFileSync(path.join(ROOT, 'assets/js/dev-workspace.js'), 'utf8');
     ['btn-kerja-stage-advance', 'btn-kerja-stage-override', 'btn-kerja-stage-back',
      'kerja-override-reason', 'kerja-domain-end', 'kerja-hosting-end',
@@ -7121,7 +7121,7 @@ test('95. QA-06 Stage 0 attachment cache prevents cross-caller file hijacking on
     const html5 = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
     ['page-dokumen', 'page-bantuan', 'portal-home-wrap',
      'portal-holiday-banner', 'adm-new-project-language', 'conv-lead-language',
-     '20261220r181'].forEach(needle =>
+     '20261220r182'].forEach(needle =>
       assert(html5.includes(needle), 'html phase5: ' + needle));
     const dev5b = fs.readFileSync(path.join(ROOT, 'assets/js/dev-workspace.js'), 'utf8');
     ['kerjaPhase5SectionHtml', 'adminSetHolidayMode', 'adminSetProjectLanguage',
@@ -7210,9 +7210,9 @@ test('95. QA-06 Stage 0 attachment cache prevents cross-caller file hijacking on
         'kerja id defined once: ' + id);
     });
     // Versi aset r176 + CSS pratinjau/blok kirim.
-    assert(html6.includes('20261220r181') && !html6.includes('20261220r175'),
+    assert(html6.includes('20261220r182') && !html6.includes('20261220r175'),
       'index r176');
-    assert(sw6.includes('20261220r181') && !sw6.includes('20261220r175'), 'sw r176');
+    assert(sw6.includes('20261220r182') && !sw6.includes('20261220r175'), 'sw r176');
     assert(css6.includes('.kerja-send-block') &&
       css6.includes('#confirm-modal-desc { white-space: pre-wrap'),
       'send css + preview pre-wrap');
@@ -7224,7 +7224,7 @@ test('95. QA-06 Stage 0 attachment cache prevents cross-caller file hijacking on
     // Notifikasi developer email + popup/badge (r176/r133, keputusan
     // Sigit 18:50 WIB): tanpa WA otomatis, email hanya ke developer.
     const backend6 = fs.readFileSync(path.join(ROOT, 'backend/agency-hub-backend.gs'), 'utf8');
-    assert(backend6.includes("BACKEND_REVISION = '2026-12-20-r137'"), 'backend r135');
+    assert(backend6.includes("BACKEND_REVISION = '2026-12-20-r138'"), 'backend r135');
     ['sendDeveloperNotificationEmail_', 'sendDeveloperSummaryEmail_',
      'sendDeveloperMorningSummaryEmail', 'sendDeveloperEveningSummaryEmail',
      'installDeveloperNotificationTriggers', 'developer_email_and_in_app',
@@ -7304,10 +7304,10 @@ test('95. QA-06 Stage 0 attachment cache prevents cross-caller file hijacking on
      "'[data-clear-sig]'", "'[data-sig-mode]'", "'[data-sig-resign]'",
      "'#btn-bast-check-all'", "'#btn-golive-check-all'",
      "'#btn-uat-pass-all'", "'[data-delete-server-draft]'",
-     "canvas.style.pointerEvents = readOnly ? 'none' : 'auto'",
+     "canvas.style.pointerEvents = (readOnly && !(openRev && openRev.scope_part === 'signature')) ? 'none' : 'auto'",
      "sec.setAttribute('data-readonly'"].forEach(needle =>
       assert(portal180.includes(needle), 'read-only terpadu: ' + needle));
-    assert(html180.includes('20261220r181'), 'aset r180');
+    assert(html180.includes('20261220r182'), 'aset r180');
     const css180 = fs.readFileSync(path.join(ROOT, 'assets/styles.css'), 'utf8');
     assert(css180.includes('.portal-page[data-readonly="1"] .sig-canvas'), 'kanvas redup saat hanya-baca');
     // Backend: selesai vs dibuka-revisi.
@@ -7354,7 +7354,32 @@ test('95. QA-06 Stage 0 attachment cache prevents cross-caller file hijacking on
     assert(gsCode.includes('handleClientCancelChangeRequest_') &&
       gsCode.includes("e.recorded_by === 'Klien' && e.decision === 'PENDING'"),
       'urungkan hanya permintaan sendiri yang menunggu');
-    assert(html181.includes('20261220r181'), 'aset r181');
+    assert(html181.includes('20261220r182'), 'aset r181');
+    passed += 1;
+  }
+
+
+  {
+    // r182: revisi disetujui membuka bagian diminta saja.
+    const portal182 = fs.readFileSync(path.join(ROOT, 'assets/js/client-portal.js'), 'utf8');
+    const html182 = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+    const ui182 = fs.readFileSync(path.join(ROOT, 'assets/js/ui-utils.js'), 'utf8');
+    assert(html182.includes('id="change-request-scope"'), 'pilih bagian yang diubah');
+    assert(portal182.includes('Revisi disetujui') &&
+      portal182.includes('Isi sebelumnya (sebagai pembanding)') &&
+      portal182.includes('belum disetujui') &&
+      portal182.includes('revisionScopeOfEl(el) === openRev.scope_part'),
+      'penanda revisi + pembanding + kunci cakupan UI');
+    assert(gsCode.includes('enforceRevisionScope_') &&
+      gsCode.includes('openRevisionForPage_') &&
+      gsCode.includes("log[idx].revision_status = 'DONE'") &&
+      gsCode.includes('client_change_requests'),
+      'backend tegakkan cakupan + kunci ulang + status ke klien');
+    assert(ui182.includes('doc_revision_pending'), 'dokumen terdampak masuk Siap Pratinjau');
+    assert.strictEqual(ctx.enforceRevisionScope_({ company: 'A', notes: 'x' },
+      { company: 'B', notes: 'x' }, 'identity'), '', 'dalam cakupan lolos');
+    assert.strictEqual(ctx.enforceRevisionScope_({ company: 'A', notes: 'x' },
+      { company: 'A', notes: 'y' }, 'identity'), 'notes', 'luar cakupan ditolak');
     passed += 1;
   }
 

@@ -574,20 +574,52 @@
     return isClientPageStageDone(pageKey, d);
   }
 
+
+  const REVISION_SCOPE_LABELS = {
+    identity: ['Nama / identitas / kontak', 'Name / identity / contact'],
+    text: ['Teks / deskripsi', 'Text / description'],
+    numbers: ['Angka / nominal', 'Numbers / amounts'],
+    dates: ['Tanggal', 'Dates'],
+    checklist: ['Checklist / status', 'Checklist / status'],
+    signature: ['Tanda tangan', 'Signature']
+  };
+  function clientChangeRequests(data) {
+    const cfg = (data && data.project_config) || {};
+    return Array.isArray(cfg.client_change_requests) ? cfg.client_change_requests : [];
+  }
+  function openRevisionForPage(pageKey, data) {
+    return clientChangeRequests(data).find(d => d.page_key === pageKey &&
+      d.decision === 'APPROVED' && d.revision_status === 'OPEN') || null;
+  }
+  function revisionScopeOfEl(el) {
+    const key = ((el.id || '') + ' ' + (el.name || '') + ' ' +
+      (el.getAttribute && (el.getAttribute('data-rev-status') || el.getAttribute('data-rev-note') || ''))).toLowerCase();
+    if (/sig/.test(key)) return 'signature';
+    if (el.type === 'date' || /date|tanggal|deadline|tempo/.test(key)) return 'dates';
+    if (el.type === 'checkbox' || /check|agree|status|pass|result|baseline|cr-/.test(key)) return 'checklist';
+    if (el.type === 'number' || /price|amount|total|qty|jumlah|nominal|percent|diskon|discount|tax|pajak/.test(key)) return 'numbers';
+    if (/name|company|pic|email|wa|phone|address|alamat|brand|title|judul/.test(key)) return 'identity';
+    return 'text';
+  }
+
   function applyClientPageReadOnly(pageKey, data) {
     const sec = document.getElementById('page-' + pageKey);
     if (!sec) return;
     const readOnly = isClientPageReadOnly(pageKey, data);
     sec.setAttribute('data-readonly', readOnly ? '1' : '0');
+    const openRev = readOnly ? openRevisionForPage(pageKey, data) : null;
     sec.querySelectorAll(CLIENT_MUTATING_SELECTORS).forEach(el => {
-      if (readOnly) { el.disabled = true; el.setAttribute('data-archive-readonly', '1'); }
-      else if (el.getAttribute('data-archive-readonly') === '1') {
+      const inScope = openRev && (el.hasAttribute('data-save-draft') ||
+        el.hasAttribute('data-submit-final') ||
+        revisionScopeOfEl(el) === openRev.scope_part);
+      if (readOnly && !inScope) { el.disabled = true; el.setAttribute('data-archive-readonly', '1'); }
+      else if (el.getAttribute('data-archive-readonly') === '1' || inScope) {
         el.disabled = false; el.removeAttribute('data-archive-readonly');
       }
     });
     const canvas = document.getElementById('sig-' + pageKey);
     if (canvas) {
-      canvas.style.pointerEvents = readOnly ? 'none' : 'auto';
+      canvas.style.pointerEvents = (readOnly && !(openRev && openRev.scope_part === 'signature')) ? 'none' : 'auto';
       canvas.setAttribute('aria-disabled', readOnly ? 'true' : 'false');
     }
     if (readOnly) {
@@ -3590,17 +3622,60 @@
       const revDone = (data.review_status && data.review_status[pageKey]) || {};
       const stDone = (data.latest_states && data.latest_states[pageKey]) || {};
       const doneDate = String(revDone.reviewed_at || stDone.submitted_at || stDone.updated_at || '').slice(0, 10);
-      doneBanner.innerHTML = '<strong>' + (isEn() ? 'Done \u2713' : 'Selesai \u2713') + '</strong>' +
-        (doneDate ? ' \u00b7 ' + U.escapeHtml(doneDate) : '') + ' \u2014 ' +
-        (isEn()
-          ? 'This stage is a read-only archive. The approved record below is kept as-is and cannot be edited. '
-          : 'Tahap ini arsip hanya-baca. Catatan yang sudah disetujui di bawah tersimpan apa adanya dan tidak bisa diubah. ') +
-        '<button type="button" class="btn btn-sm" id="btn-request-change">' +
-        (isEn() ? 'Request a Change' : 'Minta Perubahan') + '</button>' +
-        '<span class="hint" style="display:block;margin-top:6px">' +
-        (isEn() ? 'Changes are recorded as a revision request for our team to approve; approved data is never overwritten silently.'
-                : 'Perubahan tercatat sebagai permintaan revisi untuk persetujuan tim kami; data yang sudah disetujui tidak pernah ditimpa diam-diam.') +
-        '</span>';
+      const reqs = clientChangeRequests(data).filter(d => d.page_key === pageKey);
+      const openRev = reqs.find(d => d.decision === 'APPROVED' && d.revision_status === 'OPEN');
+      const lastReq = reqs[0] || null;
+      const scopeLabel = d => {
+        const pair = REVISION_SCOPE_LABELS[d.scope_part] || REVISION_SCOPE_LABELS.text;
+        return isEn() ? pair[1] : pair[0];
+      };
+      let bannerHtml = '<strong>' + (isEn() ? 'Done \u2713' : 'Selesai \u2713') + '</strong>' +
+        (doneDate ? ' \u00b7 ' + U.escapeHtml(doneDate) : '') + ' \u2014 ';
+      if (openRev) {
+        const prevPayload = ((data.latest_states || {})[pageKey] || {}).payload || {};
+        const prevRows = Object.keys(prevPayload)
+          .filter(k => revisionScopeOfEl({ id: k, name: '', type: '', getAttribute: () => '' }) === openRev.scope_part)
+          .filter(k => ['string', 'number', 'boolean'].includes(typeof prevPayload[k]) && String(prevPayload[k]).trim())
+          .slice(0, 8)
+          .map(k => '<div><dt>' + U.escapeHtml(k) + '</dt><dd>' + U.escapeHtml(String(prevPayload[k]).slice(0, 200)) + '</dd></div>')
+          .join('');
+        bannerHtml += '<strong>' + (isEn() ? 'Revision approved' : 'Revisi disetujui') + '</strong> \u00b7 ' +
+          U.escapeHtml(scopeLabel(openRev)) + '. ' +
+          (isEn()
+            ? 'Only that part is open for editing below; everything else stays archived. Submitting locks it again as a new archive with the revision date.'
+            : 'Hanya bagian itu yang terbuka untuk diubah di bawah; sisanya tetap arsip. Setelah dikirim, tahap ini terkunci lagi sebagai arsip baru bertanggal revisi.') +
+          (prevRows
+            ? '<span class="hint" style="display:block;margin-top:8px">' +
+              (isEn() ? 'Previous content (for comparison):' : 'Isi sebelumnya (sebagai pembanding):') + '</span>' +
+              '<dl class="change-request-summary" style="margin-top:6px">' + prevRows + '</dl>'
+            : '');
+      } else if (lastReq && lastReq.decision === 'REJECTED') {
+        bannerHtml += (isEn()
+          ? 'This stage is a read-only archive. Your change request was not approved'
+          : 'Tahap ini arsip hanya-baca. Permintaan perubahan Anda belum disetujui') +
+          (lastReq.reason ? ': ' + U.escapeHtml(lastReq.reason) : '.') + ' ' +
+          '<button type="button" class="btn btn-sm" id="btn-request-change">' +
+          (isEn() ? 'Request a Change' : 'Minta Perubahan') + '</button>';
+      } else if (lastReq && lastReq.decision === 'PENDING') {
+        bannerHtml += (isEn()
+          ? 'This stage is a read-only archive. Your change request is waiting for our team to review it.'
+          : 'Tahap ini arsip hanya-baca. Permintaan perubahan Anda sedang menunggu tinjauan tim kami.');
+      } else {
+        if (lastReq && lastReq.revision_status === 'DONE' && lastReq.revision_done_at) {
+          bannerHtml += (isEn() ? 'Revision completed ' : 'Revisi selesai ') +
+            U.escapeHtml(String(lastReq.revision_done_at).slice(0, 10)) + '. ';
+        }
+        bannerHtml += (isEn()
+            ? 'This stage is a read-only archive. The approved record below is kept as-is and cannot be edited. '
+            : 'Tahap ini arsip hanya-baca. Catatan yang sudah disetujui di bawah tersimpan apa adanya dan tidak bisa diubah. ') +
+          '<button type="button" class="btn btn-sm" id="btn-request-change">' +
+          (isEn() ? 'Request a Change' : 'Minta Perubahan') + '</button>' +
+          '<span class="hint" style="display:block;margin-top:6px">' +
+          (isEn() ? 'Changes are recorded as a revision request for our team to approve; approved data is never overwritten silently.'
+                  : 'Perubahan tercatat sebagai permintaan revisi untuk persetujuan tim kami; data yang sudah disetujui tidak pernah ditimpa diam-diam.') +
+          '</span>';
+      }
+      doneBanner.innerHTML = bannerHtml;
       const rcBtn = document.getElementById('btn-request-change');
       if (rcBtn) rcBtn.addEventListener('click', () => openChangeRequestModal(pageKey, data));
     }
@@ -3628,6 +3703,8 @@
       reasonHint: 'Optional, but it helps our team decide faster.',
       urgency: 'Urgency (optional)',
       urg: ['', 'Normal', 'Soon', 'Urgent'],
+      scope: 'Part that needs to change', scopeHint: 'Only this part reopens if approved; the rest stays archived.', scopeErr: 'Choose the part that needs to change.',
+      scopeOpts: ['', 'Name / identity / contact', 'Text / description', 'Numbers / amounts', 'Dates', 'Checklist / status', 'Signature'],
       back: 'Back', review: 'Review & Send', edit: 'Back to Edit',
       confirmNote: 'Please check once more before sending. This request will be recorded for our team to approve.',
       send: 'Yes, Send Request', sending: 'Sending...',
@@ -3646,6 +3723,8 @@
       reasonHint: 'Opsional, tapi membantu tim kami memutuskan lebih cepat.',
       urgency: 'Urgensi (opsional)',
       urg: ['', 'Normal', 'Segera', 'Mendesak'],
+      scope: 'Bagian yang perlu diubah', scopeHint: 'Hanya bagian ini yang dibuka lagi bila disetujui; sisanya tetap arsip.', scopeErr: 'Pilih bagian yang perlu diubah.',
+      scopeOpts: ['', 'Nama / identitas / kontak', 'Teks / deskripsi', 'Angka / nominal', 'Tanggal', 'Checklist / status', 'Tanda tangan'],
       back: 'Kembali', review: 'Periksa & Kirim', edit: 'Kembali Ubah',
       confirmNote: 'Periksa sekali lagi sebelum dikirim. Permintaan ini tercatat untuk persetujuan tim kami.',
       send: 'Ya, Kirim Permintaan', sending: 'Mengirim...',
@@ -3663,6 +3742,11 @@
     $('change-request-reason-label').textContent = L.reason;
     $('change-request-reason-hint').textContent = L.reasonHint;
     $('change-request-urgency-label').textContent = L.urgency;
+    $('change-request-scope-label').textContent = L.scope;
+    $('change-request-scope-hint').textContent = L.scopeHint;
+    const scopeSel = $('change-request-scope');
+    Array.from(scopeSel.options).forEach((opt, i) => { opt.textContent = L.scopeOpts[i] || ''; });
+    scopeSel.value = '';
     $('change-request-confirm-note').textContent = L.confirmNote;
     $('btn-close-change-request').textContent = L.close;
     $('btn-change-request-back').textContent = L.back;
@@ -3688,6 +3772,16 @@
       whatEl.focus();
     };
     $('btn-change-request-review').onclick = () => {
+      const scopeErrEl = $('change-request-scope-error');
+      if (!scopeSel.value) {
+        scopeErrEl.textContent = L.scopeErr;
+        scopeErrEl.classList.remove('hidden');
+        scopeSel.closest('.field').classList.add('has-error');
+        scopeSel.focus();
+        return;
+      }
+      scopeErrEl.classList.add('hidden');
+      scopeSel.closest('.field').classList.remove('has-error');
       if (!whatEl.value.trim()) {
         errEl.textContent = L.whatErr;
         errEl.classList.remove('hidden');
@@ -3698,7 +3792,7 @@
       errEl.classList.add('hidden');
       whatEl.closest('.field').classList.remove('has-error');
       const urgText = urgSel.value ? L.urg[urgSel.selectedIndex] : '';
-      const rows = [[L.what, whatEl.value.trim()]];
+      const rows = [[L.scope, L.scopeOpts[scopeSel.selectedIndex]], [L.what, whatEl.value.trim()]];
       if (reasonEl.value.trim()) rows.push([L.reason, reasonEl.value.trim()]);
       if (urgText) rows.push([L.urgency.replace(/ \(.*\)$/, ''), urgText]);
       $('change-request-summary').innerHTML = rows.map(r =>
@@ -3717,7 +3811,7 @@
         if (urgSel.value) parts.push((en ? 'Urgency: ' : 'Urgensi: ') + L.urg[urgSel.selectedIndex]);
         const res = await Api.apiCall('clientRequestChange', {
           clientToken: Api.getClientToken(Api.HubState.accessToken),
-          pageKey, request: parts.join(' | ').slice(0, 500)
+          pageKey, scopePart: scopeSel.value, request: parts.join(' | ').slice(0, 500)
         }, 'POST');
         if (res && res.ok) {
           close();
@@ -3746,7 +3840,7 @@
   }
 
   function setPageActionButtonsDisabled(pageKey, disabled) {
-    if (!disabled && isClientPageReadOnly(pageKey)) {
+    if (!disabled && isClientPageReadOnly(pageKey) && !openRevisionForPage(pageKey)) {
       applyClientPageReadOnly(pageKey);
       return;
     }
@@ -3769,7 +3863,7 @@
   }
 
   async function submitPageAction(pageKey, mode, triggerBtn) {
-    if (isClientPageReadOnly(pageKey)) {
+    if (isClientPageReadOnly(pageKey) && !openRevisionForPage(pageKey)) {
       U.showToast(isEn() ? 'This stage is finished and read-only. Use Request a Change if something must change.' : 'Tahap ini sudah selesai dan hanya-baca. Gunakan Minta Perubahan bila ada yang perlu diubah.');
       applyClientPageReadOnly(pageKey);
       return;

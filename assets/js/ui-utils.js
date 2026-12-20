@@ -1105,6 +1105,28 @@
         }
       });
 
+      // Revisi klien selesai: dokumen terdampak masuk Siap Pratinjau,
+      // versi baru satu klik terbit, versi lama dicabut oleh alur terbit.
+      const revisionDocsByPage = { proposal: ['proposal', 'sla'], bast: ['bast', 'summary', 'onesheet'],
+        uat: ['uat', 'summary'], golive: ['summary', 'onesheet'], data: ['summary'],
+        revisi: ['proposal', 'summary'] };
+      (Array.isArray(cfg.decision_log) ? cfg.decision_log : [])
+        .filter(d => d && d.recorded_by === 'Klien' && d.revision_status === 'DONE' && d.revision_done_at)
+        .forEach(d => {
+          (revisionDocsByPage[d.page_key] || ['summary']).forEach(kind => {
+            const doc = latestFor(kind);
+            const issuedAt = doc ? String(doc.created_at || doc.issued_at || '') : '';
+            if (doc && issuedAt && issuedAt >= d.revision_done_at) return;
+            const label = { proposal: 'Proposal & SOW', sla: 'SLA', bast: 'BAST',
+              summary: 'Ringkasan Progres', onesheet: 'Ringkasan Proyek Satu Halaman',
+              uat: 'Persetujuan UAT' }[kind] || kind;
+            addDev('doc_revision_pending',
+              'Siap Pratinjau: revisi klien selesai, ' + label + ' terdampak. Terbitkan versi baru satu klik; versi lama otomatis tergantikan dan dicabut.',
+              'Ready to Preview: client revision done, ' + label + ' is affected. Issue the new version in one click; the old version is superseded and revoked.',
+              { kind, action: 'doc_issue', ready_preview: true });
+          });
+        });
+
       // Paket/folder final basi terhadap metadata terbaru. Bandingkan
       // isi paket dengan versi TERBARU tiap kind|invoice_no dari
       // SEMUA generated_documents (audit Edelweiss 20 Des: summary v3

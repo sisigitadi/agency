@@ -2759,7 +2759,7 @@
       if (!req) return { ok: false, error: 'Isi permintaan perubahan wajib diisi.' };
       if (!Array.isArray(proj.project_config.decision_log)) proj.project_config.decision_log = [];
       const entry = { id: 'DEC-MOCK', date: new Date().toISOString().slice(0, 10),
-        request: '[' + String(payload.pageKey || '') + '] ' + req.slice(0, 500),
+        request: '[' + String(payload.pageKey || '') + '] ' + req.slice(0, 500), scope_part: String(payload.scopePart || 'text'), revision_status: '', revision_opened_at: '', revision_done_at: '',
         requester: proj.client_name || 'Klien', decision: 'PENDING', reason: '',
         page_key: String(payload.pageKey || ''), recorded_by: 'Klien',
         recorded_at: '', updated_by: '', updated_at: '' };
@@ -4863,6 +4863,13 @@
         if (!entry) return mockErr('NOT_FOUND', 'Catatan keputusan tidak ditemukan.');
         entry.decision = decision;
         entry.reason = reason;
+        if (entry.recorded_by === 'Klien' && entry.page_key) {
+          if (decision === 'APPROVED' && entry.revision_status !== 'DONE') {
+            entry.revision_status = 'OPEN'; entry.revision_opened_at = now;
+          } else if (decision === 'REJECTED') {
+            entry.revision_status = ''; entry.revision_opened_at = '';
+          }
+        }
         entry.updated_by = actor;
         entry.updated_at = now;
         proj.project_config.decision_log = log;

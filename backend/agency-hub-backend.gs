@@ -5,7 +5,7 @@
  */
 
 const BACKEND_VERSION = '2.0.0';
-const BACKEND_REVISION = '2026-12-20-r137';
+const BACKEND_REVISION = '2026-12-20-r138';
 // Angka yang tampil ke klien (SLA, masa berlaku proposal, sesi portal,
 // ambang stale) TIDAK paten di kode: nilainya diatur pengembang di
 // Workspace Pengembang -> Pengaturan, tersimpan di sheet Settings, dan
@@ -4663,7 +4663,12 @@ function normalizeDecisionLog_(raw) {
       recorded_by: sanitizeSingleLine_(d.recorded_by || 'Sigit', 80),
       recorded_at: sanitizeSingleLine_(d.recorded_at || '', 40),
       updated_by: sanitizeSingleLine_(d.updated_by || '', 80),
-      updated_at: sanitizeSingleLine_(d.updated_at || '', 40)
+      updated_at: sanitizeSingleLine_(d.updated_at || '', 40),
+      scope_part: sanitizeSingleLine_(d.scope_part || '', 40),
+      revision_status: ['OPEN', 'DONE'].indexOf(asString_(d.revision_status || '').trim().toUpperCase()) >= 0
+        ? asString_(d.revision_status).trim().toUpperCase() : '',
+      revision_opened_at: sanitizeSingleLine_(d.revision_opened_at || '', 40),
+      revision_done_at: sanitizeSingleLine_(d.revision_done_at || '', 40)
     };
   }).filter(Boolean);
 }
@@ -7473,7 +7478,18 @@ function buildPortalPayload_(settings, project, requestedPage, isPreview) {
   }
 
   if (!isPreview && workProject.project_config) {
-    // Catatan developer fase 1 tidak pernah terlihat klien.
+    // Klien hanya melihat permintaan perubahannya sendiri (keputusan +
+    // alasan singkat + status revisi); catatan developer tetap tersembunyi.
+    workProject.project_config.client_change_requests =
+      normalizeDecisionLog_(workProject.project_config.decision_log)
+        .filter(function (d) { return d.recorded_by === 'Klien'; })
+        .map(function (d) {
+          return { id: d.id, page_key: d.page_key, request: d.request,
+            decision: d.decision, reason: d.reason, scope_part: d.scope_part,
+            revision_status: d.revision_status,
+            revision_opened_at: d.revision_opened_at,
+            revision_done_at: d.revision_done_at, date: d.date };
+        });
     delete workProject.project_config.decision_log;
     delete workProject.project_config.dev_view_events;
     // Audit terobos kunci + riwayat tahap fase 3 khusus developer.
@@ -7653,11 +7669,21 @@ function handleSaveSubmission_(body) {
     return errOut_('VALIDATION', 'Halaman ini sedang dinonaktifkan oleh pengembang.');
   }
   const existingRev = (preProject.review_status && preProject.review_status[pageKey]) || {};
-  if (pageKey === 'proposal' && isProposalFinalizedOnServer_(preProject)) {
+  if (pageKey === 'proposal' && isProposalFinalizedOnServer_(preProject) && !openRevisionForPage_(preProject, pageKey)) {
     return errOut_('VALIDATION', 'Proposal sudah disetujui dan dikirim final sehingga tidak dapat diisi atau diubah kembali. Hubungi pengembang bila perlu revisi.');
   }
-  if (isCompletedStageOnServer_(preProject, pageKey)) {
+  const openRevision = isCompletedStageOnServer_(preProject, pageKey)
+    ? openRevisionForPage_(preProject, pageKey) : null;
+  if (isCompletedStageOnServer_(preProject, pageKey) && !openRevision) {
     return errOut_('VALIDATION', 'Tahap ini sudah selesai dan menjadi arsip hanya-baca. Gunakan tombol Minta Perubahan agar perubahan tercatat sebagai revisi untuk persetujuan tim kami.');
+  }
+  if (openRevision) {
+    const prevStates = getLatestStatesForProject_(preProject.project_id, preProject.active_pages, false);
+    const prevPayload = (prevStates[pageKey] && prevStates[pageKey].payload) || {};
+    const outOfScope = enforceRevisionScope_(prevPayload, body.payload || {}, openRevision.scope_part || 'text');
+    if (outOfScope) {
+      return errOut_('VALIDATION', 'Revisi yang disetujui hanya membuka bagian yang diminta. Kolom di luar cakupan tidak dapat diubah.');
+    }
   }
 
   const payloadObj = Object.assign({}, body.payload || {});
@@ -7909,6 +7935,18 @@ function handleSaveSubmission_(body) {
     recordDeveloperNotification_('signature_received',
       { project_id: writeRes.projectId, client_name: clientName },
       { page_key: pageKey, email_status: 'VIA_SUBMISSION_EMAIL' });
+  }
+  if (mode === 'SUBMIT' && openRevision) {
+    writeProjectConfigField_(writeRes.projectId, function (cfg) {
+      const log = normalizeDecisionLog_(cfg.decision_log);
+      const idx = log.findIndex(function (d) { return d.id === openRevision.id; });
+      if (idx >= 0) {
+        log[idx].revision_status = 'DONE';
+        log[idx].revision_done_at = nowWib_();
+        cfg.decision_log = log;
+      }
+      return {};
+    });
   }
   bumpSyncVersion_(writeRes.projectId);
   const refreshedProject = findProjectRow_(writeRes.projectId);
@@ -12087,13 +12125,45 @@ function isCompletedStageOnServer_(project, pageKey) {
   return false;
 }
 
+
+const REVISION_SCOPE_PARTS_ = ['identity', 'text', 'numbers', 'dates', 'checklist', 'signature'];
+function revisionScopeOfKey_(key) {
+  const k = String(key || '').toLowerCase();
+  if (/signature|sig/.test(k)) return 'signature';
+  if (/date|tanggal|deadline|tempo/.test(k)) return 'dates';
+  if (/check|agreed|status|pass|result|baseline|cradd|crremove|crrevise/.test(k)) return 'checklist';
+  if (/price|amount|total|qty|jumlah|nominal|percent|diskon|discount|tax|pajak/.test(k)) return 'numbers';
+  if (/name|company|pic|email|wa|phone|address|alamat|brand|title|judul/.test(k)) return 'identity';
+  return 'text';
+}
+function openRevisionForPage_(project, pageKey) {
+  const log = normalizeDecisionLog_((project.project_config || {}).decision_log);
+  return log.find(function (d) {
+    return d.recorded_by === 'Klien' && d.page_key === pageKey &&
+      d.decision === 'APPROVED' && d.revision_status === 'OPEN';
+  }) || null;
+}
+function enforceRevisionScope_(prevPayload, newPayload, scopePart) {
+  const prev = prevPayload || {};
+  const keys = {};
+  Object.keys(prev).concat(Object.keys(newPayload || {})).forEach(function (k) { keys[k] = true; });
+  for (const k in keys) {
+    if (JSON.stringify(prev[k] === undefined ? null : prev[k]) ===
+        JSON.stringify((newPayload || {})[k] === undefined ? null : newPayload[k])) continue;
+    if (revisionScopeOfKey_(k) !== scopePart) return k;
+  }
+  return '';
+}
+
 function handleClientRequestChange_(body) {
   const sess = verifyClientToken_(body.clientToken);
   if (!sess) return errOut_('AUTH_EXPIRED', 'Sesi portal klien telah berakhir. Masukkan PIN proyek ulang.', { authExpired: true });
   const pageKey = String(body.pageKey || '').trim().toLowerCase();
   const request = sanitizeSingleLine_(body.request || '', 500);
+  const scopePart = sanitizeSingleLine_(body.scopePart || '', 40).toLowerCase();
   if (VALID_PAGES.indexOf(pageKey) === -1) return errOut_('VALIDATION', 'Halaman tidak valid.');
   if (!request) return errOut_('VALIDATION', 'Isi permintaan perubahan wajib diisi.');
+  if (REVISION_SCOPE_PARTS_.indexOf(scopePart) === -1) return errOut_('VALIDATION', 'Pilih bagian yang perlu diubah.');
   const pre = findProjectByAccessToken_(sess.access_token);
   if (!pre || !pre.is_portal_active) return errOut_('PORTAL_DISABLED', 'Portal proyek tidak ditemukan atau sedang dinonaktifkan.');
   if (!validateClientPinVersion_(sess, pre)) return errOut_('AUTH_EXPIRED', 'PIN portal telah diperbarui. Silakan masuk ulang menggunakan PIN baru.', { authExpired: true });
@@ -12104,7 +12174,8 @@ function handleClientRequestChange_(body) {
       date: nowWib_().slice(0, 10),
       request: '[' + pageKey + '] ' + request,
       requester: sanitizeSingleLine_(project.client_name || 'Klien', 120),
-      decision: 'PENDING', reason: '', page_key: pageKey,
+      decision: 'PENDING', reason: '', page_key: pageKey, scope_part: scopePart,
+      revision_status: '', revision_opened_at: '', revision_done_at: '',
       recorded_by: 'Klien', recorded_at: nowWib_(), updated_by: '', updated_at: ''
     };
     log.unshift(entry);
@@ -12196,6 +12267,15 @@ function handleAdminUpdateDecisionLog_(body) {
     if (idx < 0) return errOut_('NOT_FOUND', 'Catatan keputusan tidak ditemukan.');
     log[idx].decision = decision;
     log[idx].reason = reason;
+    if (log[idx].recorded_by === 'Klien' && log[idx].page_key) {
+      if (decision === 'APPROVED' && log[idx].revision_status !== 'DONE') {
+        log[idx].revision_status = 'OPEN';
+        log[idx].revision_opened_at = nowWib_();
+      } else if (decision === 'REJECTED') {
+        log[idx].revision_status = '';
+        log[idx].revision_opened_at = '';
+      }
+    }
     log[idx].updated_by = sanitizeSingleLine_(body.actor || 'Sigit', 80) || 'Sigit';
     log[idx].updated_at = nowWib_();
     cfg.decision_log = log;
