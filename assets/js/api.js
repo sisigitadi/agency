@@ -49,7 +49,7 @@
     clientSyncVersion: '',
     isDeveloperMode: false,
     isPreviewingClient: false,
-    activeDevTab: 'dev-leads',
+    activeDevTab: 'dev-kerja',
     selectedInvoiceNo: '',
     currentInspectSubId: '',
     currentInspectProjectId: '',

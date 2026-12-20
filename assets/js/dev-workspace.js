@@ -880,7 +880,7 @@
       global.AgencyHubApp.refreshDevPwaInstallUi();
     }
     U.setSyncBadge(Api.HubState.isLiveApi ? 'sync.connected' : 'sync.local', Api.HubState.isLiveApi ? 'sync-live' : 'sync-local');
-    switchDevTab(Api.HubState.activeDevTab || 'dev-leads');
+    switchDevTab(Api.HubState.activeDevTab || 'dev-kerja');
     startDevAutoSync();
   }
 
@@ -985,6 +985,14 @@
     startDevAutoSync();
   }
 
+  function setOldDevTabsVisible(visible) {
+    document.querySelectorAll('[data-dev-tab]').forEach(btn => {
+      if (btn.getAttribute('data-dev-tab') !== 'dev-kerja') btn.classList.toggle('hidden', !visible);
+    });
+    const mobileSel = document.getElementById('dev-mobile-nav-select');
+    if (mobileSel) Array.from(mobileSel.options).forEach(opt => { if (opt.value !== 'dev-kerja') opt.hidden = !visible; });
+  }
+
   function switchDevTab(tabKey) {
     Api.HubState.activeDevTab = tabKey;
     if (tabKey !== 'dev-kerja') kerjaLastOldTab = tabKey;
@@ -1002,6 +1010,7 @@
     document.querySelectorAll('.dev-tab-panel').forEach(panel => {
       panel.classList.toggle('hidden', panel.id !== 'dev-panel-' + tabKey.replace('dev-', ''));
     });
+    setOldDevTabsVisible(kerjaPanicActive);
     if (tabKey === 'dev-kerja') renderDevKerja();
   }
 
