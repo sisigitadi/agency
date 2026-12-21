@@ -1146,7 +1146,8 @@
     }
 
     const bastWrap = document.getElementById('bast-checklist-wrap');
-    const bastItems = mapChkItems(chk.bast, 'bast');
+    const bastItems = mapChkItems(chk.bast, 'bast')
+      .concat(U.addonChecklistItems((data.project_config || {}).addon_offer, isEn()));
     if (bastItems.length) {
       bastWrap.innerHTML = bastItems.map((item, idx) =>
         '<label class="check-label" for="bast-chk-' + idx + '">' +
@@ -1393,6 +1394,66 @@
     renderProposalPlainTerms(com || {});
   }
 
+  // Paket panduan gratis + pilihan add-on berbayar (r190). Pilihan
+  // hanya bisa diubah sebelum kesepakatan harga; sesudahnya tampil
+  // sebagai catatan tercatat. Total = harga paket dasar + add-on.
+  function renderClientAddonChoices(data, com, isAgreed) {
+    const agreeCard = document.getElementById('client-price-agreement-card');
+    if (!agreeCard) return;
+    let wrap = document.getElementById('client-addon-choices');
+    const offer = U.normalizeAddonOffer((data && data.project_config || {}).addon_offer);
+    const offered = U.addonCatalog().filter(def => offer.items[def.key].offered && offer.items[def.key].price > 0);
+    if (!offer.configured || (!offer.guide_included && !offered.length)) {
+      if (wrap) wrap.remove();
+      return;
+    }
+    if (!wrap) {
+      wrap = document.createElement('div');
+      wrap.id = 'client-addon-choices';
+      wrap.style.cssText = 'margin:0 0 14px; padding:12px 14px; border:1px solid var(--border,#ddd); border-radius:10px;';
+      const bar = document.getElementById('client-agree-action-bar');
+      if (bar && bar.parentNode === agreeCard) agreeCard.insertBefore(wrap, bar);
+      else agreeCard.appendChild(wrap);
+    }
+    const en = isEn();
+    const base = U.parseIdrNumber(com.base_package_price) || U.parseIdrNumber(com.package_price);
+    const rows = [];
+    if (offer.guide_included) rows.push(
+      '<div style="display:flex;justify-content:space-between;gap:10px;padding:6px 0;">' +
+      '<span><strong>' + U.escapeHtml(en ? 'Basic staff guide' : 'Panduan dasar staff') + '</strong> — ' +
+      U.escapeHtml(en ? 'infographic + per-role handbook, included at handover' : 'infografis + handbook per peran, termasuk saat serah terima') +
+      '</span><span class="badge badge-ok">' + U.escapeHtml(en ? 'Free' : 'Gratis') + '</span></div>');
+    offered.forEach(def => {
+      const checked = offer.selected.includes(def.key) ? ' checked' : '';
+      const dis = (isAgreed || isPreviewMode()) ? ' disabled' : '';
+      rows.push(
+        '<label style="display:flex;justify-content:space-between;gap:10px;padding:8px 0;cursor:pointer;">' +
+        '<span style="display:flex;gap:8px;align-items:flex-start;">' +
+        '<input type="checkbox" class="client-addon-check" value="' + def.key + '"' + checked + dis + ' style="margin-top:3px;">' +
+        '<span><strong>' + U.escapeHtml(en ? def.label_en : def.label_id) + '</strong><br>' +
+        '<span class="hint">' + U.escapeHtml(en ? def.desc_en : def.desc_id) + '</span></span></span>' +
+        '<strong>' + U.escapeHtml(U.formatIdr(offer.items[def.key].price)) + '</strong></label>');
+    });
+    wrap.innerHTML =
+      '<strong style="font-size:13.5px;">' + U.escapeHtml(en ? 'Guide package & optional add-ons' : 'Paket panduan & pilihan tambahan') + '</strong>' +
+      rows.join('') +
+      '<div style="display:flex;justify-content:space-between;gap:10px;border-top:1px solid var(--border,#ddd);padding-top:8px;margin-top:4px;">' +
+      '<span>' + U.escapeHtml(en ? 'Total with your choices' : 'Total dengan pilihan Anda') + '</span>' +
+      '<strong id="client-addon-total"></strong></div>' +
+      (isAgreed && offer.selected_at
+        ? '<p class="hint" style="margin:6px 0 0;">' + U.escapeHtml((en ? 'Recorded choice: ' : 'Pilihan tercatat: ') + offer.selected_at) + '</p>' : '');
+    const upd = () => {
+      let total = base;
+      wrap.querySelectorAll('.client-addon-check:checked').forEach(cb => {
+        total += offer.items[cb.value] ? offer.items[cb.value].price : 0;
+      });
+      const el = document.getElementById('client-addon-total');
+      if (el) el.textContent = U.formatIdr(total);
+    };
+    wrap.querySelectorAll('.client-addon-check').forEach(cb => cb.addEventListener('change', upd));
+    upd();
+  }
+
   function renderClientInvoices(data) {
     const listCard = document.getElementById('client-invoice-list-card');
     const agreeCard = document.getElementById('client-price-agreement-card');
@@ -1474,6 +1535,7 @@
       }
     }
 
+    renderClientAddonChoices(data, com, isAgreed);
     // Hide redundant agreement card once agreed so billing starts clean with summary + invoices
     if (agreeCard) agreeCard.classList.toggle('hidden', isAgreed);
     if (listCard) listCard.classList.toggle('hidden', !isAgreed);
@@ -5351,9 +5413,12 @@
         await U.withButtonLock(agreeBtn, isEn() ? 'Saving...' : 'Menyimpan...', async () => {
           try {
             const d = Api.HubState.portalData || {};
+            const addonSelected = Array.from(document.querySelectorAll('.client-addon-check:checked'))
+              .map(cb => cb.value);
             const res = await Api.apiCall('confirmClientPriceAgreement', {
               clientToken: Api.getClientToken(Api.HubState.accessToken),
-              clientName: d.client_name || ''
+              clientName: d.client_name || '',
+              addon_selected: addonSelected
             }, 'POST');
             if (!res || !res.ok) {
               if (res && res.authExpired) {
@@ -5367,6 +5432,9 @@
             }
             if (Api.HubState.portalData) {
               Api.HubState.portalData.commercial = res.commercial || Object.assign({}, Api.HubState.portalData.commercial || {}, { price_agreed: true });
+              if (res.addon_offer && Api.HubState.portalData.project_config) {
+                Api.HubState.portalData.project_config.addon_offer = res.addon_offer;
+              }
             }
             if (res.sync_version) Api.HubState.clientSyncVersion = res.sync_version;
             if (Api.HubState.accessToken && !isPreviewMode()) {

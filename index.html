@@ -122,7 +122,7 @@
   <link
     href="https://fonts.googleapis.com/css2?family=Jost:wght@400;500;600;700&family=Source+Serif+4:opsz,wght@8..60,400;8..60,600&family=IBM+Plex+Mono:wght@400;500&family=Caveat:wght@500;600&display=swap"
     rel="stylesheet">
-  <link rel="stylesheet" href="assets/styles.css?v=20261220r189">
+  <link rel="stylesheet" href="assets/styles.css?v=20261222r190">
   <link rel="stylesheet" href="assets/demo-guide.css?v=20261218r147">
 </head>
 
@@ -2058,6 +2058,18 @@
                 Pembayaran &amp; Perubahan Ruang Lingkup</label><textarea id="adm-payment-terms" rows="4"></textarea>
             </div>
           </div>
+          <div id="adm-addon-offer" style="margin-top:14px;">
+            <strong style="font-size:13.5px;">Paket Panduan &amp; Add-on Berbayar</strong>
+            <p class="hint" style="margin:4px 0 10px;">Panduan dasar staff gratis sebagai bukti kerja &amp; pelengkap klien, tercatat di serah terima. Add-on yang kamu centang tampil sebagai pilihan berbayar di portal klien; pilihan klien tercatat dan masuk total proposal/invoice. Tidak dicentang = tidak ditawarkan, tidak jadi utang tahap.</p>
+            <label class="check-label" for="adm-addon-guide"><input type="checkbox" id="adm-addon-guide"><span>Panduan dasar staff gratis termasuk (infografis + handbook per peran)</span></label>
+            <div class="grid-2" style="margin-top:10px;">
+              <div class="field"><label class="check-label" for="adm-addon-offer-workshop_online"><input type="checkbox" id="adm-addon-offer-workshop_online"><span>Tawarkan Workshop Online</span></label><input type="number" id="adm-addon-price-p-workshop_online" min="0" step="1000" placeholder="Harga Rp"></div>
+              <div class="field"><label class="check-label" for="adm-addon-offer-workshop_offline"><input type="checkbox" id="adm-addon-offer-workshop_offline"><span>Tawarkan Workshop Offline</span></label><input type="number" id="adm-addon-price-p-workshop_offline" min="0" step="1000" placeholder="Harga Rp"></div>
+              <div class="field"><label class="check-label" for="adm-addon-offer-assistance"><input type="checkbox" id="adm-addon-offer-assistance"><span>Tawarkan Pendampingan Pasca Go-Live</span></label><input type="number" id="adm-addon-price-p-assistance" min="0" step="1000" placeholder="Harga Rp"></div>
+              <div class="field"><label class="check-label" for="adm-addon-offer-video_tutorials"><input type="checkbox" id="adm-addon-offer-video_tutorials"><span>Tawarkan Video Tutorial per Peran</span></label><input type="number" id="adm-addon-price-p-video_tutorials" min="0" step="1000" placeholder="Harga Rp"></div>
+            </div>
+            <p class="hint" id="adm-addon-selected-note" style="margin:6px 0 0;"></p>
+          </div>
         </div>
 
         <section class="card" id="adm-scope-details">
@@ -2723,6 +2735,15 @@
             <div class="field"><label for="adm-magic-link-days" data-i18n="dev.num_magic_link">Masa Berlaku Magic Link WhatsApp (hari)</label><input type="number" id="adm-magic-link-days" min="1" max="30" step="1" value="2"></div>
           </div>
 
+          <h2 class="font-display" style="font-size:15px; margin:0 0 10px;">Harga Bawaan Add-on Panduan &amp; Workshop</h2>
+          <p class="hint" style="margin:0 0 10px;">Panduan dasar staff (infografis + handbook per peran) gratis termasuk serah terima. Harga di bawah hanya bawaan tawaran add-on berbayar; bisa ditimpa per proyek di form proposal. Kosong/0 = belum ditawarkan berbayar.</p>
+          <div class="grid-3" style="margin-bottom:16px;">
+            <div class="field"><label for="adm-addon-price-workshop_online">Workshop Online (Rp)</label><input type="number" id="adm-addon-price-workshop_online" min="0" step="1000" value="0"></div>
+            <div class="field"><label for="adm-addon-price-workshop_offline">Workshop Offline (Rp)</label><input type="number" id="adm-addon-price-workshop_offline" min="0" step="1000" value="0"></div>
+            <div class="field"><label for="adm-addon-price-assistance">Pendampingan Pasca Go-Live (Rp)</label><input type="number" id="adm-addon-price-assistance" min="0" step="1000" value="0"></div>
+            <div class="field"><label for="adm-addon-price-video_tutorials">Video Tutorial per Peran (Rp)</label><input type="number" id="adm-addon-price-video_tutorials" min="0" step="1000" value="0"></div>
+          </div>
+
           <details id="adm-wa-templates-details" class="details-card ms-collapsible-box" style="margin-bottom:16px;">
             <summary><span data-i18n="wa.tpl_title">Template Pesan WhatsApp</span></summary>
             <div class="details-card-body">
@@ -3214,7 +3235,7 @@
        memuat urutan modul yang sama seperti sebelumnya; async=false menjaga
        urutan eksekusi, dan app.js siap bila DOMContentLoaded sudah lewat. -->
   <script id="agency-script-loader">
-    window.__AGENCY_ASSET_VERSION__ = '20261220r189';
+    window.__AGENCY_ASSET_VERSION__ = '20261222r190';
     (function () {
       var files = ['assets/js/config.js', 'assets/js/currency.js', 'assets/js/i18n.js',
            'assets/js/qrcode.js', 'assets/js/ui-utils.js', 'assets/js/api.js',

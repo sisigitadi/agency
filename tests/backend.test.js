@@ -4059,7 +4059,7 @@ test('95. QA-06 Stage 0 attachment cache prevents cross-caller file hijacking on
   // invite session + PINV2 storage. Brief forwarding asserted above stays.
   const sha = (x) => crypto.createHash('sha256').update(String(x), 'utf8').digest('hex');
   assert(backendGs.includes('const DEFAULT_CLIENT_SESSION_MAX_HOURS = 12'), 'session hours default 12, editable in settings');
-  assert(backendGs.includes("const BACKEND_REVISION = '2026-12-20-r140'"));
+  assert(backendGs.includes("const BACKEND_REVISION = '2026-12-22-r141'"));
   const devWsSrc = fs.readFileSync(path.join(ROOT, 'assets/js/dev-workspace.js'), 'utf8');
   const clientPortalSrc = fs.readFileSync(path.join(ROOT, 'assets/js/client-portal.js'), 'utf8');
   assert(devWsSrc.includes('Serahkan Semua Dokumen') || devWsSrc.includes('dev.handover_btn'), 'handover dev button wired');
@@ -5344,7 +5344,7 @@ test('95. QA-06 Stage 0 attachment cache prevents cross-caller file hijacking on
             mkKDoc('summary', 1), mkKDoc('onesheet', 1),
             mkKDoc('uat', 1, { send_prepared_at: '2026-12-20 10:00:00' })
           ],
-          warranty_end_date: '2027-01-20',
+          warranty_end_date: '2028-01-20',
           document_handover: { status: 'received', sharing: 'link_view',
             folder_url: 'https://drive.google.com/drive/folders/final',
             documents: [
@@ -5430,7 +5430,7 @@ test('95. QA-06 Stage 0 attachment cache prevents cross-caller file hijacking on
     assert(idxKerja.includes('id="btn-return-kerja"'), 'tombol kembali dari panik ada');
     assert(idxKerja.includes('data-dev-tab="dev-leads"') && idxKerja.includes('data-dev-tab="dev-settings"'),
       'tab lama tidak dihapus');
-    assert(idxKerja.includes('20261220r189'), 'aset r176');
+    assert(idxKerja.includes('20261222r190'), 'aset r176');
     const clientLangSrc = fs.readFileSync(path.join(ROOT, 'assets/js/client-portal.js'), 'utf8');
     assert(clientLangSrc.includes('Sedang kami kerjakan') && clientLangSrc.includes('Our team is on it'), 'status klien POV tim');
     assert(!clientLangSrc.includes('Menunggu Sigit') && !clientLangSrc.includes('Waiting on Sigit'), 'tanpa nama pribadi di status klien');
@@ -6413,7 +6413,7 @@ test('95. QA-06 Stage 0 attachment cache prevents cross-caller file hijacking on
 
     // Statis UI fase 3.
     const idx3 = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
-    assert(idx3.includes('20261220r189'), 'aset r176');
+    assert(idx3.includes('20261222r190'), 'aset r176');
     const dev3 = fs.readFileSync(path.join(ROOT, 'assets/js/dev-workspace.js'), 'utf8');
     ['btn-kerja-stage-advance', 'btn-kerja-stage-override', 'btn-kerja-stage-back',
      'kerja-override-reason', 'kerja-domain-end', 'kerja-hosting-end',
@@ -7130,7 +7130,7 @@ test('95. QA-06 Stage 0 attachment cache prevents cross-caller file hijacking on
     const html5 = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
     ['page-dokumen', 'page-bantuan', 'portal-home-wrap',
      'portal-holiday-banner', 'adm-new-project-language', 'conv-lead-language',
-     '20261220r189'].forEach(needle =>
+     '20261222r190'].forEach(needle =>
       assert(html5.includes(needle), 'html phase5: ' + needle));
     const dev5b = fs.readFileSync(path.join(ROOT, 'assets/js/dev-workspace.js'), 'utf8');
     ['kerjaPhase5SectionHtml', 'adminSetHolidayMode', 'adminSetProjectLanguage',
@@ -7219,9 +7219,9 @@ test('95. QA-06 Stage 0 attachment cache prevents cross-caller file hijacking on
         'kerja id defined once: ' + id);
     });
     // Versi aset r176 + CSS pratinjau/blok kirim.
-    assert(html6.includes('20261220r189') && !html6.includes('20261220r175'),
+    assert(html6.includes('20261222r190') && !html6.includes('20261220r175'),
       'index r176');
-    assert(sw6.includes('20261220r189') && !sw6.includes('20261220r175'), 'sw r176');
+    assert(sw6.includes('20261222r190') && !sw6.includes('20261220r175'), 'sw r176');
     assert(css6.includes('.kerja-send-block') &&
       css6.includes('#confirm-modal-desc { white-space: pre-wrap'),
       'send css + preview pre-wrap');
@@ -7233,7 +7233,7 @@ test('95. QA-06 Stage 0 attachment cache prevents cross-caller file hijacking on
     // Notifikasi developer email + popup/badge (r176/r133, keputusan
     // Sigit 18:50 WIB): tanpa WA otomatis, email hanya ke developer.
     const backend6 = fs.readFileSync(path.join(ROOT, 'backend/agency-hub-backend.gs'), 'utf8');
-    assert(backend6.includes("BACKEND_REVISION = '2026-12-20-r140'"), 'backend r135');
+    assert(backend6.includes("BACKEND_REVISION = '2026-12-22-r141'"), 'backend r135');
     ['sendDeveloperNotificationEmail_', 'sendDeveloperSummaryEmail_',
      'sendDeveloperMorningSummaryEmail', 'sendDeveloperEveningSummaryEmail',
      'installDeveloperNotificationTriggers', 'developer_email_and_in_app',
@@ -7316,7 +7316,7 @@ test('95. QA-06 Stage 0 attachment cache prevents cross-caller file hijacking on
      "canvas.style.pointerEvents = (readOnly && !(openRev && openRev.scope_part === 'signature')) ? 'none' : 'auto'",
      "sec.setAttribute('data-readonly'"].forEach(needle =>
       assert(portal180.includes(needle), 'read-only terpadu: ' + needle));
-    assert(html180.includes('20261220r189'), 'aset r180');
+    assert(html180.includes('20261222r190'), 'aset r180');
     const css180 = fs.readFileSync(path.join(ROOT, 'assets/styles.css'), 'utf8');
     assert(css180.includes('.portal-page[data-readonly="1"] .sig-canvas'), 'kanvas redup saat hanya-baca');
     // Backend: selesai vs dibuka-revisi.
@@ -7363,7 +7363,7 @@ test('95. QA-06 Stage 0 attachment cache prevents cross-caller file hijacking on
     assert(gsCode.includes('handleClientCancelChangeRequest_') &&
       gsCode.includes("e.recorded_by === 'Klien' && e.decision === 'PENDING'"),
       'urungkan hanya permintaan sendiri yang menunggu');
-    assert(html181.includes('20261220r189'), 'aset r181');
+    assert(html181.includes('20261222r190'), 'aset r181');
     passed += 1;
   }
 
@@ -7483,7 +7483,35 @@ test('95. QA-06 Stage 0 attachment cache prevents cross-caller file hijacking on
     assert(css185.includes('@bottom-center { content: none; }'),
       'nomor halaman tidak dobel di cetak modal');
     const idx185 = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
-    assert(idx185.includes('20261220r189'), 'aset r185');
+    assert(idx185.includes('20261222r190'), 'aset r185');
+    passed += 1;
+  }
+
+
+  // r190: paket panduan gratis + add-on berbayar pilihan klien.
+  {
+    const cfg190 = fs.readFileSync(path.join(ROOT, 'assets', 'js', 'config.js'), 'utf8');
+    const ui190 = fs.readFileSync(path.join(ROOT, 'assets', 'js', 'ui-utils.js'), 'utf8');
+    const dev190 = fs.readFileSync(path.join(ROOT, 'assets', 'js', 'dev-workspace.js'), 'utf8');
+    const cli190 = fs.readFileSync(path.join(ROOT, 'assets', 'js', 'client-portal.js'), 'utf8');
+    const idx190 = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+    const be190 = fs.readFileSync(path.join(ROOT, 'backend', 'agency-hub-backend.gs'), 'utf8');
+    ['workshop_online', 'workshop_offline', 'assistance', 'video_tutorials'].forEach(k => {
+      assert(cfg190.includes(k) && be190.includes(k) && idx190.includes('adm-addon-price-' + k),
+        'katalog+pengaturan add-on ' + k);
+    });
+    assert(idx190.includes('adm-addon-guide') && idx190.includes('Panduan dasar staff gratis'),
+      'form developer panduan gratis');
+    assert(dev190.includes('kerjaAddonSectionHtml') && dev190.includes('adminRegisterAttachment'),
+      'panel Panduan & Add-on tab Kerja');
+    assert(cli190.includes('renderClientAddonChoices') && cli190.includes('addon_selected'),
+      'pilihan add-on portal klien');
+    assert(ui190.includes('guide_attachment_missing') && ui190.includes('addonChecklistItems'),
+      'antrean lampiran panduan + checklist menyesuaikan');
+    assert(be190.includes('guide_infographic') && be190.includes('handleAdminRegisterAttachment_'),
+      'lampiran resmi non-QR backend');
+    assert(be190.includes('ADDON_PRICE_WORKSHOP_ONLINE') && !cfg190.includes('workshop_online: 1'),
+      'harga add-on dari pengaturan, tidak ditanam');
     passed += 1;
   }
 

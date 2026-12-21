@@ -5,7 +5,7 @@
  */
 
 const BACKEND_VERSION = '2.0.0';
-const BACKEND_REVISION = '2026-12-20-r140';
+const BACKEND_REVISION = '2026-12-22-r141';
 // Angka yang tampil ke klien (SLA, masa berlaku proposal, sesi portal,
 // ambang stale) TIDAK paten di kode: nilainya diatur pengembang di
 // Workspace Pengembang -> Pengaturan, tersimpan di sheet Settings, dan
@@ -4497,11 +4497,12 @@ function normalizeSharedDeliverables_(raw) {
 }
 
 
-const GENERATED_DOC_KINDS = ['proposal', 'invoice', 'kwitansi', 'sla', 'bast', 'summary', 'onesheet', 'uat'];
+const GENERATED_DOC_KINDS = ['proposal', 'invoice', 'kwitansi', 'sla', 'bast', 'summary', 'onesheet', 'uat', 'guide_infographic', 'guide_handbook'];
 const GENERATED_DOC_FOLDERS = {
   proposal: '01_Brief_&_Proposal', sla: '01_Brief_&_Proposal',
   invoice: '03_Invoices_&_Payments', kwitansi: '03_Invoices_&_Payments',
-  bast: '05_Deliverables_BAST', summary: '05_Deliverables_BAST', onesheet: '05_Deliverables_BAST', uat: '05_Deliverables_BAST'
+  bast: '05_Deliverables_BAST', summary: '05_Deliverables_BAST', onesheet: '05_Deliverables_BAST', uat: '05_Deliverables_BAST',
+  guide_infographic: '05_Deliverables_BAST', guide_handbook: '05_Deliverables_BAST'
 };
 function normalizeDocumentSnapshot_(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
@@ -4645,6 +4646,49 @@ function normalizeDocumentHandover_(raw) {
    project_config, tidak pernah dikirim ke portal klien (disaring di
    buildPortalPayload_) dan hanya diubah lewat aksi khusus di bawah,
    supaya simpan proyek biasa tidak menimpanya. --- */
+/* --- Paket panduan & add-on berbayar (r190, keputusan 22 Des 2026) ---
+   Panduan dasar staff gratis termasuk serah terima; workshop online/
+   offline, pendampingan, video tutorial pilihan berbayar klien.
+   Harga dari Pengaturan developer (ADDON_PRICE_*) / timpaan per
+   proyek, tidak pernah ditanam. Proyek lama tanpa addon_offer =
+   tidak ditawarkan, tidak ada utang tahap baru. */
+const ADDON_KEYS_ = ['workshop_online', 'workshop_offline', 'assistance', 'video_tutorials'];
+const ADDON_SETTING_KEYS_ = {
+  workshop_online: 'ADDON_PRICE_WORKSHOP_ONLINE',
+  workshop_offline: 'ADDON_PRICE_WORKSHOP_OFFLINE',
+  assistance: 'ADDON_PRICE_ASSISTANCE',
+  video_tutorials: 'ADDON_PRICE_VIDEO_TUTORIALS'
+};
+const ADDON_LABELS_ID_ = {
+  workshop_online: 'Workshop Online untuk Staff',
+  workshop_offline: 'Workshop Offline di Tempat Klien',
+  assistance: 'Pendampingan Pasca Go-Live',
+  video_tutorials: 'Video Tutorial per Peran'
+};
+function normalizeAddonOffer_(raw, settings) {
+  const src = (raw && typeof raw === 'object' && !Array.isArray(raw)) ? raw : {};
+  const items = {};
+  ADDON_KEYS_.forEach(function (k) {
+    const it = (src.items && src.items[k]) || {};
+    const price = Math.max(0, Math.round(asNumber_(it.price,
+      asNumber_(settings && settings[ADDON_SETTING_KEYS_[k]], 0))));
+    items[k] = { offered: it.offered === true, price: price };
+  });
+  const selected = (Array.isArray(src.selected) ? src.selected : [])
+    .map(function (k) { return asString_(k).trim(); })
+    .filter(function (k, i, arr) { return items[k] && items[k].offered && arr.indexOf(k) === i; });
+  return {
+    configured: src.configured === true,
+    guide_included: src.guide_included === true,
+    items: items, selected: selected,
+    selected_at: sanitizeSingleLine_(src.selected_at || '', 40),
+    selected_by: sanitizeSingleLine_(src.selected_by || '', 120)
+  };
+}
+function formatIdr_(n) {
+  return 'Rp ' + String(Math.max(0, Math.round(Number(n) || 0)))
+    .replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+}
 function normalizeDecisionLog_(raw) {
   if (!Array.isArray(raw)) return [];
   return raw.slice(0, 100).map(function (d) {
@@ -4701,6 +4745,7 @@ function normalizeProjectConfig_(rawJson, fallbackBlueprint) {
       generated_documents: [],
       document_handover: null,
       decision_log: [],
+      addon_offer: normalizeAddonOffer_(null, null),
       dev_view_events: [],
       stage_template: fallback.stage_template || null,
       gate_overrides: [], stage_history: [],
@@ -4810,6 +4855,7 @@ function normalizeProjectConfig_(rawJson, fallbackBlueprint) {
     generated_documents: normalizeGeneratedDocuments_(parsed.generated_documents),
     document_handover: normalizeDocumentHandover_(parsed.document_handover),
     decision_log: normalizeDecisionLog_(parsed.decision_log),
+    addon_offer: normalizeAddonOffer_(parsed.addon_offer, null),
     dev_view_events: normalizeDevViewEvents_(parsed.dev_view_events),
     stage_template: normalizeStageTemplate_(parsed.stage_template),
     gate_overrides: normalizeGateOverrides_(parsed.gate_overrides),
@@ -4873,6 +4919,10 @@ function initializePortalSpreadsheet_(ss) {
     ['CLIENT_SESSION_MAX_HOURS', String(DEFAULT_CLIENT_SESSION_MAX_HOURS), 'Masa sesi portal klien setelah PIN benar (jam, maks 72)'],
     ['STALE_THRESHOLD_BUSINESS_DAYS', String(DEFAULT_STALE_THRESHOLD_BUSINESS_DAYS), 'Ambang antrean stale pengembang (hari kerja menunggu tindakan)'],
     ['MAGIC_LINK_VALIDITY_DAYS', String(DEFAULT_MAGIC_LINK_VALIDITY_DAYS), 'Masa berlaku magic link WhatsApp portal klien (hari, maks 30)'],
+    ['ADDON_PRICE_WORKSHOP_ONLINE', '0', 'Harga bawaan add-on Workshop Online (Rp, 0 = belum ditawarkan)'],
+    ['ADDON_PRICE_WORKSHOP_OFFLINE', '0', 'Harga bawaan add-on Workshop Offline (Rp, 0 = belum ditawarkan)'],
+    ['ADDON_PRICE_ASSISTANCE', '0', 'Harga bawaan add-on Pendampingan Pasca Go-Live (Rp, 0 = belum ditawarkan)'],
+    ['ADDON_PRICE_VIDEO_TUTORIALS', '0', 'Harga bawaan add-on Video Tutorial per Peran (Rp, 0 = belum ditawarkan)'],
     ['DEVELOPER_BANK_JSON', JSON.stringify(defaultDeveloperBank_()), 'Rekening bank tujuan & QRIS default untuk Invoice Builder'],
     ['WA_TEMPLATES_JSON', JSON.stringify(DEFAULT_WA_TEMPLATES), 'Template pesan WhatsApp ID/EN (diatur di Workspace Pengembang > Pengaturan)'],
     ['WA_GREETING_NAME_ID', DEFAULT_WA_GREETING_NAME_ID, 'Nama sapaan WhatsApp bila nama klien kosong (Bahasa Indonesia)'],
@@ -8738,6 +8788,58 @@ function handleConfirmClientPriceAgreement_(body) {
     }
 
     const now = nowWib_();
+    // Pilihan add-on berbayar klien (r190): hanya yang ditawarkan
+    // developer + berharga > 0 yang sah; total proposal/invoice =
+    // harga paket dasar + add-on terpilih. Sekali tercatat, pilihan
+    // tidak berubah diam-diam lewat persetujuan ulang.
+    const cfgAddon = normalizeAddonOffer_(
+      (project.project_config || {}).addon_offer, settings);
+    let addonOfferOut = cfgAddon;
+    if (cfgAddon.configured && !cfgAddon.selected_at && Array.isArray(body.addon_selected)) {
+      const wanted = body.addon_selected.map(function (k) { return asString_(k).trim(); });
+      const invalid = wanted.filter(function (k) {
+        return !(cfgAddon.items[k] && cfgAddon.items[k].offered && cfgAddon.items[k].price > 0);
+      });
+      if (invalid.length) {
+        return errOut_('VALIDATION', 'Pilihan tambahan tidak tersedia: ' + invalid.join(', '));
+      }
+      const selected = wanted.filter(function (k, i) { return wanted.indexOf(k) === i; });
+      const addonTotal = selected.reduce(function (sum, k) { return sum + cfgAddon.items[k].price; }, 0);
+      const baseDigits = String(resolvedCom.base_package_price || '').replace(/[^\d]/g, '');
+      const basePrice = baseDigits ? Number(baseDigits) : numericPrice;
+      resolvedCom.base_package_price = formatIdr_(basePrice);
+      resolvedCom.addon_total = addonTotal;
+      resolvedCom.package_price = formatIdr_(basePrice + addonTotal);
+      cfgAddon.selected = selected;
+      cfgAddon.selected_at = now;
+      cfgAddon.selected_by = clientNameOverride || project.client_name || 'Klien';
+      addonOfferOut = cfgAddon;
+      const ssCfg = getPortalSpreadsheet_();
+      const projSheetCfg = ensureSheet_(ssCfg, PORTAL_SHEETS.PROJECTS, HEADERS_PROJECTS);
+      const pColCfg = getHeaderColMap_(projSheetCfg, HEADERS_PROJECTS);
+      const nextCfg = Object.assign({}, project.project_config || {}, { addon_offer: cfgAddon });
+      nextCfg.decision_log = normalizeDecisionLog_(nextCfg.decision_log);
+      nextCfg.decision_log.unshift({
+        id: 'DEC-' + Date.now().toString(36).toUpperCase(),
+        date: now.slice(0, 10),
+        request: 'Pilihan paket panduan & add-on: panduan dasar ' +
+          (cfgAddon.guide_included ? 'gratis termasuk' : 'tidak termasuk') +
+          (selected.length
+            ? '; add-on dipilih: ' + selected.map(function (k) {
+                return ADDON_LABELS_ID_[k] + ' (' + formatIdr_(cfgAddon.items[k].price) + ')';
+              }).join(', ')
+            : '; tanpa add-on berbayar'),
+        requester: cfgAddon.selected_by,
+        decision: 'APPROVED',
+        reason: 'Dipilih klien saat menyetujui kesepakatan harga; total ' + resolvedCom.package_price + '.',
+        page_key: 'proposal', recorded_by: 'Klien', recorded_at: now,
+        updated_by: '', updated_at: '', scope_part: '', revision_status: '',
+        revision_opened_at: '', revision_done_at: ''
+      });
+      projSheetCfg.getRange(project.rowIndex,
+        colIdx_(pColCfg, 'project_config_json', COL_AH_PROJECTS.PROJECT_CONFIG_JSON) + 1)
+        .setValue(JSON.stringify(nextCfg));
+    }
     resolvedCom.price_agreed = true;
     resolvedCom.price_agreed_at = now;
     resolvedCom.price_agreed_by = clientNameOverride || project.client_name || 'Klien';
@@ -8750,7 +8852,7 @@ function handleConfirmClientPriceAgreement_(body) {
     projSheet.getRange(project.rowIndex, colIdx_(pCol, 'updated_at', COL_AH_PROJECTS.UPDATED_AT) + 1).setValue(now);
     SpreadsheetApp.flush();
 
-    return { ok: true, project_id: project.project_id, commercial: resolvedCom, now: now };
+    return { ok: true, project_id: project.project_id, commercial: resolvedCom, addon_offer: addonOfferOut, now: now };
   });
 
   if (!writeRes.ok) return writeRes;
@@ -8773,6 +8875,7 @@ function handleConfirmClientPriceAgreement_(body) {
     backend_version: BACKEND_VERSION,
     sync_version: syncVer,
     commercial: writeRes.commercial,
+    addon_offer: writeRes.addon_offer || null,
     agreed_at: writeRes.now
   };
 }
@@ -9790,6 +9893,15 @@ function handleAdminSaveProject_(body) {
       projectConfig.generated_documents = normalizeGeneratedDocuments_(existing.project_config.generated_documents);
       projectConfig.document_handover = normalizeDocumentHandover_(existing.project_config.document_handover);
       projectConfig.decision_log = normalizeDecisionLog_(existing.project_config.decision_log);
+      // Pilihan add-on klien yang sudah tercatat tidak ditimpa simpan
+      // proyek biasa; tawaran/harga tetap bisa diatur developer.
+      const prevAddon = normalizeAddonOffer_(existing.project_config.addon_offer, currentSettings);
+      if (prevAddon.selected_at) {
+        projectConfig.addon_offer.selected = prevAddon.selected
+          .filter(function (k) { return projectConfig.addon_offer.items[k] && projectConfig.addon_offer.items[k].offered; });
+        projectConfig.addon_offer.selected_at = prevAddon.selected_at;
+        projectConfig.addon_offer.selected_by = prevAddon.selected_by;
+      }
       projectConfig.dev_view_events = normalizeDevViewEvents_(existing.project_config.dev_view_events);
       // Fase 3: snapshot templat + audit gerbang hanya berubah lewat
       // aksi khusus; simpan proyek biasa tidak menimpa/menghapusnya.
@@ -13634,6 +13746,73 @@ function syncHandoverAfterDocument_(project, meta) {
         ' Item folder final basi menunggu di Menunggu kamu.' };
   }
 }
+/* Lampiran resmi non-QR (panduan staff infografis/handbook, r190):
+   developer mendaftarkan file Drive yang sudah dibuat; metadata masuk
+   generated_documents supaya daftar portal = isi folder final, dan
+   sinkronisasi folder final berjalan seperti dokumen lain. */
+function handleAdminRegisterAttachment_(body) {
+  if (!verifyAdminToken_(body.adminToken)) {
+    return errOut_('AUTH_EXPIRED', 'Sesi pengembang telah berakhir. Silakan masuk ulang.', { authExpired: true });
+  }
+  const projectId = normalizeProjectId_(body.projectId || body.project_id || '');
+  const kind = asString_(body.kind || '').trim().toLowerCase();
+  if (['guide_infographic', 'guide_handbook'].indexOf(kind) < 0) {
+    return errOut_('VALIDATION', 'Jenis lampiran tidak dikenal.');
+  }
+  const url = sanitizeHttpUrl_(body.drive_url || body.driveUrl || '', false);
+  const idMatch = /\/d\/([A-Za-z0-9_-]{10,})/.exec(url) || /[?&]id=([A-Za-z0-9_-]{10,})/.exec(url);
+  if (!projectId || !idMatch) {
+    return errOut_('VALIDATION', 'Kode proyek dan tautan Drive lampiran wajib valid.');
+  }
+  const fileId = idMatch[1];
+  const title = sanitizeSingleLine_(body.title || (kind === 'guide_infographic'
+    ? 'Panduan Kerja Staff — Infografis' : 'Panduan Kerja Staff — Handbook'), 160);
+  const res = withScriptLock_(function () {
+    const project = findProjectRow_(projectId);
+    if (!project) return errOut_('NOT_FOUND', 'Proyek tidak ditemukan.');
+    let fileName = title + '.pdf';
+    try { fileName = DriveApp.getFileById(fileId).getName() || fileName; } catch (e) {
+      return errOut_('VALIDATION', 'File Drive lampiran tidak bisa dibuka dari akun studio.');
+    }
+    const cfg = Object.assign({}, project.project_config || {});
+    const docs = normalizeGeneratedDocuments_(cfg.generated_documents);
+    const prev = docs.filter(function (d) { return d.kind === kind; })
+      .sort(function (a, b) { return b.version - a.version; })[0] || null;
+    const now = nowWib_();
+    const meta = {
+      id: 'ATT-' + Date.now().toString(36).toUpperCase(), kind: kind, doc_no: '',
+      title: title, file_name: fileName, drive_file_id: fileId,
+      drive_url: 'https://drive.google.com/file/d/' + fileId + '/view',
+      folder_name: GENERATED_DOC_FOLDERS[kind],
+      version: prev ? prev.version + 1 : 1, sharing: 'link_view',
+      generated_at: now, generated_by: 'Sigit', invoice_no: '',
+      project_name: project.client_name || '', verify_hash: '',
+      status_label: 'FINAL', status_label_en: 'FINAL', revision_reason: '',
+      superseded_by: 0, superseded_at: '', source_hash: '',
+      auto_generated: false, send_prepared_at: '', pending_resend: false,
+      replaced_in_place_at: '', in_place_revisions: 0, has_stamp: null,
+      standard_version: 0, template_version: '', gate_override: null, snapshot: null
+    };
+    if (prev) { prev.superseded_by = meta.version; prev.superseded_at = now; }
+    docs.push(meta);
+    cfg.generated_documents = docs;
+    const ss = getPortalSpreadsheet_();
+    const sheet = ensureSheet_(ss, PORTAL_SHEETS.PROJECTS, HEADERS_PROJECTS);
+    const col = getHeaderColMap_(sheet, HEADERS_PROJECTS);
+    sheet.getRange(project.rowIndex,
+      colIdx_(col, 'project_config_json', COL_AH_PROJECTS.PROJECT_CONFIG_JSON) + 1)
+      .setValue(JSON.stringify(cfg));
+    sheet.getRange(project.rowIndex, colIdx_(col, 'updated_at', COL_AH_PROJECTS.UPDATED_AT) + 1)
+      .setValue(now);
+    SpreadsheetApp.flush();
+    project.project_config = cfg;
+    const sync = syncHandoverAfterDocument_(project, meta);
+    return { ok: true, project_id: projectId, document: meta,
+      generated_documents: docs, handover_sync: sync };
+  });
+  if (res && res.ok) bumpSyncVersion_(projectId);
+  return res;
+}
 function handleAdminGenerateDocumentPdf_(body) {
   if (!verifyAdminToken_(body.adminToken)) {
     return errOut_('AUTH_EXPIRED', 'Sesi pengembang telah berakhir. Silakan masuk ulang.', { authExpired: true });
@@ -14668,6 +14847,7 @@ function doPost(e) {
     if (action === 'adminRestoreMagicLink') return jsonOut_(handleAdminRestoreMagicLink_(body));
     if (action === 'verifyDocument') return jsonOut_(handleVerifyDocument_(body));
     if (action === 'adminGenerateDocumentPdf') return jsonOut_(handleAdminGenerateDocumentPdf_(body));
+    if (action === 'adminRegisterAttachment') return jsonOut_(handleAdminRegisterAttachment_(body));
     if (action === 'adminMarkDocumentSendPrepared') return jsonOut_(handleAdminMarkDocumentSendPrepared_(body));
     if (action === 'adminSetDocumentSharing') return jsonOut_(handleAdminSetDocumentSharing_(body));
     if (action === 'adminPrepareDocumentHandover') return jsonOut_(handleAdminPrepareDocumentHandover_(body));

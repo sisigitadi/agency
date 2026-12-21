@@ -2477,6 +2477,10 @@
       document.getElementById('adm-client-session-hours').value = clientNums.client_session_max_hours;
       document.getElementById('adm-stale-threshold').value = clientNums.stale_threshold_business_days;
       document.getElementById('adm-magic-link-days').value = clientNums.magic_link_validity_days;
+      U.addonCatalog().forEach(def => {
+        const el = document.getElementById('adm-addon-price-' + def.key);
+        if (el) el.value = Math.max(0, Math.round(Number(s[def.setting]) || 0));
+      });
       const aboutIdEl = document.getElementById('adm-document-about-id');
       if (aboutIdEl) aboutIdEl.value = s.DOCUMENT_ABOUT_ID || '';
       const aboutEnEl = document.getElementById('adm-document-about-en');
@@ -3762,6 +3766,87 @@
     });
   }
 
+  // Panel Panduan & Add-on tab Kerja (r190): status tawaran/pilihan
+  // klien + daftar lampiran panduan resmi (portal = folder final).
+  function kerjaAddonSectionHtml(proj) {
+    const en = isEn();
+    const cfg = proj.project_config || {};
+    const offer = U.normalizeAddonOffer(cfg.addon_offer,
+      (Api.HubState.adminOverview || {}).settings || {});
+    const docs = Array.isArray(cfg.generated_documents) ? cfg.generated_documents : [];
+    const latest = kind => docs.filter(d => d.kind === kind)
+      .sort((a, b) => (b.version || 0) - (a.version || 0))[0] || null;
+    const guideRow = (kind, labelId, labelEn) => {
+      const doc = latest(kind);
+      return '<div class="field"><label for="kerja-guide-' + kind + '">' +
+        U.escapeHtml(en ? labelEn : labelId) +
+        (doc ? ' <span class="badge badge-ok">v' + (doc.version || 1) + '</span>' : '') + '</label>' +
+        '<input type="url" id="kerja-guide-' + kind + '" placeholder="https://drive.google.com/file/d/.../view" value="' +
+        U.escapeHtml(doc ? doc.drive_url || '' : '') + '">' +
+        '<button type="button" class="btn btn-sm" data-kerja-guide-attach="' + kind + '" style="margin-top:6px;">' +
+        U.escapeHtml(en ? 'Register Attachment' : 'Daftarkan Lampiran') + '</button></div>';
+    };
+    let status;
+    if (!offer.configured) {
+      status = en
+        ? 'Not set up for this project yet — set it in the project proposal form. Older projects carry no new obligation.'
+        : 'Belum diatur untuk proyek ini — atur di form proposal proyek. Proyek lama tidak kena utang baru.';
+    } else {
+      const parts = [offer.guide_included
+        ? (en ? 'Basic staff guide: free, included' : 'Panduan dasar staff: gratis, termasuk')
+        : (en ? 'Basic staff guide: not included' : 'Panduan dasar staff: tidak termasuk')];
+      U.addonCatalog().forEach(def => {
+        if (!offer.items[def.key].offered) return;
+        parts.push((en ? def.label_en : def.label_id) + ' ' + U.formatIdr(offer.items[def.key].price) +
+          (offer.selected.includes(def.key)
+            ? (en ? ' — chosen by client' : ' — dipilih klien')
+            : (offer.selected_at ? (en ? ' — not chosen' : ' — tidak dipilih')
+                                 : (en ? ' — awaiting client choice' : ' — menunggu pilihan klien'))));
+      });
+      status = parts.join(' · ') + (offer.selected_at
+        ? ((en ? ' · Recorded ' : ' · Tercatat ') + offer.selected_at) : '');
+    }
+    return '<section class="kerja-section" id="kerja-addon" aria-label="Panduan dan Add-on">' +
+      '<h2 class="kerja-h2">' + U.escapeHtml(en ? 'Guide & Add-ons' : 'Panduan & Add-on') + '</h2>' +
+      '<p class="hint" style="margin:0 0 10px;">' + U.escapeHtml(status) + '</p>' +
+      (offer.configured && offer.guide_included
+        ? '<div class="grid-2">' +
+          guideRow('guide_infographic', 'Lampiran Infografis Panduan Staff (tautan Drive)', 'Staff Guide Infographic Attachment (Drive link)') +
+          guideRow('guide_handbook', 'Lampiran Handbook Panduan Staff (tautan Drive)', 'Staff Guide Handbook Attachment (Drive link)') +
+          '</div>' +
+          '<p class="hint kerja-muted">' + U.escapeHtml(en
+            ? 'Registered attachments appear in the client portal document list and sync into the final folder, so both lists always match.'
+            : 'Lampiran terdaftar tampil di daftar dokumen portal klien dan tersinkron ke folder final, jadi kedua daftar selalu sama.') + '</p>'
+        : '') +
+      '</section>';
+  }
+
+  async function handleKerjaGuideAttach(btn) {
+    const proj = selectedDevProject();
+    if (!proj) return;
+    const kind = btn.getAttribute('data-kerja-guide-attach');
+    const input = document.getElementById('kerja-guide-' + kind);
+    const url = input ? input.value.trim() : '';
+    if (!url) { U.showToast(isEn() ? 'Paste the Drive link first.' : 'Tempel tautan Drive-nya dulu.'); return; }
+    await U.withButtonLock(btn, isEn() ? 'Saving...' : 'Menyimpan...', async () => {
+      try {
+        const res = await Api.apiCall('adminRegisterAttachment', {
+          adminToken: Api.getAdminToken(), projectId: proj.project_id, kind, drive_url: url
+        }, 'POST');
+        if (checkAuthExpiredResponse(res)) return;
+        if (!res || !res.ok) {
+          U.showToast((res && res.error) || (isEn() ? 'Failed to register attachment.' : 'Gagal mendaftarkan lampiran.'));
+          return;
+        }
+        if (!proj.project_config) proj.project_config = {};
+        proj.project_config.generated_documents = res.generated_documents || proj.project_config.generated_documents;
+        U.showToast(isEn() ? 'Attachment registered; portal and final folder now match.'
+          : 'Lampiran terdaftar; portal dan folder final sekarang sama isinya.');
+        renderDevKerja();
+      } catch (err) { U.showToast('Kendala koneksi: ' + err.message); }
+    });
+  }
+
   function renderDevKerja() {
     const wrap = document.getElementById('adm-kerja-wrap');
     if (!wrap) return;
@@ -4127,6 +4212,7 @@
         ' <span class="badge badge-neutral">' + q.client_count + '</span></h2>' +
         clientList + '</section>' +
       kerjaSendSectionHtml(proj) +
+      kerjaAddonSectionHtml(proj) +
       kerjaPhase5SectionHtml(proj) +
       '<section class="kerja-section"><h2 class="kerja-h2">' +
         U.escapeHtml(en ? 'Stages & Work Links' : 'Tahapan & Tautan Kerja') + '</h2>' +
@@ -5214,6 +5300,8 @@
       renderDevDocumentActions(null);
       renderDevMarginNotes('');
       renderDevSharedDeliverables('');
+      const guideNew = document.getElementById('adm-addon-guide');
+      if (guideNew) guideNew.checked = true;
       applyDevProposalLockState(null, ov);
       return;
     }
@@ -5273,6 +5361,23 @@
     document.getElementById('adm-dev-name').value = com.developer_name || '';
     document.getElementById('adm-dev-contact').value = com.developer_contact || '';
     document.getElementById('adm-payment-terms').value = com.payment_terms || U.getDefaultPaymentTerms(isEn() ? 'en' : 'id');
+    // Paket panduan & add-on: proyek lama belum configured = semua
+    // mati (tidak ada utang baru); harga kosong mengikuti Pengaturan.
+    const addonOffer = U.normalizeAddonOffer((proj.project_config || {}).addon_offer, ovSettings);
+    const guideEl = document.getElementById('adm-addon-guide');
+    if (guideEl) guideEl.checked = addonOffer.guide_included;
+    U.addonCatalog().forEach(def => {
+      const cb = document.getElementById('adm-addon-offer-' + def.key);
+      const pr = document.getElementById('adm-addon-price-p-' + def.key);
+      if (cb) cb.checked = addonOffer.items[def.key].offered;
+      if (pr) pr.value = addonOffer.items[def.key].price || '';
+    });
+    const addonNote = document.getElementById('adm-addon-selected-note');
+    if (addonNote) addonNote.textContent = addonOffer.selected.length
+      ? ('Pilihan klien tercatat: ' + addonOffer.selected.join(', ') + ' · ' +
+         U.formatIdr(U.addonSelectedTotal(addonOffer)) +
+         (addonOffer.selected_at ? ' · ' + addonOffer.selected_at : ''))
+      : '';
 
     const cfg = proj.project_config || {};
     document.getElementById('adm-cfg-in-scope').value = (cfg.in_scope || []).join('\n');
@@ -6785,6 +6890,8 @@
     document.getElementById('developer-workspace-view').addEventListener('click', async (e) => {
       if (e.target.closest('#btn-kerja-panic')) { handleKerjaPanic(); return; }
       if (e.target.closest('#btn-return-kerja')) { handleKerjaReturn(); return; }
+      const kerjaGuideAttach = e.target.closest('[data-kerja-guide-attach]');
+      if (kerjaGuideAttach) { handleKerjaGuideAttach(kerjaGuideAttach); return; }
       const kerjaDecAdd = e.target.closest('#btn-kerja-dec-add');
       if (kerjaDecAdd) { handleKerjaDecisionAdd(kerjaDecAdd); return; }
       const kerjaDecide = e.target.closest('[data-kerja-decide]');
@@ -8405,6 +8512,28 @@
         dismissed_invoice_stages: unifiedStage.dismissedInvoiceStages,
         brand_name: brandNameVal,
         brand_clarified_for: nextClarifiedFor,
+        addon_offer: (() => {
+          const prevAddon = U.normalizeAddonOffer(existingCfg.addon_offer, ov.settings || {});
+          const items = {};
+          U.addonCatalog().forEach(def => {
+            const cb = document.getElementById('adm-addon-offer-' + def.key);
+            const pr = document.getElementById('adm-addon-price-p-' + def.key);
+            items[def.key] = {
+              offered: Boolean(cb && cb.checked),
+              price: Math.max(0, Math.round(Number(pr && pr.value) || 0))
+            };
+          });
+          const guideCb = document.getElementById('adm-addon-guide');
+          return {
+            configured: true,
+            guide_included: Boolean(guideCb && guideCb.checked),
+            items,
+            // Pilihan klien yang sudah tercatat tidak ditimpa form.
+            selected: prevAddon.selected.filter(k => items[k] && items[k].offered),
+            selected_at: prevAddon.selected_at,
+            selected_by: prevAddon.selected_by
+          };
+        })(),
         slug_aliases: Array.isArray(existingCfg.slug_aliases) ? existingCfg.slug_aliases.slice() : [],
         margin_notes: Array.isArray(existingCfg.margin_notes) ? existingCfg.margin_notes : [],
         is_archived: Boolean(existingCfg.is_archived || existing.is_archived),
@@ -9512,6 +9641,10 @@
         CLIENT_SESSION_MAX_HOURS: document.getElementById('adm-client-session-hours').value,
         STALE_THRESHOLD_BUSINESS_DAYS: document.getElementById('adm-stale-threshold').value,
         MAGIC_LINK_VALIDITY_DAYS: document.getElementById('adm-magic-link-days').value,
+        ADDON_PRICE_WORKSHOP_ONLINE: (document.getElementById('adm-addon-price-workshop_online') || {}).value || '0',
+        ADDON_PRICE_WORKSHOP_OFFLINE: (document.getElementById('adm-addon-price-workshop_offline') || {}).value || '0',
+        ADDON_PRICE_ASSISTANCE: (document.getElementById('adm-addon-price-assistance') || {}).value || '0',
+        ADDON_PRICE_VIDEO_TUTORIALS: (document.getElementById('adm-addon-price-video_tutorials') || {}).value || '0',
         DOCUMENT_ABOUT_ID: (document.getElementById('adm-document-about-id') || {}).value || '',
         DOCUMENT_ABOUT_EN: (document.getElementById('adm-document-about-en') || {}).value || '',
         DOCUMENT_NUMBER_PREFIX: (document.getElementById('adm-document-prefix') || {}).value || 'SA',

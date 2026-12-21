@@ -2734,6 +2734,34 @@
       if (!(digits && Number(digits) > 0)) {
         return mockErr('VALIDATION', 'Nominal harga/biaya proyek belum ditetapkan oleh tim studio.');
       }
+      // Add-on berbayar (r190) paritas backend: hanya tawaran sah,
+      // total = dasar + terpilih, tercatat di decision_log.
+      const U = window.AgencyHubUtils || {};
+      const offer = U.normalizeAddonOffer
+        ? U.normalizeAddonOffer((proj.project_config || {}).addon_offer, db.settings) : null;
+      if (offer && offer.configured && !offer.selected_at && Array.isArray(payload.addon_selected)) {
+        const wanted = payload.addon_selected.map(k => String(k).trim());
+        const invalid = wanted.filter(k => !(offer.items[k] && offer.items[k].offered && offer.items[k].price > 0));
+        if (invalid.length) return mockErr('VALIDATION', 'Pilihan tambahan tidak tersedia: ' + invalid.join(', '));
+        offer.selected = wanted.filter((k, i) => wanted.indexOf(k) === i);
+        const addonTotal = U.addonSelectedTotal(offer);
+        const base = U.parseIdrNumber(resolvedCom.base_package_price) || Number(digits);
+        resolvedCom.base_package_price = U.formatIdr(base);
+        resolvedCom.addon_total = addonTotal;
+        resolvedCom.package_price = U.formatIdr(base + addonTotal);
+        offer.selected_at = now;
+        offer.selected_by = String(payload.clientName || proj.client_name || 'Klien').trim();
+        proj.project_config = proj.project_config || {};
+        proj.project_config.addon_offer = offer;
+        if (!Array.isArray(proj.project_config.decision_log)) proj.project_config.decision_log = [];
+        proj.project_config.decision_log.unshift({
+          id: 'DEC-' + Date.now().toString(36).toUpperCase(), date: now.slice(0, 10),
+          request: 'Pilihan paket panduan & add-on: ' + (offer.selected.join(', ') || 'tanpa add-on berbayar'),
+          requester: offer.selected_by, decision: 'APPROVED',
+          reason: 'Dipilih klien saat menyetujui kesepakatan harga; total ' + resolvedCom.package_price + '.',
+          page_key: 'proposal', recorded_by: 'Klien', recorded_at: now
+        });
+      }
       resolvedCom.price_agreed = true;
       resolvedCom.price_agreed_at = now;
       resolvedCom.price_agreed_by = String(payload.clientName || proj.client_name || 'Klien').trim();
@@ -2746,8 +2774,34 @@
         backend_version: C.APP_VERSION,
         sync_version: getMockSyncVersion(db, proj.project_id),
         commercial: resolvedCom,
+        addon_offer: (proj.project_config || {}).addon_offer || null,
         agreed_at: now
       };
+    }
+
+    if (action === 'adminRegisterAttachment') {
+      const proj = db.projects[payload.projectId || payload.project_id];
+      if (!proj) return mockErr('NOT_FOUND', 'Proyek tidak ditemukan.');
+      const kind = String(payload.kind || '').trim().toLowerCase();
+      if (!['guide_infographic', 'guide_handbook'].includes(kind)) return mockErr('VALIDATION', 'Jenis lampiran tidak dikenal.');
+      const m = /\/d\/([A-Za-z0-9_-]{10,})/.exec(String(payload.drive_url || ''));
+      if (!m) return mockErr('VALIDATION', 'Tautan Drive lampiran wajib valid.');
+      proj.project_config = proj.project_config || {};
+      const docs = Array.isArray(proj.project_config.generated_documents) ? proj.project_config.generated_documents : [];
+      const prev = docs.filter(d => d.kind === kind).sort((a, b) => b.version - a.version)[0];
+      const meta = {
+        id: 'ATT-' + Date.now().toString(36).toUpperCase(), kind,
+        title: String(payload.title || (kind === 'guide_infographic' ? 'Panduan Kerja Staff — Infografis' : 'Panduan Kerja Staff — Handbook')),
+        file_name: kind + '.pdf', drive_file_id: m[1],
+        drive_url: 'https://drive.google.com/file/d/' + m[1] + '/view',
+        version: prev ? prev.version + 1 : 1, sharing: 'link_view',
+        generated_at: now, generated_by: 'Sigit', status_label: 'FINAL'
+      };
+      if (prev) prev.superseded_by = meta.version;
+      docs.push(meta);
+      proj.project_config.generated_documents = docs;
+      saveMockDb(db);
+      return { ok: true, project_id: proj.project_id, document: meta, generated_documents: docs };
     }
 
     if (action === 'clientRequestChange') {

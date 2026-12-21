@@ -15,6 +15,29 @@ window.AgencyHubConfig = {
   LOCAL_MOCK_KEY: 'agency_hub_mock_db_v2',
   // Default angka klien; nilai aktif diatur pengembang di Pengaturan dan
   // dikirim backend/mock sebagai client_numbers. Ini hanya fallback.
+  // Paket panduan & add-on berbayar (keputusan Sigit 22 Des 2026):
+  // panduan dasar staff gratis termasuk serah terima; workshop/
+  // pendampingan/video pilihan berbayar klien. Harga TIDAK ditanam di
+  // kode: bawaan 0, developer mengisi di Pengaturan (ADDON_PRICE_*)
+  // dan bisa menimpa per proyek di form proposal.
+  ADDON_CATALOG: [
+    { key: 'workshop_online', setting: 'ADDON_PRICE_WORKSHOP_ONLINE',
+      label_id: 'Workshop Online untuk Staff', label_en: 'Online Staff Workshop',
+      desc_id: 'Sesi Zoom per peran sampai staff bisa jalan sendiri, termasuk rekaman.',
+      desc_en: 'Live online session per role until your staff can run it alone, recording included.' },
+    { key: 'workshop_offline', setting: 'ADDON_PRICE_WORKSHOP_OFFLINE',
+      label_id: 'Workshop Offline di Tempat Anda', label_en: 'On-site Staff Workshop',
+      desc_id: 'Sesi tatap muka di lokasi Anda; batas peserta, durasi, dan transport disepakati tertulis di awal.',
+      desc_en: 'Face-to-face session at your location; participants, duration, and transport agreed in writing upfront.' },
+    { key: 'assistance', setting: 'ADDON_PRICE_ASSISTANCE',
+      label_id: 'Pendampingan Pasca Go-Live', label_en: 'Post Go-Live Assistance',
+      desc_id: 'Tanya jawab terjadwal sesudah serah terima, jembatan menuju perawatan berkala.',
+      desc_en: 'Scheduled Q&A after handover, a bridge to ongoing maintenance.' },
+    { key: 'video_tutorials', setting: 'ADDON_PRICE_VIDEO_TUTORIALS',
+      label_id: 'Video Tutorial per Peran', label_en: 'Role Video Tutorials',
+      desc_id: 'Video pendek per peran staff untuk onboarding dan pengingat kerja harian.',
+      desc_en: 'Short videos per staff role for onboarding and daily reference.' }
+  ],
   DEFAULT_CLIENT_NUMBERS: {
     sla_response_business_days: 1,
     sla_review_business_days: 1,

@@ -53,6 +53,52 @@
   }
 
 
+  // --- Paket panduan & add-on (r190) ---
+  function addonCatalog() {
+    const C = global.AgencyHubConfig || {};
+    return Array.isArray(C.ADDON_CATALOG) ? C.ADDON_CATALOG : [];
+  }
+  function normalizeAddonOffer(raw, settings) {
+    const src = (raw && typeof raw === 'object') ? raw : {};
+    const items = {};
+    addonCatalog().forEach(def => {
+      const it = (src.items && src.items[def.key]) || {};
+      const price = Math.max(0, Math.round(Number(it.price) ||
+        Number(settings && settings[def.setting]) || 0));
+      items[def.key] = { offered: Boolean(it.offered), price };
+    });
+    const selected = (Array.isArray(src.selected) ? src.selected : [])
+      .filter(k => items[k] && items[k].offered);
+    return {
+      // Proyek lama tanpa addon_offer: tidak ditawarkan, tidak ada
+      // utang tahap (Croosfaith tidak berubah). Developer menyalakan
+      // per proyek; proyek baru form-nya tercentang panduan gratis.
+      configured: Boolean(src.configured),
+      guide_included: Boolean(src.guide_included),
+      items, selected,
+      selected_at: String(src.selected_at || ''),
+      selected_by: String(src.selected_by || '')
+    };
+  }
+  function addonSelectedTotal(offer) {
+    const o = normalizeAddonOffer(offer);
+    return o.selected.reduce((sum, k) => sum + (o.items[k] ? o.items[k].price : 0), 0);
+  }
+  function addonChecklistItems(offer, en) {
+    const o = normalizeAddonOffer(offer);
+    if (!o.configured) return [];
+    const out = [];
+    if (o.guide_included) out.push(en
+      ? 'Basic staff guide received (infographic + per-role handbook)'
+      : 'Panduan dasar staff diterima (infografis + handbook per peran)');
+    addonCatalog().forEach(def => {
+      if (o.selected.includes(def.key)) out.push(en
+        ? (def.label_en + ' delivered as agreed')
+        : (def.label_id + ' terlaksana sesuai kesepakatan'));
+    });
+    return out;
+  }
+
   // --- Template WhatsApp: normalisasi nomor, gabung default+tersimpan,
   // isi placeholder, bangun tautan wa.me (prefilled, tidak auto-kirim).
   function normalizeWaDigits(raw) {
@@ -1064,6 +1110,25 @@
           }
         }
       });
+
+      // Panduan dasar gratis termasuk: lampiran infografis + handbook
+      // wajib ada sebelum paket final dikirim (r190). Tanpa pilihan
+      // panduan tidak ada item ini (bukan utang tahap).
+      const addonOfferQ = normalizeAddonOffer(cfg.addon_offer);
+      if (addonOfferQ.configured && addonOfferQ.guide_included && (bastApproved || ho)) {
+        const missingGuides = ['guide_infographic', 'guide_handbook']
+          .filter(k => !latestFor(k) || !latestFor(k).drive_url);
+        if (missingGuides.length) {
+          addDev('guide_attachment_missing',
+            'Panduan dasar staff termasuk gratis, tapi lampiran ' +
+              missingGuides.map(k => k === 'guide_infographic' ? 'infografis' : 'handbook').join(' + ') +
+              ' belum terdaftar. Daftarkan tautan Drive-nya di panel Panduan & Add-on tab Kerja supaya portal dan folder final sama isinya.',
+            'The free basic staff guide is included, but its ' +
+              missingGuides.map(k => k === 'guide_infographic' ? 'infographic' : 'handbook').join(' + ') +
+              ' attachment is not registered yet. Register its Drive link in the Guide & Add-ons panel so portal and final folder match.',
+            { kind: missingGuides[0], action: 'guide_attach' });
+        }
+      }
 
       // Metadata dokumen terbaru yang bermasalah: versi baru belum
       // dikonfirmasi kirim ulang, link hilang/privat, versi tergantikan.
@@ -3192,6 +3257,19 @@
         [L.pic, val([p.picName, p.picRole].filter(Boolean).join(' · '))],
         [L.agreed, esc(p.agreed ? L.signed : L.notSigned)]
       ]) + terbilangLine(parseIdrNumber(com.package_price)));
+      const addonDoc = normalizeAddonOffer(cfg.addon_offer);
+      if (addonDoc.configured && (addonDoc.guide_included || addonDoc.selected.length)) {
+        const addonRows = [];
+        if (addonDoc.guide_included) addonRows.push([
+          esc(en ? 'Basic staff guide (infographic + per-role handbook)' : 'Panduan dasar staff (infografis + handbook per peran)'),
+          esc(en ? 'Free, included at handover' : 'Gratis, termasuk saat serah terima')]);
+        addonCatalog().forEach(def => {
+          if (addonDoc.selected.includes(def.key)) addonRows.push([
+            esc(en ? def.label_en : def.label_id), esc(formatIdr(addonDoc.items[def.key].price))]);
+        });
+        body += section(en ? 'Guide Package & Selected Add-ons' : 'Paket Panduan & Add-on Terpilih',
+          table([en ? 'Item' : 'Item', en ? 'Price' : 'Harga'], addonRows));
+      }
       body += section(L.scopeIn, ul(list(cfg.in_scope)));
       body += section(L.deliverables, table([L.code, L.title], deliverableRows));
       body += section(L.scopeOut, ul(list(cfg.out_scope)));
@@ -3322,7 +3400,7 @@
       body += section(L.terms, renderPaymentTermsHtml(com.payment_terms || '', en ? 'en' : 'id'));
     } else if (k === 'bast') {
       const p = statePayload('bast');
-      const items = list((cfg.checklists || {}).bast);
+      const items = list((cfg.checklists || {}).bast).concat(addonChecklistItems(cfg.addon_offer, en));
       const checks = Array.isArray(p.checks) ? p.checks : [];
       warn(!docText(p.receiverName) || !docText(p.receiverRole), L.warnReceiver);
       warn(!items.length || checks.length < items.length || !checks.every(Boolean), L.warnChecks);
@@ -4467,7 +4545,7 @@
     computeLatestProgressDate,
     runIsolatedPrint,
     openProjectSummaryModal,
-    clientNumbers,
+    clientNumbers, addonCatalog, normalizeAddonOffer, addonSelectedTotal, addonChecklistItems,
     normalizeWaDigits,
     resolveWaTemplates,
     waGreetingName,
