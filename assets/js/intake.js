@@ -29,6 +29,48 @@
   const briefAnswersByBlueprint = {};
   const routingAnswersByBlueprint = {};
 
+  // Atribusi sumber lead (r191): dari halaman/channel mana prospek datang,
+  // agar developer tahu halaman sigitadi.id atau kampanye mana yang
+  // menghasilkan permintaan. Hanya slug layanan, parameter UTM, dan host
+  // perujuk (tanpa path/query perujuk, tanpa data pribadi lain). Backend
+  // menyimpan payload JSON utuh, jadi tidak perlu perubahan backend.
+  // Ditangkap sekali saat formulir pertama dibuka, sebelum URL dibersihkan
+  // atau prospek berpindah tampilan di dalam aplikasi satu halaman ini.
+  let capturedLeadSource = null;
+  function sanitizeSourceValue(value, maxLen) {
+    return String(value || '')
+      .replace(/[\u0000-\u001f\u007f<>"'`\\]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, maxLen);
+  }
+  function captureLeadSource() {
+    if (capturedLeadSource) return capturedLeadSource;
+    const source = {};
+    try {
+      const qs = new URLSearchParams(global.location ? global.location.search : '');
+      const layanan = sanitizeSourceValue(qs.get('layanan'), 80)
+        .toLowerCase().replace(/^\/+|\/+$/g, '');
+      if (/^[a-z0-9][a-z0-9-]*$/.test(layanan)) source.layanan = layanan;
+      ['utm_source', 'utm_medium', 'utm_campaign'].forEach(k => {
+        const v = sanitizeSourceValue(qs.get(k), 80);
+        if (v) source[k] = v;
+      });
+      const ref = String((global.document && global.document.referrer) || '').trim();
+      if (ref) {
+        try {
+          const host = new URL(ref).hostname.toLowerCase().slice(0, 120);
+          const ownHost = String((global.location && global.location.hostname) || '').toLowerCase();
+          if (host && host !== ownHost && /^[a-z0-9][a-z0-9.-]*$/.test(host)) {
+            source.referrer_host = host;
+          }
+        } catch (e) { }
+      }
+    } catch (e) { }
+    capturedLeadSource = source;
+    return source;
+  }
+
   // Short examples shown as placeholders in the green family panel so a
   // prospect immediately sees what kind of answer helps. Placeholder only:
   // never prefilled, never submitted, saved answers still win.
@@ -804,6 +846,7 @@
   }
 
   async function loadIntakeView(inviteToken, invitePin) {
+    captureLeadSource();
     Api.HubState.inviteToken = String(inviteToken || '').trim();
     if (invitePin !== undefined) Api.HubState.invitePin = String(invitePin || '').trim();
     Api.HubState.inviteCode = '';
@@ -1278,6 +1321,7 @@
                 routing_question: (C.getBlueprintCustomization(f.blueprintId) || {}).routing_question || '',
                 routing_answer: f.routingAnswer || '',
                 brief_answers: f.briefAnswers || {},
+                source: captureLeadSource(),
                 intake_fields: (C.getBlueprintCustomization(f.blueprintId) || {}).intake_fields || []
               }
             }, 'POST');
@@ -1362,6 +1406,7 @@
 
   global.AgencyHubIntake = {
     loadIntakeView,
-    bindIntakeEvents
+    bindIntakeEvents,
+    captureLeadSource
   };
 })(window);

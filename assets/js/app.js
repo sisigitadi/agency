@@ -159,7 +159,7 @@
 
   const RESERVED_QUERY_KEYS = new Set([
     'developer', 'admin', 'mode', 'invite', 'p', 'project', 'client',
-    'page', 'lang', 'api', 'pin', 'k', 'verify', 'demo', 'fbclid', 'gclid', 'utm_source', 'utm_medium', 'utm_campaign'
+    'page', 'lang', 'api', 'pin', 'k', 'verify', 'demo', 'fbclid', 'gclid', 'utm_source', 'utm_medium', 'utm_campaign', 'layanan'
   ]);
 
   function extractClientSlugFromSearch(qs) {

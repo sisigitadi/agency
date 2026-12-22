@@ -6483,6 +6483,25 @@
     }
   }
 
+  // Sumber lead (r191): tampil hanya bila payload.source ada isinya, jadi
+  // lead lama tanpa atribusi tampil persis seperti sebelumnya.
+  function leadSourceHtml(p) {
+    const s = (p && p.source && typeof p.source === 'object' && !Array.isArray(p.source)) ? p.source : null;
+    if (!s) return '';
+    const clean = (v, n) => String(v || '').replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, n);
+    const parts = [];
+    const layanan = clean(s.layanan, 80);
+    if (layanan) parts.push((isEn() ? 'service page sigitadi.id/' : 'halaman layanan sigitadi.id/') + layanan);
+    const utm = [clean(s.utm_source, 80), clean(s.utm_medium, 80), clean(s.utm_campaign, 80)].filter(Boolean);
+    if (utm.length) parts.push((isEn() ? 'campaign: ' : 'kampanye: ') + utm.join(' / '));
+    const refHost = clean(s.referrer_host, 120);
+    if (refHost) parts.push((isEn() ? 'arrived from ' : 'datang dari ') + refHost);
+    if (!parts.length) return '';
+    return '<div class="hint" style="margin-top:6px;"><strong>' +
+      U.escapeHtml(isEn() ? 'Lead source:' : 'Sumber lead:') + '</strong> ' +
+      U.escapeHtml(parts.join(' \u00b7 ')) + '</div>';
+  }
+
   function renderLeadDetailBody(lead) {
     if (!lead) return;
     const bodyEl = document.getElementById('lead-detail-body');
@@ -6545,6 +6564,7 @@
         (p.goals ? '<div class="hint" style="margin-top:6px;">Tujuan Bisnis: ' + U.escapeHtml(p.goals) + '</div>' : '') +
         (p.reference_urls ? '<div class="hint">Referensi: ' + U.escapeHtml(p.reference_urls) + '</div>' : '') +
         (p.routing_question ? '<div class="hint" style="margin-top:6px;">' + U.escapeHtml(tl(p.routing_question)) + ' <strong>' + U.escapeHtml(p.routing_answer || '-') + '</strong></div>' : '') +
+        leadSourceHtml(p) +
         ((p.brief_answers && Object.keys(p.brief_answers).length)
           ? '<div style="margin-top:8px;"><strong>Detail khusus layanan:</strong><ul style="margin:6px 0 0;padding-left:18px;">'
             + Object.keys(p.brief_answers).map(k => '<li>' + U.escapeHtml(k) + ': ' + U.escapeHtml(p.brief_answers[k]) + '</li>').join('')

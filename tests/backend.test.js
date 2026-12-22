@@ -5430,7 +5430,7 @@ test('95. QA-06 Stage 0 attachment cache prevents cross-caller file hijacking on
     assert(idxKerja.includes('id="btn-return-kerja"'), 'tombol kembali dari panik ada');
     assert(idxKerja.includes('data-dev-tab="dev-leads"') && idxKerja.includes('data-dev-tab="dev-settings"'),
       'tab lama tidak dihapus');
-    assert(idxKerja.includes('20261222r190'), 'aset r176');
+    assert(idxKerja.includes('20261222r191'), 'aset r176');
     const clientLangSrc = fs.readFileSync(path.join(ROOT, 'assets/js/client-portal.js'), 'utf8');
     assert(clientLangSrc.includes('Sedang kami kerjakan') && clientLangSrc.includes('Our team is on it'), 'status klien POV tim');
     assert(!clientLangSrc.includes('Menunggu Sigit') && !clientLangSrc.includes('Waiting on Sigit'), 'tanpa nama pribadi di status klien');
@@ -6413,7 +6413,7 @@ test('95. QA-06 Stage 0 attachment cache prevents cross-caller file hijacking on
 
     // Statis UI fase 3.
     const idx3 = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
-    assert(idx3.includes('20261222r190'), 'aset r176');
+    assert(idx3.includes('20261222r191'), 'aset r176');
     const dev3 = fs.readFileSync(path.join(ROOT, 'assets/js/dev-workspace.js'), 'utf8');
     ['btn-kerja-stage-advance', 'btn-kerja-stage-override', 'btn-kerja-stage-back',
      'kerja-override-reason', 'kerja-domain-end', 'kerja-hosting-end',
@@ -7130,7 +7130,7 @@ test('95. QA-06 Stage 0 attachment cache prevents cross-caller file hijacking on
     const html5 = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
     ['page-dokumen', 'page-bantuan', 'portal-home-wrap',
      'portal-holiday-banner', 'adm-new-project-language', 'conv-lead-language',
-     '20261222r190'].forEach(needle =>
+     '20261222r191'].forEach(needle =>
       assert(html5.includes(needle), 'html phase5: ' + needle));
     const dev5b = fs.readFileSync(path.join(ROOT, 'assets/js/dev-workspace.js'), 'utf8');
     ['kerjaPhase5SectionHtml', 'adminSetHolidayMode', 'adminSetProjectLanguage',
@@ -7219,9 +7219,9 @@ test('95. QA-06 Stage 0 attachment cache prevents cross-caller file hijacking on
         'kerja id defined once: ' + id);
     });
     // Versi aset r176 + CSS pratinjau/blok kirim.
-    assert(html6.includes('20261222r190') && !html6.includes('20261220r175'),
+    assert(html6.includes('20261222r191') && !html6.includes('20261220r175'),
       'index r176');
-    assert(sw6.includes('20261222r190') && !sw6.includes('20261220r175'), 'sw r176');
+    assert(sw6.includes('20261222r191') && !sw6.includes('20261220r175'), 'sw r176');
     assert(css6.includes('.kerja-send-block') &&
       css6.includes('#confirm-modal-desc { white-space: pre-wrap'),
       'send css + preview pre-wrap');
@@ -7316,7 +7316,7 @@ test('95. QA-06 Stage 0 attachment cache prevents cross-caller file hijacking on
      "canvas.style.pointerEvents = (readOnly && !(openRev && openRev.scope_part === 'signature')) ? 'none' : 'auto'",
      "sec.setAttribute('data-readonly'"].forEach(needle =>
       assert(portal180.includes(needle), 'read-only terpadu: ' + needle));
-    assert(html180.includes('20261222r190'), 'aset r180');
+    assert(html180.includes('20261222r191'), 'aset r180');
     const css180 = fs.readFileSync(path.join(ROOT, 'assets/styles.css'), 'utf8');
     assert(css180.includes('.portal-page[data-readonly="1"] .sig-canvas'), 'kanvas redup saat hanya-baca');
     // Backend: selesai vs dibuka-revisi.
@@ -7363,7 +7363,7 @@ test('95. QA-06 Stage 0 attachment cache prevents cross-caller file hijacking on
     assert(gsCode.includes('handleClientCancelChangeRequest_') &&
       gsCode.includes("e.recorded_by === 'Klien' && e.decision === 'PENDING'"),
       'urungkan hanya permintaan sendiri yang menunggu');
-    assert(html181.includes('20261222r190'), 'aset r181');
+    assert(html181.includes('20261222r191'), 'aset r181');
     passed += 1;
   }
 
@@ -7483,7 +7483,7 @@ test('95. QA-06 Stage 0 attachment cache prevents cross-caller file hijacking on
     assert(css185.includes('@bottom-center { content: none; }'),
       'nomor halaman tidak dobel di cetak modal');
     const idx185 = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
-    assert(idx185.includes('20261222r190'), 'aset r185');
+    assert(idx185.includes('20261222r191'), 'aset r185');
     passed += 1;
   }
 
@@ -7512,6 +7512,46 @@ test('95. QA-06 Stage 0 attachment cache prevents cross-caller file hijacking on
       'lampiran resmi non-QR backend');
     assert(be190.includes('ADDON_PRICE_WORKSHOP_ONLINE') && !cfg190.includes('workshop_online: 1'),
       'harga add-on dari pengaturan, tidak ditanam');
+    passed += 1;
+  }
+
+  // r191: atribusi sumber lead (layanan/UTM/host perujuk) frontend saja.
+  {
+    const intake191 = fs.readFileSync(path.join(ROOT, 'assets', 'js', 'intake.js'), 'utf8');
+    const dev191 = fs.readFileSync(path.join(ROOT, 'assets', 'js', 'dev-workspace.js'), 'utf8');
+    const app191 = fs.readFileSync(path.join(ROOT, 'assets', 'js', 'app.js'), 'utf8');
+    const idx191 = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+    const sw191 = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
+    assert(intake191.includes('source: captureLeadSource()'), 'payload.source terkirim');
+    assert(dev191.includes('leadSourceHtml(p)') && dev191.includes('Sumber lead:'),
+      'sumber lead tampil di detail developer');
+    assert(app191.includes("'layanan'"), '?layanan bukan slug klien');
+    assert(idx191.includes('20261222r191') && sw191.includes('20261222r191'), 'aset r191');
+    // Fungsional: jalankan intake.js di VM dengan URL/perujuk contoh.
+    const run191 = (search, referrer) => {
+      const win = {
+        location: { search, hostname: 'agency.sigitadi.id' },
+        document: { referrer }
+      };
+      const ctx = vm.createContext({ window: win, URLSearchParams, URL, console });
+      vm.runInContext(intake191, ctx);
+      return win.AgencyHubIntake.captureLeadSource();
+    };
+    const src191 = run191(
+      '?layanan=/Website-Company-Profile/&utm_source=linkedin&utm_medium=social&utm_campaign=desember',
+      'https://sigitadi.id/website-company-profile?rahasia=1');
+    assert(src191.layanan === 'website-company-profile', 'slug layanan bersih');
+    assert(src191.utm_source === 'linkedin' && src191.utm_medium === 'social' &&
+      src191.utm_campaign === 'desember', 'UTM tertangkap');
+    assert(src191.referrer_host === 'sigitadi.id', 'host perujuk saja, tanpa path/query');
+    const kosong191 = run191('', 'https://agency.sigitadi.id/?developer=1');
+    assert(Object.keys(kosong191).length === 0, 'tanpa parameter & perujuk sendiri = kosong');
+    const kotor191 = run191(
+      '?layanan=' + encodeURIComponent('<script>alert(1)</script>') +
+      '&utm_source=' + 'x'.repeat(200), 'bukan-url');
+    assert(!kotor191.layanan, 'slug tidak sah dibuang');
+    assert(kotor191.utm_source.length === 80, 'UTM dibatasi 80 karakter');
+    assert(!kotor191.referrer_host, 'perujuk tidak sah dibuang');
     passed += 1;
   }
 
