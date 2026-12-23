@@ -122,7 +122,7 @@
   <link
     href="https://fonts.googleapis.com/css2?family=Jost:wght@400;500;600;700&family=Source+Serif+4:opsz,wght@8..60,400;8..60,600&family=IBM+Plex+Mono:wght@400;500&family=Caveat:wght@500;600&display=swap"
     rel="stylesheet">
-  <link rel="stylesheet" href="assets/styles.css?v=20261222r191">
+  <link rel="stylesheet" href="assets/styles.css?v=20261223r192">
   <link rel="stylesheet" href="assets/demo-guide.css?v=20261218r147">
 </head>
 
@@ -2666,6 +2666,69 @@
               bagian formulir bawaan template.</div>
             <div id="bp-data-blocks"></div>
           </div>
+          <div class="card-subtle" style="margin-bottom:14px;">
+            <strong class="field-label" style="display:block; margin-bottom:4px;" data-i18n="dev.bp_journey_title">Perjalanan Proyek Kustom (Builder)</strong>
+            <div class="hint" style="margin-bottom:10px;">Atur sendiri tahap, dokumen, pertanyaan awal, dan rincian harga
+              template ini. Gerbang aman tetap dijaga sistem: proposal wajib sebelum DP, uji coba sebelum serah terima,
+              dan dokumen proposal + invoice + kwitansi tidak bisa dihilangkan. Harga hanya dari rincian yang kamu isi
+              sendiri — kosong berarti belum ditentukan, sistem tidak mengarang angka.</div>
+            <label class="check-label" for="bp-journey-enabled" style="margin-bottom:12px;">
+              <input type="checkbox" id="bp-journey-enabled">
+              <span data-i18n="dev.bp_journey_enabled">Pakai perjalanan kustom untuk template ini</span>
+            </label>
+            <div id="bp-journey-fields" class="hidden">
+              <div class="grid-3" style="margin-bottom:12px;">
+                <div class="field"><label for="bp-journey-visibility" data-i18n="dev.bp_journey_visibility">Siapa yang bisa mengajukan</label>
+                  <select id="bp-journey-visibility">
+                    <option value="internal">Internal saja (lewat undangan / dibuat developer)</option>
+                    <option value="public">Publik (tampil di formulir pengajuan)</option>
+                  </select></div>
+                <div class="field"><label for="bp-journey-family">Keluarga layanan (untuk checklist gerbang)</label>
+                  <select id="bp-journey-family">
+                    <option value="generic">Kustom / Umum</option>
+                    <option value="web">Website &amp; Aplikasi</option>
+                    <option value="ai_data">AI &amp; Data</option>
+                    <option value="keamanan">Keamanan Siber</option>
+                    <option value="acara">Acara &amp; Pelatihan</option>
+                    <option value="visibilitas">Visibilitas &amp; Pertumbuhan</option>
+                    <option value="retainer">Retainer &amp; Pendampingan</option>
+                    <option value="konten">Konten &amp; Multimedia</option>
+                  </select></div>
+                <div class="field"><label for="bp-journey-family-label">Label kelompok layanan</label>
+                  <input type="text" id="bp-journey-family-label" placeholder="Mis. Kustom"></div>
+                <div class="field"><label for="bp-journey-invoice-label">Skema pembayaran (teks untuk klien)</label>
+                  <input type="text" id="bp-journey-invoice-label" placeholder="Mis. DP sesuai proposal / pelunasan sebelum serah terima"></div>
+                <div class="field"><label for="bp-journey-routing-q">Pertanyaan penentu arah (intake)</label>
+                  <input type="text" id="bp-journey-routing-q" placeholder="Mis. Seberapa jelas kebutuhan Anda saat ini?"></div>
+                <div class="field"><label for="bp-journey-routing-opts">Pilihan jawaban (1 baris = 1 pilihan)</label>
+                  <textarea id="bp-journey-routing-opts" rows="3"></textarea></div>
+              </div>
+              <div class="grid-2" style="margin-bottom:12px;">
+                <div class="field"><label for="bp-journey-stages" data-i18n="dev.bp_journey_stages">Tahap perjalanan (Judul | halaman | label termin | catatan)</label>
+                  <textarea id="bp-journey-stages" rows="9"></textarea>
+                  <span class="hint">Halaman portal: kickoff, proposal, invoice, data, revisi, uat, golive, bast — atau kosongkan untuk tahap kerja biasa. Urutan baris = urutan perjalanan klien.</span></div>
+                <div class="field"><label for="bp-journey-documents" data-i18n="dev.bp_journey_documents">Dokumen wajib (jenis | label | kapan)</label>
+                  <textarea id="bp-journey-documents" rows="9"></textarea>
+                  <span class="hint">Jenis dokumen: proposal, invoice, kwitansi, sla, bast, summary, onesheet, uat, guide_infographic, guide_handbook.</span></div>
+                <div class="field"><label for="bp-journey-intake" data-i18n="dev.bp_journey_intake">Pertanyaan brief awal (1 baris = 1 pertanyaan)</label>
+                  <textarea id="bp-journey-intake" rows="5"></textarea></div>
+                <div class="field"><label for="bp-journey-page-labels">Label halaman portal (halaman | Label)</label>
+                  <textarea id="bp-journey-page-labels" rows="5" placeholder="data | Data &amp; Materi Klien"></textarea></div>
+                <div class="field"><label for="bp-journey-pricing" data-i18n="dev.bp_journey_pricing">Rincian harga internal (nama | nominal Rp | catatan)</label>
+                  <textarea id="bp-journey-pricing" rows="5" placeholder="Pengerjaan utama | 0 | Isi nominalnya sendiri"></textarea>
+                  <span class="hint">Hanya untuk developer, tidak tampil ke klien. Nominal 0 = belum diisi. Total rincian terisi dipakai sebagai harga paket awal saat lead dikonversi, tetap bisa diubah di proposal.</span>
+                  <div class="hint" id="bp-journey-pricing-total" style="margin-top:4px;"></div></div>
+                <div class="field"><label for="bp-journey-maintenance-note">Pendampingan / maintenance setelah serah terima</label>
+                  <label class="check-label" for="bp-journey-maintenance" style="margin-bottom:8px;">
+                    <input type="checkbox" id="bp-journey-maintenance">
+                    <span>Tawarkan pendampingan berbayar (harga diatur di Pengaturan / per proyek)</span>
+                  </label>
+                  <input type="text" id="bp-journey-maintenance-label" placeholder="Label tawaran, mis. Pendampingan &amp; Maintenance" style="margin-bottom:8px;">
+                  <textarea id="bp-journey-maintenance-note" rows="3" placeholder="Catatan cakupan pendampingan (opsional)"></textarea></div>
+              </div>
+              <div class="hint" id="bp-journey-preview"></div>
+            </div>
+          </div>
           <div class="actions-row" style="justify-content:flex-end;">
             <button type="button" class="btn btn-primary" id="btn-save-blueprint" data-i18n="dev.save_blueprint">Simpan
               Template</button>
@@ -3235,7 +3298,7 @@
        memuat urutan modul yang sama seperti sebelumnya; async=false menjaga
        urutan eksekusi, dan app.js siap bila DOMContentLoaded sudah lewat. -->
   <script id="agency-script-loader">
-    window.__AGENCY_ASSET_VERSION__ = '20261222r191';
+    window.__AGENCY_ASSET_VERSION__ = '20261223r192';
     (function () {
       var files = ['assets/js/config.js', 'assets/js/currency.js', 'assets/js/i18n.js',
            'assets/js/qrcode.js', 'assets/js/ui-utils.js', 'assets/js/api.js',

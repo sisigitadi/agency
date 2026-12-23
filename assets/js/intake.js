@@ -472,6 +472,12 @@
   }
 
   let lastBlueprintArgs = null;
+  let lastBlueprintList = [];
+  function custForBlueprintId(bpId) {
+    const bp = lastBlueprintList.find(b => b.blueprint_id === bpId) ||
+      (C.DEFAULT_BLUEPRINTS || []).find(b => b.blueprint_id === bpId);
+    return C.getBlueprintCustomization ? C.getBlueprintCustomization(bpId, bp) : null;
+  }
   function renderBlueprintsSelect(blueprints, selectedId, preselected, invalidSlug) {
     captureBriefAnswers();
     lastBlueprintArgs = { blueprints, selectedId, preselected, invalidSlug };
@@ -494,7 +500,7 @@
     (C.DEFAULT_BLUEPRINTS || []).forEach(b => { defaultsById[b.blueprint_id] = b; });
     const normalizeBlueprint = (bp) => {
       const def = defaultsById[bp.blueprint_id] || {};
-      const cust = C.getBlueprintCustomization ? C.getBlueprintCustomization(bp.blueprint_id) : null;
+      const cust = C.getBlueprintCustomization ? C.getBlueprintCustomization(bp.blueprint_id, bp) : null;
       return Object.assign({}, def, bp, {
         name: (C.resolveServiceName ? C.resolveServiceName(bp.name) : bp.name) || def.name || bp.blueprint_id,
         category: (cust && cust.family_label) || bp.category || def.category || 'Lainnya'
@@ -502,7 +508,10 @@
     };
     const allList = (merged.length ? merged : C.DEFAULT_BLUEPRINTS).map(normalizeBlueprint);
     const internalIds = C.INTERNAL_BLUEPRINT_IDS || [];
-    const list = allList.filter(bp => internalIds.indexOf(bp.blueprint_id) === -1 || bp.blueprint_id === selectedId);
+    const list = allList.filter(bp => bp.blueprint_id === selectedId ||
+      (internalIds.indexOf(bp.blueprint_id) === -1 &&
+        (!C.blueprintVisibility || C.blueprintVisibility(bp) !== 'internal')));
+    lastBlueprintList = list;
     const groups = {};
     list.forEach(bp => { const g = bp.category || 'Lainnya'; (groups[g] = groups[g] || []).push(bp); });
     const placeholder = invalidSlug
@@ -556,7 +565,7 @@
           + (slug ? (isEn() ? ' Details: sigitadi.id/' : ' Detail layanan: sigitadi.id/') + slug : '');
       }
       const panel = document.getElementById('intake-family-panel');
-      const cust = C.getBlueprintCustomization ? C.getBlueprintCustomization(sel.value) : null;
+      const cust = custForBlueprintId(sel.value);
       if (panel) {
         if (cust) {
           const bp = list.find(b => b.blueprint_id === sel.value);
@@ -575,6 +584,16 @@
               '<li><span class="family-stage-title">' + U.escapeHtml(tl(st.title)) + '</span>' + (st.termin_badge ? ' <span class="badge">' + U.escapeHtml(tl(st.termin_badge)) + '</span>' : '') + '</li>').join('') + '</ol>'
             + '<div class="hint" style="margin:8px 0 4px;">' + U.escapeHtml(isEn() ? 'Your client portal will include:' : 'Portal klien Anda nanti berisi:') + '</div>'
             + '<div class="family-menu-chips">' + portalMenus.map(m => '<span class="badge">' + U.escapeHtml(m) + '</span>').join('') + '</div>'
+            + ((cust.documents && cust.documents.length)
+              ? '<div class="hint" style="margin:8px 0 4px;">' + U.escapeHtml(isEn() ? 'Documents you will receive:' : 'Dokumen yang Anda terima:') + '</div>'
+                + '<div class="family-menu-chips">' + cust.documents.map(d =>
+                  '<span class="badge">' + U.escapeHtml(tl(d.label)) + (d.when ? ' \u00b7 ' + U.escapeHtml(tl(d.when)) : '') + '</span>').join('') + '</div>'
+              : '')
+            + ((cust.maintenance && cust.maintenance.offered)
+              ? '<div class="hint" style="margin-top:8px;">' + U.escapeHtml(isEn()
+                  ? 'After handover, optional paid assistance/maintenance is available; its price is written in the proposal before you decide.'
+                  : 'Setelah serah terima tersedia pendampingan/maintenance berbayar yang opsional; harganya tertulis di proposal sebelum Anda memutuskan.') + '</div>'
+              : '')
             + (() => {
               const fit = FAMILY_FIT[cust.family];
               const priceText = plainPriceText(bp && bp.default_price);
@@ -653,7 +672,7 @@
     const extraType = document.getElementById('req-project-type').value.trim();
     const budgetEl = document.getElementById('req-budget-range');
     const canonicalBp = (C.DEFAULT_BLUEPRINTS || []).find(b => b.blueprint_id === bpId);
-    const canonicalCust = C.getBlueprintCustomization ? C.getBlueprintCustomization(bpId) : null;
+    const canonicalCust = custForBlueprintId(bpId);
     const serviceCategory = (canonicalCust && canonicalCust.family_label) || (canonicalBp && canonicalBp.category) || '';
     const resolvedType = (bpId === 'CUSTOM_BLANK' && customServiceName)
       ? customServiceName
@@ -1309,20 +1328,21 @@
               briefSummary: f.briefSummary,
               attachments: Api.HubState.intakeAttachments,
               payload: {
-                is_custom_service: f.blueprintId === 'CUSTOM_BLANK',
+                is_custom_service: f.blueprintId === 'CUSTOM_BLANK' ||
+                  Boolean((custForBlueprintId(f.blueprintId) || {}).is_custom_journey),
                 custom_service_name: f.customServiceName,
                 industry: f.industry,
                 goals: f.goals,
                 reference_urls: f.referenceUrls,
                 existing_domain: f.existingDomain,
-                family: (C.getBlueprintCustomization(f.blueprintId) || {}).family || '',
+                family: (custForBlueprintId(f.blueprintId) || {}).family || '',
                 family_label: f.serviceCategory || '',
                 category: f.serviceCategory || '',
-                routing_question: (C.getBlueprintCustomization(f.blueprintId) || {}).routing_question || '',
+                routing_question: (custForBlueprintId(f.blueprintId) || {}).routing_question || '',
                 routing_answer: f.routingAnswer || '',
                 brief_answers: f.briefAnswers || {},
                 source: captureLeadSource(),
-                intake_fields: (C.getBlueprintCustomization(f.blueprintId) || {}).intake_fields || []
+                intake_fields: (custForBlueprintId(f.blueprintId) || {}).intake_fields || []
               }
             }, 'POST');
 

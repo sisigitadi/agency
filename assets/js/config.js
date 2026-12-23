@@ -3120,7 +3120,151 @@ window.AgencyHubConfig = {
     var cust = this.getBlueprintCustomization(blueprintId);
     return (cust && cust.family_label) || '';
   },
-  getBlueprintCustomization: function (blueprintId) {
+  // --- Blueprint/proyek kustom (r192): cermin backend r142 ---
+  // Journey kustom developer tersimpan di scope.custom_journey.
+  // Gerbang inti: proposal sebelum invoice/DP, UAT/go-live sebelum
+  // BAST, dokumen proposal+invoice+kwitansi wajib. Harga hanya dari
+  // rincian yang developer isi; 0 = belum diisi, tidak dikarang.
+  CUSTOM_JOURNEY_FAMILIES: ['generic', 'web', 'ai_data', 'keamanan', 'acara', 'visibilitas', 'retainer', 'konten'],
+  CUSTOM_JOURNEY_DOC_KINDS: ['proposal', 'invoice', 'kwitansi', 'sla', 'bast', 'summary', 'onesheet', 'uat', 'guide_infographic', 'guide_handbook'],
+  VALID_PAGE_KEYS: ['kickoff', 'proposal', 'revisi', 'data', 'invoice', 'uat', 'golive', 'bast'],
+  normalizePricingLines: function (raw) {
+    if (!Array.isArray(raw)) return [];
+    return raw.slice(0, 30).map(function (l) {
+      if (!l || typeof l !== 'object') return null;
+      var label = String(l.label || '').replace(/\s+/g, ' ').trim().slice(0, 160);
+      if (!label) return null;
+      return { label: label, amount: Math.max(0, Math.round(Number(l.amount) || 0)),
+        note: String(l.note || '').replace(/\s+/g, ' ').trim().slice(0, 240) };
+    }).filter(Boolean);
+  },
+  pricingLinesTotal: function (lines) {
+    return this.normalizePricingLines(lines).reduce(function (t, l) { return t + l.amount; }, 0);
+  },
+  normalizeCustomJourney: function (raw) {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+    var self = this;
+    var clean = function (v, max) { return String(v || '').replace(/\s+/g, ' ').trim().slice(0, max); };
+    var stages = (Array.isArray(raw.stages) ? raw.stages : []).slice(0, 14).map(function (st) {
+      if (!st || typeof st !== 'object') return null;
+      var title = clean(st.title, 120);
+      if (!title) return null;
+      var pageKey = String(st.page_key || '').trim().toLowerCase();
+      return { title: title,
+        page_key: self.VALID_PAGE_KEYS.indexOf(pageKey) >= 0 ? pageKey : '',
+        termin_badge: clean(st.termin_badge, 40), note: clean(st.note, 300) };
+    }).filter(Boolean);
+    if (stages.length < 3) return null;
+    var seenDoc = {};
+    var documents = (Array.isArray(raw.documents) ? raw.documents : []).slice(0, 12).map(function (d) {
+      if (!d || typeof d !== 'object') return null;
+      var kind = String(d.kind || '').trim().toLowerCase();
+      if (self.CUSTOM_JOURNEY_DOC_KINDS.indexOf(kind) < 0 || seenDoc[kind]) return null;
+      seenDoc[kind] = true;
+      return { kind: kind, label: clean(d.label || kind, 120), when: clean(d.when, 160) };
+    }).filter(Boolean);
+    var pageLabels = {};
+    if (raw.page_labels && typeof raw.page_labels === 'object' && !Array.isArray(raw.page_labels)) {
+      this.VALID_PAGE_KEYS.forEach(function (k) {
+        var v = clean(raw.page_labels[k], 80);
+        if (v) pageLabels[k] = v;
+      });
+    }
+    var maint = (raw.maintenance && typeof raw.maintenance === 'object') ? raw.maintenance : {};
+    return {
+      version: 1,
+      visibility: String(raw.visibility || '').trim().toLowerCase() === 'internal' ? 'internal' : 'public',
+      family: this.CUSTOM_JOURNEY_FAMILIES.indexOf(String(raw.family || '').trim()) >= 0 ? String(raw.family).trim() : 'generic',
+      family_label: clean(raw.family_label, 80) || 'Kustom',
+      invoice_model: ['standard', 'event', 'retainer', 'custom'].indexOf(String(raw.invoice_model || '').trim()) >= 0 ? String(raw.invoice_model).trim() : 'custom',
+      invoice_label: clean(raw.invoice_label, 120) || 'Sesuai proposal',
+      stages: stages, page_labels: pageLabels,
+      intake_fields: (Array.isArray(raw.intake_fields) ? raw.intake_fields : []).map(function (f) { return clean(f, 120); }).filter(Boolean).slice(0, 10),
+      routing_question: clean(raw.routing_question, 200),
+      routing_options: (Array.isArray(raw.routing_options) ? raw.routing_options : []).map(function (f) { return clean(f, 120); }).filter(Boolean).slice(0, 6),
+      documents: documents,
+      pricing_lines: this.normalizePricingLines(raw.pricing_lines),
+      maintenance: { offered: maint.offered === true,
+        label: clean(maint.label || 'Pendampingan & Maintenance', 120), note: clean(maint.note, 300) }
+    };
+  },
+  validateCustomJourney: function (raw) {
+    if (raw === undefined || raw === null) return '';
+    var j = this.normalizeCustomJourney(raw);
+    if (!j) return 'Perjalanan kustom minimal 3 tahap, tiap tahap wajib ada judulnya.';
+    var keys = j.stages.map(function (st) { return st.page_key; });
+    var idx = function (k) { return keys.indexOf(k); };
+    if (idx('kickoff') > 0) return 'Tahap pengajuan (kickoff) harus jadi tahap pertama.';
+    if (idx('proposal') < 0) return 'Perjalanan kustom wajib ada tahap proposal (halaman proposal) sebelum pembayaran.';
+    if (idx('invoice') < 0) return 'Perjalanan kustom wajib ada tahap pembayaran (halaman invoice) untuk DP/termin.';
+    if (idx('proposal') > idx('invoice')) return 'Tahap proposal harus sebelum tahap pembayaran/DP.';
+    if (idx('uat') >= 0 && idx('bast') >= 0 && idx('uat') > idx('bast')) return 'Tahap uji coba (UAT) harus sebelum serah terima (BAST).';
+    if (idx('golive') >= 0 && idx('bast') >= 0 && idx('golive') > idx('bast')) return 'Tahap peluncuran (go-live) harus sebelum serah terima (BAST).';
+    if (idx('bast') >= 0 && keys.slice(idx('bast') + 1).filter(Boolean).length) {
+      return 'Setelah serah terima (BAST) hanya boleh ada tahap pendampingan tanpa halaman portal.';
+    }
+    var docKinds = j.documents.map(function (d) { return d.kind; });
+    var missing = ['proposal', 'invoice', 'kwitansi'].filter(function (k) { return docKinds.indexOf(k) < 0; });
+    if (missing.length) return 'Dokumen wajib perjalanan kustom kurang: ' + missing.join(', ') + '. Proposal, invoice, dan kwitansi tidak bisa dihilangkan.';
+    if (j.routing_question && j.routing_options.length < 2) return 'Pertanyaan penentu arah wajib punya minimal 2 pilihan jawaban.';
+    return '';
+  },
+  blueprintJourney: function (bp) {
+    if (!bp || typeof bp !== 'object') return null;
+    if (bp.custom_journey) return this.normalizeCustomJourney(bp.custom_journey);
+    if (bp.scope && bp.scope.custom_journey) return this.normalizeCustomJourney(bp.scope.custom_journey);
+    return null;
+  },
+  blueprintVisibility: function (bp) {
+    var j = this.blueprintJourney(bp);
+    if (j) return j.visibility;
+    return (this.INTERNAL_BLUEPRINT_IDS || []).indexOf(bp && bp.blueprint_id) !== -1 ? 'internal' : 'public';
+  },
+  defaultCustomJourney: function () {
+    return {
+      version: 1, visibility: 'internal', family: 'generic', family_label: 'Kustom',
+      invoice_model: 'custom', invoice_label: 'DP sesuai proposal / pelunasan sebelum serah terima',
+      stages: [
+        { title: 'Pengajuan & Diskusi Kebutuhan', page_key: 'kickoff', termin_badge: '', note: '' },
+        { title: 'Proposal & Kesepakatan', page_key: 'proposal', termin_badge: '', note: '' },
+        { title: 'DP & Mulai Pengerjaan', page_key: 'invoice', termin_badge: 'DP', note: '' },
+        { title: 'Pengumpulan Data & Materi', page_key: 'data', termin_badge: '', note: '' },
+        { title: 'Pengerjaan & Peninjauan', page_key: 'revisi', termin_badge: '', note: '' },
+        { title: 'Uji Coba & Persetujuan', page_key: 'uat', termin_badge: '', note: '' },
+        { title: 'Pelunasan & Serah Terima', page_key: 'bast', termin_badge: 'Pelunasan', note: '' },
+        { title: 'Pendampingan & Maintenance', page_key: '', termin_badge: '', note: 'Opsional, sesuai pilihan klien setelah serah terima.' }
+      ],
+      page_labels: {},
+      intake_fields: ['Hasil akhir yang diharapkan', 'Target waktu', 'Batasan atau syarat khusus'],
+      routing_question: 'Seberapa jelas kebutuhan Anda saat ini?',
+      routing_options: ['Sudah jelas, tinggal proposal', 'Masih perlu diskusi', 'Butuh rekomendasi pendekatan'],
+      documents: [
+        { kind: 'proposal', label: 'Proposal & SOW', when: 'Sebelum DP' },
+        { kind: 'invoice', label: 'Invoice DP / Termin / Pelunasan', when: 'Tiap tahap pembayaran' },
+        { kind: 'kwitansi', label: 'Kwitansi Pembayaran', when: 'Setelah pembayaran masuk' },
+        { kind: 'uat', label: 'Persetujuan Uji Coba (UAT)', when: 'Sebelum serah terima' },
+        { kind: 'bast', label: 'Berita Acara Serah Terima (BAST)', when: 'Serah terima akhir' },
+        { kind: 'summary', label: 'Ringkasan Progres / Akhir', when: 'Serah terima akhir' }
+      ],
+      pricing_lines: [],
+      maintenance: { offered: false, label: 'Pendampingan & Maintenance', note: '' }
+    };
+  },
+  getBlueprintCustomization: function (blueprintId, bp) {
+    var journey = this.blueprintJourney(bp);
+    if (journey) {
+      var activePages = { kickoff: true, proposal: false, revisi: false, data: false, invoice: false, uat: false, golive: false, bast: false };
+      journey.stages.forEach(function (st) { if (st.page_key) activePages[st.page_key] = true; });
+      return { family: journey.family, family_label: journey.family_label,
+        invoice_model: journey.invoice_model, invoice_label: journey.invoice_label,
+        stages: journey.stages, active_pages: activePages, page_labels: journey.page_labels,
+        intake_fields: journey.intake_fields.length ? journey.intake_fields : ['Hasil akhir yang diharapkan', 'Target waktu', 'Batasan atau syarat khusus'],
+        routing_question: journey.routing_question || 'Seberapa jelas kebutuhan Anda saat ini?',
+        routing_options: journey.routing_options.length >= 2 ? journey.routing_options : ['Sudah jelas, tinggal proposal', 'Masih perlu diskusi', 'Butuh rekomendasi pendekatan'],
+        required_documents: journey.documents.map(function (d) { return d.kind; }),
+        documents: journey.documents, pricing_lines: journey.pricing_lines,
+        maintenance: journey.maintenance, visibility: journey.visibility, is_custom_journey: true };
+    }
     if (this.BLUEPRINT_CUSTOMIZATION[blueprintId]) return this.BLUEPRINT_CUSTOMIZATION[blueprintId];
     var internal = (this.INTERNAL_BLUEPRINT_IDS || []).indexOf(blueprintId) !== -1;
     return {
@@ -3135,23 +3279,23 @@ window.AgencyHubConfig = {
         { title: 'Uji Coba & Persetujuan', page_key: 'uat', termin_badge: '' },
         { title: 'Pelunasan & Serah Terima', page_key: 'bast', termin_badge: 'PELUNASAN' }
       ],
-      active_pages: { kickoff: true, proposal: true, invoice: true, data: true, revisi: true, uat: true, golive: internal, bast: true },
+      active_pages: { kickoff: true, proposal: true, revisi: true, data: true, invoice: true, uat: true, golive: internal, bast: true },
       page_labels: {},
       intake_fields: ['Hasil akhir yang diharapkan', 'Target waktu', 'Batasan atau syarat khusus'],
       routing_question: 'Seberapa jelas kebutuhan Anda saat ini?',
       routing_options: ['Sudah jelas, tinggal proposal', 'Masih perlu diskusi', 'Butuh rekomendasi pendekatan']
     };
   },
-  milestonesForBlueprint: function (blueprintId) {
-    var cust = this.getBlueprintCustomization(blueprintId);
+  milestonesForBlueprint: function (blueprintId, bp) {
+    var cust = this.getBlueprintCustomization(blueprintId, bp);
     if (!cust) return JSON.parse(JSON.stringify(this.DEFAULT_MILESTONES_SEED));
     return cust.stages.map(function (st, i) {
       return { phase: 'Tahap ' + i, title: st.title, status: i === 0 ? 'DONE' : (i === 1 ? 'IN_PROGRESS' : 'PENDING'),
-        termin_badge: st.termin_badge || '', target_date: '', notes: '', page_key: st.page_key || '', enabled: true };
+        termin_badge: st.termin_badge || '', target_date: '', notes: st.note || '', page_key: st.page_key || '', enabled: true };
     });
   },
-  activePagesForBlueprint: function (blueprintId) {
-    var cust = this.getBlueprintCustomization(blueprintId);
+  activePagesForBlueprint: function (blueprintId, bp) {
+    var cust = this.getBlueprintCustomization(blueprintId, bp);
     if (cust) return Object.assign({}, cust.active_pages);
     return { kickoff: true, proposal: true, revisi: false, data: true, invoice: true, uat: false, golive: false, bast: false };
   }

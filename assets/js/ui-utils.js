@@ -546,18 +546,22 @@
     const hasUat = stagesIn.some(st => String(st.page_key || '').toLowerCase() === 'uat');
     const hasBast = stagesIn.some(st => String(st.page_key || '').toLowerCase() === 'bast');
     const hasGolive = stagesIn.some(st => String(st.page_key || '').toLowerCase() === 'golive');
-    const required = tpl.required_documents.slice();
+    const customRequired = Array.isArray(inp.required_documents) && inp.required_documents.length
+      ? inp.required_documents.filter(k => ['proposal','invoice','kwitansi','sla','bast','summary','onesheet','uat','guide_infographic','guide_handbook'].indexOf(k) >= 0)
+      : null;
+    const required = customRequired ? customRequired.slice() : tpl.required_documents.slice();
+    ['proposal', 'invoice', 'kwitansi'].forEach(k => { if (required.indexOf(k) < 0) required.push(k); });
     // Dokumen wajib mengikuti tahap yang benar-benar ada di layanan ini:
     // audit keamanan tanpa UAT/BAST tidak dipaksa dokumen UAT/BAST,
     // Wazuh dengan UAT/BAST wajib SLA+BAST+UAT+ringkasan satu halaman.
-    if (hasUat && required.indexOf('uat') < 0) required.push('uat');
-    if (hasBast) ['sla', 'bast', 'onesheet'].forEach(k => {
+    if (!customRequired && hasUat && required.indexOf('uat') < 0) required.push('uat');
+    if (!customRequired && hasBast) ['sla', 'bast', 'onesheet'].forEach(k => {
       if (required.indexOf(k) < 0) required.push(k);
     });
-    if (!hasUat) {
+    if (!customRequired && !hasUat) {
       const i = required.indexOf('uat'); if (i >= 0) required.splice(i, 1);
     }
-    if (!hasBast) {
+    if (!customRequired && !hasBast) {
       ['bast', 'onesheet'].forEach(k => {
         const i = required.indexOf(k); if (i >= 0) required.splice(i, 1);
       });
@@ -676,7 +680,9 @@
     const template = snapshot || buildStageTemplate({
       family: cfg.family || '', family_label: cfg.family_label || '',
       blueprint_id: proj.blueprint_id || '',
-      stages: phases.length ? phases : (cfg.workflow_stages || [])
+      stages: phases.length ? phases : (cfg.workflow_stages || []),
+      required_documents: Array.isArray(cfg.documents_plan) && cfg.documents_plan.length
+        ? cfg.documents_plan.map(d => d && d.kind).filter(Boolean) : null
     });
     const latestFor = (kind, invoiceNo) => docs
       .filter(d => d && d.kind === kind &&
@@ -1128,6 +1134,26 @@
               ' attachment is not registered yet. Register its Drive link in the Guide & Add-ons panel so portal and final folder match.',
             { kind: missingGuides[0], action: 'guide_attach' });
         }
+      }
+
+      // Proyek kustom (r192): rincian harga belum diisi developer dan
+      // tawaran maintenance tanpa harga tidak boleh diam-diam macet.
+      const pricingLinesQ = Array.isArray(cfg.pricing_lines) ? cfg.pricing_lines : [];
+      const unpricedLines = pricingLinesQ.filter(l => l && !(Number(l.amount) > 0));
+      if (pricingLinesQ.length && unpricedLines.length && !pageApproved('proposal')) {
+        addDev('custom_pricing_unfilled',
+          'Rincian harga proyek kustom belum lengkap: ' + unpricedLines.map(l => l.label).join(', ') +
+            ' nominalnya masih kosong. Isi di tab Template / proyek sebelum proposal dikirim; sistem tidak mengarang harga.',
+          'Custom project pricing is incomplete: ' + unpricedLines.map(l => l.label).join(', ') +
+            ' still has no amount. Fill it in before sending the proposal; the system never invents prices.',
+          { action: 'documents' });
+      }
+      if (cfg.maintenance_plan && cfg.maintenance_plan.offered &&
+          !(addonOfferQ.items && addonOfferQ.items.assistance && addonOfferQ.items.assistance.price > 0)) {
+        addDev('custom_maintenance_price_unset',
+          'Pendampingan/maintenance ditawarkan untuk proyek kustom ini, tapi harganya belum diatur. Atur di Pengaturan (harga add-on pendampingan) atau per proyek sebelum ditawarkan ke klien.',
+          'Assistance/maintenance is offered for this custom project but its price is not set. Set it in Settings or per project before offering it to the client.',
+          { action: 'documents' });
       }
 
       // Metadata dokumen terbaru yang bermasalah: versi baru belum
@@ -3274,6 +3300,19 @@
       body += section(L.deliverables, table([L.code, L.title], deliverableRows));
       body += section(L.scopeOut, ul(list(cfg.out_scope)));
       body += section(L.milestones, table([L.stage, L.title, L.target, L.status], milestoneRows));
+      const documentsPlan = Array.isArray(cfg.documents_plan) ? cfg.documents_plan : [];
+      if (documentsPlan.length) {
+        body += section(en ? 'Documents You Will Receive' : 'Dokumen yang Anda Terima',
+          table([en ? 'Document' : 'Dokumen', en ? 'When' : 'Kapan'],
+            documentsPlan.map(d => [esc(d.label || d.kind), esc(d.when || '-')])));
+      }
+      if (cfg.maintenance_plan && cfg.maintenance_plan.offered) {
+        body += section(en ? 'Optional Assistance After Handover' : 'Pendampingan Opsional Setelah Serah Terima',
+          '<p>' + esc((cfg.maintenance_plan.label || (en ? 'Assistance & maintenance' : 'Pendampingan & maintenance')) +
+            (cfg.maintenance_plan.note ? ' \u2014 ' + cfg.maintenance_plan.note : '') +
+            (en ? '. This is optional; its price is confirmed in writing before you decide.'
+                : '. Layanan ini opsional; harganya dikonfirmasi tertulis sebelum Anda memutuskan.')) + '</p>');
+      }
       body += section(L.terms, renderPaymentTermsHtml(com.payment_terms || '', en ? 'en' : 'id'));
       body += section(L.generalTerms, '<ol class="terms-list">' + (en ? [
         'By approving this proposal in the client portal, the Second Party agrees to the scope, deliverables, schedule, and commercial terms stated in this document.',

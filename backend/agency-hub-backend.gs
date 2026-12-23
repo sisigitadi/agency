@@ -5,7 +5,7 @@
  */
 
 const BACKEND_VERSION = '2.0.0';
-const BACKEND_REVISION = '2026-12-22-r141';
+const BACKEND_REVISION = '2026-12-23-r142';
 // Angka yang tampil ke klien (SLA, masa berlaku proposal, sesi portal,
 // ambang stale) TIDAK paten di kode: nilainya diatur pengembang di
 // Workspace Pengembang -> Pengaturan, tersimpan di sheet Settings, dan
@@ -3015,19 +3015,208 @@ const BLUEPRINT_CUSTOMIZATION_ = {
 function customizationForBlueprint_(blueprintId) {
   return BLUEPRINT_CUSTOMIZATION_[String(blueprintId || '').trim().toUpperCase()] || null;
 }
-function milestonesForBlueprint_(blueprintId) {
-  const cust = customizationForBlueprint_(blueprintId);
+
+/* --- Blueprint/proyek kustom (r142, 23 Des 2026) ---
+   Developer bisa bikin template layanan sendiri lengkap: ruang
+   lingkup, tahap perjalanan, checklist, dokumen wajib, pertanyaan
+   intake, rincian harga (diisi developer, tidak pernah dikarang
+   sistem; 0 = belum diisi) dan tawaran maintenance. Journey
+   tersimpan di scope_json.custom_journey supaya tanpa migrasi
+   sheet. Gerbang inti tidak bisa dilonggarkan dari builder:
+   proposal wajib sebelum invoice/DP, UAT & go-live sebelum BAST,
+   dokumen proposal+invoice+kwitansi wajib. Blueprint internal
+   tidak tampil di intake publik dan hanya bisa diajukan lewat
+   undangan yang preset-nya memang blueprint itu. */
+const CUSTOM_JOURNEY_FAMILIES_ = ['generic', 'web', 'ai_data', 'keamanan', 'acara', 'visibilitas', 'retainer', 'konten'];
+const INTERNAL_BLUEPRINT_IDS_ = ['LANDING_PAGE', 'ECOMMERCE_STORE', 'SAAS_PORTAL_APP', 'BOOKING_CLINIC_JASA', 'PORTFOLIO_CREATIVE'];
+const CUSTOM_JOURNEY_DOC_KINDS_ = ['proposal', 'invoice', 'kwitansi', 'sla', 'bast', 'summary', 'onesheet', 'uat', 'guide_infographic', 'guide_handbook'];
+function normalizePricingLines_(raw) {
+  if (!Array.isArray(raw)) return [];
+  return raw.slice(0, 30).map(function (l) {
+    if (!l || typeof l !== 'object') return null;
+    const label = sanitizeSingleLine_(l.label || '', 160);
+    if (!label) return null;
+    return { label: label,
+      amount: Math.max(0, Math.round(asNumber_(l.amount, 0))),
+      note: sanitizeSingleLine_(l.note || '', 240) };
+  }).filter(Boolean);
+}
+function pricingLinesTotal_(lines) {
+  return normalizePricingLines_(lines).reduce(function (t, l) { return t + l.amount; }, 0);
+}
+function normalizeCustomJourney_(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const stages = (Array.isArray(raw.stages) ? raw.stages : []).slice(0, 14).map(function (st) {
+    if (!st || typeof st !== 'object') return null;
+    const title = sanitizeSingleLine_(st.title || '', 120);
+    if (!title) return null;
+    const pageKey = asString_(st.page_key || '').trim().toLowerCase();
+    return { title: title,
+      page_key: VALID_PAGES.indexOf(pageKey) >= 0 ? pageKey : '',
+      termin_badge: sanitizeSingleLine_(st.termin_badge || '', 40),
+      note: sanitizeSingleLine_(st.note || '', 300) };
+  }).filter(Boolean);
+  if (stages.length < 3) return null;
+  const seenDoc = {};
+  const documents = (Array.isArray(raw.documents) ? raw.documents : []).slice(0, 12).map(function (d) {
+    if (!d || typeof d !== 'object') return null;
+    const kind = asString_(d.kind || '').trim().toLowerCase();
+    if (CUSTOM_JOURNEY_DOC_KINDS_.indexOf(kind) < 0 || seenDoc[kind]) return null;
+    seenDoc[kind] = true;
+    return { kind: kind,
+      label: sanitizeSingleLine_(d.label || kind, 120),
+      when: sanitizeSingleLine_(d.when || '', 160) };
+  }).filter(Boolean);
+  const pageLabels = {};
+  if (raw.page_labels && typeof raw.page_labels === 'object' && !Array.isArray(raw.page_labels)) {
+    VALID_PAGES.forEach(function (k) {
+      const v = sanitizeSingleLine_(raw.page_labels[k] || '', 80);
+      if (v) pageLabels[k] = v;
+    });
+  }
+  const maint = (raw.maintenance && typeof raw.maintenance === 'object') ? raw.maintenance : {};
+  const family = CUSTOM_JOURNEY_FAMILIES_.indexOf(asString_(raw.family || '').trim()) >= 0
+    ? asString_(raw.family).trim() : 'generic';
+  return {
+    version: 1,
+    visibility: asString_(raw.visibility || '').trim().toLowerCase() === 'internal' ? 'internal' : 'public',
+    family: family,
+    family_label: sanitizeSingleLine_(raw.family_label || '', 80) || 'Kustom',
+    invoice_model: ['standard', 'event', 'retainer', 'custom'].indexOf(asString_(raw.invoice_model || '').trim()) >= 0
+      ? asString_(raw.invoice_model).trim() : 'custom',
+    invoice_label: sanitizeSingleLine_(raw.invoice_label || '', 120) || 'Sesuai proposal',
+    stages: stages,
+    page_labels: pageLabels,
+    intake_fields: (Array.isArray(raw.intake_fields) ? raw.intake_fields : [])
+      .map(function (f) { return sanitizeSingleLine_(f, 120); }).filter(Boolean).slice(0, 10),
+    routing_question: sanitizeSingleLine_(raw.routing_question || '', 200),
+    routing_options: (Array.isArray(raw.routing_options) ? raw.routing_options : [])
+      .map(function (f) { return sanitizeSingleLine_(f, 120); }).filter(Boolean).slice(0, 6),
+    documents: documents,
+    pricing_lines: normalizePricingLines_(raw.pricing_lines),
+    maintenance: { offered: maint.offered === true,
+      label: sanitizeSingleLine_(maint.label || 'Pendampingan & Maintenance', 120),
+      note: sanitizeSingleLine_(maint.note || '', 300) }
+  };
+}
+// Validasi keras saat developer menyimpan; baca data lama tetap
+// lunak (normalize saja) supaya blueprint lama tidak pernah rusak.
+function validateCustomJourney_(raw) {
+  if (raw === undefined || raw === null) return '';
+  const j = normalizeCustomJourney_(raw);
+  if (!j) return 'Perjalanan kustom minimal 3 tahap, tiap tahap wajib ada judulnya.';
+  const keys = j.stages.map(function (st) { return st.page_key; });
+  const idx = function (k) { return keys.indexOf(k); };
+  if (idx('kickoff') > 0) return 'Tahap pengajuan (kickoff) harus jadi tahap pertama.';
+  if (idx('proposal') < 0) return 'Perjalanan kustom wajib ada tahap proposal (halaman proposal) sebelum pembayaran.';
+  if (idx('invoice') < 0) return 'Perjalanan kustom wajib ada tahap pembayaran (halaman invoice) untuk DP/termin.';
+  if (idx('proposal') > idx('invoice')) return 'Tahap proposal harus sebelum tahap pembayaran/DP.';
+  if (idx('uat') >= 0 && idx('bast') >= 0 && idx('uat') > idx('bast')) return 'Tahap uji coba (UAT) harus sebelum serah terima (BAST).';
+  if (idx('golive') >= 0 && idx('bast') >= 0 && idx('golive') > idx('bast')) return 'Tahap peluncuran (go-live) harus sebelum serah terima (BAST).';
+  if (idx('bast') >= 0) {
+    const after = keys.slice(idx('bast') + 1).filter(Boolean);
+    if (after.length) return 'Setelah serah terima (BAST) hanya boleh ada tahap pendampingan tanpa halaman portal.';
+  }
+  const docKinds = j.documents.map(function (d) { return d.kind; });
+  const coreMissing = ['proposal', 'invoice', 'kwitansi'].filter(function (k) { return docKinds.indexOf(k) < 0; });
+  if (coreMissing.length) return 'Dokumen wajib perjalanan kustom kurang: ' + coreMissing.join(', ') + '. Proposal, invoice, dan kwitansi tidak bisa dihilangkan.';
+  if (j.routing_question && j.routing_options.length < 2) return 'Pertanyaan penentu arah wajib punya minimal 2 pilihan jawaban.';
+  return '';
+}
+function blueprintJourney_(bp) {
+  if (!bp || typeof bp !== 'object') return null;
+  if (bp.custom_journey) return normalizeCustomJourney_(bp.custom_journey);
+  if (bp.scope && bp.scope.custom_journey) return normalizeCustomJourney_(bp.scope.custom_journey);
+  return null;
+}
+function blueprintVisibility_(bp) {
+  const j = blueprintJourney_(bp);
+  if (j) return j.visibility;
+  return INTERNAL_BLUEPRINT_IDS_.indexOf(normalizeBlueprintId_(bp && bp.blueprint_id)) >= 0 ? 'internal' : 'public';
+}
+// Kustomisasi efektif: journey kustom menang, lalu bawaan keluarga,
+// lalu generik. Bentuknya sama dengan BLUEPRINT_CUSTOMIZATION_
+// supaya intake/portal/gerbang tahap tidak perlu jalur khusus.
+function effectiveCustomizationForBlueprint_(bp) {
+  const j = blueprintJourney_(bp);
+  if (j) {
+    const activePages = { kickoff: true, proposal: false, revisi: false, data: false, invoice: false, uat: false, golive: false, bast: false };
+    j.stages.forEach(function (st) { if (st.page_key) activePages[st.page_key] = true; });
+    return { family: j.family, family_label: j.family_label,
+      invoice_model: j.invoice_model, invoice_label: j.invoice_label,
+      stages: j.stages, active_pages: activePages, page_labels: j.page_labels,
+      intake_fields: j.intake_fields.length ? j.intake_fields : ['Hasil akhir yang diharapkan', 'Target waktu', 'Batasan atau syarat khusus'],
+      routing_question: j.routing_question || 'Seberapa jelas kebutuhan Anda saat ini?',
+      routing_options: j.routing_options.length >= 2 ? j.routing_options : ['Sudah jelas, tinggal proposal', 'Masih perlu diskusi', 'Butuh rekomendasi pendekatan'],
+      required_documents: j.documents.map(function (d) { return d.kind; }),
+      documents: j.documents, pricing_lines: j.pricing_lines,
+      maintenance: j.maintenance, visibility: j.visibility, is_custom_journey: true };
+  }
+  return customizationForBlueprint_(bp && bp.blueprint_id);
+}
+function milestonesForBlueprint_(bpOrId) {
+  const bp = (bpOrId && typeof bpOrId === 'object') ? bpOrId : findBlueprintById_(bpOrId);
+  const cust = effectiveCustomizationForBlueprint_(bp);
   if (!cust) return defaultMilestones_();
   return { urls: { staging: '', live: '', design: '', admin: '' },
     phases: cust.stages.map(function (st, i) {
       return { phase: 'Tahap ' + i, title: st.title, status: i === 0 ? 'DONE' : (i === 1 ? 'IN_PROGRESS' : 'PENDING'),
-        termin_badge: st.termin_badge || '', target_date: '', notes: '', page_key: st.page_key || '', enabled: true };
+        termin_badge: st.termin_badge || '', target_date: '', notes: st.note || '', page_key: st.page_key || '', enabled: true };
     }) };
 }
-function activePagesForBlueprint_(blueprintId) {
-  const cust = customizationForBlueprint_(blueprintId);
+function activePagesForBlueprint_(bpOrId) {
+  const bp = (bpOrId && typeof bpOrId === 'object') ? bpOrId : findBlueprintById_(bpOrId);
+  const cust = effectiveCustomizationForBlueprint_(bp);
   return cust ? Object.assign({}, cust.active_pages)
     : { kickoff: true, proposal: true, revisi: false, data: true, invoice: true, uat: false, golive: false, bast: false };
+}
+// Subset journey yang aman tampil ke publik: tanpa rincian harga
+// internal developer.
+function publicJourney_(bp) {
+  const j = blueprintJourney_(bp);
+  if (!j) return null;
+  const out = Object.assign({}, j);
+  delete out.pricing_lines;
+  return out;
+}
+function sanitizeBlueprintScope_(rawScope) {
+  const scope = (rawScope && typeof rawScope === 'object' && !Array.isArray(rawScope)) ? rawScope : {};
+  const lines = function (v, max) {
+    return (Array.isArray(v) ? v : []).map(function (x) { return sanitizeSingleLine_(x, 500); }).filter(Boolean).slice(0, max || 40);
+  };
+  const out = {
+    in_scope: lines(scope.in_scope),
+    out_scope: lines(scope.out_scope),
+    deliverables: (Array.isArray(scope.deliverables) ? scope.deliverables : []).slice(0, 40).map(function (d) {
+      if (!d || typeof d !== 'object') return null;
+      const name = sanitizeSingleLine_(d.name || '', 240);
+      if (!name) return null;
+      return { code: sanitizeSingleLine_(d.code || '', 24), name: name };
+    }).filter(Boolean)
+  };
+  if (Array.isArray(scope.data_block_order)) {
+    out.data_block_order = scope.data_block_order.map(function (k) { return asString_(k).trim().toLowerCase(); })
+      .filter(function (k) { return /^[a-z0-9_-]{1,64}$/.test(k); }).slice(0, 30);
+  }
+  const journey = normalizeCustomJourney_(scope.custom_journey);
+  if (journey) out.custom_journey = journey;
+  return out;
+}
+function sanitizeBlueprintChecklists_(rawChk) {
+  const chk = (rawChk && typeof rawChk === 'object' && !Array.isArray(rawChk)) ? rawChk : {};
+  const cases = function (v) {
+    return (Array.isArray(v) ? v : []).slice(0, 60).map(function (c) {
+      if (!c || typeof c !== 'object') return null;
+      const label = sanitizeSingleLine_(c.label || '', 300);
+      if (!label) return null;
+      return { id: sanitizeSingleLine_(c.id || '', 24), label: label };
+    }).filter(Boolean);
+  };
+  const lines = function (v) {
+    return (Array.isArray(v) ? v : []).map(function (x) { return sanitizeSingleLine_(x, 500); }).filter(Boolean).slice(0, 40);
+  };
+  return { uat_design: cases(chk.uat_design), uat_cases: cases(chk.uat_cases),
+    golive: lines(chk.golive), bast: lines(chk.bast) };
 }
 
 function defaultMilestones_() {
@@ -4415,7 +4604,8 @@ function getDefaultBlueprintsSeed_() {
 }
 
 function buildProjectConfigFromBlueprint_(bp) {
-  const cust = customizationForBlueprint_(bp && bp.blueprint_id);
+  const cust = effectiveCustomizationForBlueprint_(bp);
+  const journey = blueprintJourney_(bp);
   const scope = (bp && bp.scope && typeof bp.scope === 'object') ? bp.scope : {};
   const checklists = (bp && bp.checklists && typeof bp.checklists === 'object') ? bp.checklists : {};
   const blocks = (bp && Array.isArray(bp.data_blocks)) ? bp.data_blocks.slice() : ['brand_identity', 'visual_assets'];
@@ -4430,8 +4620,18 @@ function buildProjectConfigFromBlueprint_(bp) {
       family: cust ? cust.family : 'generic',
       family_label: cust ? cust.family_label : '',
       blueprint_id: bp ? bp.blueprint_id : '',
-      stages: cust ? cust.stages : defaultMilestones_().phases
+      stages: cust ? cust.stages : defaultMilestones_().phases,
+      required_documents: cust && cust.required_documents ? cust.required_documents : null
     }),
+    // Snapshot journey kustom saat proyek dibuat: perubahan template
+    // sesudahnya tidak mengubah proyek berjalan diam-diam.
+    custom_journey: journey,
+    documents_plan: journey ? journey.documents : [],
+    pricing_lines: journey ? journey.pricing_lines : [],
+    maintenance_plan: journey ? journey.maintenance : null,
+    addon_offer: (journey && journey.maintenance && journey.maintenance.offered)
+      ? normalizeAddonOffer_({ configured: true, items: { assistance: { offered: true } } }, null)
+      : normalizeAddonOffer_(null, null),
     gate_overrides: [], stage_history: [],
     project_language: 'id', renewal_ack: {},
     domain_end_date: '', hosting_end_date: '', renewal_na: {},
@@ -4745,7 +4945,11 @@ function normalizeProjectConfig_(rawJson, fallbackBlueprint) {
       generated_documents: [],
       document_handover: null,
       decision_log: [],
-      addon_offer: normalizeAddonOffer_(null, null),
+      custom_journey: fallback.custom_journey || null,
+      documents_plan: fallback.documents_plan || [],
+      pricing_lines: fallback.pricing_lines || [],
+      maintenance_plan: fallback.maintenance_plan || null,
+      addon_offer: fallback.addon_offer || normalizeAddonOffer_(null, null),
       dev_view_events: [],
       stage_template: fallback.stage_template || null,
       gate_overrides: [], stage_history: [],
@@ -4856,6 +5060,11 @@ function normalizeProjectConfig_(rawJson, fallbackBlueprint) {
     document_handover: normalizeDocumentHandover_(parsed.document_handover),
     decision_log: normalizeDecisionLog_(parsed.decision_log),
     addon_offer: normalizeAddonOffer_(parsed.addon_offer, null),
+    custom_journey: normalizeCustomJourney_(parsed.custom_journey) || fallback.custom_journey || null,
+    documents_plan: (normalizeCustomJourney_(parsed.custom_journey) || {}).documents || fallback.documents_plan || [],
+    pricing_lines: parsed.pricing_lines !== undefined
+      ? normalizePricingLines_(parsed.pricing_lines) : (fallback.pricing_lines || []),
+    maintenance_plan: (normalizeCustomJourney_(parsed.custom_journey) || {}).maintenance || fallback.maintenance_plan || null,
     dev_view_events: normalizeDevViewEvents_(parsed.dev_view_events),
     stage_template: normalizeStageTemplate_(parsed.stage_template),
     gate_overrides: normalizeGateOverrides_(parsed.gate_overrides),
@@ -5138,11 +5347,19 @@ function getAllBlueprints_() {
       default_price: asString_(r[colIdx_(col, 'default_price', COL_AH_BLUEPRINTS.DEFAULT_PRICE)]) || 'Ditentukan Setelah Discovery Brief',
       default_dp_percent: asString_(r[colIdx_(col, 'default_dp_percent', COL_AH_BLUEPRINTS.DEFAULT_DP_PERCENT)]) || 'DP 50% / Pelunasan 50%',
       default_timeline: asString_(r[colIdx_(col, 'default_timeline', COL_AH_BLUEPRINTS.DEFAULT_TIMELINE)]) || 'Menyesuaikan Hasil Discovery Brief',
-      scope: parseJsonSafe_(r[colIdx_(col, 'scope_json', COL_AH_BLUEPRINTS.SCOPE_JSON)], { in_scope: [], out_scope: [], deliverables: [] }),
-      data_blocks: parseJsonSafe_(r[colIdx_(col, 'data_blocks_json', COL_AH_BLUEPRINTS.DATA_BLOCKS_JSON)], ['brand_identity', 'visual_assets']),
-      checklists: parseJsonSafe_(r[colIdx_(col, 'checklists_json', COL_AH_BLUEPRINTS.CHECKLISTS_JSON)], { uat_design: [], uat_cases: [], golive: [], bast: [] }),
+      scope: sanitizeBlueprintScope_(parseJsonSafe_(r[colIdx_(col, 'scope_json', COL_AH_BLUEPRINTS.SCOPE_JSON)], { in_scope: [], out_scope: [], deliverables: [] })),
+      data_blocks: (function () {
+        const rawBlocks = parseJsonSafe_(r[colIdx_(col, 'data_blocks_json', COL_AH_BLUEPRINTS.DATA_BLOCKS_JSON)], ['brand_identity', 'visual_assets']);
+        return (Array.isArray(rawBlocks) ? rawBlocks : ['brand_identity', 'visual_assets'])
+          .map(function (k) { return asString_(k).trim().toLowerCase(); })
+          .filter(function (k) { return /^[a-z0-9_-]{1,64}$/.test(k); }).slice(0, 30);
+      })(),
+      checklists: sanitizeBlueprintChecklists_(parseJsonSafe_(r[colIdx_(col, 'checklists_json', COL_AH_BLUEPRINTS.CHECKLISTS_JSON)], { uat_design: [], uat_cases: [], golive: [], bast: [] })),
       updated_at: asString_(r[colIdx_(col, 'updated_at', COL_AH_BLUEPRINTS.UPDATED_AT)])
     });
+    const pushed = list[list.length - 1];
+    pushed.custom_journey = blueprintJourney_(pushed);
+    pushed.visibility = blueprintVisibility_(pushed);
   }
   return list.length ? list : defaults;
 }
@@ -6238,14 +6455,20 @@ function handleGetRequestConfig_(body) {
     if (!inviteSessionToken || !verifyInviteSession_(inviteSessionToken, invite)) {
       inviteSessionToken = issueInviteSession_(invite);
     }
-    const blueprints = getAllBlueprints_().map(function (bp) {
+    const blueprints = getAllBlueprints_()
+      .filter(function (bp) {
+        return blueprintVisibility_(bp) !== 'internal' ||
+          normalizeBlueprintId_(bp.blueprint_id) === normalizeBlueprintId_(invite.preset_blueprint_id);
+      })
+      .map(function (bp) {
       return {
         blueprint_id: bp.blueprint_id,
         name: bp.name,
         category: bp.category,
         default_price: bp.default_price,
         default_dp_percent: bp.default_dp_percent,
-        default_timeline: bp.default_timeline
+        default_timeline: bp.default_timeline,
+        custom_journey: publicJourney_(bp)
       };
     });
     return {
@@ -6315,14 +6538,17 @@ function handleGetRequestConfig_(body) {
     };
   }
 
-  const blueprints = getAllBlueprints_().map(function (bp) {
+  const blueprints = getAllBlueprints_()
+    .filter(function (bp) { return blueprintVisibility_(bp) !== 'internal'; })
+    .map(function (bp) {
     return {
       blueprint_id: bp.blueprint_id,
       name: bp.name,
       category: bp.category,
       default_price: bp.default_price,
       default_dp_percent: bp.default_dp_percent,
-      default_timeline: bp.default_timeline
+      default_timeline: bp.default_timeline,
+      custom_journey: publicJourney_(bp)
     };
   });
   return {
@@ -6746,6 +6972,11 @@ function handleSubmitProjectRequest_(body) {
     if (!briefSummary) return errOut_('VALIDATION', 'Ceritakan kebutuhan proyek secara singkat.');
     const requestedBpId = normalizeBlueprintId_(body.blueprintId || body.blueprint_id || (invite && invite.preset_blueprint_id) || '');
     if (!requestedBpId || !blueprintExists_(requestedBpId)) return errOut_('VALIDATION', 'Jenis layanan tidak dikenali. Pilih layanan yang tersedia.');
+    const requestedBp = findBlueprintById_(requestedBpId);
+    if (blueprintVisibility_(requestedBp) === 'internal' &&
+        !(invite && normalizeBlueprintId_(invite.preset_blueprint_id) === requestedBpId)) {
+      return errOut_('VALIDATION', 'Jenis layanan tidak dikenali. Pilih layanan yang tersedia.');
+    }
     if (requestedBpId === 'CUSTOM_BLANK' && !sanitizeSingleLine_(body.customServiceName || body.custom_service_name || (body.payload && body.payload.custom_service_name) || '', 120)) {
       return errOut_('VALIDATION', 'Tulis nama kebutuhan khusus Anda.');
     }
@@ -6787,6 +7018,13 @@ function handleSubmitProjectRequest_(body) {
     const requestId = nextMonthlySeqId_(leadSheet, colIdx_(lCol, 'request_id', COL_AH_LEADS.REQUEST_ID), 'REQ');
     const now = nowWib_();
     const usedBpId = normalizeBlueprintId_(body.blueprintId || body.blueprint_id || (invite && invite.preset_blueprint_id) || 'COMPANY_PROFILE') || 'COMPANY_PROFILE';
+    // Snapshot journey dari server (bukan kiriman klien) supaya detail
+    // lead developer jujur walau template diubah sesudah lead masuk.
+    const trustedPayload = Object.assign({}, (body.payload && typeof body.payload === 'object') ? body.payload : {});
+    const usedJourney = publicJourney_(findBlueprintById_(usedBpId));
+    if (usedJourney) trustedPayload.custom_journey = usedJourney;
+    else delete trustedPayload.custom_journey;
+    const trustedPayloadJson = JSON.stringify(trustedPayload);
 
     const rowValues = buildMappedRow_(leadSheet, HEADERS_LEADS, lCol, {
       request_id: requestId,
@@ -6800,7 +7038,7 @@ function handleSubmitProjectRequest_(body) {
       budget_range: sanitizeSheetCell_(budgetRange),
       target_deadline: sanitizeSheetCell_(targetDeadline),
       brief_summary: sanitizeSheetCell_(briefSummary),
-      payload_json: payloadJson,
+      payload_json: trustedPayloadJson,
       attachments_json: attsJson,
       drive_folder_id: resolvedFolderId,
       status: 'NEW',
@@ -7541,6 +7779,11 @@ function buildPortalPayload_(settings, project, requestedPage, isPreview) {
             revision_done_at: d.revision_done_at, date: d.date };
         });
     delete workProject.project_config.decision_log;
+    // Rincian harga internal developer tidak pernah ke portal klien.
+    delete workProject.project_config.pricing_lines;
+    if (workProject.project_config.custom_journey) {
+      workProject.project_config.custom_journey = publicJourney_({ scope: { custom_journey: workProject.project_config.custom_journey } });
+    }
     delete workProject.project_config.dev_view_events;
     // Audit terobos kunci + riwayat tahap fase 3 khusus developer.
     delete workProject.project_config.gate_overrides;
@@ -9641,13 +9884,24 @@ function handleAdminConvertLeadToProject_(body) {
     if (lead.client_email && !isValidEmail_(lead.client_email)) return errOut_('VALIDATION', 'Email klien pada lead tidak valid. Perbaiki dulu sebelum konversi.');
     const bp = findBlueprintById_(bpId);
     const now = nowWib_();
-    const activePages = normalizeActivePages_(opts.active_pages || activePagesForBlueprint_(bpId));
+    const journeyForConvert = blueprintJourney_(bp);
+    const activePages = journeyForConvert
+      ? normalizeActivePages_(activePagesForBlueprint_(bp))
+      : normalizeActivePages_(opts.active_pages || activePagesForBlueprint_(bp));
     const commercial = {
       sow_number: 'SOW/' + projectId + '/' + yearWib_(),
       developer_name: sanitizeAgencyName_(settings.AGENCY_NAME),
       developer_contact: sanitizeSingleLine_(settings.AGENCY_WHATSAPP || '', 32),
       client_wa: sanitizeSingleLine_(lead.client_wa || '', 40),
-      package_price: sanitizeSingleLine_(opts.package_price || bp.default_price || 'Ditentukan Setelah Discovery Brief', 80),
+      package_price: sanitizeSingleLine_((function () {
+        const asked = sanitizeSingleLine_(opts.package_price || '', 80);
+        const total = journeyForConvert ? pricingLinesTotal_(journeyForConvert.pricing_lines) : 0;
+        // Total hanya dari rincian yang developer isi sendiri; bila
+        // belum diisi, tetap teks discovery, tidak ada angka karangan.
+        if (total > 0 && (!asked || asked === bp.default_price ||
+            /ditentukan setelah discovery/i.test(asked))) return formatIdr_(total);
+        return asked || bp.default_price || 'Ditentukan Setelah Discovery Brief';
+      })(), 80),
       dp_percent: sanitizeSingleLine_(opts.dp_percent || bp.default_dp_percent || 'DP 50% / Pelunasan 50%', 80),
       timeline_note: sanitizeSingleLine_(opts.timeline_note || lead.target_deadline || bp.default_timeline || 'Menyesuaikan Hasil Discovery Brief', 120),
       payment_terms: String(opts.payment_terms || (
@@ -9670,7 +9924,7 @@ function handleAdminConvertLeadToProject_(body) {
       projectConfig.brief_answers = forwardedBrief;
     }
     if (leadPayload.routing_answer) projectConfig.routing_answer = sanitizeSingleLine_(leadPayload.routing_answer, 200);
-    const milestones = milestonesForBlueprint_(bpId);
+    const milestones = milestonesForBlueprint_(bp);
     const displayName = lead.company_name || lead.client_name || projectId;
 
     const rawPin = customPin || generatePinCode_(6);
@@ -9842,7 +10096,7 @@ function handleAdminSaveProject_(body) {
     if (!blueprintExists_(bpId)) return errOut_('VALIDATION', 'Template layanan tidak dikenali.');
     const bp = findBlueprintById_(bpId);
 
-    const activePages = normalizeActivePages_(p.active_pages || (existing ? existing.active_pages : null));
+    const activePages = normalizeActivePages_(p.active_pages || (existing ? existing.active_pages : activePagesForBlueprint_(bp)));
     const currentSettings = getSettingsMap_();
     const commercial = withResolvedStudioCommercial_(
       Object.assign({}, existing ? existing.commercial : {}, p.commercial !== undefined ? p.commercial : {}),
@@ -9962,7 +10216,7 @@ function handleAdminSaveProject_(body) {
       if (p.project_config === undefined || p.project_config.slug_aliases === undefined) {
         projectConfig.slug_aliases = Array.isArray(existing.project_config.slug_aliases) ? existing.project_config.slug_aliases.slice() : [];
       }
-      ['brief_answers','routing_answer','family','family_label','invoice_model','invoice_label','workflow_stages','intake_fields','page_labels'].forEach(function (k) {
+      ['brief_answers','routing_answer','family','family_label','invoice_model','invoice_label','workflow_stages','intake_fields','page_labels','custom_journey','documents_plan','pricing_lines','maintenance_plan'].forEach(function (k) {
         if (p.project_config === undefined || p.project_config[k] === undefined) projectConfig[k] = existing.project_config[k];
       });
     }
@@ -9983,7 +10237,7 @@ function handleAdminSaveProject_(body) {
     }
     projectConfig.slug_aliases = aliasList.slice(-10);
 
-    const milestones = p.milestones !== undefined ? p.milestones : (existing ? existing.milestones : defaultMilestones_());
+    const milestones = p.milestones !== undefined ? p.milestones : (existing ? existing.milestones : milestonesForBlueprint_(bp));
     const reviewStatus = existing ? existing.review_status : {};
     const driveFolderId = explicitDriveFolderAction
       ? explicitDriveFolderAction.id
@@ -10829,9 +11083,14 @@ function handleAdminSaveBlueprint_(body) {
   const bpId = normalizeBlueprintId_(rawBpId);
   if (!bpId) return errOut_('VALIDATION', 'Format ID Blueprint tidak valid.');
 
-  const scopeJson = JSON.stringify(bp.scope || { in_scope: [], out_scope: [], deliverables: [] });
-  const blocksJson = JSON.stringify(Array.isArray(bp.data_blocks) ? bp.data_blocks : ['brand_identity', 'visual_assets']);
-  const checksJson = JSON.stringify(bp.checklists || { uat_design: [], uat_cases: [], golive: [], bast: [] });
+  const journeyErr = validateCustomJourney_(bp.scope && bp.scope.custom_journey);
+  if (journeyErr) return errOut_('VALIDATION', journeyErr);
+  const cleanScope = sanitizeBlueprintScope_(bp.scope);
+  const scopeJson = JSON.stringify(cleanScope);
+  const blocksJson = JSON.stringify((Array.isArray(bp.data_blocks) ? bp.data_blocks : ['brand_identity', 'visual_assets'])
+    .map(function (k) { return asString_(k).trim().toLowerCase(); })
+    .filter(function (k) { return /^[a-z0-9_-]{1,64}$/.test(k); }).slice(0, 30));
+  const checksJson = JSON.stringify(sanitizeBlueprintChecklists_(bp.checklists));
   const sizeErr = assertCellSizeLimit_(scopeJson, 'ruang lingkup') || assertCellSizeLimit_(checksJson, 'checklist');
   if (sizeErr) return errOut_('VALIDATION', sizeErr);
 
@@ -12532,18 +12791,23 @@ function handleAdminSetWarrantyEndDate_(body) {
     const hasUat = stagesIn.some(st => String(st.page_key || '').toLowerCase() === 'uat');
     const hasBast = stagesIn.some(st => String(st.page_key || '').toLowerCase() === 'bast');
     const hasGolive = stagesIn.some(st => String(st.page_key || '').toLowerCase() === 'golive');
-    const required = tpl.required_documents.slice();
+    const required = (Array.isArray(inp.required_documents) && inp.required_documents.length)
+      ? inp.required_documents.filter(function (k) { return CUSTOM_JOURNEY_DOC_KINDS_.indexOf(k) >= 0; })
+      : tpl.required_documents.slice();
+    ['proposal', 'invoice', 'kwitansi'].forEach(function (k) {
+      if (required.indexOf(k) < 0) required.push(k);
+    });
     // Dokumen wajib mengikuti tahap yang benar-benar ada di layanan ini:
     // audit keamanan tanpa UAT/BAST tidak dipaksa dokumen UAT/BAST,
     // Wazuh dengan UAT/BAST wajib SLA+BAST+UAT+ringkasan satu halaman.
-    if (hasUat && required.indexOf('uat') < 0) required.push('uat');
-    if (hasBast) ['sla', 'bast', 'onesheet'].forEach(k => {
+    if (!inp.required_documents && hasUat && required.indexOf('uat') < 0) required.push('uat');
+    if (!inp.required_documents && hasBast) ['sla', 'bast', 'onesheet'].forEach(k => {
       if (required.indexOf(k) < 0) required.push(k);
     });
-    if (!hasUat) {
+    if (!inp.required_documents && !hasUat) {
       const i = required.indexOf('uat'); if (i >= 0) required.splice(i, 1);
     }
-    if (!hasBast) {
+    if (!inp.required_documents && !hasBast) {
       ['bast', 'onesheet'].forEach(k => {
         const i = required.indexOf(k); if (i >= 0) required.splice(i, 1);
       });
@@ -12643,7 +12907,9 @@ function handleAdminSetWarrantyEndDate_(body) {
     const template = snapshot || buildStageTemplate_({
       family: cfg.family || '', family_label: cfg.family_label || '',
       blueprint_id: proj.blueprint_id || '',
-      stages: phases.length ? phases : (cfg.workflow_stages || [])
+      stages: phases.length ? phases : (cfg.workflow_stages || []),
+      required_documents: (Array.isArray(cfg.documents_plan) && cfg.documents_plan.length)
+        ? cfg.documents_plan.map(function (d) { return d && d.kind; }).filter(Boolean) : null
     });
     const latestFor = (kind, invoiceNo) => docs
       .filter(d => d && d.kind === kind &&

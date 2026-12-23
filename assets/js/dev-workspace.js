@@ -6266,6 +6266,110 @@
     renderBlueprintDataBlocks();
   }
 
+
+  // --- Builder perjalanan kustom (r192) ---
+  function journeyLinesToStages(raw) {
+    return String(raw || '').split(/\r?\n/).map(line => line.trim()).filter(Boolean).map(line => {
+      const parts = line.split('|').map(x => x.trim());
+      return { title: parts[0] || '', page_key: (parts[1] || '').toLowerCase(),
+        termin_badge: parts[2] || '', note: parts[3] || '' };
+    });
+  }
+  function journeyLinesToDocuments(raw) {
+    return String(raw || '').split(/\r?\n/).map(line => line.trim()).filter(Boolean).map(line => {
+      const parts = line.split('|').map(x => x.trim());
+      return { kind: (parts[0] || '').toLowerCase(), label: parts[1] || parts[0] || '', when: parts[2] || '' };
+    });
+  }
+  function journeyLinesToPricing(raw) {
+    return String(raw || '').split(/\r?\n/).map(line => line.trim()).filter(Boolean).map(line => {
+      const parts = line.split('|').map(x => x.trim());
+      const amount = Math.max(0, Math.round(Number(String(parts[1] || '0').replace(/[^0-9]/g, '')) || 0));
+      return { label: parts[0] || '', amount, note: parts[2] || '' };
+    }).filter(l => l.label);
+  }
+  function readJourneyEditor() {
+    const enabledEl = document.getElementById('bp-journey-enabled');
+    if (!enabledEl || !enabledEl.checked) return null;
+    const val = id => (document.getElementById(id) || {}).value || '';
+    const lines = id => val(id).split(/\r?\n/).map(x => x.trim()).filter(Boolean);
+    const pageLabels = {};
+    lines('bp-journey-page-labels').forEach(line => {
+      const parts = line.split('|').map(x => x.trim());
+      if (parts[0] && parts[1]) pageLabels[parts[0].toLowerCase()] = parts[1];
+    });
+    return C.normalizeCustomJourney({
+      version: 1,
+      visibility: val('bp-journey-visibility'),
+      family: val('bp-journey-family'),
+      family_label: val('bp-journey-family-label').trim(),
+      invoice_model: 'custom',
+      invoice_label: val('bp-journey-invoice-label').trim(),
+      stages: journeyLinesToStages(val('bp-journey-stages')),
+      documents: journeyLinesToDocuments(val('bp-journey-documents')),
+      intake_fields: lines('bp-journey-intake'),
+      routing_question: val('bp-journey-routing-q').trim(),
+      routing_options: lines('bp-journey-routing-opts'),
+      page_labels: pageLabels,
+      pricing_lines: journeyLinesToPricing(val('bp-journey-pricing')),
+      maintenance: {
+        offered: Boolean((document.getElementById('bp-journey-maintenance') || {}).checked),
+        label: val('bp-journey-maintenance-label').trim(),
+        note: val('bp-journey-maintenance-note').trim()
+      }
+    });
+  }
+  function updateJourneyPreview() {
+    const fields = document.getElementById('bp-journey-fields');
+    const enabledEl = document.getElementById('bp-journey-enabled');
+    if (fields && enabledEl) fields.classList.toggle('hidden', !enabledEl.checked);
+    const preview = document.getElementById('bp-journey-preview');
+    const totalEl = document.getElementById('bp-journey-pricing-total');
+    const journey = readJourneyEditor();
+    if (totalEl) {
+      const total = journey ? C.pricingLinesTotal(journey.pricing_lines) : 0;
+      totalEl.textContent = journey
+        ? (total > 0 ? 'Total rincian terisi: ' + U.formatIdr(total) + ' (dipakai sebagai harga paket awal saat konversi lead, tetap bisa diubah).'
+                     : 'Total rincian: belum ada nominal terisi — harga tetap ditentukan setelah discovery.')
+        : '';
+    }
+    if (!preview) return;
+    if (!journey) { preview.textContent = enabledEl && enabledEl.checked ? 'Isi minimal 3 tahap perjalanan.' : ''; return; }
+    const err = C.validateCustomJourney(journey);
+    preview.textContent = err
+      ? 'Belum bisa disimpan: ' + err
+      : 'Pratinjau perjalanan klien: ' + journey.stages.map(st => st.title).join(' \u2192 ') +
+        ' | Dokumen wajib: ' + journey.documents.map(d => d.label).join(', ') +
+        ' | ' + (journey.visibility === 'public' ? 'Tampil di formulir publik.' : 'Internal saja, tidak tampil di formulir publik.');
+  }
+  function populateJourneyEditor(journey) {
+    const enabledEl = document.getElementById('bp-journey-enabled');
+    if (!enabledEl) return;
+    const j = journey ? C.normalizeCustomJourney(journey) : null;
+    enabledEl.checked = Boolean(j);
+    const set = (id, v) => { const el = document.getElementById(id); if (el) el.value = v || ''; };
+    const src = j || C.defaultCustomJourney();
+    set('bp-journey-visibility', src.visibility);
+    set('bp-journey-family', src.family);
+    set('bp-journey-family-label', src.family_label);
+    set('bp-journey-invoice-label', src.invoice_label);
+    set('bp-journey-routing-q', src.routing_question);
+    set('bp-journey-routing-opts', (src.routing_options || []).join('\n'));
+    set('bp-journey-stages', (src.stages || []).map(st =>
+      [st.title, st.page_key, st.termin_badge, st.note].join(' | ').replace(/( \| )+$/, '')).join('\n'));
+    set('bp-journey-documents', (src.documents || []).map(d =>
+      [d.kind, d.label, d.when].join(' | ').replace(/( \| )+$/, '')).join('\n'));
+    set('bp-journey-intake', (src.intake_fields || []).join('\n'));
+    set('bp-journey-page-labels', Object.keys(src.page_labels || {}).map(k => k + ' | ' + src.page_labels[k]).join('\n'));
+    set('bp-journey-pricing', (src.pricing_lines || []).map(l =>
+      [l.label, l.amount, l.note].join(' | ').replace(/( \| )+$/, '')).join('\n'));
+    const maintEl = document.getElementById('bp-journey-maintenance');
+    if (maintEl) maintEl.checked = Boolean(src.maintenance && src.maintenance.offered);
+    set('bp-journey-maintenance-label', src.maintenance && src.maintenance.label);
+    set('bp-journey-maintenance-note', src.maintenance && src.maintenance.note);
+    updateJourneyPreview();
+  }
+
   function populateBlueprintEditor(bpId) {
     const ov = Api.HubState.adminOverview || {};
     const list = ov.blueprints || C.DEFAULT_BLUEPRINTS;
@@ -6289,6 +6393,7 @@
     const blockOrder = (scope && Array.isArray(scope.data_block_order)) ? scope.data_block_order : blocks;
     Api.HubState.bpDataBlocks = buildBpDataBlockItems(blocks, blockOrder);
     renderBlueprintDataBlocks();
+    populateJourneyEditor(C.blueprintJourney ? C.blueprintJourney(bp) : null);
 
     const delBtn = document.getElementById('btn-bp-delete');
     if (delBtn) {
@@ -6372,6 +6477,7 @@
     document.getElementById('bp-bast').value = (o.bast || []).join('\n');
     Api.HubState.bpDataBlocks = buildBpDataBlockItems(blocks);
     renderBlueprintDataBlocks();
+    populateJourneyEditor(o.custom_journey || C.defaultCustomJourney());
     const delBtn = document.getElementById('btn-bp-delete');
     if (delBtn) delBtn.disabled = true;
   }
@@ -6383,7 +6489,9 @@
     document.getElementById('conv-lead-summary').textContent = lead.request_id + ' | ' + (lead.company_name || lead.client_name) + ' (' + lead.project_type + ')';
     document.getElementById('conv-lead-bp').value = lead.blueprint_id || 'COMPANY_PROFILE';
     const bp = ((Api.HubState.adminOverview && Api.HubState.adminOverview.blueprints) || []).find(b => b.blueprint_id === document.getElementById('conv-lead-bp').value);
-    const defPrice = (bp && bp.default_price) || 'Ditentukan Setelah Discovery Brief';
+    const journeyTotal = bp && C.blueprintJourney(bp) ? C.pricingLinesTotal(C.blueprintJourney(bp).pricing_lines) : 0;
+    const defPrice = journeyTotal > 0 ? U.formatIdr(journeyTotal)
+      : ((bp && bp.default_price) || 'Ditentukan Setelah Discovery Brief');
     const priceInput = document.getElementById('conv-lead-price');
     priceInput.value = defPrice;
     priceInput.dataset.lastAutoPrice = defPrice;
@@ -7735,7 +7843,8 @@
           uat: (customChk.uat_cases || []).map(c => (c.id ? c.id + ' | ' : '') + c.label),
           golive: customChk.golive || [],
           bast: customChk.bast || [],
-          data_blocks: customBp.data_blocks || []
+          data_blocks: customBp.data_blocks || [],
+          custom_journey: (p && p.custom_journey) || C.defaultCustomJourney()
         });
         switchDevTab('dev-blueprints');
         const bpNameInput = document.getElementById('bp-name');
@@ -7755,7 +7864,9 @@
     document.getElementById('conv-lead-bp').addEventListener('change', (e) => {
       const bp = ((Api.HubState.adminOverview && Api.HubState.adminOverview.blueprints) || []).find(b => b.blueprint_id === e.target.value);
       const priceInput = document.getElementById('conv-lead-price');
-      const nextPrice = (bp && bp.default_price) || 'Ditentukan Setelah Discovery Brief';
+      const journeyTotal = bp && C.blueprintJourney(bp) ? C.pricingLinesTotal(C.blueprintJourney(bp).pricing_lines) : 0;
+      const nextPrice = journeyTotal > 0 ? U.formatIdr(journeyTotal)
+        : ((bp && bp.default_price) || 'Ditentukan Setelah Discovery Brief');
       const curVal = priceInput.value.trim();
       if (!curVal || curVal === priceInput.dataset.lastAutoPrice) {
         priceInput.value = nextPrice;
@@ -7779,6 +7890,9 @@
             const leadObj = ((Api.HubState.adminOverview && Api.HubState.adminOverview.leads) || []).find(l => l.request_id === Api.HubState.convertingLeadId) || {};
             const baseBp = ((Api.HubState.adminOverview && Api.HubState.adminOverview.blueprints) || []).find(b => b.blueprint_id === targetBpId) || C.DEFAULT_BLUEPRINTS[0];
             const tplScope = JSON.parse(JSON.stringify(baseBp.scope || {}));
+            if (!tplScope.custom_journey) {
+              tplScope.custom_journey = (leadObj.payload && leadObj.payload.custom_journey) || C.defaultCustomJourney();
+            }
             if (leadObj.brief_summary) {
               tplScope.in_scope = [leadObj.brief_summary].concat(Array.isArray(tplScope.in_scope) ? tplScope.in_scope : []);
             }
@@ -7811,7 +7925,8 @@
               project_id: document.getElementById('conv-lead-custom-pid').value.trim().toUpperCase(),
               blueprint_id: targetBpId,
               package_price: document.getElementById('conv-lead-price').value.trim(),
-              active_pages: C.activePagesForBlueprint(targetBpId),
+              active_pages: C.activePagesForBlueprint(targetBpId,
+                ((Api.HubState.adminOverview && Api.HubState.adminOverview.blueprints) || []).find(b => b.blueprint_id === targetBpId)),
               project_language: U.normalizeProjectLanguage((document.getElementById('conv-lead-language') || {}).value)
             }
           }, 'POST');
@@ -8401,10 +8516,12 @@
               client_name: rawId,
               client_email: '',
               is_portal_active: true,
-              active_pages: C.activePagesForBlueprint(bp.blueprint_id),
+              active_pages: C.activePagesForBlueprint(bp.blueprint_id, bp),
               commercial: {
                 sow_number: 'SOW/' + rawId + '/' + yearStr,
-                package_price: bp.default_price || 'Ditentukan Setelah Discovery Brief',
+                package_price: (C.blueprintJourney(bp) && C.pricingLinesTotal(C.blueprintJourney(bp).pricing_lines) > 0)
+                  ? U.formatIdr(C.pricingLinesTotal(C.blueprintJourney(bp).pricing_lines))
+                  : (bp.default_price || 'Ditentukan Setelah Discovery Brief'),
                 dp_percent: bp.default_dp_percent || 'DP 50% / Pelunasan 50%',
                 timeline_note: bp.default_timeline || 'Menyesuaikan Hasil Discovery Brief',
                 developer_name: (ov.settings && ov.settings.AGENCY_NAME) || document.getElementById('adm-agency-name').value || agencyName,
@@ -8413,7 +8530,7 @@
                 price_agreed: false
               },
               project_config: { project_language: U.normalizeProjectLanguage((document.getElementById('adm-new-project-language') || {}).value) },
-              milestones: { urls: {}, phases: C.milestonesForBlueprint(bp.blueprint_id) }
+              milestones: { urls: {}, phases: C.milestonesForBlueprint(bp.blueprint_id, bp) }
             }
           }, 'POST');
           if (checkAuthExpiredResponse(res)) return;
@@ -9502,9 +9619,18 @@
       document.getElementById('bp-uat').value = '';
       document.getElementById('bp-golive').value = '';
       document.getElementById('bp-bast').value = '';
+      populateJourneyEditor(C.defaultCustomJourney());
       const delBtn = document.getElementById('btn-bp-delete');
       if (delBtn) delBtn.disabled = true;
     });
+    ['bp-journey-enabled', 'bp-journey-visibility', 'bp-journey-family', 'bp-journey-family-label',
+     'bp-journey-invoice-label', 'bp-journey-routing-q', 'bp-journey-routing-opts', 'bp-journey-stages',
+     'bp-journey-documents', 'bp-journey-intake', 'bp-journey-page-labels', 'bp-journey-pricing',
+     'bp-journey-maintenance', 'bp-journey-maintenance-label', 'bp-journey-maintenance-note']
+      .forEach(id => {
+        const el = document.getElementById(id);
+        if (el) { el.addEventListener('input', updateJourneyPreview); el.addEventListener('change', updateJourneyPreview); }
+      });
 
     const bpDeleteBtn = document.getElementById('btn-bp-delete');
     if (bpDeleteBtn) {
@@ -9562,6 +9688,13 @@
         return;
       }
 
+      const journey = readJourneyEditor();
+      const journeyEnabled = Boolean((document.getElementById('bp-journey-enabled') || {}).checked);
+      if (journeyEnabled) {
+        const journeyErr = journey ? C.validateCustomJourney(journey)
+          : 'Perjalanan kustom minimal 3 tahap, tiap tahap wajib ada judulnya.';
+        if (journeyErr) { U.showToast('Belum bisa disimpan: ' + journeyErr); return; }
+      }
       const blocks = Array.from(document.querySelectorAll('[data-bp-block]:checked')).map(el => el.getAttribute('data-bp-block'));
       const existingBp = ((Api.HubState.adminOverview && Api.HubState.adminOverview.blueprints) || []).find(b => b.blueprint_id === bpId);
       const existingUatDesign = existingBp && existingBp.checklists && Array.isArray(existingBp.checklists.uat_design)
@@ -9583,7 +9716,8 @@
                 in_scope: document.getElementById('bp-in-scope').value.split(/\r?\n/).map(s => s.trim()).filter(Boolean),
                 out_scope: document.getElementById('bp-out-scope').value.split(/\r?\n/).map(s => s.trim()).filter(Boolean),
                 deliverables: parseLinesToDeliverables(document.getElementById('bp-deliverables').value, 'MOD'),
-                data_block_order: Array.isArray(Api.HubState.bpDataBlocks) ? Api.HubState.bpDataBlocks.map(x => x.key) : blocks
+                data_block_order: Array.isArray(Api.HubState.bpDataBlocks) ? Api.HubState.bpDataBlocks.map(x => x.key) : blocks,
+                custom_journey: journeyEnabled ? journey : undefined
               },
               data_blocks: blocks.length ? blocks : ['brand_identity', 'visual_assets'],
               checklists: {

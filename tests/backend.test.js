@@ -528,7 +528,7 @@ test('14. getRequestConfig rejects sequential invite code & accepts inviteToken'
   assert(tokAttempt.inviteSessionToken, 'PIN verify issues an invite session');
   inviteSessionToken = tokAttempt.inviteSessionToken;
   assert.strictEqual(tokAttempt.invite.prospect_name, 'PT Berkah Mandiri');
-  assert.strictEqual(tokAttempt.blueprints.length, 23);
+  assert.strictEqual(tokAttempt.blueprints.length, 18, 'blueprint internal tidak tampil di intake');
   assert(tokAttempt.blueprints[0].default_price, 'public config carries admin price text');
   assert(tokAttempt.blueprints[0].default_timeline, 'public config carries admin timeline text');
 });
@@ -648,7 +648,7 @@ test('20. verifyRequestPasscode unlocks config & PUBLIC_REQUEST_ENABLED=false bl
 
   const cfgOpen = callPost({ action: 'getRequestConfig', intakeToken: okPass.intakeToken });
   assert.strictEqual(cfgOpen.passcode_verified, true);
-  assert.strictEqual(cfgOpen.blueprints.length, 23);
+  assert.strictEqual(cfgOpen.blueprints.length, 18, 'publik hanya blueprint publik');
   assert(cfgOpen.blueprints[0].default_price, 'public price text present');
   assert(cfgOpen.blueprints[0].default_timeline, 'public timeline text present');
 
@@ -4059,7 +4059,7 @@ test('95. QA-06 Stage 0 attachment cache prevents cross-caller file hijacking on
   // invite session + PINV2 storage. Brief forwarding asserted above stays.
   const sha = (x) => crypto.createHash('sha256').update(String(x), 'utf8').digest('hex');
   assert(backendGs.includes('const DEFAULT_CLIENT_SESSION_MAX_HOURS = 12'), 'session hours default 12, editable in settings');
-  assert(backendGs.includes("const BACKEND_REVISION = '2026-12-22-r141'"));
+  assert(backendGs.includes("const BACKEND_REVISION = '2026-12-23-r142'"));
   const devWsSrc = fs.readFileSync(path.join(ROOT, 'assets/js/dev-workspace.js'), 'utf8');
   const clientPortalSrc = fs.readFileSync(path.join(ROOT, 'assets/js/client-portal.js'), 'utf8');
   assert(devWsSrc.includes('Serahkan Semua Dokumen') || devWsSrc.includes('dev.handover_btn'), 'handover dev button wired');
@@ -4329,11 +4329,11 @@ test('95. QA-06 Stage 0 attachment cache prevents cross-caller file hijacking on
     assert(css.includes('--line-strong:') && css.includes('--shadow-sm:') && css.includes('--ink-muted:'), 'CSS vars defined');
     assert(intake.includes('lastBlueprintArgs') && intake.includes('extraTitle'), 'language rerender + draft title separation');
     assert(cfg.includes('family: internal ?') && cfg.includes("'Kustom'"), 'custom/legacy customization fallback');
-    assert(dev.includes('active_pages: C.activePagesForBlueprint(targetBpId)'), 'convert keeps family pages');
+    assert(dev.includes('active_pages: C.activePagesForBlueprint(targetBpId,'), 'convert keeps family/custom journey pages');
     assert(dev.includes('Object.assign({}, existingCfg') && dev.includes('Object.assign({}, existingCom'), 'dev save preserves brief/commercial');
     assert(backend.includes('blueprintExists_') && backend.includes('Hanya kiriman final terbaru'), 'backend validation + latest review');
     const plainTerms = portal.slice(portal.indexOf('function renderProposalPlainTerms'), portal.indexOf('function renderPinGateHint')); assert(plainTerms.includes('const validityDays') && plainTerms.includes('validityDays +') && !plainTerms.includes('nums.'), 'proposal plain terms validity defined (nums regression)');
-    assert(api.includes('Alamat email aktif wajib') && api.includes('C.activePagesForBlueprint(bpId)'), 'mock parity');
+    assert(api.includes('Alamat email aktif wajib') && api.includes('C.activePagesForBlueprint(bpId, bp)'), 'mock parity');
     passed += 1;
   }
 
@@ -5430,7 +5430,7 @@ test('95. QA-06 Stage 0 attachment cache prevents cross-caller file hijacking on
     assert(idxKerja.includes('id="btn-return-kerja"'), 'tombol kembali dari panik ada');
     assert(idxKerja.includes('data-dev-tab="dev-leads"') && idxKerja.includes('data-dev-tab="dev-settings"'),
       'tab lama tidak dihapus');
-    assert(idxKerja.includes('20261222r191'), 'aset r176');
+    assert(idxKerja.includes('20261223r192'), 'aset r176');
     const clientLangSrc = fs.readFileSync(path.join(ROOT, 'assets/js/client-portal.js'), 'utf8');
     assert(clientLangSrc.includes('Sedang kami kerjakan') && clientLangSrc.includes('Our team is on it'), 'status klien POV tim');
     assert(!clientLangSrc.includes('Menunggu Sigit') && !clientLangSrc.includes('Waiting on Sigit'), 'tanpa nama pribadi di status klien');
@@ -6413,7 +6413,7 @@ test('95. QA-06 Stage 0 attachment cache prevents cross-caller file hijacking on
 
     // Statis UI fase 3.
     const idx3 = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
-    assert(idx3.includes('20261222r191'), 'aset r176');
+    assert(idx3.includes('20261223r192'), 'aset r176');
     const dev3 = fs.readFileSync(path.join(ROOT, 'assets/js/dev-workspace.js'), 'utf8');
     ['btn-kerja-stage-advance', 'btn-kerja-stage-override', 'btn-kerja-stage-back',
      'kerja-override-reason', 'kerja-domain-end', 'kerja-hosting-end',
@@ -7130,7 +7130,7 @@ test('95. QA-06 Stage 0 attachment cache prevents cross-caller file hijacking on
     const html5 = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
     ['page-dokumen', 'page-bantuan', 'portal-home-wrap',
      'portal-holiday-banner', 'adm-new-project-language', 'conv-lead-language',
-     '20261222r191'].forEach(needle =>
+     '20261223r192'].forEach(needle =>
       assert(html5.includes(needle), 'html phase5: ' + needle));
     const dev5b = fs.readFileSync(path.join(ROOT, 'assets/js/dev-workspace.js'), 'utf8');
     ['kerjaPhase5SectionHtml', 'adminSetHolidayMode', 'adminSetProjectLanguage',
@@ -7219,9 +7219,9 @@ test('95. QA-06 Stage 0 attachment cache prevents cross-caller file hijacking on
         'kerja id defined once: ' + id);
     });
     // Versi aset r176 + CSS pratinjau/blok kirim.
-    assert(html6.includes('20261222r191') && !html6.includes('20261220r175'),
+    assert(html6.includes('20261223r192') && !html6.includes('20261220r175'),
       'index r176');
-    assert(sw6.includes('20261222r191') && !sw6.includes('20261220r175'), 'sw r176');
+    assert(sw6.includes('20261223r192') && !sw6.includes('20261220r175'), 'sw r176');
     assert(css6.includes('.kerja-send-block') &&
       css6.includes('#confirm-modal-desc { white-space: pre-wrap'),
       'send css + preview pre-wrap');
@@ -7233,7 +7233,7 @@ test('95. QA-06 Stage 0 attachment cache prevents cross-caller file hijacking on
     // Notifikasi developer email + popup/badge (r176/r133, keputusan
     // Sigit 18:50 WIB): tanpa WA otomatis, email hanya ke developer.
     const backend6 = fs.readFileSync(path.join(ROOT, 'backend/agency-hub-backend.gs'), 'utf8');
-    assert(backend6.includes("BACKEND_REVISION = '2026-12-22-r141'"), 'backend r135');
+    assert(backend6.includes("BACKEND_REVISION = '2026-12-23-r142'"), 'backend r135');
     ['sendDeveloperNotificationEmail_', 'sendDeveloperSummaryEmail_',
      'sendDeveloperMorningSummaryEmail', 'sendDeveloperEveningSummaryEmail',
      'installDeveloperNotificationTriggers', 'developer_email_and_in_app',
@@ -7316,7 +7316,7 @@ test('95. QA-06 Stage 0 attachment cache prevents cross-caller file hijacking on
      "canvas.style.pointerEvents = (readOnly && !(openRev && openRev.scope_part === 'signature')) ? 'none' : 'auto'",
      "sec.setAttribute('data-readonly'"].forEach(needle =>
       assert(portal180.includes(needle), 'read-only terpadu: ' + needle));
-    assert(html180.includes('20261222r191'), 'aset r180');
+    assert(html180.includes('20261223r192'), 'aset r180');
     const css180 = fs.readFileSync(path.join(ROOT, 'assets/styles.css'), 'utf8');
     assert(css180.includes('.portal-page[data-readonly="1"] .sig-canvas'), 'kanvas redup saat hanya-baca');
     // Backend: selesai vs dibuka-revisi.
@@ -7363,7 +7363,7 @@ test('95. QA-06 Stage 0 attachment cache prevents cross-caller file hijacking on
     assert(gsCode.includes('handleClientCancelChangeRequest_') &&
       gsCode.includes("e.recorded_by === 'Klien' && e.decision === 'PENDING'"),
       'urungkan hanya permintaan sendiri yang menunggu');
-    assert(html181.includes('20261222r191'), 'aset r181');
+    assert(html181.includes('20261223r192'), 'aset r181');
     passed += 1;
   }
 
@@ -7483,7 +7483,7 @@ test('95. QA-06 Stage 0 attachment cache prevents cross-caller file hijacking on
     assert(css185.includes('@bottom-center { content: none; }'),
       'nomor halaman tidak dobel di cetak modal');
     const idx185 = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
-    assert(idx185.includes('20261222r191'), 'aset r185');
+    assert(idx185.includes('20261223r192'), 'aset r185');
     passed += 1;
   }
 
@@ -7526,7 +7526,7 @@ test('95. QA-06 Stage 0 attachment cache prevents cross-caller file hijacking on
     assert(dev191.includes('leadSourceHtml(p)') && dev191.includes('Sumber lead:'),
       'sumber lead tampil di detail developer');
     assert(app191.includes("'layanan'"), '?layanan bukan slug klien');
-    assert(idx191.includes('20261222r191') && sw191.includes('20261222r191'), 'aset r191');
+    assert(idx191.includes('20261223r192') && sw191.includes('20261223r192'), 'aset r191');
     // Fungsional: jalankan intake.js di VM dengan URL/perujuk contoh.
     const run191 = (search, referrer) => {
       const win = {
@@ -7552,6 +7552,155 @@ test('95. QA-06 Stage 0 attachment cache prevents cross-caller file hijacking on
     assert(!kotor191.layanan, 'slug tidak sah dibuang');
     assert(kotor191.utm_source.length === 80, 'UTM dibatasi 80 karakter');
     assert(!kotor191.referrer_host, 'perujuk tidak sah dibuang');
+    passed += 1;
+  }
+
+
+  // r192: blueprint/proyek kustom (builder perjalanan, dokumen,
+  // rincian harga developer, intake publik vs internal, konversi).
+  {
+    const idx192 = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+    const sw192 = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
+    const dev192 = fs.readFileSync(path.join(ROOT, 'assets', 'js', 'dev-workspace.js'), 'utf8');
+    const intake192 = fs.readFileSync(path.join(ROOT, 'assets', 'js', 'intake.js'), 'utf8');
+    assert(idx192.includes('20261223r192') && sw192.includes('20261223r192'), 'aset r192');
+    ['bp-journey-enabled', 'bp-journey-stages', 'bp-journey-documents', 'bp-journey-pricing',
+     'bp-journey-visibility', 'bp-journey-maintenance'].forEach(id => {
+      assert(idx192.includes('id="' + id + '"'), 'builder field ' + id);
+    });
+    assert(dev192.includes('populateJourneyEditor') && dev192.includes('readJourneyEditor'), 'builder developer');
+    assert(intake192.includes('cust.documents') && intake192.includes('blueprintVisibility'), 'intake journey + internal tersembunyi');
+    assert(!/\\blo\\b|\\bgue\\b/i.test(idx192.slice(idx192.indexOf('Perjalanan Proyek Kustom'), idx192.indexOf('btn-save-blueprint'))),
+      'builder tanpa lo/gue');
+
+    const login192 = callPost({ action: 'adminLogin', password: 'EpochStrong!2026' });
+    assert.strictEqual(login192.ok, true, 'login admin r192');
+    const tok192 = login192.adminToken;
+    const journey192 = {
+      version: 1, visibility: 'public', family: 'generic', family_label: 'Kustom Uji',
+      invoice_model: 'custom', invoice_label: 'DP sesuai proposal / pelunasan sebelum serah terima',
+      stages: [
+        { title: 'Pengajuan & Diskusi', page_key: 'kickoff', termin_badge: '', note: '' },
+        { title: 'Proposal Kustom', page_key: 'proposal', termin_badge: '', note: '' },
+        { title: 'DP Kustom', page_key: 'invoice', termin_badge: 'DP', note: '' },
+        { title: 'Pengerjaan Kustom', page_key: 'revisi', termin_badge: '', note: '' },
+        { title: 'Uji Coba Kustom', page_key: 'uat', termin_badge: '', note: '' },
+        { title: 'Serah Terima Kustom', page_key: 'bast', termin_badge: 'Pelunasan', note: '' },
+        { title: 'Pendampingan Kustom', page_key: '', termin_badge: '', note: 'Opsional' }
+      ],
+      page_labels: { revisi: 'Peninjauan Kustom' },
+      intake_fields: ['Hasil akhir yang diharapkan', 'Target waktu'],
+      routing_question: 'Seberapa jelas kebutuhan Anda?',
+      routing_options: ['Sudah jelas', 'Perlu diskusi'],
+      documents: [
+        { kind: 'proposal', label: 'Proposal & SOW', when: 'Sebelum DP' },
+        { kind: 'invoice', label: 'Invoice', when: 'Tiap pembayaran' },
+        { kind: 'kwitansi', label: 'Kwitansi', when: 'Setelah bayar' },
+        { kind: 'uat', label: 'Persetujuan UAT', when: 'Sebelum serah terima' },
+        { kind: 'bast', label: 'BAST', when: 'Serah terima' }
+      ],
+      pricing_lines: [
+        { label: 'Pengerjaan utama', amount: 4000000, note: '' },
+        { label: 'Pendampingan awal', amount: 1000000, note: '' }
+      ],
+      maintenance: { offered: true, label: 'Pendampingan & Maintenance', note: 'Bulanan, opsional' }
+    };
+    const bp192 = {
+      blueprint_id: 'CUSTOM_UJI_R192', name: 'Layanan Kustom Uji', category: 'Kustom Uji',
+      default_price: 'Ditentukan Setelah Discovery Brief', default_dp_percent: 'DP sesuai proposal',
+      default_timeline: 'Menyesuaikan Hasil Discovery Brief',
+      scope: { in_scope: ['Pekerjaan kustom uji'], out_scope: ['Di luar kesepakatan'],
+        deliverables: [{ code: 'MOD-01', name: 'Hasil kustom' }], custom_journey: journey192 },
+      data_blocks: ['brand_identity'],
+      checklists: { uat_design: [], uat_cases: [{ id: 'UAT-01', label: 'Alur utama normal' }], golive: [], bast: ['Hasil diserahkan'] }
+    };
+    // Gerbang tidak bisa dilonggarkan dari builder.
+    const badOrder = JSON.parse(JSON.stringify(bp192));
+    badOrder.blueprint_id = 'CUSTOM_BAD_R192';
+    badOrder.scope.custom_journey.stages = [
+      { title: 'DP dulu', page_key: 'invoice' }, { title: 'Proposal belakangan', page_key: 'proposal' },
+      { title: 'Serah terima', page_key: 'bast' }];
+    const badRes = callPost({ action: 'adminSaveBlueprint', adminToken: tok192, blueprint: badOrder });
+    assert.strictEqual(badRes.ok, false, 'invoice sebelum proposal ditolak');
+    const badDocs = JSON.parse(JSON.stringify(bp192));
+    badDocs.blueprint_id = 'CUSTOM_BAD2_R192';
+    badDocs.scope.custom_journey.documents = [{ kind: 'proposal', label: 'Proposal', when: '' }];
+    assert.strictEqual(callPost({ action: 'adminSaveBlueprint', adminToken: tok192, blueprint: badDocs }).ok, false,
+      'dokumen inti tidak bisa dihilangkan');
+
+    assert.strictEqual(callPost({ action: 'adminSaveBlueprint', adminToken: tok192, blueprint: bp192 }).ok, true,
+      'simpan blueprint kustom publik');
+    const cfg192 = callPost({ action: 'getRequestConfig' });
+    const pub192 = (cfg192.blueprints || []).find(b => b.blueprint_id === 'CUSTOM_UJI_R192');
+    assert(pub192 && pub192.custom_journey, 'journey publik tampil di intake');
+    assert.strictEqual(pub192.custom_journey.pricing_lines, undefined, 'rincian harga internal tidak ke publik');
+    assert(!(cfg192.blueprints || []).some(b => b.blueprint_id === 'LANDING_PAGE'), 'blueprint internal tidak ke publik');
+
+    // Internal: tidak tampil publik, tidak bisa diajukan publik.
+    const internal192 = JSON.parse(JSON.stringify(bp192));
+    internal192.blueprint_id = 'CUSTOM_INTERNAL_R192';
+    internal192.scope.custom_journey.visibility = 'internal';
+    assert.strictEqual(callPost({ action: 'adminSaveBlueprint', adminToken: tok192, blueprint: internal192 }).ok, true);
+    const cfg192b = callPost({ action: 'getRequestConfig' });
+    assert(!(cfg192b.blueprints || []).some(b => b.blueprint_id === 'CUSTOM_INTERNAL_R192'), 'kustom internal tersembunyi');
+    const submitInternal = callPost({ action: 'submitProjectRequest', clientName: 'Uji Internal',
+      clientEmail: 'uji-internal@example.id', clientWa: '6281200000192', blueprintId: 'CUSTOM_INTERNAL_R192',
+      projectType: 'Layanan Kustom Uji', briefSummary: 'Coba ajukan internal dari publik' });
+    assert.strictEqual(submitInternal.ok, false, 'submit internal dari publik ditolak');
+
+    // Lead publik -> konversi: snapshot journey, tahap, harga dari rincian developer.
+    const lead192 = callPost({ action: 'submitProjectRequest', clientName: 'Uji Kustom',
+      companyName: 'PT Uji Kustom', clientEmail: 'uji-kustom@example.id', clientWa: '6281200000193',
+      blueprintId: 'CUSTOM_UJI_R192', projectType: 'Layanan Kustom Uji',
+      briefSummary: 'Butuh layanan kustom uji', payload: { brief_answers: {}, custom_journey: { stages: [] } } });
+    assert.strictEqual(lead192.ok, true, 'lead kustom masuk: ' + JSON.stringify(lead192));
+    const conv192 = callPost({ action: 'adminConvertLeadToProject', adminToken: tok192,
+      requestId: lead192.request_id, options: { blueprint_id: 'CUSTOM_UJI_R192',
+        package_price: 'Ditentukan Setelah Discovery Brief', active_pages: { uat: false, bast: false } } });
+    assert.strictEqual(conv192.ok, true, 'konversi lead kustom: ' + JSON.stringify(conv192));
+    assert.strictEqual(conv192.active_pages.uat, true, 'active_pages dari journey server, bukan kiriman');
+    assert.strictEqual(conv192.active_pages.bast, true, 'bast aktif dari journey');
+    const ov192 = callPost({ action: 'adminGetOverview', adminToken: tok192 });
+    const proj192 = (ov192.projects || []).find(p => p.project_id === conv192.project_id);
+    assert(proj192, 'proyek kustom di overview');
+    assert.strictEqual(proj192.commercial.package_price, 'Rp 5.000.000', 'harga = total rincian developer');
+    assert.strictEqual(proj192.project_config.custom_journey.family_label, 'Kustom Uji', 'snapshot journey');
+    assert.strictEqual(proj192.project_config.documents_plan.length, 5, 'rencana dokumen snapshot');
+    assert.strictEqual(proj192.project_config.pricing_lines.length, 2, 'rincian harga developer tersimpan');
+    assert.strictEqual(proj192.project_config.maintenance_plan.offered, true, 'maintenance ditawarkan');
+    assert.strictEqual(proj192.project_config.addon_offer.items.assistance.offered, true, 'maintenance masuk add-on pendampingan');
+    assert.strictEqual(proj192.milestones.phases[1].title, 'Proposal Kustom', 'milestone dari journey');
+    assert.strictEqual(proj192.milestones.phases.length, 7, 'jumlah tahap journey');
+    const leadRow192 = (ov192.leads || []).find(l => l.request_id === lead192.request_id);
+    assert(leadRow192 && leadRow192.payload.custom_journey &&
+      leadRow192.payload.custom_journey.stages.length === 7, 'snapshot journey lead dari server');
+    assert.strictEqual(leadRow192.payload.custom_journey.pricing_lines, undefined, 'lead tanpa rincian harga internal');
+
+    // Harga belum diisi = tetap teks discovery, tidak dikarang.
+    const noPrice192 = JSON.parse(JSON.stringify(bp192));
+    noPrice192.blueprint_id = 'CUSTOM_NOPRICE_R192';
+    noPrice192.scope.custom_journey.pricing_lines = [{ label: 'Pengerjaan', amount: 0, note: '' }];
+    noPrice192.scope.custom_journey.maintenance = { offered: false, label: '', note: '' };
+    assert.strictEqual(callPost({ action: 'adminSaveBlueprint', adminToken: tok192, blueprint: noPrice192 }).ok, true);
+    const lead192b = callPost({ action: 'submitProjectRequest', clientName: 'Uji Tanpa Harga',
+      clientEmail: 'uji-noprice@example.id', clientWa: '6281200000194', blueprintId: 'CUSTOM_NOPRICE_R192',
+      projectType: 'Layanan Kustom Uji', briefSummary: 'Harga belum diisi developer' });
+    assert.strictEqual(lead192b.ok, true);
+    const conv192b = callPost({ action: 'adminConvertLeadToProject', adminToken: tok192,
+      requestId: lead192b.request_id, options: { blueprint_id: 'CUSTOM_NOPRICE_R192' } });
+    assert.strictEqual(conv192b.ok, true);
+    const ov192b = callPost({ action: 'adminGetOverview', adminToken: tok192 });
+    const proj192b = (ov192b.projects || []).find(p => p.project_id === conv192b.project_id);
+    assert.strictEqual(proj192b.commercial.package_price, 'Ditentukan Setelah Discovery Brief',
+      'harga kosong tidak dikarang');
+
+    // Payload portal klien tanpa rincian harga internal.
+    const portal192 = ctx.buildPortalPayload_(ctx.getSettingsMap_(),
+      ctx.findProjectRow_(conv192.project_id), 'proposal', false);
+    assert.strictEqual(portal192.project_config.pricing_lines, undefined, 'portal klien tanpa pricing_lines');
+    assert.strictEqual(portal192.project_config.custom_journey.pricing_lines, undefined,
+      'journey portal tanpa rincian harga');
+    assert.strictEqual(portal192.project_config.documents_plan.length, 5, 'portal tahu rencana dokumen');
     passed += 1;
   }
 

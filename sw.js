@@ -5,7 +5,7 @@
  * while offline fallback still serves the cached shell. API POST bypasses SW.
  */
 
-const SW_CACHE_NAME = 'agency-hub-shell-v20261222r191';
+const SW_CACHE_NAME = 'agency-hub-shell-v20261223r192';
 const SHELL_PRECACHE = [
   './',
   'index.html',
@@ -18,20 +18,20 @@ const SHELL_PRECACHE = [
   'logo.svg',
   'apple-touch-icon.png',
   'manifest-dev.webmanifest',
-  'assets/styles.css?v=20261222r191',
-  'assets/js/config.js?v=20261222r191',
-  'assets/js/currency.js?v=20261222r191',
-  'assets/js/qrcode.js?v=20261222r191',
-  'assets/js/i18n.js?v=20261222r191',
-  'assets/js/ui-utils.js?v=20261222r191',
-  'assets/js/api.js?v=20261222r191',
-  'assets/js/intake.js?v=20261222r191',
-  'assets/js/app.js?v=20261222r191',
-  'assets/js/demo-guide.js?v=20261222r191',
+  'assets/styles.css?v=20261223r192',
+  'assets/js/config.js?v=20261223r192',
+  'assets/js/currency.js?v=20261223r192',
+  'assets/js/qrcode.js?v=20261223r192',
+  'assets/js/i18n.js?v=20261223r192',
+  'assets/js/ui-utils.js?v=20261223r192',
+  'assets/js/api.js?v=20261223r192',
+  'assets/js/intake.js?v=20261223r192',
+  'assets/js/app.js?v=20261223r192',
+  'assets/js/demo-guide.js?v=20261223r192',
   'assets/demo-guide.css?v=20261218r147',
   'assets/img/logo-192.png?v=20261218r147',
   'assets/img/logo-512.png?v=20261218r147',
-  'assets/img/studio-seal-04.png?v=20261222r191'
+  'assets/img/studio-seal-04.png?v=20261223r192'
 ];
 
 self.addEventListener('install', (event) => {

@@ -11,6 +11,18 @@
   const INTAKE_TOKEN_KEY = SESSION_PREFIX + 'intake_token_v2';
   const CLIENT_TOKEN_PREFIX = SESSION_PREFIX + 'client_token_v2_';
   const BUILTIN_BLUEPRINTS = ['COMPANY_PROFILE', 'LANDING_PAGE', 'CUSTOM_BLANK'];
+  function publicJourneyOf(bp) {
+    const j = C.blueprintJourney ? C.blueprintJourney(bp) : null;
+    if (!j) return null;
+    const out = Object.assign({}, j);
+    delete out.pricing_lines;
+    return out;
+  }
+  function publicBlueprintRow(bp) {
+    return { blueprint_id: bp.blueprint_id, name: bp.name, category: bp.category,
+      default_price: bp.default_price, default_dp_percent: bp.default_dp_percent,
+      default_timeline: bp.default_timeline, custom_journey: publicJourneyOf(bp) };
+  }
   const VALID_PAGES = ['kickoff', 'proposal', 'revisi', 'data', 'invoice', 'uat', 'golive', 'bast'];
   const SIGNOFF_LOCK_PAGES = ['proposal', 'uat', 'golive', 'bast'];
   const ALLOWED_ASSET_CATEGORIES = ['general', 'logo', 'photo', 'document', 'brand_guideline', 'content', 'payment_proof', 'deliverable'];
@@ -1883,11 +1895,10 @@
           inviteSessionToken,
           max_upload_mb: Math.max(1, Math.min(15, Number(db.settings.MAX_UPLOAD_MB || 15) || 15)),
       client_numbers: mockClientNumbers(db.settings),
-          blueprints: (db.blueprints || []).map(bp => ({
-            blueprint_id: bp.blueprint_id,
-            name: bp.name,
-            category: bp.category, default_price: bp.default_price, default_dp_percent: bp.default_dp_percent, default_timeline: bp.default_timeline
-          })),
+          blueprints: (db.blueprints || [])
+            .filter(bp => !C.blueprintVisibility || C.blueprintVisibility(bp) !== 'internal' ||
+              bp.blueprint_id === inv.preset_blueprint_id)
+            .map(publicBlueprintRow),
           invite: {
             invite_code: inv.invite_code,
             invite_token: inv.invite_token,
@@ -1952,11 +1963,9 @@
         passcode_verified: true,
         max_upload_mb: Math.max(1, Math.min(15, Number(db.settings.MAX_UPLOAD_MB || 15) || 15)),
       client_numbers: mockClientNumbers(db.settings),
-        blueprints: (db.blueprints || []).map(bp => ({
-          blueprint_id: bp.blueprint_id,
-          name: bp.name,
-          category: bp.category, default_price: bp.default_price, default_dp_percent: bp.default_dp_percent, default_timeline: bp.default_timeline
-        })),
+        blueprints: (db.blueprints || [])
+          .filter(bp => !C.blueprintVisibility || C.blueprintVisibility(bp) !== 'internal')
+          .map(publicBlueprintRow),
         invite: null
       };
     }
@@ -2086,7 +2095,12 @@
       }
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(payload.clientEmail || '').trim())) return mockErr('VALIDATION', 'Alamat email aktif wajib diisi dengan format yang valid.');
       if (!String(payload.briefSummary || '').trim()) return mockErr('VALIDATION', 'Ceritakan kebutuhan proyek secara singkat.');
-      if (!(db.blueprints || []).some(b => b.blueprint_id === String(payload.blueprintId || '').trim().toUpperCase())) return mockErr('VALIDATION', 'Jenis layanan tidak dikenali. Pilih layanan yang tersedia.');
+      const submittedBp = (db.blueprints || []).find(b => b.blueprint_id === String(payload.blueprintId || '').trim().toUpperCase());
+      if (!submittedBp) return mockErr('VALIDATION', 'Jenis layanan tidak dikenali. Pilih layanan yang tersedia.');
+      if (C.blueprintVisibility && C.blueprintVisibility(submittedBp) === 'internal' &&
+          !(inv && inv.preset_blueprint_id === submittedBp.blueprint_id)) {
+        return mockErr('VALIDATION', 'Jenis layanan tidak dikenali. Pilih layanan yang tersedia.');
+      }
 
       const nowMs = Date.now();
       if (!inv) {
@@ -2129,7 +2143,7 @@
 
       const reqId = nextMockSeq(db.leads, 'request_id', 'REQ');
       const bp = (db.blueprints || []).find(b => b.blueprint_id === payload.blueprintId) || db.blueprints[0];
-      const bpCust = C.getBlueprintCustomization ? C.getBlueprintCustomization(bp.blueprint_id) : null;
+      const bpCust = C.getBlueprintCustomization ? C.getBlueprintCustomization(bp.blueprint_id, bp) : null;
       const canonicalCategory = (bpCust && bpCust.family_label) || bp.category || '';
       const submittedType = String(payload.projectType || '').trim();
       const knownOtherService = (db.blueprints || []).some(b => b.blueprint_id !== bp.blueprint_id &&
@@ -2140,8 +2154,10 @@
       const leadPayload = Object.assign({}, payload.payload || {}, {
         family: (bpCust && bpCust.family) || (payload.payload && payload.payload.family) || '',
         family_label: canonicalCategory,
-        category: canonicalCategory
+        category: canonicalCategory,
+        custom_journey: publicJourneyOf(bp)
       });
+      if (!leadPayload.custom_journey) delete leadPayload.custom_journey;
       db.leads.unshift({
         request_id: reqId,
         invite_code: inv ? inv.invite_code : '',
@@ -3747,7 +3763,9 @@
       const bpId = String(opts.blueprint_id || lead.blueprint_id || 'COMPANY_PROFILE').trim().toUpperCase();
       const bp = (db.blueprints || []).find(b => b.blueprint_id === bpId) || db.blueprints[0];
       if (!(db.blueprints || []).some(b => b.blueprint_id === bpId)) return mockErr('VALIDATION', 'Template layanan tidak dikenali.');
-      const activePages = Object.assign({}, C.activePagesForBlueprint(bpId), opts.active_pages || {});
+      const journey = C.blueprintJourney ? C.blueprintJourney(bp) : null;
+      const activePages = journey ? C.activePagesForBlueprint(bpId, bp)
+        : Object.assign({}, C.activePagesForBlueprint(bpId, bp), opts.active_pages || {});
 
       const pinProvided = String(opts.access_pin || '').trim();
       if (pinProvided && pinProvided.length < 6) {
@@ -3777,7 +3795,14 @@
           developer_name: db.settings.AGENCY_NAME || C.DEFAULT_AGENCY_NAME,
           developer_contact: db.settings.AGENCY_WHATSAPP || '',
           client_wa: lead.client_wa || '',
-          package_price: String(opts.package_price || bp.default_price || 'Ditentukan Setelah Discovery Brief'),
+          package_price: String((function () {
+            const asked = String(opts.package_price || '').trim();
+            const total = journey ? C.pricingLinesTotal(journey.pricing_lines) : 0;
+            if (total > 0 && (!asked || asked === bp.default_price || /ditentukan setelah discovery/i.test(asked))) {
+              return 'Rp ' + String(total).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+            }
+            return asked || bp.default_price || 'Ditentukan Setelah Discovery Brief';
+          })()),
           dp_percent: String(opts.dp_percent || bp.default_dp_percent || 'DP 50% / Pelunasan 50%'),
           timeline_note: String(opts.timeline_note || lead.target_deadline || bp.default_timeline || 'Menyesuaikan Hasil Discovery Brief'),
           payment_terms: String(opts.payment_terms || [
@@ -3790,7 +3815,7 @@
           price_agreed: false
         },
         project_config: Object.assign({}, (function () {
-          const cust = C.getBlueprintCustomization ? C.getBlueprintCustomization(bp.blueprint_id) : null;
+          const cust = C.getBlueprintCustomization ? C.getBlueprintCustomization(bp.blueprint_id, bp) : null;
           return cust ? {
             family: cust.family, family_label: cust.family_label,
             invoice_model: cust.invoice_model, invoice_label: cust.invoice_label,
@@ -3805,9 +3830,16 @@
           out_scope: bp.scope.out_scope.slice(),
           deliverables: bp.scope.deliverables.map(x => Object.assign({}, x)),
           data_blocks: bp.data_blocks.slice(),
-          checklists: JSON.parse(JSON.stringify(bp.checklists))
+          checklists: JSON.parse(JSON.stringify(bp.checklists)),
+          custom_journey: journey,
+          documents_plan: journey ? journey.documents : [],
+          pricing_lines: journey ? journey.pricing_lines : [],
+          maintenance_plan: journey ? journey.maintenance : null,
+          addon_offer: (journey && journey.maintenance && journey.maintenance.offered)
+            ? U.normalizeAddonOffer({ configured: true, items: { assistance: { offered: true } } })
+            : U.normalizeAddonOffer(null)
         }),
-        milestones: { urls: { staging: '', live: '', design: '', admin: '' }, phases: C.milestonesForBlueprint(bp.blueprint_id) },
+        milestones: { urls: { staging: '', live: '', design: '', admin: '' }, phases: C.milestonesForBlueprint(bp.blueprint_id, bp) },
         review_status: {},
         drive_folder_id: 'mock_prj_' + pid,
         updated_at: now
@@ -4199,6 +4231,8 @@
       const bp = payload.blueprint || {};
       const bpId = String(bp.blueprint_id || '').trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
       if (!bpId) return mockErr('VALIDATION', 'Kode Blueprint (ID) wajib diisi.');
+      const journeyErr = C.validateCustomJourney ? C.validateCustomJourney(bp.scope && bp.scope.custom_journey) : '';
+      if (journeyErr) return mockErr('VALIDATION', journeyErr);
       const idx = (db.blueprints || []).findIndex(b => b.blueprint_id === bpId);
       const record = Object.assign({}, bp, { blueprint_id: bpId, updated_at: now });
       if (idx !== -1) db.blueprints[idx] = record;
